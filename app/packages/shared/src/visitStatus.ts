@@ -80,6 +80,10 @@ export function onSiteMoveProblem(
   return openVisitTypes.length > 0 ? 'check_out' : null;
 }
 
+/** Why the quote's own status move was skipped: a technician is on site. */
+export const QUOTE_MOVE_WHILE_ON_SITE_REASON =
+  'A technician is still checked in, so the status stays On Site — the check-out moves it';
+
 export function describeCheckOutRequired(): string {
   return 'Missing step:\n- Must check out the visit still checked in';
 }

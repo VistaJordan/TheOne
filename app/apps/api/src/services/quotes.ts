@@ -28,6 +28,7 @@ import {
   QUOTE_RATE_LOCKED_CODE,
   QUOTE_CLIENT_DECISION_ROLES,
   quoteEventStatusName,
+  QUOTE_MOVE_WHILE_ON_SITE_REASON,
   quoteSubmitTarget,
   QUOTE_CORRECTION_PENDING_CODE,
   QUOTE_CORRECTION_PENDING_TEXT,
@@ -2279,6 +2280,14 @@ async function followQuoteEvent(taskId: string, event: QuoteEvent, actor: Acting
     [target],
   );
   if (!st.rows[0]) return null;
+  // Elise, 2026-11-30: On Site only while a technician is checked in, and the
+  // quote does not take a work order off site — Send, the client's decision,
+  // Submit for correction leave the status alone while a visit is checked in
+  // (the quote act itself stands; the check-out moves the status).
+  const { openVisitTypes } = await import('./statusGates.js');
+  if ((await openVisitTypes({ query }, taskId)).length > 0) {
+    return { status: st.rows[0].name, moved: false, reason: QUOTE_MOVE_WHILE_ON_SITE_REASON };
+  }
   try {
     const { changeStatus } = await import('./workOrders.js');
     await changeStatus(taskId, st.rows[0].id, actor.id, undefined, 'quote');

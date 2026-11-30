@@ -59,6 +59,13 @@ describe('where it is asked', () => {
     const src = read('apps/api/src/services/woRecord.ts');
     expect(src).toContain('throw conflict(describeCheckOutRequired(), { code: CHECK_OUT_REQUIRED_CODE });');
   });
+  it('the quote’s own moves leave the status alone while a technician is checked in', () => {
+    const src = read('apps/api/src/services/quotes.ts');
+    const follow = src.slice(src.indexOf('async function followQuoteEvent'), src.indexOf('async function withStatusMove'));
+    expect(follow).toContain('openVisitTypes({ query }, taskId)');
+    expect(follow).toContain('reason: QUOTE_MOVE_WHILE_ON_SITE_REASON');
+    expect(follow.indexOf('openVisitTypes')).toBeLessThan(follow.indexOf('changeStatus('));
+  });
   it('the status menu tags the pick for everyone', () => {
     const menu = read('apps/web/src/components/StatusChangeMenu.tsx');
     expect(menu).toContain("isOnSiteStatusName(s.name) ? 'Needs check-in' : 'Needs check-out'");
