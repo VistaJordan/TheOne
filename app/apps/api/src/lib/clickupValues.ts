@@ -168,6 +168,7 @@ export const CLICKUP_OPTION_ALIASES: Record<string, Record<string, string>> = {
     [matchName('Learning Experience')]: 'Learning',
     [matchName('RSM LEO')]: 'RSM365',
     [matchName('RSM')]: 'RSM365',
+    [matchName('IRC')]: 'InnovativeRenalCare',
   },
   [matchName('Sales Owner')]: {
     [matchName('Rocio')]: 'Ro',
@@ -183,10 +184,13 @@ export function clickUpClientAlias(
   records: readonly { name: string; is_active: boolean }[],
 ): string | null {
   const aliases = CLICKUP_OPTION_ALIASES[matchName('22. FM')] ?? {};
-  const want = matchName(cell);
+  // Spaces dropped too: the export's Client column says "Innovative Renal
+  // Care" where the FM option says "InnovativeRenalCare".
+  const squash = (s: string) => matchName(s).replace(/ /g, '');
+  const want = squash(cell);
   const hit = records.find((rec) => {
     const alias = aliases[matchName(rec.name)];
-    return rec.is_active && alias !== undefined && matchName(alias) === want;
+    return rec.is_active && alias !== undefined && squash(alias) === want;
   });
   return hit ? hit.name : null;
 }
