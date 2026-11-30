@@ -13,7 +13,7 @@ import type { ApprovalReminderResult, PendingApprovalKind, PendingApprovalsRespo
 import type { AddressPlaceResponse, AddressSuggestResponse, GoogleUsageOverview } from '@theone/shared';
 import type { QuoteTemplateInput, QuoteTemplatePatch, QuoteTemplatesResponse } from '@theone/shared';
 // 0074: Admin › Integrations.
-import type { ClickUpMonitorOverview, ClickUpOverview, EcotrakOverview, IntegrationsResponse } from '@theone/shared';
+import type { ClickUpMonitorOverview, ClickUpOverview, EcotrakOverview, EmailIntakeMailbox, EmailIntakeOverview, EmailIntakeSource, IntegrationsResponse } from '@theone/shared';
 // 0138: AI usage — models, limits, cost; Improve message.
 import type {
   AiFeature,
@@ -2534,6 +2534,32 @@ export function saveAiSetting(feature: AiFeature, input: AiSettingInput): Promis
 // 0138 · Improve on the Messages composer: a rewrite to accept or dismiss.
 export function improveWorkOrderMessage(woId: string, input: AiImproveInput): Promise<AiImproveResponse> {
   return request(`/work-orders/${encodeURIComponent(woId)}/messages/improve`, { method: 'POST', body: JSON.stringify(input) });
+}
+
+// 0171 · Email intake: the panel under each source's row, and the mailboxes.
+export function getEmailIntake(source: EmailIntakeSource): Promise<EmailIntakeOverview> {
+  return request(`/admin/integrations/email-intake/${source}`);
+}
+
+export function setEmailIntakeMailbox(source: EmailIntakeSource, mailbox: string | null): Promise<EmailIntakeOverview> {
+  return request(`/admin/integrations/email-intake/${source}/mailbox`, { method: 'PUT', body: JSON.stringify({ mailbox }) });
+}
+
+export function checkEmailIntakeNow(source: EmailIntakeSource): Promise<EmailIntakeOverview> {
+  return request(`/admin/integrations/email-intake/${source}/check`, { method: 'POST', body: '{}' });
+}
+
+export function retryEmailIntake(source: EmailIntakeSource, id: string): Promise<EmailIntakeOverview> {
+  return request(`/admin/integrations/email-intake/${source}/retry/${encodeURIComponent(id)}`, { method: 'POST', body: '{}' });
+}
+
+/** Google's sign-in link for Connect mailbox; the browser goes there. */
+export function startGmailConnect(mailbox: string | null): Promise<{ url: string }> {
+  return request('/admin/integrations/gmail/connect', { method: 'POST', body: JSON.stringify({ origin: window.location.origin, mailbox }) });
+}
+
+export function disconnectGmailMailbox(email: string): Promise<{ mailboxes: EmailIntakeMailbox[] }> {
+  return request(`/admin/integrations/gmail/mailboxes/${encodeURIComponent(email)}`, { method: 'DELETE' });
 }
 
 // 0079 · Ecotrak → OBI's panel under its row (read only against Ecotrak).

@@ -26,13 +26,19 @@ export const INTEGRATION_KEYS = [
   'entra',
   'clickup',
   'google_maps',
+  'email_intake_7eleven',
+  'email_intake_servicechannel',
+  'email_intake_openwrench',
+  'email_intake_trulieve',
+  'email_intake_corrigo',
 ] as const;
 export type IntegrationKey = (typeof INTEGRATION_KEYS)[number];
 
-export type IntegrationGroup = 'clients' | 'team' | 'communications' | 'ai' | 'files' | 'platform';
-export const INTEGRATION_GROUPS: readonly IntegrationGroup[] = ['clients', 'team', 'communications', 'ai', 'files', 'platform'];
+export type IntegrationGroup = 'clients' | 'email_intake' | 'team' | 'communications' | 'ai' | 'files' | 'platform';
+export const INTEGRATION_GROUPS: readonly IntegrationGroup[] = ['clients', 'email_intake', 'team', 'communications', 'ai', 'files', 'platform'];
 export const INTEGRATION_GROUP_LABELS: Record<IntegrationGroup, string> = {
   clients: 'Client systems',
+  email_intake: 'Work orders by email',
   team: 'Team tools',
   communications: 'Calls, texts and email',
   ai: 'AI',
@@ -63,6 +69,23 @@ export interface IntegrationDef {
       cannot be read. Omitted = on (the 0074 rule). False for anything that
       talks to a client's system: if in doubt it stays off. */
   default_on?: boolean;
+}
+
+// 0171 · Email intake: one switch per source, each OFF until turned on (a
+// client's email is read and labelled in a shared mailbox). The rules per
+// source are in emailIntake.ts.
+function emailIntake(key: IntegrationKey, name: string, vendor: string, logo: string, what: string): IntegrationDef {
+  return {
+    key,
+    name: `${name} emails`,
+    vendor,
+    group: 'email_intake',
+    summary: `${what} New ones land in Incoming Work Orders with the fields filled from the email and no assignee; the email itself is kept on the work order.`,
+    off_means: 'Those emails are not read: they wait in the mailbox, untouched, and are picked up when it is back on.',
+    logo,
+    built: true,
+    default_on: false,
+  };
 }
 
 export const INTEGRATIONS: IntegrationDef[] = [
@@ -112,6 +135,11 @@ export const INTEGRATIONS: IntegrationDef[] = [
     logo: 'corrigo.png',
     built: false,
   },
+  emailIntake('email_intake_7eleven', '7-Eleven', 'ServiceNow · 7-eleven@seamlessfm.com', 'gmail.png', 'Every "has been dispatched" email 7-Eleven\'s ServiceNow sends to 7-eleven@seamlessfm.com becomes a work order, no label needed.'),
+  emailIntake('email_intake_servicechannel', 'ServiceChannel', 'ServiceChannel · contact@seamlessfm.com', 'servicechannel.png', 'ServiceChannel service requests labelled Entramos in contact@seamlessfm.com become work orders, read from the TN….htm file attached.'),
+  emailIntake('email_intake_openwrench', 'OpenWrench', 'OpenWrench · contact@seamlessfm.com', 'gmail.png', 'OpenWrench "Awaiting Confirmation" requests labelled Entramos in contact@seamlessfm.com become work orders.'),
+  emailIntake('email_intake_trulieve', 'Trulieve', 'Accelix · contact@seamlessfm.com', 'gmail.png', 'Trulieve\'s Accelix "New Assignment for WO" emails labelled Entramos in contact@seamlessfm.com become work orders, with the pdf they carry.'),
+  emailIntake('email_intake_corrigo', 'Corrigo', 'CorrigoPro · contact@seamlessfm.com', 'corrigo.png', 'CorrigoPro work order alerts labelled Entramos in contact@seamlessfm.com become work orders.'),
   {
     key: 'clickup',
     name: 'ClickUp',

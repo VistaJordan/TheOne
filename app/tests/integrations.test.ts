@@ -45,14 +45,22 @@ describe('the connector list', () => {
 describe('integrationOn', () => {
   it('answers on for anything never read (before 0074, or with the database away)…', () => {
     for (const k of INTEGRATION_KEYS) {
-      if (k === 'ecotrak' || k === 'ecotrak_outbound') continue;
+      if (k === 'ecotrak' || k === 'ecotrak_outbound' || k.startsWith('email_intake_')) continue;
       expect(integrationOn(k)).toBe(true);
     }
   });
-  it('…except Ecotrak, both ways: if in doubt it is off (0079)', () => {
+  it('…except Ecotrak, both ways, and the email intake sources (0171): if in doubt it is off (0079)', () => {
     expect(integrationOn('ecotrak')).toBe(false);
     expect(integrationOn('ecotrak_outbound')).toBe(false);
-    expect(INTEGRATIONS.filter((d) => d.default_on === false).map((d) => d.key).sort()).toEqual(['ecotrak', 'ecotrak_outbound']);
+    expect(INTEGRATIONS.filter((d) => d.default_on === false).map((d) => d.key).sort()).toEqual([
+      'ecotrak',
+      'ecotrak_outbound',
+      'email_intake_7eleven',
+      'email_intake_corrigo',
+      'email_intake_openwrench',
+      'email_intake_servicechannel',
+      'email_intake_trulieve',
+    ]);
   });
 });
 

@@ -26,6 +26,14 @@ async function main(): Promise<void> {
       .catch((e: unknown) => app.log.warn({ err: e }, 'ClickUp monitor failed'));
   }, 60_000);
 
+  // 0171 · Email intake: the local stand-in for Vercel's minute cron (each
+  // source answers at once while its switch is off).
+  setInterval(() => {
+    void import('./services/emailIntake.js')
+      .then(({ runEmailIntake }) => runEmailIntake('timer'))
+      .catch((e: unknown) => app.log.warn({ err: e }, 'Email intake failed'));
+  }, 60_000);
+
   // Late Quote: the local stand-in for the hourly cron's sweep (every 15 min).
   setInterval(() => {
     void sweepLateQuotes();
