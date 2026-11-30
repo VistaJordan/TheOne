@@ -459,7 +459,10 @@ export default async function workOrdersRoutes(app: FastifyInstance): Promise<vo
   // The CSV is parsed in the browser and arrives here as rows keyed by FIELD
   // KEY — the header→field mapping is a decision the person importing makes,
   // and it belongs next to the preview where they can see its effect.
-  app.post('/work-orders/import', async (req) => {
+  // A ClickUp export of a few hundred rows (long descriptions, quote texts)
+  // passes Fastify's 1 MB default; allow what Vercel lets through (4.5 MB),
+  // as the vendor import does. The dialog warns before sending more.
+  app.post('/work-orders/import', { bodyLimit: Math.floor(4.4 * 1024 * 1024) }, async (req) => {
     const { p, allow } = acting(req);
     requirePerm(p, 'work_orders', 'create', 'You cannot import work orders');
     const { rows, mode, dry_run, sharepoint_folders } = parse(importBodySchema, req.body);

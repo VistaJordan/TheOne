@@ -35,6 +35,9 @@ const WRITABLE = new Set([
   'date_received',
 ]);
 
+/** The most the import route accepts (its bodyLimit in routes/workOrders.ts). */
+const IMPORT_MAX_BYTES = Math.floor(4.4 * 1024 * 1024);
+
 /** The rows an import refusal names (W4-4): the API refuses the WHOLE file
     with 403 IMPORT_SCOPE (work orders outside the actor's scope) or
     IMPORT_STATUS_PERMISSION (status / home-list cells the actor may not set)
@@ -115,8 +118,20 @@ export function ImportDialog({ fields, onClose }: ImportDialogProps) {
     });
 
   const run = useMutation({
-    mutationFn: (dry: boolean) =>
-      importWorkOrders({ rows: buildRows(), mode, dry_run: dry, sharepoint_folders: spFolders }),
+    mutationFn: (dry: boolean) => {
+      const body = { rows: buildRows(), mode, dry_run: dry, sharepoint_folders: spFolders };
+      // The server takes 4.4 MB at most (Vercel's own cap is 4.5 MB): say so
+      // in plain words instead of sending it and getting "Request body is too large".
+      const bytes = new Blob([JSON.stringify(body)]).size;
+      if (bytes > IMPORT_MAX_BYTES) {
+        const mb = (bytes / 1024 / 1024).toFixed(1);
+        return Promise.reject(new Error(
+          `This file is too large to import in one go (${mb} MB of mapped data, the limit is 4.4 MB). ` +
+          'Set columns you do not need to "Ignore this column", or split the file into smaller files.',
+        ));
+      }
+      return importWorkOrders(body);
+    },
     onError: (e: Error) => setError({ message: e.message || 'The import failed', rows: importRefusalRows(e) }),
   });
 
