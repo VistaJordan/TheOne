@@ -174,6 +174,7 @@ export function CostBreakdownTab({ woId, woNumber, record }: TabProps) {
                 <div className="vtask-main">
                   <span className={`chip chip-sm${n.status === 'approved' ? ' chip-accent' : n.status === 'rejected' ? ' chip-danger' : ''}`}>{n.status === 'open' ? 'Waiting' : n.status}</span>
                   <b>{usd(n.current_nte)} → {usd(n.requested_nte)}</b>
+                  {n.estimated_cost !== null && <span className="vtask-meta"><span>Estimated cost {usd(n.estimated_cost)}</span></span>}
                   <span className="vtask-meta"><span>Asked by {n.requested_by?.name ?? 'someone'} · {feedTime(n.created_at)}</span></span>
                   <span className="vtask-note">{n.reason}</span>
                   {n.status !== 'open' && n.status !== 'withdrawn' && (

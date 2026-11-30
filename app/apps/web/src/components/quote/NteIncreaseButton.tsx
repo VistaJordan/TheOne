@@ -5,7 +5,10 @@
    request (0064, wo_nte_request), which a manager decides under Approvals ›
    NTE increase requests. Drawn beside Send to client: the amount opens at the
    quote's figure (rounded up to the dollar) and the reason is required, as
-   the API asks. While a request is open it says so instead. */
+   the API asks. While a request is open it says so instead.
+
+   Elise, 2026-11-25: the request always carries the estimated cost of the
+   work (required here and by the API), shown to the manager who decides it. */
 
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -13,7 +16,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ApiRequestError, requestNteIncrease } from '../../api/client';
 import { useWoRecord } from '../wo/record/RecordParts';
 import { Icon } from '../Icon';
-import { NTE_INCREASE_CHECK_IN_MESSAGE } from '@theone/shared';
+import { NTE_INCREASE_CHECK_IN_MESSAGE, NTE_INCREASE_ESTIMATE_MESSAGE } from '@theone/shared';
 
 const usd = (n: number) => n.toLocaleString('en-US', { style: 'currency', currency: 'USD' });
 
@@ -22,11 +25,12 @@ export function NteIncreaseButton({ woNumber, quoteTotal, quoteNumber }: { woNum
   const record = useWoRecord(woNumber);
   const [open, setOpen] = useState(false);
   const [amount, setAmount] = useState('');
+  const [estimate, setEstimate] = useState('');
   const [reason, setReason] = useState('');
   const [error, setError] = useState<string | null>(null);
 
   const ask = useMutation({
-    mutationFn: () => requestNteIncrease(woNumber, Number(amount), reason.trim()),
+    mutationFn: () => requestNteIncrease(woNumber, Number(amount), Number(estimate), reason.trim()),
     onSuccess: () => {
       setOpen(false);
       setError(null);
@@ -64,7 +68,9 @@ export function NteIncreaseButton({ woNumber, quoteTotal, quoteNumber }: { woNum
   }
 
   const value = Number(amount);
-  const valid = amount.trim() !== '' && Number.isFinite(value) && value > 0 && reason.trim() !== '';
+  const estimateValue = Number(estimate);
+  const estimateOk = estimate.trim() !== '' && Number.isFinite(estimateValue) && estimateValue > 0;
+  const valid = amount.trim() !== '' && Number.isFinite(value) && value > 0 && estimateOk && reason.trim() !== '';
 
   return (
     <>
@@ -73,6 +79,7 @@ export function NteIncreaseButton({ woNumber, quoteTotal, quoteNumber }: { woNum
         className="btn btn-lg"
         onClick={() => {
           setAmount(String(Math.ceil(quoteTotal)));
+          setEstimate('');
           setReason(`Quote ${quoteNumber ?? ''} for ${usd(quoteTotal)} is above the current NTE`.replace('  ', ' '));
           setError(null);
           setOpen(true);
@@ -104,6 +111,22 @@ export function NteIncreaseButton({ woNumber, quoteTotal, quoteNumber }: { woNum
                   value={amount}
                   onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, ''))}
                 />
+              </div>
+              <div className="field">
+                <label className="lbl" htmlFor="nte-ask-estimate">
+                  Estimated cost <span className="req" aria-hidden="true">*</span>
+                </label>
+                <input
+                  id="nte-ask-estimate"
+                  className="fld"
+                  inputMode="decimal"
+                  required
+                  aria-required="true"
+                  value={estimate}
+                  onChange={(e) => setEstimate(e.target.value.replace(/[^0-9.]/g, ''))}
+                />
+                <span className="hint">What the work is expected to cost us.</span>
+                {estimate.trim() !== '' && !estimateOk && <span className="hint">{NTE_INCREASE_ESTIMATE_MESSAGE}</span>}
               </div>
               <div className="field">
                 <label className="lbl" htmlFor="nte-ask-reason">

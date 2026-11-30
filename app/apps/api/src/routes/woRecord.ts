@@ -11,7 +11,7 @@
 //   POST   /work-orders/:id/checklist                 { titles: [] }
 //   PATCH  /work-orders/:id/checklist/:itemId · DELETE
 //   POST   /work-orders/:id/tags · DELETE …/tags/:tagId
-//   POST   /work-orders/:id/nte-requests              { requested_nte, reason }
+//   POST   /work-orders/:id/nte-requests              { requested_nte, estimated_cost, reason }
 //   POST   /work-orders/:id/nte-requests/:requestId   { decision: approve | reject | withdraw, note }
 //   PUT    /work-orders/:id/visits/:visitId/location  { lat, lng } | { clear: true }
 // Sites
@@ -155,7 +155,7 @@ export default async function woRecordRoutes(app: FastifyInstance): Promise<void
 
   app.post('/work-orders/:id/nte-requests', async (req) => {
     const { taskId, actor } = await task(req);
-    const body = parse(z.object({ requested_nte: z.number().positive().max(MONEY_MAX), reason: z.string().max(2000) }).strict(), req.body);
+    const body = parse(z.object({ requested_nte: z.number().positive().max(MONEY_MAX), estimated_cost: z.number().positive().max(MONEY_MAX).optional(), reason: z.string().max(2000) }).strict(), req.body);
     return requestNteIncrease(taskId, body, actor);
   });
   app.post('/work-orders/:id/nte-requests/:requestId', async (req) => {

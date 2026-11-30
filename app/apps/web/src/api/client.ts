@@ -3879,7 +3879,8 @@ export const updateWoChecklist = (woRef: string, itemId: string, patch: { done?:
 export const removeWoChecklist = (woRef: string, itemId: string) => post<WoRecord>(recordPath(woRef, `/checklist/${encodeURIComponent(itemId)}`), undefined, 'DELETE');
 export const addWoTag = (woRef: string, tag: string, reason?: string | null) => post<WoRecord>(recordPath(woRef, '/tags'), { tag, reason: reason ?? null });
 export const removeWoTag = (woRef: string, tagId: string) => post<WoRecord>(recordPath(woRef, `/tags/${encodeURIComponent(tagId)}`), undefined, 'DELETE');
-export const requestNteIncrease = (woRef: string, requestedNte: number, reason: string) => post<WoRecord>(recordPath(woRef, '/nte-requests'), { requested_nte: requestedNte, reason });
+export const requestNteIncrease = (woRef: string, requestedNte: number, estimatedCost: number, reason: string) =>
+  post<WoRecord>(recordPath(woRef, '/nte-requests'), { requested_nte: requestedNte, estimated_cost: estimatedCost, reason });
 /** M25 (UAT Wave D): the open manual NTE increase requests across work orders. */
 export interface NteRequestRow {
   id: string;
@@ -3889,6 +3890,7 @@ export interface NteRequestRow {
   trade: string | null;
   current_nte: number | null;
   requested_nte: number;
+  estimated_cost: number | null;
   reason: string;
   requested_by: { id: string; name: string } | null;
   created_at: string;

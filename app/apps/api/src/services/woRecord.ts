@@ -57,7 +57,7 @@ import type {
 import { query, withTransaction } from '../db.js';
 import { wallStamp, wallToInstant } from '../lib/businessDays.js';
 import { ApiError, badRequest, conflict, forbidden, notFound } from '../errors.js';
-import { NTE_INCREASE_CHECK_IN_CODE, NTE_INCREASE_CHECK_IN_MESSAGE, NTE_SYNCED_CODE, NTE_SYNCED_MESSAGE, nteRequestsLink } from '@theone/shared';
+import { NTE_INCREASE_CHECK_IN_CODE, NTE_INCREASE_CHECK_IN_MESSAGE, NTE_INCREASE_ESTIMATE_MESSAGE, NTE_SYNCED_CODE, NTE_SYNCED_MESSAGE, nteRequestsLink } from '@theone/shared';
 import type { ActingPrincipal } from './activity.js';
 import { notify } from './notices.js';
 import { allowFor, canViewField, requirePerm } from './permissions.js';
@@ -255,8 +255,8 @@ export async function getWoRecord(taskId: string, actor: ActingPrincipal): Promi
       [taskId],
     ),
     query<{ tag: string }>(`SELECT min(tag) AS tag FROM wo_tag GROUP BY lower(tag) ORDER BY count(*) DESC, lower(min(tag)) LIMIT 40`),
-    query<{ id: string; current_nte: string | null; requested_nte: string; reason: string; status: WoNteRequest['status']; requested_by: string | null; decided_by: string | null; decided_at: Date | null; decision_note: string | null; created_at: Date }>(
-      `SELECT id::text AS id, current_nte, requested_nte, reason, status, requested_by::text AS requested_by,
+    query<{ id: string; current_nte: string | null; requested_nte: string; estimated_cost: string | null; reason: string; status: WoNteRequest['status']; requested_by: string | null; decided_by: string | null; decided_at: Date | null; decision_note: string | null; created_at: Date }>(
+      `SELECT id::text AS id, current_nte, requested_nte, estimated_cost, reason, status, requested_by::text AS requested_by,
               decided_by::text AS decided_by, decided_at, decision_note, created_at
          FROM wo_nte_request WHERE task_id = $1 ORDER BY created_at DESC`,
       [taskId],
@@ -352,6 +352,7 @@ export async function getWoRecord(taskId: string, actor: ActingPrincipal): Promi
       id: n.id,
       current_nte: num(n.current_nte),
       requested_nte: Number(n.requested_nte),
+      estimated_cost: num(n.estimated_cost),
       reason: n.reason,
       status: n.status,
       requested_by: who(n.requested_by),
@@ -941,7 +942,7 @@ async function nteDeciderIds(): Promise<string[]> {
   return res.rows.map((r) => r.id);
 }
 
-export async function requestNteIncrease(taskId: string, input: { requested_nte: number; reason: string }, actor: ActingPrincipal): Promise<WoRecord> {
+export async function requestNteIncrease(taskId: string, input: { requested_nte: number; estimated_cost?: number; reason: string }, actor: ActingPrincipal): Promise<WoRecord> {
   requireEdit(actor);
   const t = await loadTask(taskId);
   // 2026-11-16: an NTE that follows Ecotrak is raised on Ecotrak, not here.
@@ -952,6 +953,9 @@ export async function requestNteIncrease(taskId: string, input: { requested_nte:
   if (current !== null && amount <= current) throw badRequest(`That is not an increase — the NTE is already ${current.toLocaleString('en-US', { style: 'currency', currency: 'USD' })}`, { field: 'requested_nte' });
   const reason = clean(input.reason);
   if (!reason) throw badRequest('Say why more is needed', { field: 'reason' });
+  // Elise, 2026-11-25: always ask what the work is estimated to cost.
+  const estimate = Number(input.estimated_cost);
+  if (input.estimated_cost === undefined || !Number.isFinite(estimate) || estimate <= 0) throw badRequest(NTE_INCREASE_ESTIMATE_MESSAGE, { field: 'estimated_cost' });
   // Elise, 2026-11-19: only while a visit is checked in (on site, not checked out).
   const onSite = await query<{ id: string }>(
     `SELECT id::text AS id FROM wo_visit WHERE task_id = $1 AND checked_in_at IS NOT NULL AND checked_out_at IS NULL LIMIT 1`,
@@ -960,12 +964,12 @@ export async function requestNteIncrease(taskId: string, input: { requested_nte:
   if (!onSite.rows[0]) throw conflict(NTE_INCREASE_CHECK_IN_MESSAGE, { code: NTE_INCREASE_CHECK_IN_CODE });
   const open = await query<{ id: string }>(`SELECT id FROM wo_nte_request WHERE task_id = $1 AND status = 'open'`, [taskId]);
   if (open.rows[0]) throw conflict('An NTE increase is already waiting for a decision on this work order');
-  await query(`INSERT INTO wo_nte_request (task_id, current_nte, requested_nte, reason, requested_by) VALUES ($1, $2, $3, $4, $5)`, [taskId, current, amount, reason, actor.id]);
-  await logChange(taskId, actor, 'NTE increase requested', current, { requested: amount, reason });
+  await query(`INSERT INTO wo_nte_request (task_id, current_nte, requested_nte, estimated_cost, reason, requested_by) VALUES ($1, $2, $3, $4, $5, $6)`, [taskId, current, amount, estimate, reason, actor.id]);
+  await logChange(taskId, actor, 'NTE increase requested', current, { requested: amount, estimated_cost: estimate, reason });
   await notify(await nteDeciderIds(), {
     kind: 'nte_increase',
     title: `${actor.name} asks to raise the NTE on ${t.wo_number} to $${amount.toLocaleString('en-US')}`,
-    body: reason,
+    body: `Estimated cost $${estimate.toLocaleString('en-US')} · ${reason}`,
     // UAT #6: open where it is decided, not the work order's Finances.
     link: nteRequestsLink(t.wo_number),
     taskId,
@@ -984,11 +988,11 @@ export async function listOpenNteRequests(actor: ActingPrincipal): Promise<NteRe
   const scope = woScopeSql(actor, p);
   const res = await query<{
     id: string; task_id: string; wo_number: string; client: string | null; trade: string | null;
-    current_nte: string | null; requested_nte: string; reason: string;
+    current_nte: string | null; requested_nte: string; estimated_cost: string | null; reason: string;
     requested_by: string | null; requested_by_name: string | null; created_at: string;
   }>(
     `SELECT r.id::text AS id, t.id::text AS task_id, t.wo_number, t.client, t.trade,
-            r.current_nte::text AS current_nte, r.requested_nte::text AS requested_nte, r.reason,
+            r.current_nte::text AS current_nte, r.requested_nte::text AS requested_nte, r.estimated_cost::text AS estimated_cost, r.reason,
             r.requested_by::text AS requested_by, pr.display_name AS requested_by_name,
             to_char(r.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS created_at
        FROM wo_nte_request r
@@ -1008,6 +1012,7 @@ export async function listOpenNteRequests(actor: ActingPrincipal): Promise<NteRe
     trade: r.trade,
     current_nte: r.current_nte === null ? null : Number(r.current_nte),
     requested_nte: Number(r.requested_nte),
+    estimated_cost: r.estimated_cost === null ? null : Number(r.estimated_cost),
     reason: r.reason,
     requested_by: r.requested_by ? { id: r.requested_by, name: r.requested_by_name ?? 'Unknown' } : null,
     created_at: r.created_at,
@@ -1023,6 +1028,7 @@ export interface NteRequestRow {
   trade: string | null;
   current_nte: number | null;
   requested_nte: number;
+  estimated_cost: number | null;
   reason: string;
   requested_by: { id: string; name: string } | null;
   created_at: string;

@@ -74,6 +74,7 @@ export function NteRequestsPanel({ afterHours = false, focusWo = null }: { after
                 <th>Client</th>
                 <th className="num">NTE now</th>
                 <th className="num">Asked for</th>
+                <th className="num">Estimated cost</th>
                 <th>Why</th>
                 <th>Asked by</th>
                 <th />
@@ -94,6 +95,7 @@ export function NteRequestsPanel({ afterHours = false, focusWo = null }: { after
                   <td>{r.client ?? '—'}</td>
                   <td className="num">{money(r.current_nte)}</td>
                   <td className="num">{money(r.requested_nte)}</td>
+                  <td className="num">{money(r.estimated_cost)}</td>
                   <td>{r.reason}</td>
                   <td>{r.requested_by?.name ?? '—'}</td>
                   <td className="num">

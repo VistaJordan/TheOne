@@ -22,6 +22,8 @@ export const ETA_IN_PAST_CODE = 'ETA_IN_PAST';
     work order must be checked in and not yet checked out. */
 export const NTE_INCREASE_CHECK_IN_MESSAGE = 'Check in first: an NTE increase is requested while the technician is on site.';
 export const NTE_INCREASE_CHECK_IN_CODE = 'NTE_INCREASE_CHECK_IN';
+/** Elise, 2026-11-25: a request from site always says what the work is estimated to cost. */
+export const NTE_INCREASE_ESTIMATE_MESSAGE = 'Give the estimated cost of the work';
 export function etaInPast(at: Date | number, now: Date | number = Date.now()): boolean {
   const minuteStart = Math.floor(new Date(now).getTime() / 60_000) * 60_000;
   return new Date(at).getTime() < minuteStart;
@@ -128,6 +130,8 @@ export interface WoNteRequest {
   id: string;
   current_nte: number | null;
   requested_nte: number;
+  /** What the work is estimated to cost (0163); null on requests made before it was asked. */
+  estimated_cost: number | null;
   reason: string;
   status: NteRequestStatus;
   requested_by: FeedActor | null;
