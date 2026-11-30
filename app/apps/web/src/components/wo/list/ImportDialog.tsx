@@ -60,6 +60,54 @@ export function importRefusalRows(e: unknown): string[] {
  * it. The dry run is not optional — a spreadsheet from a client is exactly the
  * kind of input whose damage you want to read before it lands.
  */
+/** How many lines an error list shows before "Show all". */
+const ERRORS_SHOWN = 20;
+
+/** An import's error lines: the first 20, then **Show all** (Elise,
+    2026-11-30: "so I can see what else is wrong"), and **Copy all** to paste
+    the whole list into a sheet or a message. */
+function ImportErrorList({
+  lines,
+  label,
+}: {
+  lines: { key: string; lead: string; text: string }[];
+  label?: string;
+}) {
+  const [all, setAll] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const shown = all ? lines : lines.slice(0, ERRORS_SHOWN);
+  const copy = () => {
+    const text = lines.map((l) => `${l.lead}${l.text}`).join('\n');
+    void navigator.clipboard?.writeText(text).then(() => {
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1500);
+    });
+  };
+  return (
+    <>
+      <ul className="import-errors" aria-label={label}>
+        {shown.map((l) => (
+          <li key={l.key}>
+            {l.lead && <strong>{l.lead}</strong>}
+            {l.text}
+          </li>
+        ))}
+        {!all && lines.length > ERRORS_SHOWN && <li>…and {lines.length - ERRORS_SHOWN} more.</li>}
+      </ul>
+      <div className="import-errors-tools">
+        {lines.length > ERRORS_SHOWN && (
+          <button type="button" className="btn-sm is-ghost" onClick={() => setAll((v) => !v)}>
+            {all ? 'Show fewer' : `Show all ${lines.length.toLocaleString()}`}
+          </button>
+        )}
+        <button type="button" className="btn-sm is-ghost" onClick={copy}>
+          {copied ? 'Copied' : 'Copy all'}
+        </button>
+      </div>
+    </>
+  );
+}
+
 export function ImportDialog({ fields, onClose }: ImportDialogProps) {
   const qc = useQueryClient();
   const fileRef = useRef<HTMLInputElement>(null);
@@ -286,18 +334,15 @@ export function ImportDialog({ fields, onClose }: ImportDialogProps) {
                 )}
               </div>
               {preview.errored > 0 && (
-                <ul className="import-errors">
-                  {preview.rows
+                <ImportErrorList
+                  lines={preview.rows
                     .filter((r) => r.action === 'error')
-                    .slice(0, 20)
-                    .map((r) => (
-                      <li key={r.row}>
-                        <strong>Row {r.row}</strong>
-                        {r.wo_number ? ` (${r.wo_number})` : ''} — {r.message}
-                      </li>
-                    ))}
-                  {preview.errored > 20 && <li>…and {preview.errored - 20} more.</li>}
-                </ul>
+                    .map((r) => ({
+                      key: String(r.row),
+                      lead: `Row ${r.row}`,
+                      text: `${r.wo_number ? ` (${r.wo_number})` : ''} — ${r.message}`,
+                    }))}
+                />
               )}
               {!committed && preview.errored > 0 && (
                 <p className="import-hint">
@@ -330,12 +375,10 @@ export function ImportDialog({ fields, onClose }: ImportDialogProps) {
               may not set) lists them, so the file can be fixed rather than
               guessed at. Same cap and tail as the row errors above. */}
           {error && error.rows.length > 0 && (
-            <ul className="import-errors" aria-label="The rows the import refused">
-              {error.rows.slice(0, 20).map((n, i) => (
-                <li key={`${i}:${n}`}>{n}</li>
-              ))}
-              {error.rows.length > 20 && <li>…and {error.rows.length - 20} more.</li>}
-            </ul>
+            <ImportErrorList
+              label="The rows the import refused"
+              lines={error.rows.map((n, i) => ({ key: `${i}:${n}`, lead: '', text: n }))}
+            />
           )}
         </div>
 

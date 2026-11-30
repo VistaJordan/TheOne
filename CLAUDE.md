@@ -4416,6 +4416,9 @@ first. Stored values are not rewritten.
 clients the ClickUp export named with no record in OBI, added with their SFM
 account team and portal (Wingstop Ecotrak, Pollo Campero Corrigo). Data only;
 the seed truncates neither `client` nor `client_team`, so no seed twin.
+Migration 0170 adds **Hawkers** the same way (SFM; TL Josh Stone, ATL Fady
+Curtis, Sales Teresa). The import window's error lists show 20 lines, then
+**Show all N** and **Copy all** (`ImportErrorList` in `ImportDialog.tsx`).
 
 **Updates of 2026-11-30** (migration 0166, Elise; `tests/updates-2026-11-30.test.ts`).
 **Pinned work orders:** **Pin** / **Unpin** in the work-order header

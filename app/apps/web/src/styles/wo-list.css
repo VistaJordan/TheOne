@@ -1365,6 +1365,14 @@
   line-height: 1.6;
 }
 
+/* Show all / Copy all under an import's error list (2026-11-30). */
+.import-errors-tools {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 6px;
+}
+
 /* ── Narrow viewports ───────────────────────────────────────────────────── */
 @media (max-width: 900px) {
   .toolbar-right {
