@@ -37,6 +37,7 @@ import { ApprovedMoveDialog } from './ApprovedMoveDialog';
 import { useInvalidateObligations } from '../hooks/useObligations';
 import { bucketStatuses, useStatusGroups } from '../lib/statusGroups';
 import { StatusCircle } from './StatusCircle';
+import { statusToneSolid } from '../lib/statusTone';
 import { StatusPill } from './StatusPill';
 
 /** The panel stops ~5 cm (≈190 px at 96 dpi) above the bottom of the viewport. */
@@ -375,7 +376,7 @@ export function StatusChangeMenu({
                         mutation.mutate({ id: s.id, name: s.name });
                       }}
                     >
-                      <StatusCircle group={b.code} color={s.color} fraction={s.fraction} size={16} />
+                      <StatusCircle group={b.code} color={statusToneSolid(s.name, b.code)} fraction={s.fraction} size={16} />
                       <span className="status-menu-name">{s.name}</span>
                       {gate && gateHit && gateNote && (
                         <span className="status-menu-ecotrak status-menu-gate" aria-label={gateNote}>

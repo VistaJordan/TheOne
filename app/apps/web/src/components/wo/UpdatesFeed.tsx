@@ -2,6 +2,7 @@ import type { FeedItem, StatusWithPhase } from '../../api/client';
 import { feedTime, initials } from '../../lib/fields';
 import { Icon } from '../Icon';
 import { StatusPill } from '../StatusPill';
+import { statusToneSolid } from '../../lib/statusTone';
 
 /** Statuses that vanished from the set still need a swatch — neutral grey. */
 const UNKNOWN_STATUS_COLOR = '#656f7d';
@@ -17,8 +18,11 @@ interface UpdatesFeedProps {
     comments get the accent card + CLIENT chip (the client-visibility boundary
     is the one thing an operator must never misread). */
 export function UpdatesFeed({ items, statuses, loading, error }: UpdatesFeedProps) {
-  const colorOf = (name: string | undefined | null) =>
-    statuses.find((s) => s.name === name)?.color ?? UNKNOWN_STATUS_COLOR;
+  // The stage's colour (lib/statusTone.ts), like every status pill.
+  const colorOf = (name: string | undefined | null) => {
+    const s = statuses.find((x) => x.name === name);
+    return s ? statusToneSolid(s.name, s.group) : UNKNOWN_STATUS_COLOR;
+  };
 
   if (loading) {
     return <div className="tab-empty"><span>Loading updates…</span></div>;

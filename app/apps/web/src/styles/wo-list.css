@@ -78,8 +78,8 @@
 }
 
 .view-tab.is-on {
-  background: var(--tab-on-bg);
-  color: var(--tab-on-ink);
+  background: var(--sel-bg);
+  color: var(--sel-ink);
 }
 
 .view-tab .ic {
@@ -136,8 +136,6 @@
   color: var(--tab-on-ink);
   font-size: 10.5px;
   font-weight: 700;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
 }
 
 /* ── Toolbar controls ───────────────────────────────────────────────────── */
@@ -185,8 +183,8 @@
 }
 
 .due-day-input.is-on {
-  background: var(--tab-on-bg);
-  color: var(--tab-on-ink);
+  background: var(--sel-bg);
+  color: var(--sel-ink);
 }
 
 .due-day-input:focus-visible {
@@ -322,11 +320,31 @@
   padding: 7px 12px;
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
-  background: var(--accent);
-  color: var(--on-accent);
+  /* The mockup's filled button: the button blue, white text, both themes. */
+  background: var(--btn-accent);
+  color: var(--on-btn-accent);
   font-size: 12px;
   font-weight: 700;
   white-space: nowrap;
+}
+
+/* A small .btn keeps the mockup's ordinary button (blue text, grey edge);
+   only a primary one is filled, and a danger one stays red. */
+.btn.btn-sm {
+  background: var(--surface);
+  border-color: var(--border-strong);
+  color: var(--accent);
+  font-weight: 400;
+}
+.btn.btn-sm:hover:not(:disabled) { background: var(--chip); }
+.btn.btn-sm.btn-primary {
+  background: var(--btn-accent);
+  border-color: transparent;
+  color: var(--on-btn-accent);
+}
+.btn.btn-sm.btn-danger {
+  border-color: var(--danger-border);
+  color: var(--danger);
 }
 
 .btn-sm:disabled {
@@ -457,8 +475,6 @@
 .pop-title {
   font-size: 11px;
   font-weight: 700;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
   color: var(--ink-3);
 }
 
@@ -525,8 +541,6 @@
   padding: 6px 6px 3px;
   font-size: 10px;
   font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
   color: var(--ink-3);
 }
 

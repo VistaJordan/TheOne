@@ -138,3 +138,42 @@
   --map-center:#e6eaef;  --map-ring:#5eaef5;  --map-halo:#18202a;
   --map-blacklist:#6b7280;
 }
+
+/* ── The mockup's component colours (Elise, 2026-11-30) ──────────────────────
+   Taken from the calmer-layout mockup, day and night:
+   --brand-*    the OBI mark and wordmark in the top bar
+   --nav-on-*   the current page's tab (light, ink unchanged; blue underline)
+   --sel-*      a chosen view or segment (a filled navy chip, white text)
+   --row-hover  a table row under the pointer
+   --avatar-*   the initials button
+   --tone-*     status pills by stage (lib/statusTone.ts): soft fill, dark ink */
+:root[data-theme="day"] {
+  --brand-mark:#032d60; --brand-word:#032d60;
+  --nav-on-bg:#f8fbff;  --nav-on-ink:#181818;
+  --sel-bg:#032d60;     --sel-ink:#ffffff;
+  --row-hover:#f8fbff;
+  --avatar-bg:#e5e5e5;  --avatar-ink:#3e3e3c;
+  --tone-open-bg:#e5e5e5;     --tone-open-ink:#181818;
+  --tone-quote-bg:#fe9339;    --tone-quote-ink:#181818;
+  --tone-approval-bg:#ead9ff; --tone-approval-ink:#401075;
+  --tone-sched-bg:#d9f2e2;    --tone-sched-ink:#194e31;
+  --tone-site-bg:#cfe3fb;     --tone-site-ink:#014486;
+  --tone-parts-bg:#fef1cd;    --tone-parts-ink:#5f3200;
+  --tone-done-bg:#d9f2e2;     --tone-done-ink:#194e31;
+  --tone-off-bg:#f3f3f3;      --tone-off-ink:#444444;
+}
+:root[data-theme="night"] {
+  --brand-mark:#1d4f8a; --brand-word:#cfe3fb;
+  --nav-on-bg:#1b2a3d;  --nav-on-ink:#e6eaef;
+  --sel-bg:#1d4f8a;     --sel-ink:#ffffff;
+  --row-hover:#1b2a3d;
+  --avatar-bg:#2b3643;  --avatar-ink:#d0d6dd;
+  --tone-open-bg:#2b3643;     --tone-open-ink:#e6eaef;
+  --tone-quote-bg:#fe9339;    --tone-quote-ink:#181818;
+  --tone-approval-bg:#2c1f45; --tone-approval-ink:#d2b6ff;
+  --tone-sched-bg:#143323;    --tone-sched-ink:#8fdcab;
+  --tone-site-bg:#16324f;     --tone-site-ink:#a8d1fa;
+  --tone-parts-bg:#3a2e10;    --tone-parts-ink:#f5cf7a;
+  --tone-done-bg:#143323;     --tone-done-ink:#8fdcab;
+  --tone-off-bg:#222c38;      --tone-off-ink:#b4bdc8;
+}

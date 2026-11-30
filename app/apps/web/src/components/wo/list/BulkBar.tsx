@@ -17,6 +17,7 @@ import { StatusCircle } from '../../StatusCircle';
 import { bucketStatuses, useStatusGroups } from '../../../lib/statusGroups';
 import { Popover } from './Popover';
 import { FieldPicker } from './FieldPicker';
+import { statusToneSolid } from '../../../lib/statusTone';
 import { ADDRESS_ZIP_KEY, numericInputValue, zipInputValue } from '@theone/shared';
 
 interface BulkBarProps {
@@ -314,7 +315,7 @@ function BulkStatusMenu({
                     close();
                   }}
                 >
-                  <StatusCircle group={b.code} color={s.color} fraction={s.fraction} size={16} />
+                  <StatusCircle group={b.code} color={statusToneSolid(s.name, b.code)} fraction={s.fraction} size={16} />
                   <span className="status-menu-name">{s.name}</span>
                 </button>
               ))}

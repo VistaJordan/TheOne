@@ -105,6 +105,7 @@ import { useInvalidateObligations } from '../hooks/useObligations';
 import { QuoteDocument, QuotePdfButton } from './QuotePrintPage';
 import { usePrintTemplate } from './DocPrintPages';
 import { QUIET_MUTATION } from '../lib/queryClient';
+import { statusToneSolid } from '../lib/statusTone';
 
 /** How long the form sits still before the draft is flushed (§3.9 autosave). */
 const AUTOSAVE_MS = 900;
@@ -1075,7 +1076,7 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
             {currentRound > 1 && <span className="chip chip-sm chip-outline">Round {currentRound}</span>}
             {wo && (
               <span className="chip chip-sm chip-outline" title="Work-order status">
-                <span className="pill-dot" aria-hidden="true" style={{ background: wo.status.color }} />
+                <span className="pill-dot" aria-hidden="true" style={{ background: statusToneSolid(wo.status.name, wo.status.group) }} />
                 {wo.status.name}
               </span>
             )}

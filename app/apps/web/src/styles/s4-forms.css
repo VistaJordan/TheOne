@@ -219,8 +219,6 @@ button.chip { cursor: pointer; }
   font-family: var(--th-font);
   font-size: 10px;
   font-weight: 700;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
   color: var(--ink-3);
 }
 

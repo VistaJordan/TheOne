@@ -4408,6 +4408,20 @@ curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:5174/api/work-orders   #
   `OKnobScrollbar`): scrollbars are the browser's own, thin, in
   `--border-strong` (the `data-oknob-own` attributes left in the tree do
   nothing).
+- **The mockup's component colours** (Elise, 2026-11-30, "the colours of
+  everything"): tokens at the foot of `theme/tokens.css` (`--brand-*`,
+  `--nav-on-*`, `--sel-*`, `--row-hover`, `--avatar-*`, `--tone-*`). The top
+  bar's logo is the mockup's mark (OBI on a navy square + "obi"); the current
+  page tab is near-white with an underline; a chosen segment or view is a
+  filled navy chip (`.seg-btn.is-on`, `.view-tab.is-on`), except the work
+  order's own tabs, which underline; buttons are blue text with a grey edge,
+  only primaries filled; card titles and table headings are sentence case in
+  dark ink (no all-capitals text outside the printed quote, the docs page and
+  the sign-off form; `::first-letter` capitalisation of status names stays).
+  **Status pills take their stage's colour** (`lib/statusTone.ts`, classes
+  `.pill.tone-*`; the status circles and dots use `TONE_SOLID`), so the
+  colour picker in Admin › Custom fields › Statuses no longer changes the
+  pill (`tests/status-tone.test.ts`).
 - **The logo is OBI** (the rebrand from "The One"): `components/ObiLogo.tsx`, an
   `<svg>` whose viewBox frames the hologram art in `public/brand/OBI-hologram-*-transparent.svg`
   (light by day, dark at night; paths in `lib/brand.ts`), sized by CSS — `.signin-logo`

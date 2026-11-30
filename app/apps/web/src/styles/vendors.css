@@ -224,8 +224,6 @@ details.tmap-filter[open] > summary::after { content: '▴'; }
   padding: 8px 10px;
   text-align: left;
   font: 600 var(--th-size) var(--th-font), sans-serif;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
   color: var(--ink-3);
   background: var(--thead-bg);
   border-bottom: 1px solid var(--border);

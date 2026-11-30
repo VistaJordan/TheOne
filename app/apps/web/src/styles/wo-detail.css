@@ -75,11 +75,10 @@ textarea {
   min-width: 0;
   margin: 0;
   font-family: var(--th-font);
-  font-size: 12px;
+  /* The mockup's card heading: sentence case, dark ink. */
+  font-size: 15px;
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--ink-2);
+  color: var(--ink);
 }
 
 .card-meta {
@@ -92,8 +91,6 @@ textarea {
   font-family: var(--th-font);
   font-size: var(--th-size);
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
   color: var(--ink-3);
 }
 
@@ -183,8 +180,6 @@ a.chip-folder:hover { border-color: var(--accent); color: var(--accent-text); }
   font-family: var(--th-font);
   font-size: 9.5px;
   font-weight: 700;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
   color: var(--ink-3);
   line-height: 1.2;
 }
@@ -249,9 +244,10 @@ a.chip-folder:hover { border-color: var(--accent); color: var(--accent-text); }
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-strong);
   background: var(--surface);
-  color: var(--ink);
-  font-size: 12.5px;
-  font-weight: 600;
+  /* The mockup's button: blue text on the surface, grey edge, plain weight. */
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 400;
   white-space: nowrap;
   text-decoration: none;
   transition: background 0.12s, border-color 0.12s, color 0.12s;
@@ -387,8 +383,6 @@ a.chip-folder:hover { border-color: var(--accent); color: var(--accent-text); }
   font-family: var(--th-font);
   font-size: 10px;
   font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
   color: var(--ink-2);
 }
 
@@ -458,8 +452,6 @@ a.chip-folder:hover { border-color: var(--accent); color: var(--accent-text); }
   font-family: var(--th-font);
   font-size: 10px;
   font-weight: 700;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
   color: var(--ink-3);
 }
 
@@ -576,8 +568,6 @@ a.chip-folder:hover { border-color: var(--accent); color: var(--accent-text); }
   font-family: var(--th-font);
   font-size: 9.5px;
   font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
   color: var(--ink-3);
   border: 1px dashed var(--border-strong);
   border-radius: var(--pill-radius);
@@ -646,6 +636,14 @@ a.chip-folder:hover { border-color: var(--accent); color: var(--accent-text); }
 }
 
 .tabs .seg-btn { flex: none; }
+/* The work order's tabs read as the mockup's: the open one underlined in
+   blue and bold, not a filled chip. */
+.tabs .seg-btn.is-on {
+  background: transparent;
+  color: var(--ink);
+  font-weight: 700;
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
 
 /* 2026-11-19 (Elise): the tab strip with a slot beside it (after All fields)
    where the open tab may show a status — the Quote tab's "Draft saved" chip. */
@@ -790,8 +788,6 @@ a.chip-folder:hover { border-color: var(--accent); color: var(--accent-text); }
   border-radius: var(--pill-radius);
   font-size: 10px;
   font-weight: 700;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
   font-family: var(--th-font);
   background: var(--chip);
   color: var(--ink-2);
@@ -985,8 +981,6 @@ a.chip-folder:hover { border-color: var(--accent); color: var(--accent-text); }
   font-family: var(--th-font);
   font-size: var(--th-size);
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
   color: var(--ink-3);
   margin-bottom: 9px;
 }
@@ -1018,8 +1012,6 @@ a.chip-folder:hover { border-color: var(--accent); color: var(--accent-text); }
   font-family: var(--th-font);
   font-size: 9.5px;
   font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
   background: rgba(3, 6, 9, 0.72);
   color: #f2f5f8;
 }
@@ -1287,10 +1279,8 @@ a.chip-folder:hover { border-color: var(--accent); color: var(--accent-text); }
 .fin-col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .fin-col > .card { margin-top: 0; }
 
-/* Blue titles, matching the All-fields section cards. */
-/* Every tab card's title wears the accent — scoped to the detail tabs
-   (.wo-grid) so the quote builder, admin and payment pages keep theirs. */
-.wo-grid .card > .card-head > .card-title { color: var(--accent-text); }
+/* The mockup's card titles are dark ink everywhere, the work order's tabs
+   included (they were blue until 2026-11-30). */
 
 @media (max-width: 1100px) {
   .fin-grid {
@@ -1313,8 +1303,6 @@ a.chip-folder:hover { border-color: var(--accent); color: var(--accent-text); }
   margin: 0 0 10px;
   font-size: 13px;
   font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
   color: var(--ink-3);
 }
 
@@ -1528,8 +1516,6 @@ a.chip-folder:hover { border-color: var(--accent); color: var(--accent-text); }
   font-family: var(--th-font);
   font-size: 10.5px;
   font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
   color: var(--ink-3);
 }
 .cv-sum-v {
@@ -1591,8 +1577,6 @@ a.chip-folder:hover { border-color: var(--accent); color: var(--accent-text); }
   font-family: var(--th-font);
   font-size: 11.5px;
   font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
   color: var(--ink-3);
 }
 .cv-type { font-size: 13.5px; font-weight: 700; color: var(--ink); }
@@ -1613,8 +1597,6 @@ a.chip-folder:hover { border-color: var(--accent); color: var(--accent-text); }
   font-family: var(--th-font);
   font-size: 10.5px;
   font-weight: 700;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
   color: var(--ink-3);
 }
 .cv-v { font-size: 13px; font-weight: 600; color: var(--ink); }
@@ -2234,8 +2216,6 @@ a.chip-folder:hover { border-color: var(--accent); color: var(--accent-text); }
   font-family: var(--font-ui);
   font-size: 12.5px;
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.07em;
   color: var(--accent-text);
   border-bottom: 1px solid var(--row-border);
 }
@@ -2557,8 +2537,6 @@ a.chip-folder:hover { border-color: var(--accent); color: var(--accent-text); }
   margin-left: 6px;
   font-size: 10.5px;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
   color: var(--ink-3);
 }
 
@@ -2637,8 +2615,6 @@ a.chip-folder:hover { border-color: var(--accent); color: var(--accent-text); }
 .af > span {
   font-size: 10.5px;
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
   color: var(--ink-3);
 }
 
@@ -2953,7 +2929,7 @@ a.photo-img.is-real img {
   background: var(--chip);
 }
 .inv-meta div { min-width: 0; }
-.inv-meta dt { font-size: 10px; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-3); }
+.inv-meta dt { font-size: 10px;color: var(--ink-3); }
 .inv-meta dd { margin: 0; font-size: 12px; color: var(--ink); overflow-wrap: anywhere; }
 
 /* 0053 · a billing proposal: what the contract worked out on completion,

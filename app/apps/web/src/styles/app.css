@@ -74,8 +74,6 @@ input {
   font-family: var(--font-ui);
   font-weight: 700;
   font-size: 11px;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
   padding: 4px 10px;
   border-radius: 999px;
   background: var(--tab-on-bg);
@@ -106,13 +104,28 @@ input {
   flex: none;
   display: flex;
   align-items: center;
+  gap: 8px;
   width: 190px;
   border-radius: var(--radius-sm);
+  text-decoration: none;
 }
-.topbar-brand img {
-  display: block;
-  width: 152px;
-  height: auto;
+/* The mockup's mark: OBI on a navy square, then the name. */
+.topbar-brand-mark {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 6px;
+  background: var(--brand-mark);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+}
+.topbar-brand-word {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--brand-word);
 }
 .topbar-brand:focus-visible {
   outline: 2px solid var(--accent);
@@ -165,14 +178,14 @@ input {
   width: 32px;
   height: 32px;
   border-radius: 50%;
-  border: 1px solid var(--topbar-line);
-  background: var(--chip);
-  color: var(--topbar-ink);
+  border: 1px solid transparent;
+  background: var(--avatar-bg);
+  color: var(--avatar-ink);
   font-size: 12px;
   font-weight: 700;
   cursor: pointer;
 }
-.topbar-avatar:hover { background: var(--topbar-hover); }
+.topbar-avatar:hover { filter: brightness(0.96); }
 .topbar-avatar.is-impersonating { border-color: var(--warn-solid); }
 .topbar-avatar:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
@@ -215,8 +228,8 @@ input {
 }
 .tnav-item.is-active {
   border-bottom-color: var(--accent);
-  background: var(--side-active-bg);
-  color: var(--side-active-ink);
+  background: var(--nav-on-bg);
+  color: var(--nav-on-ink);
   font-weight: 600;
 }
 .tnav-item:focus-visible,
@@ -237,10 +250,6 @@ input {
   font-weight: 600;
   line-height: 18px;
   text-align: center;
-}
-.tnav-item.is-active .tnav-badge {
-  background: var(--accent);
-  color: var(--on-accent);
 }
 
 .tnav-v2 {
@@ -294,8 +303,8 @@ input {
 }
 .tnav-menu-item:hover { background: var(--topbar-hover); color: var(--ink); }
 .tnav-menu-item.is-active {
-  background: var(--side-active-bg);
-  color: var(--side-active-ink);
+  background: var(--nav-on-bg);
+  color: var(--nav-on-ink);
   font-weight: 600;
   box-shadow: inset 3px 0 0 var(--accent);
 }
@@ -324,14 +333,14 @@ input {
   padding-left: 4px;
   border-left: 1px solid var(--row-border);
   border-bottom: 3px solid var(--accent);
-  background: var(--side-active-bg);
+  background: var(--nav-on-bg);
 }
 .tnav-record-label {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   padding: 0 6px 0 8px;
-  color: var(--side-active-ink);
+  color: var(--nav-on-ink);
   font-size: 13px;
   font-weight: 600;
   white-space: nowrap;
@@ -385,7 +394,7 @@ input {
   padding: 0 10px 0 12px;
   border-radius: var(--radius-sm);
   background: var(--topbar-field);
-  border: 1px solid var(--topbar-line);
+  border: 1px solid var(--border-strong);
   transition: border-color 0.12s, box-shadow 0.12s;
 }
 
@@ -466,8 +475,6 @@ input {
   font-family: var(--th-font);
   font-size: var(--th-size);
   font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
   color: var(--ink-3);
 }
 
@@ -890,8 +897,6 @@ input {
   font-size: 11.5px;
   font-weight: 600;
   color: var(--ink-2);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
 }
 
 .kpi .kv {
@@ -1053,8 +1058,6 @@ a.bd-row:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; 
   font-size: 10.5px;
   font-weight: 700;
   color: var(--ink-3);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
 }
 .dash-ed-word { font-size: 11.5px; color: var(--ink-3); }
 .dash-ed-op,
@@ -1115,8 +1118,9 @@ a.bd-row:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; 
 }
 
 .seg-btn.is-on {
-  background: var(--tab-on-bg);
-  color: var(--tab-on-ink);
+  /* The mockup's chosen chip: filled navy, white text. */
+  background: var(--sel-bg);
+  color: var(--sel-ink);
 }
 
 /* A group the saved view is defined by: on, and not a toggle. */
@@ -1153,13 +1157,12 @@ a.bd-row:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; 
   top: 0;
   z-index: 1;
   background: var(--thead-bg);
-  color: var(--ink-3);
+  /* The mockup's table heading: sentence case, grey ink. */
+  color: var(--ink-2);
   font-family: var(--th-font);
-  font-size: var(--th-size);
-  font-weight: 700;
+  font-size: 12px;
+  font-weight: 600;
   text-align: left;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
   padding: 10px 14px;
   border-bottom: 1px solid var(--border);
   white-space: nowrap;
@@ -1177,7 +1180,7 @@ a.bd-row:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; 
 }
 
 .ct tbody tr:hover td {
-  background: var(--chip);
+  background: var(--row-hover);
 }
 
 /* rows navigate to /work-orders/:woNumber (the WO # cell is the real link) */
@@ -1262,8 +1265,19 @@ a.bd-row:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; 
   /* A pastel of the status's own hex (--pill, from the DB — the same color the
      status-menu circles draw), strong enough that yellow reads yellow. */
   background: color-mix(in srgb, var(--pill) 26%, var(--surface));
-  border: 1px solid color-mix(in srgb, var(--pill) 46%, transparent);
+  /* The mockup's pills have no edge. */
+  border: 1px solid transparent;
 }
+
+/* A status pill in its stage's colour (StatusPill.tsx, lib/statusTone.ts). */
+:root[data-theme] .pill.tone-open { background: var(--tone-open-bg); color: var(--tone-open-ink); }
+:root[data-theme] .pill.tone-quote { background: var(--tone-quote-bg); color: var(--tone-quote-ink); }
+:root[data-theme] .pill.tone-approval { background: var(--tone-approval-bg); color: var(--tone-approval-ink); }
+:root[data-theme] .pill.tone-sched { background: var(--tone-sched-bg); color: var(--tone-sched-ink); }
+:root[data-theme] .pill.tone-site { background: var(--tone-site-bg); color: var(--tone-site-ink); }
+:root[data-theme] .pill.tone-parts { background: var(--tone-parts-bg); color: var(--tone-parts-ink); }
+:root[data-theme] .pill.tone-done { background: var(--tone-done-bg); color: var(--tone-done-ink); }
+:root[data-theme] .pill.tone-off { background: var(--tone-off-bg); color: var(--tone-off-ink); }
 
 .pill-label {
   overflow: hidden;
@@ -1415,8 +1429,6 @@ a.bd-row:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; 
   font-family: var(--font-ui);
   font-size: 10.5px;
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
   color: var(--ink-3);
 }
 
@@ -1486,8 +1498,6 @@ a.bd-row:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; 
   font-family: var(--font-ui);
   font-size: 10px;
   font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
 }
 
 .status-menu-item.is-ecotrak-refused .status-menu-name {
@@ -1524,9 +1534,6 @@ a.bd-row:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; 
   .topbar-brand {
     width: auto;
   }
-  .topbar-brand img {
-    width: 110px;
-  }
   .topbar-actor-select {
     max-width: 150px;
   }
@@ -1547,8 +1554,6 @@ a.bd-row:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; 
   border-radius: 999px;
   font-size: 10.5px;
   font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
   line-height: 1.5;
   color: var(--danger);
   background: var(--danger-bg);
@@ -1591,8 +1596,6 @@ a.bd-row:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; 
   border-radius: 999px;
   font-size: 10.5px;
   font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
   line-height: 1.5;
   color: var(--warn);
   background: var(--warn-bg);
@@ -1902,7 +1905,7 @@ a.dash-widget-total:hover strong { color: var(--accent-text); }
 
 /* 0073 · the two ends of a "time between" span in the card editor */
 .dash-leg { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 6px 10px; align-items: center; }
-.dash-leg-name { font-size: 11.5px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-3); }
+.dash-leg-name { font-size: 11.5px; font-weight: 600;color: var(--ink-3); }
 .dash-leg-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; min-width: 0; }
 .dash-leg-row .fld { flex: 1 1 150px; min-width: 0; }
 .dash-leg-row .fld.is-kind { flex: 0 1 170px; }

@@ -1,5 +1,6 @@
 import type { CSSProperties, ReactNode } from 'react';
 import type { StatusRef } from '@theone/shared';
+import { statusTone } from '../lib/statusTone';
 
 /** Static 3-entry override map (keyed by lower-cased hex) for the three
     day-theme colors whose base formula falls below 4.5:1 (SPRINT1-SPEC §6). */
@@ -23,7 +24,7 @@ export function pillStyle(color: string): PillVars {
 }
 
 interface StatusPillProps {
-  status: Pick<StatusRef, 'name' | 'color'>;
+  status: Pick<StatusRef, 'name' | 'color'> & { group?: string | null };
   onClick?: () => void;
   /** Node before the label — the detail header passes the comp's .pill-dot. */
   leading?: ReactNode;
@@ -31,9 +32,10 @@ interface StatusPillProps {
   className?: string;
 }
 
-/** Renders a status by its real hex color via color-mix tints (styles/app.css). */
+/** Renders a status in its stage's soft colour (lib/statusTone.ts, the
+    `--tone-*` tokens): the mockup's colours, not the status's own hex. */
 export function StatusPill({ status, onClick, leading, trailing, className }: StatusPillProps) {
-  const cls = ['pill', onClick ? 'pill-button' : '', className].filter(Boolean).join(' ');
+  const cls = ['pill', `tone-${statusTone(status.name, status.group)}`, onClick ? 'pill-button' : '', className].filter(Boolean).join(' ');
   const content = (
     <>
       {leading}
@@ -43,13 +45,13 @@ export function StatusPill({ status, onClick, leading, trailing, className }: St
   );
   if (onClick) {
     return (
-      <button type="button" className={cls} style={pillStyle(status.color)} onClick={onClick}>
+      <button type="button" className={cls} onClick={onClick}>
         {content}
       </button>
     );
   }
   return (
-    <span className={cls} style={pillStyle(status.color)}>
+    <span className={cls}>
       {content}
     </span>
   );

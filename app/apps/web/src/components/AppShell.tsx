@@ -4,7 +4,6 @@ import { Link, useLocation } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { ASSISTANT_PERM_KEY, INTAKE_PERM_KEY, PAYMENTS_PAGE_PERM_KEY, PULSE_PERM_KEY, QUOTES_PAGE_PERM_KEY, adminPermKey } from '@theone/shared';
 import { getApprovalCounts, getNoticeCount, listIntakeDrafts } from '../api/client';
-import { OBI_HEADER_LOGO, OBI_HEADER_LOGO_SRCSET } from '../lib/brand';
 import { ThemeToggle } from '../theme/ThemeToggle';
 import { Icon, IconSprite } from './Icon';
 import type { IconName } from './Icon';
@@ -380,7 +379,8 @@ export function AppShell({ children, total, breadcrumb, active = 'Work Orders', 
       <header className="topbar" ref={barRef}>
         <div className="topbar-row">
           <Link to="/" className="topbar-brand" aria-label="OBI, Work Orders">
-            <img className="topbar-brand-full" src={OBI_HEADER_LOGO} srcSet={OBI_HEADER_LOGO_SRCSET} width={190} height={41} alt="OBI" />
+            <span className="topbar-brand-mark" aria-hidden="true">OBI</span>
+            <span className="topbar-brand-word" aria-hidden="true">obi</span>
           </Link>
           {/* 0072 · the search looks up work orders, quotes and people; with
               none of the three there is nothing for it to find. */}
