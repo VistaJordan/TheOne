@@ -25,6 +25,13 @@ export const CLIENT_NOT_ON_FILE_CODE = 'CLIENT_NOT_ON_FILE';
 /** `details.code` when a CSV import names clients that are not on file. */
 export const IMPORT_UNKNOWN_CLIENT_CODE = 'IMPORT_UNKNOWN_CLIENT';
 
+/** A CSV import row that names a client with no record: the row is left out
+    with this reason and the rest of the file imports (2026-11-30, Elise —
+    the whole file used to be refused with IMPORT_UNKNOWN_CLIENT). */
+export function importUnknownClientMessage(name: string): string {
+  return `Client "${name}" is not on file — add it under Clients, or correct the spelling`;
+}
+
 /** The join key every client match uses (0062): case and outer spaces. */
 export function clientKey(name: string | null | undefined): string {
   return String(name ?? '').trim().toLowerCase();

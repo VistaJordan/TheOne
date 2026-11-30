@@ -42,7 +42,7 @@ import {
   permAllows,
   VALIDATION_CODE,
   CLIENT_FIELD_KEY,
-  IMPORT_UNKNOWN_CLIENT_CODE,
+  importUnknownClientMessage,
   ASSIGNEE_DISABLED_CODE,
   ASSIGNEE_FIELD_KEY,
   COMPLETION_ASSIGNEE_KEY,
@@ -55,6 +55,13 @@ import {
   notARealDateMessage,
   dateOrderProblem,
   DUE_DATE_KEY,
+  cleanImportCell,
+  importListCell,
+  looseKey,
+  matchImportOption,
+  parseImportDate,
+  resolveImportStatus,
+  WO_DESCRIPTION_KEY,
 } from '@theone/shared';
 
 /** `$1, $2, …` for a list of values — the id sets below are bound as ordinary scalars. */
@@ -726,15 +733,60 @@ function cleanNumber(v: string): number | null {
 }
 
 function cleanDate(v: string): string | null {
-  const s = v.trim();
-  let out: string | null = null;
-  if (/^\d{4}-\d{2}-\d{2}/.test(s)) out = s.slice(0, 10);
-  // Accept the M/D/YYYY a spreadsheet export produces.
-  const m = /^(\d{1,2})[/-](\d{1,2})[/-](\d{4})/.exec(s);
-  if (!out && m) out = `${m[3]}-${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}`;
-  // A day the calendar lacks (2/30/2026) is not a date: Postgres would refuse
-  // it at the write and fail the whole file (Elise, 2026-11-25).
+  // ISO, the M/D/YYYY a spreadsheet writes, or ClickUp's "Monday, November
+  // 30th 2026, 3:56 am -08:00" (2026-11-30). A day the calendar lacks
+  // (2/30/2026) is not a date: Postgres would refuse it at the write and fail
+  // the whole file (Elise, 2026-11-25) — parseImportDate answers null for it.
+  const out = parseImportDate(v)?.date ?? null;
   return out && isRealCalendarDate(out) ? out : null;
+}
+
+/** The custom fields as the import reads a cell into them. */
+interface ImportFieldDef {
+  key: string;
+  label: string;
+  type: string;
+  subtype?: string;
+  options?: { value: string; label: string }[];
+}
+
+/** A file read the way an export writes it (2026-11-30): ClickUp's empty
+    markers made empty, people cells unbracketed, dates in any export shape
+    turned into what the field stores, dropdown cells in the option's own
+    spelling. A date cell that names no day is reported on the row. Pure. */
+export function normalizeImportRow(
+  row: ImportRow,
+  defs: ReadonlyMap<string, ImportFieldDef>,
+): { row: ImportRow; problem: string | null } {
+  const out: ImportRow = {};
+  let problem: string | null = null;
+  for (const [key, value] of Object.entries(row)) {
+    let v = cleanImportCell(value);
+    const def = defs.get(key);
+    if (v && def) {
+      if (def.subtype === 'users' || key === ASSIGNEE_FIELD_KEY) v = importListCell(v);
+      if (def.type === 'date' || def.type === 'datetime') {
+        const d = parseImportDate(v);
+        if (!d) {
+          problem ??= `"${def.label}" is not a date: ${v}`;
+        } else {
+          v = def.type === 'datetime' && d.time ? `${d.date}T${d.time}` : d.date;
+        }
+      } else if (def.type === 'boolean') {
+        const b = v.toLowerCase();
+        if (['true', 'yes', '1', 'checked', 'x'].includes(b)) v = 'true';
+        else if (['false', 'no', '0', 'unchecked'].includes(b)) v = 'false';
+      } else if (def.options?.length) {
+        const hit = matchImportOption(
+          v,
+          def.options.map((o) => o.value),
+        );
+        if (hit) v = hit;
+      }
+    }
+    out[key] = v;
+  }
+  return { row: out, problem };
 }
 
 /** The bag an import writes: the file's keys over what the row holds, with
@@ -863,6 +915,17 @@ export async function importWorkOrders(
     customDefs.filter((f) => f.type === 'date' || f.type === 'datetime').map((f) => [f.key, f.label]),
   );
 
+  // 2026-11-30: every cell read the way an export writes it (ClickUp's "-",
+  // "[names]", long dates, dropdown spellings) before anything checks it, so
+  // the client, assignee and date rules below see what will be stored.
+  const defsByKey = new Map<string, ImportFieldDef>(customDefs.map((f) => [f.key, f]));
+  const rowProblems: (string | null)[] = [];
+  rows = rows.map((r) => {
+    const n = normalizeImportRow(r, defsByKey);
+    rowProblems.push(n.problem);
+    return n.row;
+  });
+
   const numbers = rows
     .map((r) => (r.wo_number ?? '').toString().trim())
     .filter((n) => n.length > 0);
@@ -908,30 +971,26 @@ export async function importWorkOrders(
   // Matching cells are rewritten in the record's own spelling.
   {
     const records = await clientRecordNames();
-    const unknownRows: string[] = [];
-    const unknownNames = new Set<string>();
     rows = rows.map((r, i) => {
       const out: ImportRow = { ...r };
       for (const col of ['client', `fields.${CLIENT_FIELD_KEY}`]) {
         const cell = (r[col] ?? '').toString().trim();
         if (!cell) continue;
-        const hit = matchClientRecord(cell, records);
+        // Case first (the 0062 join); then spaces and punctuation too, so an
+        // export's "SunHoldings" finds "Sun Holdings" — an import only.
+        const hit =
+          matchClientRecord(cell, records) ??
+          records.find((rec) => rec.is_active && looseKey(rec.name) === looseKey(cell))?.name ??
+          null;
         if (hit) out[col] = hit;
         else {
-          unknownNames.add(cell);
-          unknownRows.push(importRowName(r, i));
+          // 2026-11-30 (Elise): the row is left out with the reason, the rest
+          // of the file still imports — it used to refuse the whole file.
+          rowProblems[i] ??= importUnknownClientMessage(cell);
         }
       }
       return out;
     });
-    if (unknownRows.length > 0) {
-      const names = [...unknownNames];
-      throw new ApiError(
-        'BAD_REQUEST',
-        `Some rows name a client that is not on file (${names.slice(0, 5).join(', ')}${names.length > 5 ? ', …' : ''}) — add the client under Clients first, or correct the spelling`,
-        { code: IMPORT_UNKNOWN_CLIENT_CODE, wo_numbers: [...new Set(unknownRows)], clients: names },
-      );
-    }
   }
 
   // A file never assigns a work order to a disabled account: refused whole,
@@ -1018,6 +1077,11 @@ export async function importWorkOrders(
     }
     seenNumbers.add(woNumber);
 
+    if (rowProblems[i]) {
+      results.push({ row: rowNo, wo_number: woNumber, action: 'error', message: rowProblems[i]! });
+      return;
+    }
+
     // Status by name. Without one, a create starts in the first open status and
     // an update keeps the status it has — a file that lists only NTEs must not
     // quietly reopen every work order it touches.
@@ -1026,13 +1090,16 @@ export async function importWorkOrders(
       : defaultStatus;
     const statusName = (row.status ?? '').toString().trim();
     if (statusName) {
-      const found = statusByName.get(statusName.toLowerCase());
+      // Our name, or ClickUp's spelling of it ("assessment ongoing" = On Site
+      // (Assessment)) — resolveImportStatus in shared woImport.ts.
+      const ours = resolveImportStatus(statusName, statuses.rows.map((s) => s.name));
+      const found = ours ? statusByName.get(ours.toLowerCase()) : undefined;
       if (!found) {
         results.push({
           row: rowNo,
           wo_number: woNumber,
           action: 'error',
-          message: `Unknown status "${statusName}"`,
+          message: `Unknown status "${statusName}" — OBI has no such status; change it in the file, or leave the Status column out (a new work order starts in Open)`,
         });
         return;
       }
@@ -1099,7 +1166,21 @@ export async function importWorkOrders(
     // A create needs something to call the work order. An update does not —
     // the row it is updating already has a title.
     if (!match && !cols.title) {
-      const fallback = (cols.description ?? '').toString().split('\n')[0].trim();
+      // 2026-11-30: an export rarely has a title column (ClickUp's task name
+      // is the client's number), so a new row is named the way the intake
+      // names one: the description's first line, else the WO Description
+      // field's, else the client's WO #, else the WO #.
+      const firstLine = (v: unknown) =>
+        (v ?? '')
+          .toString()
+          .split('\n')
+          .map((l) => l.trim())
+          .find((l) => l.length > 0) ?? '';
+      const fallback =
+        firstLine(cols.description) ||
+        firstLine(fields[WO_DESCRIPTION_KEY]) ||
+        firstLine(cols.ext_name) ||
+        woNumber;
       if (!fallback) {
         results.push({
           row: rowNo,

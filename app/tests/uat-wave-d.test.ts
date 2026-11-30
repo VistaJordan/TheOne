@@ -65,7 +65,7 @@ describe('#11 — the Client is a client record', () => {
     expect(read('apps', 'api', 'src', 'services', 'woFieldValues.ts')).toContain('await checkFieldValue(f, coerceValue(f, raw))');
     const bulk = read('apps', 'api', 'src', 'services', 'woBulk.ts');
     expect(bulk).toContain("canonicalClient(patch.client, 'client')");
-    expect(bulk).toContain('IMPORT_UNKNOWN_CLIENT_CODE');
+    expect(bulk).toContain('rowProblems[i] ??= importUnknownClientMessage(cell)');
     expect(read('apps', 'api', 'src', 'services', 'woCreate.ts')).toContain('validateBagValues(bag)');
     expect(read('apps', 'api', 'src', 'services', 'intake.ts')).toContain('validateBagValues(typed)');
     expect(read('apps', 'api', 'src', 'services', 'plannedMaintenance.ts')).toContain("canonicalClient(input.client ?? null, 'client')");
