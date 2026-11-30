@@ -174,6 +174,23 @@ export const CLICKUP_OPTION_ALIASES: Record<string, Record<string, string>> = {
   },
 };
 
+/** The client record a ClickUp spelling stands for, read backwards from the
+    sync's own alias table (record name → ClickUp's "22. FM" option): an
+    export's "7-Eleven" is our "7-11", "GreenThumbIndustries" our "Green
+    Thumb". One list for both directions, so the two cannot drift. */
+export function clickUpClientAlias(
+  cell: string,
+  records: readonly { name: string; is_active: boolean }[],
+): string | null {
+  const aliases = CLICKUP_OPTION_ALIASES[matchName('22. FM')] ?? {};
+  const want = matchName(cell);
+  const hit = records.find((rec) => {
+    const alias = aliases[matchName(rec.name)];
+    return rec.is_active && alias !== undefined && matchName(alias) === want;
+  });
+  return hit ? hit.name : null;
+}
+
 /** `findOption`, after the alias table for that field. */
 export function findOptionFor<O extends { name?: string; label?: string }>(fieldName: string, options: O[], value: string): O | undefined {
   const alias = CLICKUP_OPTION_ALIASES[matchName(fieldName)]?.[matchName(value)];
