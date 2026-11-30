@@ -2751,6 +2751,11 @@ export function discardIntakeDraft(id: string): Promise<{ item: IntakeDraft }> {
   return request(`/intake/drafts/${encodeURIComponent(id)}/discard`, { method: 'POST' });
 }
 
+/** POST /api/intake/drafts/discard — several drafts at once; each is logged on its own. */
+export function discardIntakeDrafts(ids: string[]): Promise<{ discarded: string[]; skipped: { id: string; reason: string }[] }> {
+  return request('/intake/drafts/discard', { method: 'POST', body: JSON.stringify({ ids }) });
+}
+
 export function createVisit(idOrNumber: string, input: VisitInput): Promise<WoVisitResponse> {
   return request(`/work-orders/${encodeURIComponent(idOrNumber)}/visits`, {
     method: 'POST',

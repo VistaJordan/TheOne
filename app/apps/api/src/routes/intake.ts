@@ -6,6 +6,7 @@
 //   PATCH  /intake/drafts/:id         save what was typed (intake:edit)
 //   POST   /intake/drafts/:id/submit  every field + assignee → a work order (intake:edit)
 //   POST   /intake/drafts/:id/discard mark it discarded, never deleted (intake:edit)
+//   POST   /intake/drafts/discard     several at once, {ids} (intake:edit)
 //
 // The permission checks live in the service (requireIntake*) so no route
 // can forget one.
@@ -17,6 +18,7 @@ import { actingPrincipalFromRequest } from '../services/activity.js';
 import {
   createIntakeDraft,
   discardIntakeDraft,
+  discardIntakeDrafts,
   getIntakeDraft,
   listIntakeDrafts,
   requireIntakeView,
@@ -31,6 +33,8 @@ const draftBodySchema = z.object({
   fields: z.record(z.string(), z.unknown()).optional(),
   assignee: z.string().max(200).nullable().optional(),
 });
+
+const bulkDiscardSchema = z.object({ ids: z.array(z.string().uuid()).min(1).max(200) });
 
 export default async function intakeRoutes(app: FastifyInstance): Promise<void> {
   app.get('/intake/drafts', async (req) => {
@@ -62,6 +66,12 @@ export default async function intakeRoutes(app: FastifyInstance): Promise<void> 
     const actor = actingPrincipalFromRequest(req);
     const { id } = parse(uuidParamsSchema, req.params);
     return submitIntakeDraft(id, actor);
+  });
+
+  app.post('/intake/drafts/discard', async (req) => {
+    const actor = actingPrincipalFromRequest(req);
+    const { ids } = parse(bulkDiscardSchema, req.body ?? {});
+    return discardIntakeDrafts(ids, actor);
   });
 
   app.post('/intake/drafts/:id/discard', async (req) => {

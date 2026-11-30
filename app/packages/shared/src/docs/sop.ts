@@ -111,6 +111,7 @@ export const SOP: SopDocument = {
           'Click **Save draft** to keep it; the row shows what is **Still to fill** and reads **Draft** or **Ready to submit**.',
           'When it reads **Ready to submit**, click **Submit & assign**. The work order is created in status Open, already assigned, with its SharePoint folder when that switch is on; the draft is marked submitted and you land on "Submitted" with **Open the work order** / **Back to the drafts**. No acceptance is raised: your assignment is the handoff.',
           'To drop a draft: **Discard**, then **Yes, discard** in "Discard this draft?". The row is kept as discarded.',
+          'To drop several: tick them in the Drafts list (the header box ticks every draft), then **Discard selected** and **Yes, discard**. Each draft is logged on its own; one submitted meanwhile is reported and left alone.',
         ] },
         { kind: 'note', title: 'RULES', text: 'Submit refuses a WO # that already exists (even in Trash) and refuses while a required field or an active assignee is missing (rule 14.2.2). A submitted or discarded draft can no longer be edited.' },
       ],
