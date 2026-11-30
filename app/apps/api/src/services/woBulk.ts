@@ -28,6 +28,7 @@ import { assertNotVisitOwned } from './visits.js';
 import { assertCompletionAssignees, assertSupportTrainees, assertOaSeat, assertDateOrder, assertPenaltyDescription, assertDispatchers, assertMayClearEmergency, assertMayClearEscalation, assertNotHistoryField, canonicalClient, clientRecordNames } from './dataRules.js';
 import { checkWriteValue } from './woFieldValues.js';
 import { assertMoneyNotLocked } from './moneySync.js';
+import { clickUpClientAlias } from '../lib/clickupValues.js';
 import { assertNteNotSynced } from './nteSync.js';
 import { assertGateHoldsFields, doneGateMissingFor, quoteGateMissingFor } from './statusGates.js';
 import {
@@ -982,6 +983,7 @@ export async function importWorkOrders(
         const hit =
           matchClientRecord(cell, records) ??
           records.find((rec) => rec.is_active && looseKey(rec.name) === looseKey(cell))?.name ??
+          clickUpClientAlias(cell, records) ??
           null;
         if (hit) out[col] = hit;
         else {

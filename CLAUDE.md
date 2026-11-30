@@ -2196,7 +2196,8 @@ ClickUp automation. Dropdown values match ignoring case, punctuation and
 spacing, then through `CLICKUP_OPTION_ALIASES` (`lib/clickupValues.ts`,
 `findOptionFor`: PH → Powerhouse, FSFS / SFS → FrontStreet, RSM LEO →
 RSM365, Rocio → Ro…) — add a row there when ClickUp spells a client
-differently. ClickUp's `17. Address` is a `location` field (now in
+differently. The CSV import reads the same table backwards
+(`clickUpClientAlias`, 2026-11-30): an export's "7-Eleven" finds our "7-11". ClickUp's `17. Address` is a `location` field (now in
 `CLICKUP_WRITABLE_TYPES`; only a text source fits it): `placesFor` places the
 address before `wants` runs — `placeAddress` (`services/addressGeo.ts`) asks
 Google (`lib/googleGeocode.ts`, `GOOGLE_MAPS_API_KEY`, the key the team's n8n
