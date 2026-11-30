@@ -563,7 +563,7 @@ export const SOP: SopDocument = {
         { kind: 'bullets', items: [
           '**Themes**: click **Blackout** or **Daylight Dispatch** (this browser); the **Current palette** card shows the live colours.',
           '**Audit log**: **From**, **To**, **User**, **Change**, **Search**, **Clear**; **Newer / Older**; **Export CSV**. Nobody can edit or delete a row.',
-          '**Trash**: **Restore** a deleted work order. Nothing is removed permanently.',
+          '**Trash**: **Restore** a deleted work order, or tick several (**Select all**) and **Restore** them. A super admin can also **Delete permanently**: the work order and everything on it go for good, which cannot be undone.',
         ] },
         { kind: 'sub', title: 'G. Vendors & map, Sites & assets' },
         { kind: 'bullets', items: [

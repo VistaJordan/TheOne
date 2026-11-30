@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { ASSISTANT_PERM_KEY, INTAKE_PERM_KEY, PAYMENTS_PAGE_PERM_KEY, PULSE_PERM_KEY, QUOTES_PAGE_PERM_KEY, adminPermKey } from '@theone/shared';
+import { ASSISTANT_PERM_KEY, INTAKE_PERM_KEY, adminPermKey, tourEligible } from '@theone/shared';
 import { getApprovalCounts, getNoticeCount, listIntakeDrafts } from '../api/client';
 import { OBI_HEADER_LOGO, OBI_HEADER_LOGO_SRCSET } from '../lib/brand';
 import { ThemeToggle } from '../theme/ThemeToggle';
@@ -19,6 +19,9 @@ import { useAppLiveUpdates } from '../hooks/useAppLiveUpdates';
 import { ADMIN_SECTIONS } from '../lib/adminSections';
 import { initialsOf, roleLabel } from '../lib/actor';
 import { isVersionTwo } from '../lib/versionTwo';
+import { navAllows, navTourId } from '../lib/navPerm';
+import { GuidedTour } from './GuidedTour';
+import { startTour } from '../lib/tourStore';
 
 /** The pages of the top bar, in the order the sidebar had them (kept on
     purpose, Elise 2026-11-30). */
@@ -131,34 +134,6 @@ const NAV: NavItem[] = [
   },
 ];
 
-/** Nav label → the permission path(s) its section is gated on (0015). A
-    list means ANY of them shows the item (Incoming has two doors). */
-const NAV_PERM: Record<string, string | string[]> = {
-  Dashboard: 'dashboard',
-  // 0072 · Pulse and Receivables read work orders and invoices; a role with
-  // neither (the sales team) has no business seeing the doors.
-  Pulse: PULSE_PERM_KEY,
-  'Work Orders': 'work_orders',
-  Receivables: 'invoicing',
-  Vendors: 'vendors',
-  Sites: 'sites',
-  Assets: 'assets',
-  Clients: 'clients',
-  // 0111: the page has its own switch; `quotes` alone is the work order's Quotes tab.
-  Quotes: QUOTES_PAGE_PERM_KEY,
-  Prices: 'prices',
-  // 0108: the page has its own switch; `payments` alone is the work order's Payables.
-  Payments: PAYMENTS_PAGE_PERM_KEY,
-  'Incoming Work Orders': ['approvals/intake', INTAKE_PERM_KEY],
-  Approvals: 'approvals',
-  Invoicing: 'invoicing',
-  Contracts: 'contracts',
-  'Planned Maintenance': 'planned_maintenance',
-  Maintenance: 'maintenance',
-  Purchasing: 'purchasing',
-  'Client Updates': 'client_updates',
-};
-
 interface AppShellProps {
   children: ReactNode;
   total?: number;
@@ -266,9 +241,7 @@ export function AppShell({ children, total, breadcrumb, active = 'Work Orders', 
     if (item.children) return item.children.length > 0;
     // An item with no permission of its own (a module the tree does not know
     // yet) stays: hiding it would be a silent regression, not protection.
-    const perm = NAV_PERM[item.label];
-    if (!perm) return true;
-    return (Array.isArray(perm) ? perm : [perm]).some((p) => can(p, 'view'));
+    return navAllows(item.label, can);
   });
 
   const countFor = (item: NavItem): number | undefined =>
@@ -382,6 +355,7 @@ export function AppShell({ children, total, breadcrumb, active = 'Work Orders', 
         key={item.label}
         to={item.to!}
         className={`tnav-item${isActive ? ' is-active' : ''}${v2 ? ' is-v2' : ''}${extraClass}`}
+        data-tour={navTourId(item.label)}
         aria-current={isActive ? 'page' : undefined}
         title={v2 ? `${item.label} — coming in Version 2` : undefined}
       >
@@ -406,8 +380,27 @@ export function AppShell({ children, total, breadcrumb, active = 'Work Orders', 
           </Link>
           {/* 0072 · the search looks up work orders, quotes and people; with
               none of the three there is nothing for it to find. */}
-          <div className="topbar-search-slot" ref={searchRef}>
+          {/* 0172 · the search and Take a tour sit together in the middle. */}
+          <div className="topbar-center">
+          <div className="topbar-search-slot" ref={searchRef} data-tour="topbar-search">
             {(can('work_orders', 'view') || can('quotes', 'view') || can('admin', 'view')) && <GlobalSearch />}
+          </div>
+          {/* 0172 · the guided tour, any time, for the roles it is made for. */}
+          {tourEligible(actingAs?.role, Boolean(actingAs?.is_super_admin)) && (
+            <button
+              type="button"
+              className="topbar-tour"
+              data-tour="topbar-tour"
+              title="Walk through the pages and tabs you can use"
+              onClick={() => {
+                setMenu(null);
+                startTour();
+              }}
+            >
+              <Icon name="info" size={14} />
+              <span>Take a tour</span>
+            </button>
+          )}
           </div>
           <div className="topbar-actions">
             {/* UAT T1 · signed in with a role's test account (never a super admin). */}
@@ -427,6 +420,7 @@ export function AppShell({ children, total, breadcrumb, active = 'Work Orders', 
               <Link
                 to="/notifications"
                 className={`topbar-bell${bellActive ? ' is-active' : ''}`}
+                data-tour="topbar-bell"
                 aria-label={noticesUnread ? `Notifications, ${noticesUnread} unread` : 'Notifications'}
                 aria-current={bellActive ? 'page' : undefined}
                 title="Notifications"
@@ -443,6 +437,7 @@ export function AppShell({ children, total, breadcrumb, active = 'Work Orders', 
               <button
                 type="button"
                 className={`topbar-avatar${isImpersonating ? ' is-impersonating' : ''}`}
+                data-tour="topbar-account"
                 aria-haspopup="menu"
                 aria-expanded={menu === 'account'}
                 aria-label={`Your account: ${actingAs?.name ?? ''}`}
@@ -498,6 +493,7 @@ export function AppShell({ children, total, breadcrumb, active = 'Work Orders', 
                 <button
                   type="button"
                   className={`tnav-item tnav-more${moreActive ? ' is-active' : ''}`}
+                  data-tour="nav-more"
                   aria-haspopup="menu"
                   aria-expanded={menu === 'more'}
                   onClick={() => toggle('more')}
@@ -592,6 +588,8 @@ export function AppShell({ children, total, breadcrumb, active = 'Work Orders', 
       {/* 2026-11-30 · the person's pinned work orders, as tabs along the bottom. */}
       <PinnedWoBar />
       {changingPassword && <ChangePasswordDialog onClose={() => setChangingPassword(false)} />}
+      {/* 0172 · the guided tour, when it is due (or asked for). */}
+      <GuidedTour />
     </div>
   );
 }

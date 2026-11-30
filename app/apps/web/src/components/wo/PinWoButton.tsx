@@ -11,6 +11,7 @@ export function PinWoButton({ woNumber, label }: { woNumber: string; label: stri
     <button
       type="button"
       className={`btn${pinned ? ' is-pinned' : ''}`}
+      data-tour="wo-pin"
       aria-pressed={pinned}
       disabled={!loaded}
       onClick={() => (pinned ? unpin(woNumber) : pin({ wo: woNumber, label }))}

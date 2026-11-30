@@ -32,7 +32,8 @@ import { PULSE_PERM_KEY, buildPermissionTree, permAllows } from '../packages/sha
 
 const serviceSrc = readFileSync(new URL('../apps/api/src/services/obligations.ts', import.meta.url), 'utf8');
 const routeSrc = readFileSync(new URL('../apps/api/src/routes/obligations.ts', import.meta.url), 'utf8');
-const shellSrc = readFileSync(new URL('../apps/web/src/components/AppShell.tsx', import.meta.url), 'utf8');
+// 0172 · NAV_PERM moved to lib/navPerm.ts (the top bar and the guided tour read it).
+const shellSrc = readFileSync(new URL('../apps/web/src/lib/navPerm.ts', import.meta.url), 'utf8');
 const migrationSrc = readFileSync(new URL('../packages/db/migrations/0004_obligations.sql', import.meta.url), 'utf8');
 
 /** The text of `export async function name(` up to the next top-level export. */
