@@ -42,6 +42,8 @@ import {
   ESCALATION_CLEAR_CODE,
   ESCALATION_CLEAR_SENTENCE,
   HISTORY_FIELD_KEYS,
+  CLICKUP_OWNED_FIELD_KEYS,
+  clickUpOwnedFieldMessage,
   RECEIVED_ON_KEY,
   STATE_FIELD_KEY,
   VALIDATION_CODE,
@@ -298,9 +300,17 @@ export async function assertMayClearEmergency(actorId: string, q: Queryable = po
   });
 }
 
-/** L3: a history field is not written by hand, whoever asks. */
+/** L3: a history field is not written by hand, whoever asks. Since 0176 the
+    same for a field ClickUp owns (the SharePoint Link). */
 export function assertNotHistoryField(jsonKeys: readonly string[], labelOf: (k: string) => string = (k) => k): void {
   for (const k of jsonKeys) {
+    if (CLICKUP_OWNED_FIELD_KEYS.includes(k)) {
+      throw new ApiError('BAD_REQUEST', clickUpOwnedFieldMessage(labelOf(k)), {
+        code: VALIDATION_CODE,
+        field: `fields.${k}`,
+        clickup_owned: k,
+      });
+    }
     if (HISTORY_FIELD_KEYS.includes(k)) {
       throw new ApiError('BAD_REQUEST', historyFieldMessage(labelOf(k)), {
         code: VALIDATION_CODE,

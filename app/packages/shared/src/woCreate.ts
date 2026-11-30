@@ -34,9 +34,10 @@ export function isWoCreateMode(v: unknown): v is WoCreateMode {
     the catalogue, Admin › Custom fields, Add work order, the import and the
     ClickUp push, yet still resolvable so a saved view or an automation that
     names one keeps loading. By label; 0121 and 0128 (PPR Link, 2026-11-09)
-    match these and their keys. */
+    match these and their keys. Sharepoint Link came back in 0176 (Elise,
+    2026-11-30), read from ClickUp and shown on the Drive tab. */
 export const RETIRED_FIELD_LABELS: readonly string[] = [
-  'Today', 'Yoda Link', 'GTG', 'MOD Date', 'Show in CA', 'Sharepoint Link',
+  'Today', 'Yoda Link', 'GTG', 'MOD Date', 'Show in CA',
   'MoD Call', 'MoD Call Notes', 'Tech Quote', 'Tech Map', 'Work Permit Needed', 'Supplier Type',
   'PPR Link',
 ];

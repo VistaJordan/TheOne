@@ -7,7 +7,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AddressInput } from '../AddressInput';
-import { ADDRESS_KEY, ADDRESS_ZIP_KEY, COMPUTED_KEYS, HISTORY_FIELD_KEYS, clientOptionsForComp, numericInputValue, zipInputValue, SYSTEM_MONEY_KEYS, VISIT_OWNED_KEYS, fieldPermKey, isViewLevelField, type WoFieldDescriptor } from '@theone/shared';
+import { ADDRESS_KEY, ADDRESS_ZIP_KEY, CLICKUP_OWNED_FIELD_KEYS, COMPUTED_KEYS, HISTORY_FIELD_KEYS, clientOptionsForComp, numericInputValue, zipInputValue, SYSTEM_MONEY_KEYS, VISIT_OWNED_KEYS, fieldPermKey, isViewLevelField, type WoFieldDescriptor } from '@theone/shared';
 import {
   ApiRequestError,
   getWoFields,
@@ -49,7 +49,7 @@ const isUrlValue = (s: string) => /^https?:\/\//i.test(s);
 /** Catalogue keys the API derives (visit mirrors, Quote Due Date). */
 // 0083 (#10): Total Invoiced comes from the invoice — never typed (SYSTEM_MONEY_KEYS).
 // L3 (Wave D): history fields (Previous Assignees) are the system's — read-only for everyone.
-const API_OWNED = new Set([...VISIT_OWNED_KEYS, ...COMPUTED_KEYS, ...SYSTEM_MONEY_KEYS, ...HISTORY_FIELD_KEYS].map((k) => `fields.${k}`));
+const API_OWNED = new Set([...VISIT_OWNED_KEYS, ...COMPUTED_KEYS, ...SYSTEM_MONEY_KEYS, ...HISTORY_FIELD_KEYS, ...CLICKUP_OWNED_FIELD_KEYS].map((k) => `fields.${k}`));
 
 /** Read-only rendering of one value, typed by its descriptor. */
 export function displayValue(f: WoFieldDescriptor, raw: unknown): ReactNode {

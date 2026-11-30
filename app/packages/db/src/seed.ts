@@ -403,6 +403,9 @@ const CURATED_FIELDS: CuratedField[] = [
   { key: '24. Sign-Off Link',        label: 'Sign-Off Link',        type: 'short_text' },
   { key: '25. IVR Link',             label: 'IVR Link',             type: 'short_text' },
   { key: '29. PDF Link',             label: 'PDF Link',             type: 'short_text' },
+  // 0176 (Elise, 2026-11-30): back from 0121's retirement, read from ClickUp
+  // (CLICKUP_OWNED_FIELD_KEYS) and shown on the Drive tab. KEEP IN STEP with 0176.
+  { key: '28. Sharepoint Link',      label: 'SharePoint Link',      type: 'url' },
   { key: '34. Cost',                 label: 'Cost',                 type: 'currency' },
   // 0152 (Elise, 2026-11-16): the expected cost, typed by hand — Cost comes
   // from the paid payments only. KEEP IN STEP with migration 0152.

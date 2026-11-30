@@ -2325,16 +2325,20 @@ can still be read. Logic that READS the log (status clocks, Late Quote, created 
 phases visited, completed on, ClickUp's cursor, cool-downs) is not cut. A new screen
 that lists activity_log or notices must ask the same cut-off.
 
-**ClickUp → OBI and the YODA link** (migration 0169, Elise 2026-11-30;
+**ClickUp → OBI and the PPR link** (migration 0169, Elise 2026-11-30;
 `packages/shared/src/clickupInbound.ts` pure, `services/clickupInbound.ts`,
 `lib/clickupSignature.ts`, `pages/admin/ClickUpInboundPanel.tsx`,
 `tests/clickup-inbound.test.ts`). Payments are made in Yoda for now, not
-requested in OBI. **YODA link**: the Finances card's first row (before the
-Client NTE), read only — `https://alphafixers.azurewebsites.net/quote?customTaskId=<custom id>`,
-the ClickUp task's own "WO-48863" id (`WorkOrderDetail.yoda_link`,
-`yodaLinkFor`: `clickup_link.clickup_custom_id`, set from the create response
+requested in OBI. **PPR link** (was the YODA quote link until later the same
+day, Elise): the Finances card's first row (before the Client NTE), read only —
+`https://alphafixers.azurewebsites.net/payment?customTaskId=<custom id>`
+(`pprLink`), the ClickUp task's own "WO-48863" id (`WorkOrderDetail.ppr_link`,
+`pprLinkFor`: `clickup_link.clickup_custom_id`, set from the create response
 or the space copy, else `clickup_recent_task.custom_id`, else a task whose
-custom id is our WO #; `fillCustomIds` back-fills old links, 10 GETs a run).
+custom id is our WO #, else the imported `26. PPR Link` bag value; every work
+order with a ClickUp task gets one, `fillCustomIds` back-fills old links from
+the space copy, then 30 GETs a run). `yodaLink` (the quote page) stays in
+shared, undrawn.
 **ClickUp → OBI** is a second switch (`clickup_inbound`, `default_on: false`,
 0169 inserts it off). ClickUp calls `POST /api/webhooks/clickup` (allowlisted),
 signed X-Signature = HMAC-SHA256 of the raw body with the secret ClickUp gave
@@ -2355,6 +2359,23 @@ Cost (ClickUp's cost carries it), and deleting one takes nothing off Cost.
 Every delivery is kept 30 days in `clickup_inbound_event` (the panel lists the
 last 15). **Nothing in ClickUp is changed**: the only write added is creating
 the webhook; the test pins the service's imports and the new API calls.
+
+**The SharePoint Link, from ClickUp** (migration 0176, Elise 2026-11-30;
+`SHAREPOINT_LINK_FIELD_KEY` / `CLICKUP_OWNED_FIELD_KEYS` / `isClickUpSharePointField`
+/ `clickUpLinkValue` in shared `clickupInbound.ts`, `takeSharePoint` /
+`fillSharePointLinks` in `services/clickupInbound.ts`,
+`components/wo/SharePointLinkCard.tsx`, `tests/clickup-inbound.test.ts`).
+`28. Sharepoint Link` is no longer retired (0176 clears `retired_at`, labels it
+SharePoint Link, type url, not client-safe; seed.ts in step) and heads the
+Drive tab, read only. It is ClickUp's: the field editor, bulk edit, rules and
+the create paths refuse it (`assertNotHistoryField`), the web draws it
+read-only, and the outbound sync never sends it (`NOT_SENT_AUTO`). While
+"ClickUp → OBI" is on, a `taskUpdated` naming the field and the ClickUp
+automation's call read the task and write the value (`via: 'clickup'`, signed
+"ClickUp sync"; a blank on ClickUp clears ours), and the minute cron
+back-fills every work order with a ClickUp task (its link, else a task in the
+space copy whose custom id is our WO #), 15 GETs a run, never-read first, one
+ClickUp had no link for re-read a day later (`clickup_sharepoint_read`).
 
 **Emptying the Trash** (Elise, 2026-11-30, no migration; `restoreTasks` /
 `purgeTasks` in `services/adminMeta.ts`, `AdminTrashPage` in

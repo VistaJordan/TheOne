@@ -14,8 +14,14 @@ import {
   isClickUpCostField,
   parsePprComment,
   pprMethod,
+  pprLink,
   yodaLink,
+  CLICKUP_OWNED_FIELD_KEYS,
+  SHAREPOINT_LINK_FIELD_KEY,
+  clickUpLinkValue,
+  isClickUpSharePointField,
 } from '../packages/shared/src/clickupInbound';
+import { RETIRED_FIELD_LABELS } from '../packages/shared/src/woCreate';
 import { INTEGRATIONS, INTEGRATION_KEYS } from '../packages/shared/src/integrations';
 import { clickUpSignature, clickUpSignatureOk } from '../apps/api/src/lib/clickupSignature';
 
@@ -80,14 +86,20 @@ describe('the YODA link', () => {
     expect(yodaLink('')).toBeNull();
   });
 
-  it('is on the work-order detail and drawn read only on the Finances card, before the Client NTE', () => {
-    expect(read('apps/api/src/services/workOrders.ts')).toMatch(/yoda_link: await yodaLinkFor\(r\.id\)/);
+  it('the PPR link is Yoda’s payment page for the task’s custom id', () => {
+    expect(pprLink('WO-48863')).toBe('https://alphafixers.azurewebsites.net/payment?customTaskId=WO-48863');
+    expect(pprLink(null)).toBeNull();
+  });
+
+  it('the PPR link is on the work-order detail and drawn read only on the Finances card, before the Client NTE', () => {
+    expect(read('apps/api/src/services/workOrders.ts')).toMatch(/ppr_link: await pprLinkFor\(r\.id\)/);
     const card = read('apps/web/src/components/wo/MoneyCard.tsx');
-    const yoda = card.indexOf('YODA link');
+    const ppr = card.indexOf('PPR link');
     const nte = card.indexOf('<span className="nte-k">Client NTE</span>');
-    expect(yoda).toBeGreaterThan(0);
-    expect(yoda).toBeLessThan(nte);
-    expect(card).toMatch(/href=\{wo\.yoda_link\}/);
+    expect(ppr).toBeGreaterThan(0);
+    expect(ppr).toBeLessThan(nte);
+    expect(card).toMatch(/href=\{wo\.ppr_link\}/);
+    expect(card).not.toMatch(/yoda_link/);
   });
 });
 
@@ -210,6 +222,43 @@ describe('nothing in ClickUp is changed', () => {
     const fill = sync.slice(sync.indexOf('async function fillCustomIds'), sync.indexOf('/** After a write request'));
     expect(fill).toMatch(/getTask</);
     expect(fill).not.toMatch(/updateTask|setField|clearField|createTask|postTaskComment/);
+  });
+});
+
+describe('the SharePoint Link (0176)', () => {
+  it('matches ClickUp’s field whatever its number or case, and takes only links', () => {
+    expect(isClickUpSharePointField('28. Sharepoint Link')).toBe(true);
+    expect(isClickUpSharePointField('SharePoint link')).toBe(true);
+    expect(isClickUpSharePointField('29. PDF Link')).toBe(false);
+    expect(clickUpLinkValue(' https://byblosvista.sharepoint.com/x ')).toBe('https://byblosvista.sharepoint.com/x');
+    expect(clickUpLinkValue('')).toBeNull();
+    expect(clickUpLinkValue('not a link')).toBeNull();
+    expect(clickUpLinkValue(null)).toBeNull();
+  });
+
+  it('is no longer retired, is ClickUp’s alone and never pushed back', () => {
+    expect(RETIRED_FIELD_LABELS).not.toContain('Sharepoint Link');
+    expect(CLICKUP_OWNED_FIELD_KEYS).toContain(SHAREPOINT_LINK_FIELD_KEY);
+    expect(read('apps/api/src/services/dataRules.ts')).toMatch(/CLICKUP_OWNED_FIELD_KEYS\.includes\(k\)/);
+    expect(read('apps/api/src/services/clickup.ts')).toMatch(/NOT_SENT_AUTO = new Set\(\[[^\]]*'fields\.28\. Sharepoint Link'/);
+    expect(read('packages/db/src/seed.ts')).toContain("key: '28. Sharepoint Link'");
+    expect(read('packages/db/migrations/0176_sharepoint_link_from_clickup.sql')).toContain('retired_at = NULL');
+  });
+
+  it('is read from ClickUp with GETs only, live and as a back-fill on the minute cron', () => {
+    const svc = read('apps/api/src/services/clickupInbound.ts');
+    const fill = svc.slice(svc.indexOf('// ── The SharePoint Link (0176)'));
+    expect(fill).toMatch(/getTask</);
+    expect(fill).not.toMatch(/updateTask|setField|clearField|createTask|postTaskComment/);
+    expect(fill).toMatch(/integrationOnNow\('clickup_inbound'\)/);
+    expect(read('apps/api/src/routes/webhooks.ts')).toMatch(/fillSharePointLinks\(\)/);
+    expect(read('apps/api/src/index.ts')).toMatch(/fillSharePointLinks\(\)/);
+  });
+
+  it('is drawn at the head of the Drive tab', () => {
+    const page = read('apps/web/src/pages/WorkOrderDetailPage.tsx');
+    expect(page.indexOf('<SharePointLinkCard wo={wo} />')).toBeGreaterThan(0);
+    expect(page.indexOf('<SharePointLinkCard wo={wo} />')).toBeLessThan(page.indexOf('<PhotosCard wo={wo} />'));
   });
 });
 

@@ -209,7 +209,8 @@ const NATIVE_AUTO: Record<string, ClickUpTarget> = {
 // The client names that ClickUp spells differently are in
 // CLICKUP_OPTION_ALIASES.
 const CUSTOM_AUTO: Record<string, string> = { 'fields.Client': '22. FM' };
-const NOT_SENT_AUTO = new Set(['fields.22. FM']);
+// 0176 · the SharePoint Link comes FROM ClickUp; OBI never sends it back.
+const NOT_SENT_AUTO = new Set(['fields.22. FM', 'fields.28. Sharepoint Link']);
 
 /** The match by name for a source nobody has chosen for. */
 export function autoMapping(s: Source, cuFields: ClickUpFieldDef[], taken: Set<string>): Mapping {
@@ -1342,7 +1343,7 @@ async function runOnce(reason: string): Promise<{ pushed: number; note: string }
       if (c.failed) note = [note, `${c.failed} comment(s) failed`].filter(Boolean).join(' · ');
       if (c.stop) note = [note, c.stop].filter(Boolean).join(' · ');
     }
-    // 0169 · the YODA link needs the task's custom id ("WO-48863"): filled
+    // 0169 · the PPR link needs the task's custom id ("WO-48863"): filled
     // for links made before 0169, a few a run, from the copy of the space
     // when it has it, else read from the task.
     await fillCustomIds(() => callCounter.n < CALL_BUDGET && Date.now() - started < TIME_BUDGET_MS);
@@ -1354,7 +1355,7 @@ async function runOnce(reason: string): Promise<{ pushed: number; note: string }
   return { pushed: done, note };
 }
 
-const CUSTOM_ID_READS_PER_RUN = 10;
+const CUSTOM_ID_READS_PER_RUN = 30;
 
 /** 0169 · links with a ClickUp task but no custom id on file. The copy of the
     space answers most of them with no call; the rest are read one by one. */

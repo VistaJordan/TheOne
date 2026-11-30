@@ -27,7 +27,7 @@ import type { QueryKey } from '@tanstack/react-query';
 import {
   CICO_SECTION_SLUG,
   SIGNOFF_FIELD_KEY,
-  COMPUTED_KEYS,
+  CLICKUP_OWNED_FIELD_KEYS, COMPUTED_KEYS,
   HISTORY_FIELD_KEYS,
   SYSTEM_MONEY_KEYS,
   VISIT_HIDDEN_KEYS,
@@ -75,7 +75,7 @@ const FM_FIELD_KEY = `fields.${FIELD.fm}`;
 const VISIT_HIDDEN = new Set(VISIT_HIDDEN_KEYS.map((k) => `fields.${k}`));
 /** Every field the visit log writes — read-only wherever it still shows
     (tech name / phone stay in Technician, mirroring the latest visit). */
-const VISIT_OWNED = new Set([...VISIT_OWNED_KEYS, ...COMPUTED_KEYS, ...SYSTEM_MONEY_KEYS, ...HISTORY_FIELD_KEYS].map((k) => `fields.${k}`));
+const VISIT_OWNED = new Set([...VISIT_OWNED_KEYS, ...COMPUTED_KEYS, ...SYSTEM_MONEY_KEYS, ...HISTORY_FIELD_KEYS, ...CLICKUP_OWNED_FIELD_KEYS].map((k) => `fields.${k}`));
 
 type OrderMode = 'default' | 'alpha' | 'manual';
 

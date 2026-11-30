@@ -22,6 +22,7 @@ const when = (iso: string | null | undefined) =>
 const OUTCOME: Record<string, string> = {
   cost_updated: 'Cost taken from ClickUp',
   cost_same: 'Cost already the same',
+  sharepoint_updated: 'SharePoint Link taken from ClickUp',
   payments_filed: 'Payment filed',
   no_new_payment: 'No new payment',
   not_ours: 'Not one of our work orders',

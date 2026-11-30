@@ -157,9 +157,9 @@ export const INTEGRATIONS: IntegrationDef[] = [
     vendor: 'ClickUp',
     group: 'team',
     summary:
-      "What Yoda does on ClickUp comes back: when a task's 34. Cost changes there, OBI's Cost takes ClickUp's figure, and each payment Yoda posts (\"PPR: …\" from Ion) is filed as a paid payment on the work order. The audit trail says it came from ClickUp.",
+      "What Yoda does on ClickUp comes back: when a task's 34. Cost changes there, OBI's Cost takes ClickUp's figure, and each payment Yoda posts (\"PPR: …\" from Ion) is filed as a paid payment on the work order, and the task's 28. Sharepoint Link becomes the SharePoint Link on the work order's Drive tab (every work order's task is read once, a few a minute). The audit trail says it came from ClickUp.",
     off_means:
-      'Nothing is read back from ClickUp: a cost changed there or a payment posted there stays in ClickUp. Turning it back on takes the next change; nothing posted while it was off is read.',
+      'Nothing is read back from ClickUp: a cost, a payment or a SharePoint Link changed there stays in ClickUp. Turning it back on takes the next change; nothing posted while it was off is read.',
     logo: 'clickup.png',
     built: true,
     default_on: false,

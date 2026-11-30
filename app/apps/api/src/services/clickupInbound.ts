@@ -33,7 +33,10 @@ import {
   clickUpMoney,
   isClickUpCostField,
   parsePprComment,
-  yodaLink,
+  pprLink,
+  SHAREPOINT_LINK_FIELD_KEY,
+  clickUpLinkValue,
+  isClickUpSharePointField,
 } from '@theone/shared';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { config } from '../config.js';
@@ -52,6 +55,7 @@ import {
 import { clickUpSignatureOk } from '../lib/clickupSignature.js';
 import { sig, toCuFieldValue } from '../lib/clickupValues.js';
 import { logAdminEvent } from './adminAudit.js';
+import { logTaskChanges, type TaskChange } from './woAudit.js';
 import { getConfig } from './clickup.js';
 import { integrationOnNow, integrationOnSince } from './integrations.js';
 import { serviceActorId } from './serviceActors.js';
@@ -65,7 +69,7 @@ export function clickUpWebhookUrl(origin = config.webOrigin): string | null {
 
 const clickUpSyncActorId = () => serviceActorId('ClickUp sync', 'CU');
 
-// ── The YODA link ────────────────────────────────────────────────────────────
+// ── The PPR link ─────────────────────────────────────────────────────────────
 
 /** The work order's ClickUp custom id: the link's own, else the copy of the
     space (0165) for its task, else a task whose custom id IS our WO # (the
@@ -88,8 +92,19 @@ export async function clickUpCustomIdFor(taskId: string): Promise<string | null>
   }
 }
 
-export async function yodaLinkFor(taskId: string): Promise<string | null> {
-  return yodaLink(await clickUpCustomIdFor(taskId));
+/** The PPR link (Yoda's payment page) for the work order's ClickUp task. With
+    no custom id known yet, the `26. PPR Link` the ClickUp import brought in
+    (the field is retired, its value stays in the bag). */
+export async function pprLinkFor(taskId: string): Promise<string | null> {
+  const fromId = pprLink(await clickUpCustomIdFor(taskId));
+  if (fromId) return fromId;
+  try {
+    const r = await query<{ v: string | null }>(`SELECT fields->>'26. PPR Link' AS v FROM task WHERE id = $1`, [taskId]);
+    const v = r.rows[0]?.v?.trim();
+    return v && /^https:\/\//i.test(v) ? v : null;
+  } catch {
+    return null;
+  }
 }
 
 // ── The webhook ──────────────────────────────────────────────────────────────
@@ -329,6 +344,8 @@ export async function handleClickUpAutomation(body: unknown): Promise<{ outcome:
       else {
         await rememberCustomId(cuTaskId, task).catch(() => undefined);
         outcome = await takeCost(taskId, task);
+        // 0176 · the SharePoint Link rides the same read.
+        if ((await takeSharePoint(taskId, cuTaskId, task)) && outcome !== 'cost_updated') outcome = 'sharepoint_updated';
         const pay = await takePayments(taskId, cuTaskId);
         await watchForPayment(cuTaskId, taskId, pay.outcome === 'payments_filed');
         if (pay.outcome === 'payments_filed') outcome = 'payments_filed';
@@ -398,6 +415,7 @@ type Outcome =
   | 'ignored'
   | 'cost_updated'
   | 'cost_same'
+  | 'sharepoint_updated'
   | 'payments_filed'
   | 'no_new_payment'
   | 'failed';
@@ -530,14 +548,21 @@ export async function handleClickUpDelivery(payload: unknown): Promise<{ outcome
     } else if (!cuTaskId || !event) {
       outcome = 'ignored';
     } else if (event === 'taskUpdated') {
-      const costChanged = (d.history_items ?? []).some((h) => h.field === 'custom_field' && isClickUpCostField(h.custom_field?.name));
-      if (!costChanged) {
+      const items = d.history_items ?? [];
+      const costChanged = items.some((h) => h.field === 'custom_field' && isClickUpCostField(h.custom_field?.name));
+      // 0176 · the SharePoint Link changed on the task.
+      const linkChanged = items.some((h) => h.field === 'custom_field' && isClickUpSharePointField(h.custom_field?.name));
+      if (!costChanged && !linkChanged) {
         outcome = 'ignored';
       } else {
         const task = await getTask<TaskRead>(cuTaskId);
         taskId = await workOrderFor(cuTaskId, task);
         if (taskId) await rememberCustomId(cuTaskId, task).catch(() => undefined);
-        outcome = taskId ? await takeCost(taskId, task) : 'not_ours';
+        if (!taskId) outcome = 'not_ours';
+        else {
+          outcome = costChanged ? await takeCost(taskId, task) : 'ignored';
+          if (linkChanged && (await takeSharePoint(taskId, cuTaskId, task)) && outcome !== 'cost_updated') outcome = 'sharepoint_updated';
+        }
       }
     } else if (event === 'taskCommentPosted' && commentDeliveryKind(d.history_items) === 'other') {
       outcome = 'ignored'; // someone else's comment, or not a PPR line: nothing read
@@ -561,4 +586,103 @@ export async function handleClickUpDelivery(payload: unknown): Promise<{ outcome
   // without a ClickUp read; they are counted, not listed.
   await record(event, cuTaskId, taskId, outcome, detail);
   return { outcome };
+}
+
+// ── The SharePoint Link (0176) ───────────────────────────────────────────────
+
+/** ClickUp's `28. Sharepoint Link` onto the work order's own field (ClickUp
+    wins; a blank on ClickUp clears ours). An ordinary audited change `via:
+    'clickup'` signed "ClickUp sync", written under the row lock. Returns
+    whether the value changed. Also records that the task was read. */
+async function takeSharePoint(taskId: string, cuTaskId: string, task: TaskRead): Promise<boolean> {
+  const f = (task.custom_fields ?? []).find((c) => isClickUpSharePointField(c.name));
+  const value = f ? clickUpLinkValue(f.value) : null;
+  const actor = await clickUpSyncActorId();
+  const changes = await withTransaction(async (tx) => {
+    const t = await tx.query<{ fields: Record<string, unknown> | null }>(
+      `SELECT fields FROM task WHERE id = $1 AND deleted_at IS NULL FOR NO KEY UPDATE`,
+      [taskId],
+    );
+    if (!t.rows[0]) return [] as TaskChange[];
+    await tx.query(
+      `INSERT INTO clickup_sharepoint_read (task_id, cu_task_id, found, read_at) VALUES ($1, $2, $3, now())
+       ON CONFLICT (task_id) DO UPDATE SET cu_task_id = EXCLUDED.cu_task_id, found = EXCLUDED.found, read_at = now()`,
+      [taskId, cuTaskId, value !== null],
+    );
+    // A field the task does not carry is not an instruction to clear ours.
+    if (!f) return [] as TaskChange[];
+    const fields = t.rows[0].fields ?? {};
+    const raw = fields[SHAREPOINT_LINK_FIELD_KEY];
+    const before = typeof raw === 'string' && raw !== '' ? raw : null;
+    if (before === value) return [] as TaskChange[];
+    const merged: Record<string, unknown> = { ...fields };
+    if (value === null) delete merged[SHAREPOINT_LINK_FIELD_KEY];
+    else merged[SHAREPOINT_LINK_FIELD_KEY] = value;
+    await tx.query(`UPDATE task SET fields = $1::jsonb, updated_at = now() WHERE id = $2`, [JSON.stringify(merged), taskId]);
+    const ch: TaskChange[] = [{ field: `fields.${SHAREPOINT_LINK_FIELD_KEY}`, before, after: value }];
+    await logTaskChanges(tx, actor, taskId, ch, 'clickup');
+    return ch;
+  });
+  if (changes.length === 0) return false;
+  const { dispatchAutomations } = await import('./automations.js');
+  await dispatchAutomations({ taskId, kind: 'changed', changes }).catch((e: unknown) => console.warn('[clickup inbound] automations:', e));
+  return true;
+}
+
+const SHAREPOINT_READS_PER_RUN = 15;
+const SHAREPOINT_RUN_MS = 20_000;
+
+/**
+ * The back-fill: every work order with a ClickUp task (the sync's link, else a
+ * task in the copy of the space whose custom id is our WO #) has its task read
+ * once for the SharePoint Link, never-read work orders first, newest first, a
+ * few a run; one ClickUp had no link for is read again a day later. Minute
+ * cron, while "ClickUp → OBI" is on. Read only against ClickUp. Never throws.
+ */
+export async function fillSharePointLinks(): Promise<{ read: number; updated: number }> {
+  let read = 0;
+  let updated = 0;
+  try {
+    if (!clickUpToken() || !(await integrationOnNow('clickup_inbound'))) return { read, updated };
+    const r = await query<{ task_id: string; cu_task_id: string | null }>(
+      `SELECT t.id AS task_id,
+              COALESCE(l.clickup_task_id,
+                       (SELECT r2.cu_task_id FROM clickup_recent_task r2
+                         WHERE upper(r2.custom_id) = upper(t.wo_number) LIMIT 1)) AS cu_task_id
+         FROM task t
+         LEFT JOIN clickup_link l ON l.task_id = t.id
+         LEFT JOIN clickup_sharepoint_read s ON s.task_id = t.id
+        WHERE t.deleted_at IS NULL
+          AND (s.task_id IS NULL OR (NOT s.found AND s.read_at < now() - interval '1 day'))
+          AND (l.clickup_task_id IS NOT NULL
+               OR EXISTS (SELECT 1 FROM clickup_recent_task r3 WHERE upper(r3.custom_id) = upper(t.wo_number)))
+        ORDER BY s.task_id IS NOT NULL, t.created_at DESC
+        LIMIT $1`,
+      [SHAREPOINT_READS_PER_RUN],
+    );
+    const started = Date.now();
+    for (const w of r.rows) {
+      if (!w.cu_task_id || Date.now() - started > SHAREPOINT_RUN_MS) break;
+      let task: TaskRead;
+      try {
+        task = await getTask<TaskRead>(w.cu_task_id);
+      } catch (e) {
+        if (e instanceof ClickUpError && e.status === 404) {
+          // The task is gone on ClickUp: noted, asked again a day later.
+          await query(
+            `INSERT INTO clickup_sharepoint_read (task_id, cu_task_id, found) VALUES ($1, $2, false)
+             ON CONFLICT (task_id) DO UPDATE SET found = false, read_at = now()`,
+            [w.task_id, w.cu_task_id],
+          ).catch(() => undefined);
+          continue;
+        }
+        break; // rate limit, network, auth: the next run carries on
+      }
+      read++;
+      if (await takeSharePoint(w.task_id, w.cu_task_id, task)) updated++;
+    }
+  } catch (e) {
+    console.warn('[clickup inbound] sharepoint links:', e instanceof Error ? e.message : e);
+  }
+  return { read, updated };
 }

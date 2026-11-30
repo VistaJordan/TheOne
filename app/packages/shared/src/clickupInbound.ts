@@ -24,6 +24,42 @@ export function yodaLink(customTaskId: string | null | undefined): string | null
   return `${YODA_QUOTE_URL}?customTaskId=${encodeURIComponent(id)}`;
 }
 
+/** Yoda's payment page (the PPR link, ClickUp's `26. PPR Link`) for one
+    ClickUp task, by its custom id. Elise 2026-11-30: the Finances card links
+    here, not to the quote page. */
+export const YODA_PAYMENT_URL = 'https://alphafixers.azurewebsites.net/payment';
+
+export function pprLink(customTaskId: string | null | undefined): string | null {
+  const id = (customTaskId ?? '').trim();
+  if (!id) return null;
+  return `${YODA_PAYMENT_URL}?customTaskId=${encodeURIComponent(id)}`;
+}
+
+/** 0176 (Elise, 2026-11-30) · the work order's SharePoint folder link, read
+    from ClickUp's `28. Sharepoint Link` (ClickUp → OBI). OBI never types it:
+    the field editor, bulk edit, rules and the create paths refuse it, and the
+    outbound sync never sends it back. Shown on the Drive tab. */
+export const SHAREPOINT_LINK_FIELD_KEY = '28. Sharepoint Link';
+
+/** Bag keys ClickUp owns: written only by the ClickUp → OBI read. */
+export const CLICKUP_OWNED_FIELD_KEYS: readonly string[] = [SHAREPOINT_LINK_FIELD_KEY];
+
+export function clickUpOwnedFieldMessage(label: string): string {
+  return `"${label}" comes from ClickUp — change it there`;
+}
+
+/** ClickUp's field, whatever its number prefix, case or spacing. */
+export function isClickUpSharePointField(name: string | null | undefined): boolean {
+  return (name ?? '').replace(/^\s*\d+\.\s*/, '').replace(/[^a-z]/gi, '').toLowerCase() === 'sharepointlink';
+}
+
+/** A ClickUp url / text value as a link OBI may draw: an http(s) address,
+    else null (blank, or something that is not a link). */
+export function clickUpLinkValue(value: unknown): string | null {
+  const v = typeof value === 'string' ? value.trim() : '';
+  return /^https?:\/\/\S+$/i.test(v) ? v : null;
+}
+
 /** The ClickUp field Yoda keeps the cost in (matched without case / spacing). */
 export const CLICKUP_COST_FIELD_NAME = '34. Cost';
 

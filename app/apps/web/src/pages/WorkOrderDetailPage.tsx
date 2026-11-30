@@ -21,6 +21,7 @@ import { WoTabActiveContext } from '../lib/woTabActive';
 import { WoHeader } from '../components/wo/WoHeader';
 import { UpdatesFeed } from '../components/wo/UpdatesFeed';
 import { PhotosCard } from '../components/wo/PhotosCard';
+import { SharePointLinkCard } from '../components/wo/SharePointLinkCard';
 import { NotificationsTab } from '../components/wo/NotificationsTab';
 import { OverviewDetailsCard } from '../components/wo/OverviewDetailsCard';
 import { OverviewLatestCards } from '../components/wo/OverviewLatestCards';
@@ -464,6 +465,7 @@ export function WorkOrderDetailPage() {
               of their own (they used to close the Overview tab). */}
           {keep('drive', (
             <div role="tabpanel" aria-label="Drive">
+              <SharePointLinkCard wo={wo} />
               <PhotosCard wo={wo} />
             </div>
           ))}
