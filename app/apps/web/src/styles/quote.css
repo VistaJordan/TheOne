@@ -956,10 +956,12 @@
   .qtpl-row-acts { justify-content: flex-start; }
 }
 
-/* UAT #9 (2026-11-16) · a folded quote section shows its head (and, for an
-   option, the totals at its foot); SectionFold.tsx sets data-folded. */
-.qb [data-fold][data-folded="true"] > :not(.card-head):not(.opt-head):not(.opt-foot) { display: none; }
-.qb .opt-card[data-folded="true"] .opt-foot > :not(.subtotal-chip) { display: none; }
+/* UAT #9 (2026-11-16) · a folded quote section shows its head and the totals
+   at its foot (an option's .opt-foot; Incurred's .lt-foot since 2026-11-30, so
+   its sales tax line stays in sight); SectionFold.tsx sets data-folded. */
+.qb [data-fold][data-folded="true"] > :not(.card-head):not(.opt-head):not(.opt-foot):not(.lt-foot) { display: none; }
+.qb .opt-card[data-folded="true"] .opt-foot > :not(.subtotal-chip),
+.qb .q-incurred[data-folded="true"] > .lt-foot > :not(.subtotal-chip) { display: none; }
 .qb .card-head .sec-fold-btn { margin-left: 4px; }
 
 /* ── 2026-11-17 · the quote in its company's design (SFM / BKR) ─────────────
