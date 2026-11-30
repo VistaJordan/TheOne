@@ -174,6 +174,16 @@ interface AppShellProps {
 /** The pages that always sit under More: parked until the next version. */
 const MORE_ONLY: string[] = ['Dashboard', 'Pulse'];
 
+/** For super admins, these lead the row in this order (Elise, 2026-11-30). */
+const SUPER_ADMIN_FIRST: string[] = [
+  'Work Orders',
+  'Clients',
+  'Prices',
+  'Payments',
+  'Incoming Work Orders',
+  'Approvals',
+];
+
 /** Width kept for the More and Admin tabs when the row is filled. */
 const MORE_TAB_W = 84;
 const ADMIN_TAB_W = 88;
@@ -273,9 +283,17 @@ export function AppShell({ children, total, breadcrumb, active = 'Work Orders', 
 
   // The row: every page but Notifications (the bell), Admin (its own tab) and
   // the Version 2 pages (always under More).
-  const rowItems = visibleNav.filter(
+  const rowPages = visibleNav.filter(
     (i) => i.to && !i.children && i.label !== 'Notifications' && !MORE_ONLY.includes(i.label),
   );
+  // Elise, 2026-11-30 · super admins get the pages they use most first; the
+  // rest follow in the usual order.
+  const rowItems = superAdminView
+    ? [
+        ...SUPER_ADMIN_FIRST.flatMap((label) => rowPages.filter((i) => i.label === label)),
+        ...rowPages.filter((i) => !SUPER_ADMIN_FIRST.includes(i.label)),
+      ]
+    : rowPages;
   const moreOnly = visibleNav.filter((i) => MORE_ONLY.includes(i.label));
   const adminItem = visibleNav.find((i) => i.children);
 
