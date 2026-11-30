@@ -25,7 +25,7 @@ import { assertReadyToAssign, awaitingAcceptance } from './intakeGate.js';
 import { applyProfitFormula } from './money.js';
 import { stampDateCreated } from './dateCreated.js';
 import { assertNotVisitOwned } from './visits.js';
-import { assertCompletionAssignees, assertSupportTrainees, assertOaSeat, assertDateOrder, assertPenaltyDescription, assertDispatchers, assertMayClearEmergency, assertMayClearEscalation, assertNotHistoryField, canonicalClient, clientRecordNames, disabledAssigneeKeys } from './dataRules.js';
+import { assertCompletionAssignees, assertSupportTrainees, assertOaSeat, assertDateOrder, assertPenaltyDescription, assertDispatchers, assertMayClearEmergency, assertMayClearEscalation, assertNotHistoryField, canonicalClient, clientRecordNames } from './dataRules.js';
 import { checkWriteValue } from './woFieldValues.js';
 import { assertMoneyNotLocked } from './moneySync.js';
 import { assertNteNotSynced } from './nteSync.js';
@@ -43,7 +43,6 @@ import {
   VALIDATION_CODE,
   CLIENT_FIELD_KEY,
   importUnknownClientMessage,
-  ASSIGNEE_DISABLED_CODE,
   ASSIGNEE_FIELD_KEY,
   COMPLETION_ASSIGNEE_KEY,
   SUPPORT_TRAINEE_KEY,
@@ -995,28 +994,9 @@ export async function importWorkOrders(
     });
   }
 
-  // A file never assigns a work order to a disabled account: refused whole,
-  // naming the rows, like an unknown client.
-  {
-    const cells = rows.map((r) => assigneeNames(r[ASSIGNEE_FIELD_KEY]));
-    const disabled = await disabledAssigneeKeys([...new Set(cells.flat())]);
-    if (disabled.size > 0) {
-      const badRows: string[] = [];
-      const badNames = new Set<string>();
-      cells.forEach((names, i) => {
-        const hit = names.filter((n) => disabled.has(n.toLowerCase()));
-        if (hit.length === 0) return;
-        hit.forEach((n) => badNames.add(n));
-        badRows.push(importRowName(rows[i], i));
-      });
-      const names = [...badNames];
-      throw new ApiError('BAD_REQUEST', `Some rows assign a disabled account (${names.slice(0, 5).join(', ')}${names.length > 5 ? ', …' : ''}) — pick an active dispatcher or leave the Assignee blank`, {
-        code: ASSIGNEE_DISABLED_CODE,
-        wo_numbers: [...new Set(badRows)],
-        assignees: names,
-      });
-    }
-  }
+  // A disabled account in the Assignee column is taken as written (Elise,
+  // 2026-11-30): an import carries history, and the people who handled those
+  // work orders may since have left. The person paths still refuse one.
 
   // New WO numbers continue the existing WO-#### series rather than restarting
   // it, so an imported batch sorts alongside what is already there.

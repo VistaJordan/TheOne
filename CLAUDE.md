@@ -3661,9 +3661,11 @@ that skip the dispatcher check now ask `assertNoDisabledAssignees` /
 every account of that display name is), 400 `ASSIGNEE_DISABLED`: a rule's own
 write and the PM raise in `updateWorkOrderFields` (the engine records the
 errored run; the PM raise catches it and leaves the work order unassigned,
-for Incoming › Unassigned), and the CSV import (whole file refused, rows in
-`details.wo_numbers`). Only a name ADDED to the seat is asked, so work orders
-already held by someone who is then disabled stay as they are.
+for Incoming › Unassigned). Only a name ADDED to the seat is asked, so work orders
+already held by someone who is then disabled stay as they are. **The CSV
+import is not asked** (Elise, 2026-11-30: an import carries history, and the
+people on those work orders may have left since): a disabled account in the
+Assignee column is written as it stands.
 
 **Completion Assignee is AR only** (Elise, 2026-10-30, no migration;
 `COMPLETION_ASSIGNEE_*` / `ROLE_LIMITED_PERSON_FIELDS` in shared
