@@ -90,7 +90,7 @@ never while viewing as) clicks **Set password** in Admin › Users (`PUT
 sign-in address, unique), refused on test accounts and service rows — a super
 admin MAY have one (Peter is one, Elise's call, so the attempt limit and the
 strength rule guard the admin console there); only a scrypt hash is stored (`principal.password_hash`). The sign-in
-page's username + password form (drawn when `/auth/me` says
+page's **Sign in with a username** form (drawn when `/auth/me` says
 `password_sign_in` or `test_accounts`) posts `/auth/password-login`: a role
 code while test accounts are on is the T1 test sign-in, anything else is the
 name or email of a passworded person (5 failures a minute per IP and per name,
@@ -2807,7 +2807,7 @@ accounts per role:** env `TEST_ACCOUNTS_ENABLED=true` AND a non-blank
 `TEST_ACCOUNTS_PASSWORD` (never in the repo; `testAccountsFromEnv` in
 `config.ts`, `config.testAccounts`) switch on `POST /api/auth/test-login
 {username, password}` (public in `authGuard`) and `/auth/me`'s
-`test_accounts: true`, which draws a small **Test account** form under Sign in
+`test_accounts: true`, which draws a small **Sign in with a username** form under Sign in
 with Microsoft (`TestAccountForm` in `SignInPage.tsx`); either unset = no form
 and a 404. Works in entra and bypass alike, independent of DEMO_MODE
 (`TEST_ACCOUNTS_PASSWORD` sits in config-guards' `PUBLIC_OR_INTERNAL` with its

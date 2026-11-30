@@ -6,8 +6,10 @@
                footnote says so and can reveal the full account picker for
                testing other roles
    UAT T1: in either mode, when the server has test accounts switched on
-   (/auth/me `test_accounts`), a small "Test account" form under the button
-   signs in as a role's test account (username = role code).
+   (/auth/me `test_accounts`), a small "Sign in with a username" form under
+   the button signs in as a role's test account (username = role code); since
+   0167 the same form signs in a person with their own password (their name
+   or email as the username).
    0088: "Keep me signed in" under the button applies to every way in: the
    session then lasts REMEMBER_ME_DAYS and renews as it is used; unticked, it
    ends when the browser closes (or after SESSION_TTL_HOURS). The last choice
@@ -221,8 +223,6 @@ export function SignInPage() {
         {!loading && (testAccounts || passwordAccounts) && (
           <TestAccountForm
             busy={busy !== null}
-            testAccounts={testAccounts}
-            passwordAccounts={passwordAccounts}
             onSignIn={async (username, password) => {
               setBusy('test');
               setLocalError(null);
@@ -300,22 +300,13 @@ export function SignInPage() {
     the server says either is on. */
 function TestAccountForm({
   busy,
-  testAccounts,
-  passwordAccounts,
   onSignIn,
 }: {
   busy: boolean;
-  testAccounts: boolean;
-  passwordAccounts: boolean;
   onSignIn: (username: string, password: string) => void;
 }) {
-  const own = passwordAccounts;
-  const title = own ? 'Sign in with a password' : 'Test account';
-  const userHint = own
-    ? testAccounts
-      ? 'Your name or email (or a test role code)'
-      : 'Your name or email'
-    : 'Username (a role code)';
+  // Elise, 2026-11-30: one wording for both ways in — a person's own
+  // username (their name or email) or a test role code.
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   return (
@@ -326,11 +317,11 @@ function TestAccountForm({
         if (username.trim() && password) onSignIn(username.trim(), password);
       }}
     >
-      <span className="signin-test-title">{title}</span>
+      <span className="signin-test-title">Sign in with a username</span>
       <input
         className="signin-test-input"
-        aria-label={own ? 'Username: your name or email' : 'Test account username (a role code, such as om)'}
-        placeholder={userHint}
+        aria-label="Username"
+        placeholder="Username"
         autoComplete="username"
         autoCapitalize="none"
         spellCheck={false}
@@ -340,14 +331,14 @@ function TestAccountForm({
       <input
         className="signin-test-input"
         type="password"
-        aria-label={own ? 'Password' : 'Test account password'}
+        aria-label="Password"
         placeholder="Password"
         autoComplete="current-password"
         value={password}
         onChange={(e) => setPassword(e.target.value)}
       />
       <button type="submit" className="signin-test-go" disabled={busy || !username.trim() || !password}>
-        {busy ? 'Signing in…' : own ? 'Sign in' : 'Sign in with a test account'}
+        {busy ? 'Signing in…' : 'Sign in'}
       </button>
     </form>
   );

@@ -602,7 +602,7 @@ describe('T1 — test accounts: the web', () => {
     const page = read('apps', 'web', 'src', 'pages', 'SignInPage.tsx');
     // 0167 · the same form also signs in a person with their own password.
     expect(page).toContain('(testAccounts || passwordAccounts) &&');
-    expect(page).toContain('Test account');
+    expect(page).toContain('Sign in with a username');
     expect(page).toContain('passwordSignIn(');
   });
 

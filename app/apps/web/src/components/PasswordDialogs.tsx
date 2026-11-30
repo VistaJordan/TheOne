@@ -128,7 +128,7 @@ export function SetPasswordDialog({
     >
       <p className="faint">
         For someone without a Byblos Vista account. They sign in on the sign-in page under{' '}
-        <strong>Sign in with a password</strong> with their name ({user.name}) or the email below and this
+        <strong>Sign in with a username</strong> with their name ({user.name}) or the email below and this
         password, and can change it from their account menu. Saving signs them out everywhere.
       </p>
       <form className="pf-form" onSubmit={(e) => { e.preventDefault(); void run(pw); }}>
