@@ -10,6 +10,7 @@ const records = [
   { name: 'Green Thumb', is_active: true },
   { name: 'Flynn Group', is_active: true },
   { name: 'PH', is_active: false },
+  { name: 'IRC', is_active: true },
 ];
 
 describe('the import finds a client under its ClickUp spelling', () => {
@@ -17,6 +18,9 @@ describe('the import finds a client under its ClickUp spelling', () => {
     expect(clickUpClientAlias('7-Eleven', records)).toBe('7-11');
     expect(clickUpClientAlias('GreenThumbIndustries', records)).toBe('Green Thumb');
     expect(clickUpClientAlias('flynn', records)).toBe('Flynn Group');
+    // The export's Client column spells it with spaces, the FM option without.
+    expect(clickUpClientAlias('Innovative Renal Care', records)).toBe('IRC');
+    expect(clickUpClientAlias('InnovativeRenalCare', records)).toBe('IRC');
   });
 
   it('never lands on an inactive client, nor guesses a name the table lacks', () => {
