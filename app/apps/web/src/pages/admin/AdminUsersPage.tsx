@@ -198,7 +198,7 @@ export function AdminRolesPage() {
   const [newRoleOpen, setNewRoleOpen] = useState(false);
 
   const allowed = can('admin/roles', 'view');
-  // #18 · role definitions are changed by super admins and the Admin role
+  // #18 · role definitions are changed by super admins and the Admin / AM roles
   // only, on top of the grant; anyone else with the grant reads them.
   const roleEditor = mayEditRoleDefinitions({ isSuperAdmin: Boolean(actingAs?.is_super_admin), role: actingAs?.role });
   const canEdit = can('admin/roles', 'edit') && roleEditor;

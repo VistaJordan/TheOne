@@ -280,11 +280,12 @@ describe('#18 · self-edit and grants beyond one’s own', () => {
     expect(err.details).toMatchObject({ code: GRANT_EXCEEDS_OWN_CODE, exceeds: ['invoicing:approve'] });
   });
 
-  it('role definitions: super admins and the Admin role only', () => {
+  it('role definitions: super admins, the Admin role and the Account Manager role only', () => {
     expect(mayEditRoleDefinitions({ isSuperAdmin: true, role: 'om' })).toBe(true);
     expect(mayEditRoleDefinitions({ isSuperAdmin: false, role: 'admin' })).toBe(true);
     expect(mayEditRoleDefinitions({ isSuperAdmin: false, role: 'hr' })).toBe(false);
     expect(mayEditRoleDefinitions({ isSuperAdmin: false, role: 'tl' })).toBe(false);
+    expect(mayEditRoleDefinitions({ isSuperAdmin: false, role: 'am' })).toBe(true);
   });
 
   const users = src('apps/api/src/services/users.ts');

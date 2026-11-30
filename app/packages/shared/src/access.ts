@@ -113,11 +113,11 @@ export const ROLE_EDIT_RESTRICTED_CODE = 'ROLE_EDIT_RESTRICTED';
 
 export const SELF_EDIT_MESSAGE =
   'You cannot change your own role, status, clients or permissions — ask another administrator.';
-export const ROLE_EDIT_MESSAGE = 'Only a super admin or someone in the Admin role can change roles.';
+export const ROLE_EDIT_MESSAGE = 'Only a super admin or someone in the Admin or Account Manager role can change roles.';
 
 /** Role DEFINITIONS (Admin › Roles: create, change, delete) are edited by
     super admins and by people in these roles — on top of `admin/roles` edit. */
-export const ROLE_EDITOR_ROLE_CODES = ['admin'] as const;
+export const ROLE_EDITOR_ROLE_CODES = ['admin', 'am'] as const;
 
 export function mayEditRoleDefinitions(p: { isSuperAdmin: boolean; role: string | null | undefined }): boolean {
   return p.isSuperAdmin || (typeof p.role === 'string' && (ROLE_EDITOR_ROLE_CODES as readonly string[]).includes(p.role));

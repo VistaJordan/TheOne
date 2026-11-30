@@ -38,7 +38,7 @@ Afterwards each automation is a card with a switch (on, or paused), its run log 
 - Change one person's permissions without changing their role (super admins only): click **Adjust** in the **Permissions** column, click a cell to set it for that person (faded cells come from the role), then **Save adjustments**. **Remove all adjustments** clears them.
 
 **Roles** (Admin › Roles; needs \`admin/roles\` edit)
-- Only super admins and people in the Admin role change roles; anyone else with the grant sees them read-only ("Only a super admin or someone in the Admin role can change roles."). Nobody but a super admin can add a permission they do not hold themselves.
+- Only super admins and people in the Admin or Account Manager role change roles; anyone else with the grant sees them read-only ("Only a super admin or someone in the Admin or Account Manager role can change roles."). Nobody but a super admin can add a permission they do not hold themselves.
 - Create a role: **New role**, fill **Name**, optionally **Start from** a copy of another role, set the cells, **Create role**.
 - Change what a role can do: click the role's card, find the row (**Find a section or field…**), click a cell under View, Create, Edit, Delete or Approve, then **Save role**. An unset cell follows the row above it. Granting a write also grants View on that row.
 - Which work orders a role sees: open the role, expand **Work orders**, row **Which work orders**: **Everything** or **Only theirs**; under Only theirs, tick **Entity · <Comp>** rows to add whole billing entities. **Save role**.
