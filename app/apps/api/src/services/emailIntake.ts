@@ -217,6 +217,10 @@ async function runSource(source: EmailIntakeSource, started: number, trigger: st
     await finishRun(source, false, note);
     return { source, ran: true, note, read: 0, created: 0 };
   }
+  // Test (Elise, 2026-11-30): an email labelled Test is read like one in the
+  // queue, whatever the source, and loses Test once filed.
+  const testId = labelId('test');
+  const queueIds = [queueId, testId].filter((x): x is string => Boolean(x));
   const doneIds = [...idsOf(def.doneLabels), ...(def.toInbox ? ['INBOX'] : [])];
   const errorIds = [...idsOf(def.errorLabels), ...(def.toInbox ? ['INBOX'] : [])];
 
@@ -234,6 +238,15 @@ async function runSource(source: EmailIntakeSource, started: number, trigger: st
     }
   }
   const ids = await listGmailMessageIds(token, q, queueId ? [queueId] : [], LIST_MAX);
+  // Emails labelled Test: read with the source's own search (sender, subject)
+  // but no date bound, whatever other label they carry.
+  const queued = new Set(queueId ? ids : []);
+  if (testId) {
+    for (const id of await listGmailMessageIds(token, def.query, [testId], LIST_MAX)) {
+      queued.add(id);
+      if (!ids.includes(id)) ids.push(id);
+    }
+  }
 
   // What is on file already: done = only (re)label it; a failure still in the
   // queue = try again once ERROR_RETRY_MINUTES have passed; never twice for a
@@ -254,10 +267,10 @@ async function runSource(source: EmailIntakeSource, started: number, trigger: st
   for (const gid of ids) {
     if (read >= EMAIL_INTAKE_BATCH || Date.now() - started > RUN_BUDGET_MS) break;
     const seen = known.get(gid);
-    if (seen && !def.queueLabel) continue;
+    if (seen && !queued.has(gid)) continue;
     if (seen && seen.outcome !== 'error') {
       // Filed before; the labels did not stick. Label it again, file nothing.
-      await relabel(token, gid, seen.outcome === 'skipped' ? [] : doneIds, queueId, def.markRead).catch(() => undefined);
+      await relabel(token, gid, seen.outcome === 'skipped' ? [] : doneIds, queueIds, def.markRead).catch(() => undefined);
       continue;
     }
     if (seen && !seen.stale) continue;
@@ -266,7 +279,7 @@ async function runSource(source: EmailIntakeSource, started: number, trigger: st
     if (res.outcome === 'created') created += 1;
     if (res.outcome === 'error') errors.push(res.note ?? 'not filed');
     const add = res.outcome === 'error' ? errorIds : res.outcome === 'skipped' ? [] : doneIds;
-    await relabel(token, gid, add, res.outcome === 'skipped' ? null : queueId, res.outcome !== 'error' && res.outcome !== 'skipped' && def.markRead).catch(
+    await relabel(token, gid, add, queueIds, res.outcome !== 'error' && res.outcome !== 'skipped' && def.markRead).catch(
       (e: unknown) => errors.push(`Could not label an email: ${(e as Error).message}`),
     );
   }
@@ -281,8 +294,8 @@ async function runSource(source: EmailIntakeSource, started: number, trigger: st
   return { source, ran: true, note: parts.join(' '), read, created };
 }
 
-async function relabel(token: string, gid: string, add: string[], queueId: string | null, markRead: boolean): Promise<void> {
-  const remove = [...(queueId ? [queueId] : []), ...(markRead ? ['UNREAD'] : [])];
+async function relabel(token: string, gid: string, add: string[], queueIds: string[], markRead: boolean): Promise<void> {
+  const remove = [...queueIds, ...(markRead ? ['UNREAD'] : [])];
   await modifyGmailLabels(token, gid, add, remove);
 }
 

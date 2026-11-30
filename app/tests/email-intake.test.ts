@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   EMAIL_INTAKE,
+  EMAIL_INTAKE_LABELS,
   EMAIL_INTAKE_SOURCES,
   INTEGRATION_BY_KEY,
   corrigoTrade,
@@ -365,6 +366,13 @@ describe('the sources and the wiring', () => {
       expect(EMAIL_INTAKE[s].doneLabels).toEqual(['done']);
       expect(EMAIL_INTAKE[s].errorLabels).toEqual(['error']);
     }
+  });
+  it('also reads an email labelled Test, for every source, and takes Test off once filed', () => {
+    expect(EMAIL_INTAKE_LABELS.test.names).toEqual(['Test']);
+    const svc = read('apps/api/src/services/emailIntake.ts');
+    expect(svc).toContain("const testId = labelId('test');");
+    expect(svc).toContain('listGmailMessageIds(token, def.query, [testId], LIST_MAX)');
+    expect(svc).toContain('const remove = [...queueIds,');
   });
   it('is read by a minute cron the auth guard lets through, behind CRON_SECRET', () => {
     expect(read('vercel.json')).toContain('"/api/webhooks/email-intake-run"');

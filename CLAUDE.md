@@ -2222,7 +2222,10 @@ ClickUp, into Incoming Work Orders. Five sources, each its own integration key
 (`EMAIL_INTAKE`): 7-Eleven reads 7-eleven@ with no label (only mail after the
 switch went on, `integrationOnSince`; WO Created added and marked read); the
 other four read contact@ mail carrying **Entramos**, take it off, and add
-**Done** (made or already there) or **Error**, plus INBOX. Labels are found by
+**Done** (made or already there) or **Error**, plus INBOX. An email labelled
+**Test** is read by every source like one in its queue (its own sender
+search, no date bound) and loses Test once filed (Elise, 2026-11-30, for
+testing). Labels are found by
 n8n's ids, else by name. The parsers are ports of the n8n code nodes — change
 one there and in the test together; the client tables
 (`SERVICECHANNEL_CLIENTS`, `OPENWRENCH_CLIENTS`, `CORRIGO_CLIENTS`) list our

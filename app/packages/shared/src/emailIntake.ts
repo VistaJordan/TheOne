@@ -29,13 +29,16 @@ export type EmailIntakeSource = (typeof EMAIL_INTAKE_SOURCES)[number];
 
 /** A Gmail label the sources read or write. Matched in each mailbox by the
     id n8n used, else by name (ignoring case). */
-export type EmailIntakeLabel = 'entramos' | 'done' | 'error' | 'wo_created';
+export type EmailIntakeLabel = 'entramos' | 'done' | 'error' | 'wo_created' | 'test';
 
 export const EMAIL_INTAKE_LABELS: Record<EmailIntakeLabel, { names: string[]; ids: string[] }> = {
   entramos: { names: ['Entramos'], ids: ['Label_1926054560710399548'] },
   done: { names: ['Done'], ids: ['Label_8448419445937412351'] },
   error: { names: ['Error'], ids: ['Label_2273787981207197968'] },
   wo_created: { names: ['WO Created'], ids: ['Label_873801167474288866'] },
+  /** For testing (Elise, 2026-11-30): an email labelled Test is read by
+      every source like one in its queue, then loses Test like Entramos. */
+  test: { names: ['Test'], ids: [] },
 };
 
 export interface EmailIntakeSourceDef {
@@ -77,7 +80,7 @@ export const EMAIL_INTAKE: Record<EmailIntakeSource, EmailIntakeSourceDef> = {
     toInbox: false,
     markRead: true,
     needs: null,
-    rule: 'Every "has been dispatched" email from 7elevenna@service-now.com; no label needed. Labelled WO Created once filed.',
+    rule: 'Every "has been dispatched" email from 7elevenna@service-now.com; no label needed (an older one labelled Test is read too). Labelled WO Created once filed.',
   },
   servicechannel: {
     key: 'servicechannel',
@@ -91,7 +94,7 @@ export const EMAIL_INTAKE: Record<EmailIntakeSource, EmailIntakeSourceDef> = {
     toInbox: true,
     markRead: false,
     needs: 'htm',
-    rule: 'Emails from ServiceRequest@scalert.com labelled Entramos; read from the TN….htm file attached.',
+    rule: 'Emails from ServiceRequest@scalert.com labelled Entramos (or Test); read from the TN….htm file attached.',
   },
   openwrench: {
     key: 'openwrench',
@@ -105,7 +108,7 @@ export const EMAIL_INTAKE: Record<EmailIntakeSource, EmailIntakeSourceDef> = {
     toInbox: true,
     markRead: false,
     needs: null,
-    rule: '"Awaiting Confirmation" emails from notification@openwrench.co labelled Entramos.',
+    rule: '"Awaiting Confirmation" emails from notification@openwrench.co labelled Entramos (or Test).',
   },
   trulieve: {
     key: 'trulieve',
@@ -119,7 +122,7 @@ export const EMAIL_INTAKE: Record<EmailIntakeSource, EmailIntakeSourceDef> = {
     toInbox: true,
     markRead: false,
     needs: 'pdf',
-    rule: '"New Assignment for WO" emails from noreply@us.accelix.com labelled Entramos; the pdf is kept on the work order.',
+    rule: '"New Assignment for WO" emails from noreply@us.accelix.com labelled Entramos (or Test); the pdf is kept on the work order.',
   },
   corrigo: {
     key: 'corrigo',
@@ -133,7 +136,7 @@ export const EMAIL_INTAKE: Record<EmailIntakeSource, EmailIntakeSourceDef> = {
     toInbox: true,
     markRead: false,
     needs: null,
-    rule: 'Emails from alerts@am.corrigopro.com labelled Entramos.',
+    rule: 'Emails from alerts@am.corrigopro.com labelled Entramos (or Test).',
   },
 };
 
