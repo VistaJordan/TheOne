@@ -97,10 +97,10 @@ describe('an On Site request needs a check-in', () => {
     expect(describeCheckInRequired('On Site (Assessment)')).toContain('an Assessment visit');
     expect(describeCheckInRequired('On Site (Job)')).toContain('a Job or Return trip visit');
   });
-  it('is asked at request and at approval, never on a direct move', () => {
+  it('is asked at request and at approval (and, since 2026-11-30, on a direct move)', () => {
     const svc = read('apps/api/src/services/approvals.ts');
-    expect(svc.match(/assertRequestHasCheckIn\(\{ query \}/g)).toHaveLength(2);
-    expect(read('apps/api/src/services/workOrders.ts')).not.toContain('assertRequestHasCheckIn');
+    expect(svc.match(/assertOnSiteMove\(\{ query \}/g)).toHaveLength(2);
+    expect(read('apps/api/src/services/workOrders.ts')).toContain('assertOnSiteMove(tx, task_id, newStatusName)');
   });
 });
 

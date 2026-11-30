@@ -36,7 +36,7 @@ import { UUID_RE, CREATED_AT_SQL, getActivityForTask, type ActingPrincipal } fro
 import { woScopeSql } from './woScope.js';
 import { computeMoney } from './money.js';
 import { getBindableQuoteTotal } from './quotes.js';
-import { assertStatusGate } from './statusGates.js';
+import { assertOnSiteMove, assertStatusGate } from './statusGates.js';
 import { visitRequestLabel } from '@theone/shared';
 import { assertStatusOrder } from './statusOrder.js';
 import { intakeMissingFor } from './intakeGate.js';
@@ -739,6 +739,13 @@ export async function changeStatus(
     // #2 (Wave C): the billing statuses ask the Done gate too, unless the
     // work order is already done or later — hence the current status.
     await assertStatusGate(tx, task_id, newStatusName, undefined, currentStatusName);
+
+    // Elise, 2026-11-30: On Site only while a technician is checked in — in
+    // needs a check-in, out a check-out. Everyone's own move and an approved
+    // request are asked; the automatic moves are not: a check-in / check-out's
+    // own move ('visit'), the quote's, an automation's, Reopen, a sync.
+    const personMove = !auto && (source === undefined || (typeof source === 'object' && source.kind === 'approval_task'));
+    if (personMove) await assertOnSiteMove(tx, task_id, newStatusName);
 
     // BRD 2.7 (2026-11-04): the client's portal decides which status may
     // follow which. A person's move, a check-in, an approved request and

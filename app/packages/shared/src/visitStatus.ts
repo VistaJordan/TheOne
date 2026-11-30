@@ -52,6 +52,45 @@ export function describeCheckInRequired(statusName: string): string {
   return `Missing step:\n- Must check in on ${visit}`;
 }
 
+// Elise, 2026-11-30: a work order sits On Site exactly while a technician is
+// checked in. Moving INTO On Site (Assessment) / On Site (Job) needs a visit
+// of the matching type checked in and not yet checked out; moving anywhere
+// else while a visit is still checked in needs its check-out first (the
+// check-out moves the status itself). Everyone is asked — managers and super
+// admins too — on a person's move, a status request and its approval, bulk
+// edit and Cancel. The automatic moves are not: a check-in / check-out's own
+// move, the quote's moves, automations, Reopen.
+export const CHECK_OUT_REQUIRED_CODE = 'CHECK_OUT_REQUIRED';
+
+export function isOnSiteStatusName(name: string | null | undefined): boolean {
+  const n = (name ?? '').trim().toLowerCase();
+  return n === ON_SITE_ASSESSMENT_STATUS_NAME.toLowerCase() || n === ON_SITE_JOB_STATUS_NAME.toLowerCase();
+}
+
+/** What a move to `targetStatusName` lacks, given the types of the visits
+    checked in and NOT checked out: 'check_in', 'check_out' or null. */
+export function onSiteMoveProblem(
+  targetStatusName: string | null | undefined,
+  openVisitTypes: readonly (string | null | undefined)[],
+): 'check_in' | 'check_out' | null {
+  const target = (targetStatusName ?? '').trim().toLowerCase();
+  if (isOnSiteStatusName(target)) {
+    return openVisitTypes.some((t) => onSiteStatusNameForVisitType(t)?.toLowerCase() === target) ? null : 'check_in';
+  }
+  return openVisitTypes.length > 0 ? 'check_out' : null;
+}
+
+export function describeCheckOutRequired(): string {
+  return 'Missing step:\n- Must check out the visit still checked in';
+}
+
+/** The sentence for onSiteMoveProblem's answer (null when there is none). */
+export function describeOnSiteMoveProblem(problem: 'check_in' | 'check_out' | null, targetStatusName: string): string | null {
+  if (problem === 'check_in') return describeCheckInRequired(targetStatusName);
+  if (problem === 'check_out') return describeCheckOutRequired();
+  return null;
+}
+
 // ── Check-in / check-out requests and the check-out outcomes (Elise, 2026-11-18)
 //
 // A check-out says how the visit ended, and that decides where the work order

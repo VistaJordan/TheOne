@@ -57,7 +57,7 @@ import type {
 import { query, withTransaction } from '../db.js';
 import { wallStamp, wallToInstant } from '../lib/businessDays.js';
 import { ApiError, badRequest, conflict, forbidden, notFound } from '../errors.js';
-import { NTE_INCREASE_CHECK_IN_CODE, NTE_INCREASE_CHECK_IN_MESSAGE, NTE_INCREASE_ESTIMATE_MESSAGE, NTE_SYNCED_CODE, NTE_SYNCED_MESSAGE, nteRequestsLink } from '@theone/shared';
+import { CHECK_OUT_REQUIRED_CODE, describeCheckOutRequired, NTE_INCREASE_CHECK_IN_CODE, NTE_INCREASE_CHECK_IN_MESSAGE, NTE_INCREASE_ESTIMATE_MESSAGE, NTE_SYNCED_CODE, NTE_SYNCED_MESSAGE, nteRequestsLink } from '@theone/shared';
 import type { ActingPrincipal } from './activity.js';
 import { notify } from './notices.js';
 import { allowFor, canViewField, requirePerm } from './permissions.js';
@@ -728,6 +728,13 @@ export async function cancelWo(taskId: string, reason: string | null, actor: Act
   if (!why) throw badRequest('Say why it is cancelled', { field: 'reason' });
   const blocked = await cancelBlocked(taskId);
   if (blocked) throw conflict(blocked, { code: CANCEL_BILLED_CODE });
+  // Elise, 2026-11-30: no cancelling while a technician is still checked in.
+  {
+    const { openVisitTypes } = await import('./statusGates.js');
+    if ((await openVisitTypes({ query }, taskId)).length > 0) {
+      throw conflict(describeCheckOutRequired(), { code: CHECK_OUT_REQUIRED_CODE });
+    }
+  }
   const cancelStatus = await query<{ name: string }>(
     `SELECT name FROM status WHERE name ~* '^cancel' ORDER BY position LIMIT 1`,
   );

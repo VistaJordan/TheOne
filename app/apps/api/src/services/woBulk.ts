@@ -17,7 +17,7 @@ import { Params, listCustomFields, resolveField } from './woFields.js';
 import { woScopeSql } from './woScope.js';
 import { changed, logTaskChanges, type TaskChange } from './woAudit.js';
 import { addressWritten, fillFromAddress } from './addressFill.js';
-import { ADDRESS_KEY, CLIENT_PORTAL_TYPE_KEY, EMERGENCY_KEY, ESCALATED_KEY, STATUS_ORDER_CODE, checkStatusOrder, flagTicked, statusOrderRefused } from '@theone/shared';
+import { CHECK_IN_REQUIRED_CODE, CHECK_OUT_REQUIRED_CODE, describeOnSiteMoveProblem, onSiteMoveProblem, ADDRESS_KEY, CLIENT_PORTAL_TYPE_KEY, EMERGENCY_KEY, ESCALATED_KEY, STATUS_ORDER_CODE, checkStatusOrder, flagTicked, statusOrderRefused } from '@theone/shared';
 import { statusOrderError } from './statusOrder.js';
 import { dispatchAutomations } from './automations.js';
 import { raiseAcceptanceTasks } from './approvals.js';
@@ -281,6 +281,38 @@ export async function bulkUpdate(
           wo_numbers: names,
         });
       }
+    }
+  }
+
+  // Elise, 2026-11-30: On Site only while a technician is checked in — in
+  // needs a check-in, out a check-out. One refusal refuses the whole selection.
+  if (targetStatus) {
+    const target = targetStatus;
+    const moving = rows.rows.filter((r) => r.status_id !== target.id);
+    const open = moving.length
+      ? await query<{ task_id: string; visit_type: string | null }>(
+          `SELECT task_id::text AS task_id, visit_type FROM wo_visit
+            WHERE task_id = ANY($1::uuid[]) AND checked_in_at IS NOT NULL AND checked_out_at IS NULL`,
+          [moving.map((r) => r.id)],
+        )
+      : { rows: [] as { task_id: string; visit_type: string | null }[] };
+    const byTask = new Map<string, (string | null)[]>();
+    for (const v of open.rows) byTask.set(v.task_id, [...(byTask.get(v.task_id) ?? []), v.visit_type]);
+    const refusals = moving
+      .map((r) => ({ r, problem: onSiteMoveProblem(target.name, byTask.get(String(r.id)) ?? []) }))
+      .filter((x) => x.problem !== null);
+    if (refusals.length > 0) {
+      const problem = refusals[0].problem;
+      const names = refusals.map((x) => x.r.wo_number);
+      const who =
+        names.length === 1
+          ? `${names[0]} is missing it.`
+          : `${names.length} of the selected work orders are missing it (${names.slice(0, 5).join(', ')}${names.length > 5 ? ', …' : ''}).`;
+      throw new ApiError('CONFLICT', `${describeOnSiteMoveProblem(problem, target.name)}\n${who}`, {
+        code: problem === 'check_in' ? CHECK_IN_REQUIRED_CODE : CHECK_OUT_REQUIRED_CODE,
+        status: target.name,
+        wo_numbers: names,
+      });
     }
   }
 

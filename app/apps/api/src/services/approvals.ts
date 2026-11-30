@@ -74,7 +74,7 @@ import { assignedToSql, woScopeSql } from './woScope.js';
 import { assertDispatchers } from './dataRules.js';
 import { allowFor, requirePerm } from './permissions.js';
 import { K_COST } from './money.js';
-import { assertCheckOutGate, assertRequestHasCheckIn, assertStatusGate } from './statusGates.js';
+import { assertCheckOutGate, assertOnSiteMove, assertStatusGate } from './statusGates.js';
 import { assertStatusOrder } from './statusOrder.js';
 import { assertReadyToAssign } from './intakeGate.js';
 
@@ -733,7 +733,7 @@ async function decide(
     // parts list may have been emptied since the request — and BEFORE the
     // decision commits, so a refused move leaves the request open (409).
     await assertStatusGate({ query }, cur.task_id, hit.rows[0].name);
-    await assertRequestHasCheckIn({ query }, cur.task_id, hit.rows[0].name);
+    await assertOnSiteMove({ query }, cur.task_id, hit.rows[0].name);
     // Rule 2.6.4: same again for Ecotrak's allowed transitions.
     await assertEcotrakAllowsMove(cur.task_id, hit.rows[0].name);
     // BRD 2.7: the portal's steps, asked again before the decision commits.
@@ -1587,8 +1587,8 @@ export async function requestStatusChange(
       });
     }
     await assertStatusGate({ query }, taskId, to.rows[0].name);
-    // 2026-11-09: On Site needs a check-in; the request a check-in raises passes.
-    await assertRequestHasCheckIn({ query }, taskId, to.rows[0].name);
+    // 2026-11-30: On Site only while checked in (in needs a check-in, out a check-out).
+    await assertOnSiteMove({ query }, taskId, to.rows[0].name);
     // Rule 2.6.4, at request time.
     await assertEcotrakAllowsMove(taskId, to.rows[0].name);
     // BRD 2.7: a move the portal's steps refuse is refused up front.

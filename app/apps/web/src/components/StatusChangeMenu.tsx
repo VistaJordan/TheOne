@@ -5,8 +5,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   STATUS_PERM_KEY,
   checkEcotrakTransition,
-  describeCheckInRequired,
-  onSiteRequestLacksCheckIn,
+  isOnSiteStatusName,
+  describeOnSiteMoveProblem,
+  onSiteMoveProblem,
   describeEcotrakRefusal,
   describeStatusGate,
   doneGateMissing,
@@ -97,9 +98,9 @@ export interface GateHints {
   /** Rule 11.3.4: the BFI checkbox and the kinds of the approved files
       (null = not loaded yet, no tag). */
   proof?: { bfi: unknown; approvedKinds: readonly string[] } | null;
-  /** 2026-11-09: the types of visits known to have a check-in (omitted =
-      unknown, no tag). A hint; the API reads every visit. */
-  checkedInVisitTypes?: readonly unknown[];
+  /** 2026-11-30: the types of visits checked in and not yet checked out
+      (omitted = unknown, no tag). A hint; the API reads every visit. */
+  openVisitTypes?: readonly unknown[];
 }
 
 /** What the hints say the gate would find missing, or null when the pick
@@ -343,11 +344,14 @@ export function StatusChangeMenu({
                   const direct = !active && mode === 'request' && movesDirectly(s.name);
                   // 2026-10-29: out of a Cancel… status only through Reopen.
                   const needsReopen = !active && lockedCancelled && !isCancelStatusName(s.name);
-                  // 2026-11-09: a request for On Site needs a check-in.
+                  // 2026-11-30: On Site only while checked in — in needs a
+                  // check-in, out a check-out. Everyone is asked.
                   const checkInNote =
-                    !active && mode === 'request' && !direct && gateHints?.checkedInVisitTypes &&
-                    onSiteRequestLacksCheckIn(s.name, gateHints.checkedInVisitTypes.map((t) => (t == null ? null : String(t))))
-                      ? describeCheckInRequired(s.name)
+                    !active && gateHints?.openVisitTypes
+                      ? describeOnSiteMoveProblem(
+                          onSiteMoveProblem(s.name, gateHints.openVisitTypes.map((t) => (t == null ? null : String(t)))),
+                          s.name,
+                        )
                       : null;
                   return (
                     <button
@@ -380,7 +384,7 @@ export function StatusChangeMenu({
                       )}
                       {checkInNote && (
                         <span className="status-menu-ecotrak status-menu-gate" aria-label={checkInNote}>
-                          Needs check-in
+                          {isOnSiteStatusName(s.name) ? 'Needs check-in' : 'Needs check-out'}
                         </span>
                       )}
                       {refusal && (

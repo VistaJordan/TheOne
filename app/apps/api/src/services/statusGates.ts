@@ -15,8 +15,9 @@
 import {
   BFI_KEY,
   CHECK_IN_REQUIRED_CODE,
-  describeCheckInRequired,
-  onSiteRequestLacksCheckIn,
+  CHECK_OUT_REQUIRED_CODE,
+  describeOnSiteMoveProblem,
+  onSiteMoveProblem,
   FINAL_COST_KEY,
   INVOICING_GATED_STATUS_NAMES,
   PARTS_REQUIRED_KEY,
@@ -56,18 +57,31 @@ export async function quoteFilledTaskIds(q: Queryable, ids: readonly string[]): 
   return new Set(res.rows.map((r) => r.task_id));
 }
 
-/**
- * Elise, 2026-11-09: a request for On Site needs a check-in of the matching
- * visit type. Asked of requests only (and again when one is approved); a
- * manager's direct move is not.
- */
-export async function assertRequestHasCheckIn(q: Queryable, taskId: string, targetStatusName: string): Promise<void> {
-  const res = await q.query<{ visit_type: string }>(
-    `SELECT visit_type FROM wo_visit WHERE task_id = $1 AND checked_in_at IS NOT NULL`,
+/** The types of the visits checked in and not yet checked out. */
+export async function openVisitTypes(q: Queryable, taskId: string): Promise<(string | null)[]> {
+  const res = await q.query<{ visit_type: string | null }>(
+    `SELECT visit_type FROM wo_visit WHERE task_id = $1 AND checked_in_at IS NOT NULL AND checked_out_at IS NULL`,
     [taskId],
   );
-  if (onSiteRequestLacksCheckIn(targetStatusName, res.rows.map((r) => r.visit_type))) {
-    throw new ApiError('CONFLICT', describeCheckInRequired(targetStatusName), { code: CHECK_IN_REQUIRED_CODE });
+  return res.rows.map((r) => r.visit_type);
+}
+
+/**
+ * Elise, 2026-11-30 (widens 2026-11-09's request-only check): On Site only
+ * while a technician is checked in. A move INTO On Site needs a visit of the
+ * matching type checked in and not checked out (409 CHECK_IN_REQUIRED); a move
+ * anywhere else while a visit is still checked in needs its check-out first
+ * (409 CHECK_OUT_REQUIRED). Everyone is asked: a person's move, a request and
+ * its approval, bulk edit, Cancel. Not the automatic moves (see changeStatus).
+ */
+export async function assertOnSiteMove(q: Queryable, taskId: string, targetStatusName: string): Promise<void> {
+  const problem = onSiteMoveProblem(targetStatusName, await openVisitTypes(q, taskId));
+  const message = describeOnSiteMoveProblem(problem, targetStatusName);
+  if (problem && message) {
+    throw new ApiError('CONFLICT', message, {
+      code: problem === 'check_in' ? CHECK_IN_REQUIRED_CODE : CHECK_OUT_REQUIRED_CODE,
+      status: targetStatusName,
+    });
   }
 }
 
