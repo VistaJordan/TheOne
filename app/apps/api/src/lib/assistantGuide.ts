@@ -102,6 +102,8 @@ Staying signed in: tick **Keep me signed in** under **Sign in with Microsoft** b
 
 Test accounts (only when the server has them switched on, for acceptance testing): under **Sign in with Microsoft** the sign-in page shows a **Sign in with a username** form; for a test account the username is a role code (om, atl, ap, …) and the password is the shared test password the administrator gave out. It signs in as that role's test person with a real session, so everything behaves as for that role; the top bar shows an amber **Test account** chip. A test account is never a super admin and cannot change users or roles ("Test accounts cannot change users or roles, whatever their role allows."); after five wrong tries in a minute the form refuses until the minute is up.
 
+Sign in with Google (for people on a seamlessfm.com Google Workspace account): the sign-in page shows **Sign in with Google** under **Sign in with Microsoft** when it is set up; it takes only verified seamlessfm.com Google accounts that a super admin has already added in Admin › Users with that same email — nobody is created by it, and a disabled account is refused.
+
 Password sign-in (for someone without a Byblos Vista account): a super admin opens Admin › Users and clicks **Set password** on that person's row, types their own email and a password (at least 10 characters, letters and a number or symbol), and saves. The person then signs in on the sign-in page under **Sign in with a username** with their name or that email as the username and the password, and changes it from the account menu (their initials, top right) with **Change password**. A test account cannot be given one; saving a password signs the person out everywhere.
 
 ${GUIDE_WORK_ORDERS}

@@ -41,6 +41,10 @@ const PUBLIC_PATHS = new Set([
   // 0167: the password form (test accounts or a person's own password);
   // services/passwordAccounts.ts guards it.
   '/api/auth/password-login',
+  // Sign in with Google (2026-11-30): the round trip, like /auth/login and
+  // /auth/callback; auth/google.ts checks state, nonce and signature.
+  '/api/auth/google/login',
+  '/api/auth/google/callback',
   // Rule 7.3.2: the email tool has no session; routes/webhooks.ts checks its
   // shared secret instead. Nothing else under /api/webhooks is public.
   '/api/webhooks/email-escalation',

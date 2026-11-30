@@ -216,8 +216,8 @@ describe('Keep me signed in (0088)', () => {
     const routes = apiSrc('routes', 'auth.ts');
     expect(routes).toMatch(/storeAuthTransaction\(\{ state, codeVerifier: verifier, nonce, redirectTo, remember \}\)/);
     expect(routes).toMatch(/remember: tx\.remember,/);
-    // Microsoft, dev bypass, test accounts, and 0167's password form.
-    expect(routes.match(/setSessionCookie\(reply, id, expiresAt, remember\)/g)).toHaveLength(4);
+    // Microsoft, dev bypass, test accounts, 0167's password form, and Google.
+    expect(routes.match(/setSessionCookie\(reply, id, expiresAt, remember\)/g)).toHaveLength(5);
   });
 
   it('only a remembered cookie carries an expiry; a renewed session re-sends it', () => {

@@ -1564,6 +1564,8 @@ export interface MeResponse {
   test_accounts?: boolean;
   /** 0167 · somebody signs in with their own password → draw the password form. */
   password_sign_in?: boolean;
+  /** Sign in with Google is set up (GOOGLE_AUTH_CLIENT_ID/_SECRET). */
+  google_sign_in?: boolean;
   /** 0167 · the signed-in person has a password (Change password in their menu). */
   has_password?: boolean;
   user: SessionUser | null;
@@ -1661,6 +1663,11 @@ export function getMe(): Promise<MeResponse> {
     `remember` = "Keep me signed in" (0088), carried through the round trip. */
 export function startMicrosoftSignIn(redirectTo = '/', remember = false): void {
   window.location.href = `/api/auth/login?redirect_to=${encodeURIComponent(redirectTo)}${remember ? '&remember=1' : ''}`;
+}
+
+/** Sign in with Google (2026-11-30): a full-page round trip, like Microsoft's. */
+export function startGoogleSignIn(redirectTo = '/', remember = false): void {
+  window.location.href = `/api/auth/google/login?redirect_to=${encodeURIComponent(redirectTo)}${remember ? '&remember=1' : ''}`;
 }
 
 export function listDevCandidates(): Promise<{ items: SessionUser[] }> {

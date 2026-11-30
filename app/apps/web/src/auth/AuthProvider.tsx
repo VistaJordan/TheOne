@@ -42,6 +42,8 @@ interface AuthState {
   testAccounts: boolean;
   /** 0167 · the password form has someone to sign in. */
   passwordSignIn: boolean;
+  /** Sign in with Google is set up on the server. */
+  googleSignIn: boolean;
   /** 0167 · the signed-in person signs in with a password. */
   hasPassword: boolean;
   /** The human who signed in. Only the "Viewing as" switcher keys off this. */
@@ -108,6 +110,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       authMode: me.auth_mode,
       testAccounts: Boolean(me.test_accounts),
       passwordSignIn: Boolean(me.password_sign_in),
+      googleSignIn: Boolean(me.google_sign_in),
       hasPassword: Boolean(me.has_password),
       user: me.user,
       actingAs,

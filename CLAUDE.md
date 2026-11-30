@@ -99,6 +99,19 @@ turns active). **Change password** in the account menu (`POST /auth/password`,
 current one required) ends their other sessions; setting or removing one ends
 all. Audit `user_password_set|removed`, `password_changed`; the password is
 never written anywhere.
+- **Sign in with Google** (Elise 2026-11-30, no migration; `auth/google.ts`,
+  `services/googleSignIn.ts`, `tests/google-sign-in.test.ts`): on beside
+  either mode when `GOOGLE_AUTH_CLIENT_ID` + `GOOGLE_AUTH_CLIENT_SECRET` are
+  set (Vercel, Sensitive; the OAuth client is in the OBI-Locations Google
+  Cloud project, Internal audience). Same round trip as Microsoft's (PKCE,
+  state prefixed `g.` so neither callback takes the other's, nonce, JWKS with
+  issuer and audience pinned); `googleClaimsProblem` then wants a verified
+  address whose `hd` and domain are both on `GOOGLE_AUTH_ALLOWED_DOMAINS`
+  (default `seamlessfm.com`). Invite-only: the address must already be a
+  person in Admin › Users (`lower(email)`), never created; disabled refused,
+  invited turns active; logged `signed_in` `method: 'google'`. Redirect URI =
+  `GOOGLE_AUTH_REDIRECT_URI` else `WEB_ORIGIN` + `/api/auth/google/callback`
+  (registered for obi-one-vista, obi-sandy and localhost:5173).
 - **Super admins** (`principal.is_super_admin`) gate the whole admin console.
   The four are Elise, Jordan Brown, Jeff S, Jack — created by migration 0004
   *and* by `seed.ts` (see "keep in step" below).
@@ -2313,9 +2326,9 @@ rule, IMPERSONATION_READ_ONLY and its allow / deny lists, was replaced on
 2026-10-20 by migration 0088: viewing as can write and the audit row names
 the real person — see "Viewing as writes" below.) **DEMO_MODE guards**
 (`config.ts`, `services/auth.ts`, `routes/auth.ts`, migration 0082): the API
-refuses to boot while `DEMO_MODE=true` if any of the 15 credentials in
+refuses to boot while `DEMO_MODE=true` if any of the 16 credentials in
 `DEMO_MODE_SECRET_VARS` is set (`demoModeConflict`, pure; `SALES_TAX_API_KEY`
-is the fourteenth, `GOOGLE_MAPS_API_KEY` (0132) the fifteenth). `CRON_SECRET` is left out on purpose: it authenticates
+is the fourteenth, `GOOGLE_MAPS_API_KEY` (0132) the fifteenth, `GOOGLE_AUTH_CLIENT_SECRET` (Sign in with Google) the sixteenth). `CRON_SECRET` is left out on purpose: it authenticates
 Vercel's cron to us, reaches nothing outside, and is inert in the demo, where
 every cron route answers 403 before it reads it. The list is not exhaustive
 by construction: `DATABASE_URL` (`user:pass@host`, no credential suffix) is
