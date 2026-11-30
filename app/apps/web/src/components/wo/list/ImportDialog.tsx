@@ -2,7 +2,8 @@ import { useMemo, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { ImportResult, WoFieldDescriptor } from '../../../api/client';
 import { ApiRequestError, importWorkOrders } from '../../../api/client';
-import { headerKey, parseCsv, readFileText } from '../../../lib/csv';
+import { parseCsv, readFileText } from '../../../lib/csv';
+import { autoMapImportHeaders } from '@theone/shared';
 import { Icon } from '../../Icon';
 
 interface ImportDialogProps {
@@ -76,20 +77,11 @@ export function ImportDialog({ fields, onClose }: ImportDialogProps) {
   }, [fields]);
 
   /** Guess the mapping from the header text. Most exports name their columns
-      recognisably, so the common case is a mapping the user only checks. */
-  const autoMap = (hdrs: string[]): Record<number, string> => {
-    const byNorm = new Map<string, string>();
-    for (const t of targets) {
-      byNorm.set(headerKey(t.label), t.key);
-      byNorm.set(headerKey(t.key.replace(/^fields\./, '')), t.key);
-    }
-    const out: Record<number, string> = {};
-    hdrs.forEach((h, i) => {
-      const hit = byNorm.get(headerKey(h));
-      if (hit) out[i] = hit;
-    });
-    return out;
-  };
+      recognisably, so the common case is a mapping the user only checks.
+      2026-11-30: a ClickUp export maps itself — "21. Comp (drop down)" is
+      Comp, Task Custom ID the WO #, Task Name the Client WO # (shared
+      woImport.ts). */
+  const autoMap = (hdrs: string[]): Record<number, string> => autoMapImportHeaders(hdrs, targets);
 
   const onFile = async (file: File) => {
     setError(null);
@@ -199,7 +191,9 @@ export function ImportDialog({ fields, onClose }: ImportDialogProps) {
               </h3>
               <p className="import-hint">
                 A row with a WO&nbsp;# that already exists updates that work order; anything else
-                creates a new one. Unmatched columns are ignored.
+                creates a new one. Unmatched columns are ignored. A ClickUp export is read
+                as it is: its statuses, dates, people lists and dropdown spellings are
+                translated, and &quot;-&quot; counts as empty.
               </p>
               <div className="map-grid">
                 {headers.map((h, i) => (
