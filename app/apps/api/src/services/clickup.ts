@@ -82,7 +82,7 @@ import { listCustomFields } from './woFields.js';
 
 // ── Configuration ────────────────────────────────────────────────────────────
 
-interface ConfigRow {
+export interface ConfigRow {
   list_id: string | null;
   list_name: string | null;
   list_url: string | null;
@@ -102,7 +102,7 @@ interface ConfigRow {
   last_run_note: string | null;
 }
 
-async function getConfig(): Promise<ConfigRow> {
+export async function getConfig(): Promise<ConfigRow> {
   const r = await query<ConfigRow>(`SELECT * FROM clickup_config WHERE id = 1`);
   const row = r.rows[0];
   if (!row) throw new ApiError('CONFLICT', 'ClickUp is not set up on this database (migration 0078)');
@@ -114,7 +114,7 @@ const iso = (d: Date | string | null): string | null => (d ? new Date(d).toISOSt
 /** The switch, read from the table. Not integrationOn(): its cache answers
     "on" until its first refresh, and ClickUp ships OFF — a cold instance must
     not push in that window. No row = off here, for the same reason. */
-async function switchedOn(): Promise<boolean> {
+export async function switchedOn(): Promise<boolean> {
   try {
     const r = await query<{ enabled: boolean }>(`SELECT enabled FROM integration_setting WHERE key = 'clickup'`);
     return r.rows[0]?.enabled === true;
@@ -228,11 +228,11 @@ async function savedMap(): Promise<Map<string, Mapping>> {
   return new Map(r.rows.map((x) => [x.source, { target: x.target, cu_field_id: x.cu_field_id }]));
 }
 
-interface Resolved extends Source, Mapping {
+export interface Resolved extends Source, Mapping {
   automatic: boolean;
 }
 
-async function resolveMap(cfg: ConfigRow): Promise<Resolved[]> {
+export async function resolveMap(cfg: ConfigRow): Promise<Resolved[]> {
   const [sources, saved] = await Promise.all([listSources(), savedMap()]);
   // Chosen custom fields are not offered to the automatic match again.
   const taken = new Set([...saved.values()].map((m) => m.cu_field_id).filter((x): x is string => Boolean(x)));
@@ -254,7 +254,7 @@ async function resolveMap(cfg: ConfigRow): Promise<Resolved[]> {
 /** Our display name (lower-case) → ClickUp user id. By email first; then by
     full name, because the team's ClickUp emails are often the short form
     (matt@ where we hold matt.hammond@). A name two members share is not used. */
-async function peopleMap(members: CuMember[]): Promise<{ idByName: Map<string, number>; unmatched: string[] }> {
+export async function peopleMap(members: CuMember[]): Promise<{ idByName: Map<string, number>; unmatched: string[] }> {
   const byEmail = new Map(members.filter((m) => m.email).map((m) => [m.email!.toLowerCase(), m.id]));
   const byPerson = new Map<string, number | null>();
   for (const m of members) {
@@ -582,7 +582,7 @@ const BACKOFF_MIN = [1, 2, 5, 15, 60];
     searched for it and, if absent, the task is created. */
 const ACCEPT_GRACE = '10 minutes';
 
-interface TaskRow {
+export interface TaskRow {
   id: string;
   wo_number: string;
   ext_name: string | null;
@@ -601,7 +601,7 @@ interface LinkRow {
   attempts: number;
 }
 
-function rawValue(t: TaskRow, source: string): unknown {
+export function rawValue(t: TaskRow, source: string): unknown {
   switch (source) {
     case 'title':
       return t.title;
@@ -621,8 +621,11 @@ function rawValue(t: TaskRow, source: string): unknown {
 }
 
 /** One wanted value on the ClickUp task, keyed by where it goes. */
-interface Want {
-  key: string; // 'name' | 'status' | … | 'cf:<id>'
+export interface Want {
+  key: string;
+  /** The OBI field it comes from, and its label (0164 · the monitor). */
+  source?: string;
+  label?: string; // 'name' | 'status' | … | 'cf:<id>'
   target: ClickUpTarget;
   field?: ClickUpFieldDef;
   value: unknown; // what ClickUp is sent (null = clear)
@@ -654,35 +657,34 @@ async function placesFor(t: TaskRow, map: Resolved[], cfg: ConfigRow): Promise<M
   return out;
 }
 
-function wants(t: TaskRow, map: Resolved[], cfg: ConfigRow, idByName: Map<string, number>, places?: Map<string, PlaceOutcome>): Want[] {
+export function wants(t: TaskRow, map: Resolved[], cfg: ConfigRow, idByName: Map<string, number>, places?: Map<string, PlaceOutcome>): Want[] {
   const out = new Map<string, Want>();
   for (const m of map) {
     if (m.target === 'none') continue;
+    const put = (w: Want) => out.set(w.key, { ...w, source: m.source, label: m.label });
     const raw = rawValue(t, m.source);
     switch (m.target) {
       case 'name':
-        out.set('name', { key: 'name', target: 'name', value: String(!isBlank(raw) ? raw : !isBlank(t.title) ? t.title : t.wo_number).slice(0, 1000) });
+        put({ key: 'name', target: 'name', value: String(!isBlank(raw) ? raw : !isBlank(t.title) ? t.title : t.wo_number).slice(0, 1000) });
         break;
       case 'description':
-        out.set('description', { key: 'description', target: 'description', value: isBlank(raw) ? '' : String(raw) });
+        put({ key: 'description', target: 'description', value: isBlank(raw) ? '' : String(raw) });
         break;
       case 'status': {
         if (isBlank(raw) || !statusSent(String(raw))) break;
         const cu = toCuStatus(String(raw), cfg.cu_statuses.map((s) => s.status));
-        out.set(
-          'status',
-          cu === null
+        put(cu === null
             ? { key: 'status', target: 'status', value: undefined, error: `Status "${String(raw)}" has no match in the ClickUp List` }
             : { key: 'status', target: 'status', value: cu },
         );
         break;
       }
       case 'priority':
-        out.set('priority', { key: 'priority', target: 'priority', value: toCuPriority(raw) });
+        put({ key: 'priority', target: 'priority', value: toCuPriority(raw) });
         break;
       case 'assignees': {
         const { ids, missing } = userIds(raw, idByName);
-        out.set('assignees', {
+        put({
           key: 'assignees',
           target: 'assignees',
           value: ids.sort((a, b) => a - b),
@@ -693,7 +695,7 @@ function wants(t: TaskRow, map: Resolved[], cfg: ConfigRow, idByName: Map<string
       case 'due_date':
       case 'start_date': {
         const d = toCuDate(raw);
-        out.set(m.target, { key: m.target, target: m.target, value: d?.ms ?? null, time: d?.time ?? false });
+        put({ key: m.target, target: m.target, value: d?.ms ?? null, time: d?.time ?? false });
         break;
       }
       case 'custom': {
@@ -702,21 +704,21 @@ function wants(t: TaskRow, map: Resolved[], cfg: ConfigRow, idByName: Map<string
         const key = `cf:${field.id}`;
         if (field.type === 'location') {
           if (isBlank(raw)) {
-            out.set(key, { key, target: 'custom', field, value: null });
+            put({ key, target: 'custom', field, value: null });
             break;
           }
           const address = String(raw).trim();
           const loc = locationValue(address, places?.get(addressKey(address)));
           if (!loc) break;
-          out.set(key, loc.error ? { key, target: 'custom', field, value: undefined, error: `${m.label}: ${loc.error}` } : { key, target: 'custom', field, value: loc.value });
+          put(loc.error ? { key, target: 'custom', field, value: undefined, error: `${m.label}: ${loc.error}` } : { key, target: 'custom', field, value: loc.value });
           break;
         }
         const v = toCuFieldValue(field, raw, idByName);
-        if (v.kind === 'error') out.set(key, { key, target: 'custom', field, value: undefined, error: `${m.label}: ${v.message}` });
-        else if (v.kind === 'clear') out.set(key, { key, target: 'custom', field, value: null });
+        if (v.kind === 'error') put({ key, target: 'custom', field, value: undefined, error: `${m.label}: ${v.message}` });
+        else if (v.kind === 'clear') put({ key, target: 'custom', field, value: null });
         else {
           const value = field.type === 'users' && Array.isArray(v.value) ? [...(v.value as number[])].sort((a, b) => a - b) : v.value;
-          out.set(key, { key, target: 'custom', field, value, time: v.options?.time });
+          put({ key, target: 'custom', field, value, time: v.options?.time });
         }
         break;
       }
@@ -725,7 +727,7 @@ function wants(t: TaskRow, map: Resolved[], cfg: ConfigRow, idByName: Map<string
   return [...out.values()];
 }
 
-const wantSig = (w: Want) => sig(w.time === undefined ? w.value : [w.value, w.time]);
+export const wantSig = (w: Want) => sig(w.time === undefined ? w.value : [w.value, w.time]);
 
 class TaskGone extends Error {}
 

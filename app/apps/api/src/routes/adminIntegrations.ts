@@ -23,6 +23,22 @@ import {
   setClickUpList,
   syncClickUpNow,
 } from '../services/clickup.js';
+import {
+  checkClickUpMonitorNow,
+  clickUpMonitorOverview,
+  resendClickUpTask,
+  saveClickUpMonitorSettings,
+  sendClickUpMonitorTest,
+} from '../services/clickupMonitor.js';
+// 0164 · the ClickUp sync monitor.
+const monitorQuery = z.object({ state: z.string().max(20).optional(), q: z.string().max(100).optional() });
+const monitorSettingsBody = z
+  .object({
+    teams_webhook_url: z.string().max(2000).nullable().optional(),
+    alert_after_minutes: z.number().int().min(5).max(1440).optional(),
+    alert_differs: z.boolean().optional(),
+  })
+  .strict();
 const clickUpDedupeBody = z.object({ days: z.number().int().min(0).max(90) }).strict();
 
 // 0078 · ClickUp's own panel under its row.
@@ -80,6 +96,19 @@ export default async function adminIntegrationRoutes(app: FastifyInstance): Prom
   app.put('/admin/integrations/clickup/map', async (req) => saveClickUpMap(realUser(req), parse(clickUpMapBody, req.body).rows));
   app.post('/admin/integrations/clickup/sync', async (req) => syncClickUpNow(realUser(req)));
   app.put('/admin/integrations/clickup/dedupe', async (req) => setClickUpDedupe(realUser(req), parse(clickUpDedupeBody, req.body).days));
+  // 0164 · the ClickUp sync monitor: is every mapped value in ClickUp?
+  //   GET  /admin/integrations/clickup/monitor?state=&q=   the page
+  //   POST /admin/integrations/clickup/monitor/check        check now
+  //   PUT  /admin/integrations/clickup/monitor/settings     Teams link, delay
+  //   POST /admin/integrations/clickup/monitor/test         a test message to Teams
+  //   POST /admin/integrations/clickup/monitor/resend/:taskId
+  app.get('/admin/integrations/clickup/monitor', async (req) => clickUpMonitorOverview(realUser(req), parse(monitorQuery, req.query)));
+  app.post('/admin/integrations/clickup/monitor/check', async (req) => checkClickUpMonitorNow(realUser(req), parse(monitorQuery, req.query)));
+  app.put('/admin/integrations/clickup/monitor/settings', async (req) => saveClickUpMonitorSettings(realUser(req), parse(monitorSettingsBody, req.body)));
+  app.post('/admin/integrations/clickup/monitor/test', async (req) => sendClickUpMonitorTest(realUser(req)));
+  app.post('/admin/integrations/clickup/monitor/resend/:taskId', async (req) =>
+    resendClickUpTask(realUser(req), parse(taskParams, req.params).taskId, parse(monitorQuery, req.query)),
+  );
   app.post('/admin/integrations/clickup/retry/:taskId', async (req) =>
     retryClickUpTask(realUser(req), parse(taskParams, req.params).taskId),
   );

@@ -352,6 +352,91 @@ export interface ClickUpOverview {
   can: { edit: boolean };
 }
 
+// ── 0164 · ClickUp sync monitor ──────────────────────────────────────────
+// Per work order and per mapped field: is OBI's value in the ClickUp task?
+// Rows are `clickup_field_check` in the database.
+
+export type ClickUpCheckState = 'ok' | 'waiting' | 'not_sent' | 'refused' | 'differs' | 'not_read' | 'no_task' | 'held';
+
+export const CLICKUP_CHECK_STATES: ClickUpCheckState[] = ['not_sent', 'refused', 'differs', 'no_task', 'waiting', 'not_read', 'held', 'ok'];
+
+/** The states a Teams alert is sent for (differs only when the setting says so). */
+export const CLICKUP_CHECK_PROBLEM_STATES: ClickUpCheckState[] = ['not_sent', 'refused', 'differs', 'no_task'];
+
+export const CLICKUP_CHECK_STATE_LABEL: Record<ClickUpCheckState, string> = {
+  ok: 'In ClickUp',
+  waiting: 'Waiting for the sync',
+  not_sent: 'Not sent to ClickUp',
+  refused: 'ClickUp refused it',
+  differs: 'Different in ClickUp',
+  not_read: 'Not read yet',
+  no_task: 'No ClickUp task',
+  held: 'Held on purpose',
+};
+
+export const CLICKUP_CHECK_STATE_HINT: Record<ClickUpCheckState, string> = {
+  ok: 'ClickUp holds the value OBI holds.',
+  waiting: 'Different for now; the sync has until the alert delay to send it.',
+  not_sent: 'OBI changed the value and the sync never sent it.',
+  refused: 'ClickUp would not take the value (an option or a member it lacks, a field missing from the List).',
+  differs: 'OBI sent the value, but ClickUp shows something else (changed in ClickUp, or not applied).',
+  not_read: 'The ClickUp task has not been read back yet.',
+  no_task: 'The work order has no ClickUp task.',
+  held: 'Not sent yet on purpose (waiting for acceptance in Incoming Work Orders).',
+};
+
+export interface ClickUpCheckRow {
+  task_id: string;
+  wo_number: string;
+  target_key: string;
+  label: string;
+  cu_field_name: string | null;
+  obi_value: string | null;
+  clickup_value: string | null;
+  state: ClickUpCheckState;
+  detail: string | null;
+  problem_since: string | null;
+  alerted_at: string | null;
+  clickup_read_at: string | null;
+  checked_at: string;
+  clickup_url: string | null;
+}
+
+export interface ClickUpMonitorAlert {
+  id: string;
+  sent_at: string;
+  kind: 'alert' | 'test';
+  status: 'sent' | 'failed';
+  wo_count: number;
+  row_count: number;
+  error: string | null;
+}
+
+export interface ClickUpMonitorOverview {
+  enabled: boolean;
+  /** Token, List and a first sync: there is something to check. */
+  ready: boolean;
+  sync_from: string | null;
+  last_check_at: string | null;
+  last_check_note: string | null;
+  setting: {
+    webhook_set: boolean;
+    /** Host and the last characters of the Teams link, never the whole link. */
+    webhook_masked: string | null;
+    alert_after_minutes: number;
+    alert_differs: boolean;
+  };
+  work_orders: number;
+  counts: Record<ClickUpCheckState, number>;
+  /** Fields with the most problems, worst first. */
+  by_field: { label: string; problems: number }[];
+  rows: ClickUpCheckRow[];
+  /** More rows matched than were sent. */
+  truncated: boolean;
+  alerts: ClickUpMonitorAlert[];
+  can: { edit: boolean };
+}
+
 /** The error code every refused call carries when its connector is off. */
 export const INTEGRATION_OFF = 'INTEGRATION_OFF';
 

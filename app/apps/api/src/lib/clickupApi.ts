@@ -135,6 +135,33 @@ export async function getTasksCreatedSince(teamId: string, spaceId: string | nul
   return out;
 }
 
+// ── 0164 · reading tasks back (the sync monitor) ─────────────────────────────
+
+/** One task, with its custom fields (and each field's options). */
+export const getTask = <T>(taskId: string) => call<T>('GET', `/task/${encodeURIComponent(taskId)}?include_subtasks=false`);
+
+/** One page (100) of the space's tasks updated after `updatedGtMs`, oldest
+    change first, so a cursor can advance page by page. */
+export async function getTasksUpdatedPage<T extends { date_updated?: string | number }>(
+  teamId: string,
+  spaceId: string | null,
+  updatedGtMs: number,
+  page: number,
+): Promise<{ tasks: T[]; last: boolean }> {
+  const q = new URLSearchParams({
+    date_updated_gt: String(updatedGtMs),
+    include_closed: 'true',
+    subtasks: 'true',
+    order_by: 'updated',
+    reverse: 'true',
+    page: String(page),
+  });
+  if (spaceId) q.append('space_ids[]', spaceId);
+  const r = await call<{ tasks?: T[]; last_page?: boolean }>('GET', `/team/${encodeURIComponent(teamId)}/task?${q}`);
+  const tasks = r.tasks ?? [];
+  return { tasks, last: tasks.length < 100 || Boolean(r.last_page) };
+}
+
 // ── Writing tasks ────────────────────────────────────────────────────────────
 
 export interface CuTaskBody {

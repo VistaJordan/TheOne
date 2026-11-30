@@ -13,7 +13,7 @@ import type { ApprovalReminderResult, PendingApprovalKind, PendingApprovalsRespo
 import type { AddressPlaceResponse, AddressSuggestResponse, GoogleUsageOverview } from '@theone/shared';
 import type { QuoteTemplateInput, QuoteTemplatePatch, QuoteTemplatesResponse } from '@theone/shared';
 // 0074: Admin › Integrations.
-import type { ClickUpOverview, EcotrakOverview, IntegrationsResponse } from '@theone/shared';
+import type { ClickUpMonitorOverview, ClickUpOverview, EcotrakOverview, IntegrationsResponse } from '@theone/shared';
 // 0138: AI usage — models, limits, cost; Improve message.
 import type {
   AiFeature,
@@ -2579,6 +2579,44 @@ export function syncClickUpNow(): Promise<ClickUpOverview> {
 
 export function retryClickUpTask(taskId: string): Promise<ClickUpOverview> {
   return request(`/admin/integrations/clickup/retry/${encodeURIComponent(taskId)}`, { method: 'POST', body: '{}' });
+}
+
+// 0164 · the ClickUp sync monitor.
+export interface ClickUpMonitorFilter {
+  state?: string;
+  q?: string;
+}
+
+const monitorQs = (f: ClickUpMonitorFilter) => {
+  const q = new URLSearchParams();
+  if (f.state) q.set('state', f.state);
+  if (f.q?.trim()) q.set('q', f.q.trim());
+  const s = q.toString();
+  return s ? `?${s}` : '';
+};
+
+export function getClickUpMonitor(f: ClickUpMonitorFilter = {}): Promise<ClickUpMonitorOverview> {
+  return request(`/admin/integrations/clickup/monitor${monitorQs(f)}`);
+}
+
+export function checkClickUpMonitorNow(f: ClickUpMonitorFilter = {}): Promise<ClickUpMonitorOverview> {
+  return request(`/admin/integrations/clickup/monitor/check${monitorQs(f)}`, { method: 'POST', body: '{}' });
+}
+
+export function saveClickUpMonitorSettings(body: {
+  teams_webhook_url?: string | null;
+  alert_after_minutes?: number;
+  alert_differs?: boolean;
+}): Promise<ClickUpMonitorOverview> {
+  return request('/admin/integrations/clickup/monitor/settings', { method: 'PUT', body: JSON.stringify(body) });
+}
+
+export function sendClickUpMonitorTest(): Promise<ClickUpMonitorOverview> {
+  return request('/admin/integrations/clickup/monitor/test', { method: 'POST', body: '{}' });
+}
+
+export function resendClickUpTask(taskId: string, f: ClickUpMonitorFilter = {}): Promise<ClickUpMonitorOverview> {
+  return request(`/admin/integrations/clickup/monitor/resend/${encodeURIComponent(taskId)}${monitorQs(f)}`, { method: 'POST', body: '{}' });
 }
 
 // ── Admin › Documentation (0075) ─────────────────────────────────────────────

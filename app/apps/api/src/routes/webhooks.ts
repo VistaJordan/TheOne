@@ -120,7 +120,11 @@ export default async function webhookRoutes(app: FastifyInstance): Promise<void>
     }
     if (outcome !== 'ok') throw new ApiError('UNAUTHORIZED', 'Cron secret missing or invalid');
     const { runClickUpSync } = await import('../services/clickup.js');
-    return { ok: true, ...(await runClickUpSync('cron')) };
+    const sync = await runClickUpSync('cron');
+    // 0164 · then the sync monitor (it runs every few minutes; never throws).
+    const { runClickUpMonitor } = await import('../services/clickupMonitor.js');
+    const monitor = await runClickUpMonitor('cron').catch((e: unknown) => ({ note: `failed: ${(e as Error).message}` }));
+    return { ok: true, ...sync, monitor: monitor.note };
   };
   app.get('/webhooks/clickup-sync', async (req) => clickUpRun(req));
   app.post('/webhooks/clickup-sync', async (req) => clickUpRun(req));
