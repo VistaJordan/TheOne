@@ -12,7 +12,7 @@ export const MONEY_PART: DocPart = {
     {
       key: 'quotes',
       title: 'Quotes',
-      where: 'Sidebar › Quotes; a work order\'s Quotes tab (the builder in place); the quote builder; /work-orders/:wo/quote/print.',
+      where: 'Top bar › Quotes; a work order\'s Quotes tab (the builder in place); the quote builder; /work-orders/:wo/quote/print.',
       purpose: 'One quote per work order, built from the technician\'s report, priced from the client contract, submitted, approved and sent, then printed.',
       value: 'Quotes are consistent across dispatchers, priced from the contract rather than memory, approved by the right role, numbered, and never re-priced after approval.',
       users: ['Senior OM', 'Team Lead', 'Associate Team Lead', 'Account Manager'],
@@ -117,7 +117,7 @@ export const MONEY_PART: DocPart = {
     {
       key: 'payments',
       title: 'Technician payments and vendor bills',
-      where: 'Sidebar › Payments; on a work order’s Finances tab the Payment requests card (with Request payment) sits beside the money card — under Payables when the person sees Payables but not the money card — and Vendor bills under Payables.',
+      where: 'Top bar › Payments; on a work order’s Finances tab the Payment requests card (with Request payment) sits beside the money card — under Payables when the person sees Payables but not the money card — and Vendor bills under Payables.',
       purpose: 'The payables queue at Yoda parity (0076 — OBI is the payment tool): a request per technician payment, approved, paid by AP and rolled into the work order\'s Cost; the vendor\'s own bills and credit notes beside it.',
       value: 'Technicians are paid fast and traceably, which keeps good technicians; the work order\'s Cost is the sum of what was actually paid, not a typed guess.',
       users: ['OM (dispatcher)', 'Team Lead', 'Associate Team Lead', 'Account Manager', 'Accounts Payable'],
@@ -206,7 +206,7 @@ export const MONEY_PART: DocPart = {
     {
       key: 'receivables',
       title: 'Receivables: audit and invoicing',
-      where: 'Sidebar › Receivables: Audit and Invoicing tabs; the Invoice card on a work order\'s Finances tab; /invoices/:id/print.',
+      where: 'Top bar › Receivables: Audit and Invoicing tabs; the Invoice card on a work order\'s Finances tab; /invoices/:id/print.',
       purpose: 'The AR audit of completed work and the client invoice from the approved quote.',
       value: 'A pristine record before it is billed; one invoice per work order, numbered per entity and year, with figures frozen when sent.',
       users: ['Accounts Receivable', 'Admin'],
@@ -256,7 +256,7 @@ export const MONEY_PART: DocPart = {
     {
       key: 'contracts',
       title: 'Contracts and labor rates',
-      where: 'Sidebar › Contracts.',
+      where: 'Top bar › Contracts.',
       purpose: 'Rate cards: hourly, overtime, double-time, trip charge and markup on parts, for a client or a vendor, an entity, some sites and trades, between two dates.',
       value: 'Quotes and invoices price from the contract in force, and the most specific card wins.',
       users: ['Admin', 'Account Manager', 'Team Lead', 'Accounts Payable'],
@@ -280,7 +280,7 @@ export const MONEY_PART: DocPart = {
     {
       key: 'prices',
       title: 'Prices',
-      where: 'Sidebar › Prices.',
+      where: 'Top bar › Prices.',
       purpose: 'The price list per billing entity, client and trade (the old "Prices & quotes library" sheet): trip charge, materials markup, labor rates and special fees.',
       value: 'Everyone quotes from one list; admins, OP Admin, Team Leads and Account Managers keep it, and every change is in the audit log.',
       users: ['Admin', 'Team Lead', 'Account Manager', 'Dispatchers'],
@@ -305,7 +305,7 @@ export const MONEY_PART: DocPart = {
     {
       key: 'purchasing',
       title: 'Purchasing, tax rates, document templates and budgets',
-      where: 'Sidebar › Purchasing: Requests, Requests for quotation, Purchase orders, Budgets (each shown with its own view grant); the Purchasing card on a work order\'s Parts tab.',
+      where: 'Top bar › Purchasing: Requests, Requests for quotation, Purchase orders, Budgets (each shown with its own view grant); the Purchasing card on a work order\'s Parts tab.',
       purpose: 'Purchase request → request for quotation → purchase order, with budgets and AFEs that warn, tax rates to pick from, and the templates that dress the printed quote, invoice and order.',
       value: 'Parts and materials are bought with a paper trail and compared quotes, and never double-counted against the work order\'s Cost.',
       users: ['Accounts Payable', 'Team Lead', 'Admin'],

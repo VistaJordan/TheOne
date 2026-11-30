@@ -3,7 +3,7 @@
 // for the rules of this text (labels are the ones on screen; "needs" is what
 // the API checks).
 
-export const GUIDE_MODULES = `### Quotes (sidebar: Quotes; also the **Quotes** tab on a work order, which holds the quote builder itself)
+export const GUIDE_MODULES = `### Quotes (top bar: Quotes; also the **Quotes** tab on a work order, which holds the quote builder itself)
 
 Lanes on the Quotes page: **All**, **Drafts**, **Pending correction**, **Pending approval**, **Approved**, **Sent**. One quote per work order. It can be edited while it is a draft by anyone with \`quotes\` edit, and while it is pending correction by anyone with \`quotes\` approve; pending approval and later it is locked for everyone.
 
@@ -17,7 +17,7 @@ Lanes on the Quotes page: **All**, **Drafts**, **Pending correction**, **Pending
 - Print: **Print / PDF**, then save as PDF from the print dialog.
 Rule: an NTE override (the cost went over the NTE) holds payments only — never the quote: approving, sending and recording the client's approval go through, and the client's approval raises the NTE, which closes the override once the cost is back under it. In the client text, a Labor line of more than one hour shows the hours ("3 labor hours tech 1").
 
-### Payments (sidebar: Payments; also the **Payment requests** card on a work order)
+### Payments (top bar: Payments; also the **Payment requests** card on a work order)
 
 Lanes: **Needs approval**, **To pay**, **All requests**, **Vendor bills**; filters **Search**, **Company**, **W9 needed**, **Pending delete**. The page needs \`payments/page\` view (Payments page in Roles; unset follows \`payments\` view). OM, Senior OM and OM Under Probation do not have it (0108): they see and request payments only on the work order, never across work orders, and the Approvals inbox has no Payments section for them; if one of them asks for the Payments page, tell them payments are on the work order's Payables.
 
@@ -28,7 +28,7 @@ Lanes: **Needs approval**, **To pay**, **All requests**, **Vendor bills**; filte
 - Record a vendor's bill (needs \`payments\` create): Payments › **Vendor bills**, **Record bill**, fill the work order, **Vendor**, **Their invoice #**, dates and lines, **Record bill**. Then **Approve** (\`payments\` approve), **Mark paid** (\`payments/process\` edit), or **Dispute** with what is wrong and **Resolved** once settled; **Credit note** then **Raise credit note** raises a credit against it.
 Rules: whoever requested a payment cannot approve or pay it, and whoever recorded a vendor bill cannot approve it ("someone else has to approve it (maker ≠ checker)"); a super admin may, and the audit row says so. Paying a request adds its amount to the work order's Cost, and deleting a paid one takes it back out. Before approving or paying, a payment that would take Cost past the NTE raises an NTE override in Approvals, and one that would go past the approved quote raises a hold under Approvals › **Money holds**; the click is refused until a manager approves it, then the same button goes through. A vendor bill above what is still owed against the approved quote is held the same way, and with no approved quote, so is any vendor bill on a work order where vendor money was already paid out. Approved and paid vendor bills count beside Cost when a payment is measured against the NTE and the quote. While an NTE override is open, approving or paying is locked ("On hold — the NTE override on this work order has to be decided first"). A waiting payment request can be put on **Hold** in Approvals › Payments by anyone who may reject it (same rights as Reject: the amount's band, a TL / ATL / AM for Zelle or Cash App, the Account Manager above the NTE); the note is optional, the payment stays waiting in its place in the list, reads On hold with who held it, and can be approved or rejected later; **Release** lifts the hold. Approval tiers by amount (Admin › Settings) limit which roles may approve a vendor bill or send a client invoice of a given size; payment requests are not tier-gated.
 
-### Receivables (sidebar: Receivables; needs \`invoicing\` view)
+### Receivables (top bar: Receivables; needs \`invoicing\` view)
 
 Tabs **Audit** and **Invoicing**. Invoicing stages: **All**, **Proposed**, **Ready**, **Drafts**, **Sent**, **Paid**.
 
@@ -40,11 +40,11 @@ Tabs **Audit** and **Invoicing**. Invoicing stages: **All**, **Proposed**, **Rea
 - Proposed invoices: when a contract has **Bill automatically on completion** ticked, a proposal appears under **Proposed** when the work order is completed; **Confirm** files the invoice, **Dismiss** drops it (needs \`invoicing\` create).
 - The lists are windows: the 500 most recent Done work orders, the 200 most recently updated quotes and the 500 newest invoices. A notice says when one is hit; a Done work order whose quote is past the window reads "not checked" and does not reach Ready.
 
-### Contracts (sidebar: Contracts)
+### Contracts (top bar: Contracts)
 
 Client rate cards and vendor terms. **New contract**, fill **Name**, **Whose terms**, **Kind** and **Starts**, add each rate with **Add rate**, **Create contract** (needs \`contracts\` create). **Edit** then **Save contract** (\`contracts\` edit); the trash icon then **Delete contract** (\`contracts\` delete). Lanes: **In force**, **All**. The quote builder prices labour from the contract that applies to the work order.
 
-### Purchasing (sidebar: Purchasing)
+### Purchasing (top bar: Purchasing)
 
 Tabs: **Requests**, **Requests for quotation**, **Purchase orders**, **Budgets**; each shows only with its own view permission.
 
@@ -54,7 +54,7 @@ Tabs: **Requests**, **Requests for quotation**, **Purchase orders**, **Budgets**
 - Budgets (needs \`purchasing/budgets\` edit): add a **Cost center** (Code, Name) or an **AFE** (AFE number, Amount authorized, Title).
 Rules: a purchase order never changes a work order's Cost. Going over a budget or an AFE warns and does not block.
 
-### Approvals (sidebar: Approvals)
+### Approvals (top bar: Approvals)
 
 Sections: **All**, **NTE override (cost over NTE)** (the cost passed the NTE), **NTE increase requests** (manual asks for a higher NTE still open; the button that raised them was removed), **Status changes**, **Manager reviews**, **Quotes**, **Payments**, **Purchases** (submitted purchase requests, shown to whoever holds \`purchasing/requests\` approve; the amount bands decide who may approve or reject). Lanes: **For me**, **Open**, **Done**, **My requests**. Needs \`approvals\` view; deciding in a section needs that section's approve (\`approvals/nte\`, \`approvals/status\`, \`approvals/reviews\`), and a quote or a payment also needs \`quotes\` approve or \`payments\` approve.
 
@@ -62,11 +62,11 @@ Sections: **All**, **NTE override (cost over NTE)** (the cost passed the NTE), *
 - Your own requests: under **My requests**, **Withdraw** cancels one that is still open; an approved one clears by itself; after a rejection click **Understood** to clear it.
 - An approved status change request moves the work order by itself.
 
-### Planned Maintenance (sidebar: Planned Maintenance)
+### Planned Maintenance (top bar: Planned Maintenance)
 
 Recurring jobs that raise their own work orders. **New schedule**, fill **What is the job?**, **How often** and **First due on** (all required), plus the client, store, trade and NTE, optionally a **Job plan** whose steps become the checklist; **Create schedule** (needs \`planned_maintenance\` create). On a row: **Raise now**, **Skip**, **Edit** then **Save schedule** (\`planned_maintenance\` edit), or the trash icon then **Delete schedule** (\`planned_maintenance\` delete). Each work order it raises starts in the status PM Sched.
 
-### Maintenance (sidebar: Maintenance)
+### Maintenance (top bar: Maintenance)
 
 Tabs: **Assignment**, **Job plans**, **Services**, **Time tracker**, **Work permits**; each needs its own view permission.
 
@@ -75,7 +75,7 @@ Tabs: **Assignment**, **Job plans**, **Services**, **Time tracker**, **Work perm
 - Service (needs \`maintenance/services\` create): **New service**, **Name**, **Unit**, **Price per unit**, **Cost per unit**, **Add service**.
 - **Time tracker** and **Work permits** are lists here. Time is logged on a work order's **CICO** tab, in the **Technician time** card under the visits (\`maintenance/time\` create); a permit is written on a work order's Related view, opened from the permit's work-order link (\`maintenance/permits\` create) and decided by someone with \`maintenance/permits\` approve.
 
-### Vendors (sidebar: Vendors)
+### Vendors (top bar: Vendors)
 
 Views: **List**, **Board**, **Tasks**, **Alerts**, **Data quality**, **Performance**, **Coverage map**.
 
@@ -86,7 +86,7 @@ Views: **List**, **Board**, **Tasks**, **Alerts**, **Data quality**, **Performan
 - Save a list: set filters on **List**, **Save as a list**, give a **Name** and **Who sees it**, **Save list** (needs \`vendors/lists\` create).
 - Import: **Import**, choose the kind and a CSV, map the columns, **Check the file**, choose how to treat duplicates, **Import N rows** (needs \`vendors/import\` create). **Export CSV** needs \`vendors/export\` view.
 
-### Sites, Assets, Clients (sidebar: Sites, Assets, Clients)
+### Sites, Assets, Clients (top bar: Sites, Assets, Clients)
 
 - Site (needs \`sites\` create / edit / delete): **Add site**, fill **Client**, **Store number**, address, **Add site**. Open a site to **Edit**, add a **Building** or **Space**, or **Add asset**. On a site that came from Ecotrak, the name, client, store number and address are locked.
 - Asset (needs \`assets\` create / edit / delete): **Add asset**, pick the **Site**, fill **Name** and **Category**, **Add asset**. On an asset: **Edit**, **Record a reading** for its condition.
@@ -94,14 +94,14 @@ Views: **List**, **Board**, **Tasks**, **Alerts**, **Data quality**, **Performan
 - Client (needs \`clients\` create / edit / delete): **Add client**, fill **Name**, **Code**, **Payment terms**, **Add client**. Who leads the client (AM, TL, ATL, Sales) is the **Account team**: the Clients list shows it per Comp, including a Sales column, and **Edit** shows it read-only. A client with work orders or sites cannot be removed, only made inactive.
 - Account team (needs \`clients\` edit): on a client, the **Account team** card has one row per Comp with Team Lead, Associate Team Lead, Sales and AM; **Add team**, **Edit**, **Remove**. The same can be done from the Clients list: click a Comp, AM, TL, ATL or Sales name to change it in place, or **+ Comp** to add a team; **Add client** also takes the first team (Comp, AM, TL, ATL, Sales). Add work order fills AM, TL and ATL from the row for its Comp. Names may be first names; a name no single active account matches is flagged and left off the work order.
 
-### Client Updates (sidebar: Client Updates)
+### Client Updates (top bar: Client Updates)
 
 A tracker per client, shared read-only.
 
 - Create one (needs \`client_updates\` create): **New tracker**, fill **Client** and **Tracker name**, adjust columns (**Add column**) and charts (**Add chart**), mark each **Client sees it** or **Team only**, **Create tracker**. Change it later under **Settings**.
 - Share it (needs \`client_updates/share\` edit): **Share**, then the **Client link** tab (switch the link on, **Copy link**; **Make a new link** kills the old one), the **Email** tab (**To**, **Subject**, **Send a test to me**, **Send now**), or the **Schedule** tab (switch on **Send this update automatically**, choose how often and when, **Save schedule**). If a banner says email is not switched on for the site, nothing is sent.
 
-### Dashboard and Pulse (sidebar: Dashboard, Pulse)
+### Dashboard and Pulse (top bar: Dashboard, Pulse)
 
 - Dashboard tabs **Needs Attention** and **Main Dashboard** are built in. Add your own (needs \`dashboard\` create): click **+** at the end of the tabs, name it, **Create dashboard**; it starts private. On your dashboard, **Add card**, say what it is called, how it looks, what it measures and which work orders, **Add card**. **Share…** opens it to everyone, to roles or to people one by one; which roles see which dashboard is set in Admin › Roles under **Which dashboards**. Only a dashboard's owner or a super admin can change it. Each card counts only what the viewer may see, and clicking a number opens the list behind it.
 - Pulse (needs \`work_orders/pulse\` view — the **Pulse** row under Work orders in Admin › Roles; unset it follows \`work_orders\` view; it lists only the work orders the person may see, the same book as the Work Orders list) shows deadlines in three columns: **Needs me now**, **Due soon**, **Watching**. **Snooze** a card by picking a duration under **Snooze for** (up to 72 hours) and giving a **Reason** (required); a snooze on a work order outside the person's book answers "This work order is not assigned to you". Snoozing a critical one needs an assistant team lead or above. Someone without \`approvals/snooze\` approve (the dispatcher tiers, VR Officer, OP Admin) sees **Request snooze** instead: the ask lands in Approvals under **Snooze requests**, the card reads **Snooze requested** and the clock keeps running until a manager approves it; a manager's **Approve** applies the snooze and **Reject** needs a note.`;

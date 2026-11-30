@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { useLinkNav } from '../lib/linkNav';
 import { useQuery } from '@tanstack/react-query';
 import {
   getActivity,
@@ -54,8 +53,6 @@ import { useWoLiveUpdates } from '../hooks/useWoLiveUpdates';
 import { daysSince } from '../lib/fields';
 import { plainStatus } from '../lib/quo';
 import { phaseForStatus } from '../lib/phases';
-import { deriveHeaderMeta } from '../lib/woDerive';
-import { tradeIcon } from '../lib/tradeIcon';
 import { useAuth } from '../auth/AuthProvider';
 import { TECH_HUB_TAB, quoteSectionsHaveData, tabPermKey } from '@theone/shared';
 
@@ -92,7 +89,6 @@ const isTab = (v: string | null): v is Tab => TAB_IDS.includes(v as Tab);
 
 export function WorkOrderDetailPage() {
   const { woNumber = '' } = useParams<{ woNumber: string }>();
-  const { linkTo } = useLinkNav();
   // The active tab lives in the URL (?tab=…) so a refresh reloads the data but
   // stays on the same tab — and a pasted link opens where the sender was.
   // Overview is the landing tab since 2026-10-22 (All fields was) and keeps a
@@ -270,31 +266,10 @@ export function WorkOrderDetailPage() {
     return null;
   }, [wo, feedItems, feedQuery.isSuccess]);
 
-  const breadcrumb = (
-    <nav className="crumbs" aria-label="Breadcrumb">
-      <button
-        type="button"
-        className="crumb-back"
-        aria-label="Back to Work Orders"
-        {...linkTo('/')}
-      >
-        <Icon name="arrow-l" size={14} />
-      </button>
-      <Link className="crumb" to="/">Work Orders</Link>
-      <span className="crumb-sep" aria-hidden="true">/</span>
-      <span className="crumb-cur" aria-current="page">{wo?.wo_number ?? woNumber}</span>
-    </nav>
-  );
-
-  // The canvas knob wears this WO's trade glyph (the same one the list's trade
-  // cell shows); with no trade — or before the WO loads — it stays the O.
-  const trade = wo ? deriveHeaderMeta(wo).trade : null;
-
   const shell = (children: ReactNode) => (
     <AppShell
       total={totalQuery.data?.total}
-      breadcrumb={breadcrumb}
-      knobIcon={trade ? tradeIcon(trade) : undefined}
+      record={{ label: wo?.wo_number ?? woNumber ?? '', closeTo: '/' }}
     >
       <div className="canvas-inner">{children}</div>
     </AppShell>

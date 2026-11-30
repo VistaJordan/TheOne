@@ -5,7 +5,7 @@ import type { DocModule } from '../types';
 export const WO_LIST_MODULE: DocModule = {
   key: 'wo-list',
   title: 'Work Orders list',
-  where: 'Sidebar › Work Orders.',
+  where: 'Top bar › Work Orders.',
   purpose: 'The working list: every work order the viewer may see, arranged the way each person needs it, with the bulk tools to move many at once.',
   value: 'Replaces the ClickUp list and the Teams reminders with one list that remembers each person\'s arrangement and enforces the rules on every bulk move.',
   users: ['Everyone with work_orders view'],

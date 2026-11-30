@@ -12,7 +12,7 @@
 import { GUIDE_WORK_ORDERS } from './assistantGuideWorkOrders.js';
 import { GUIDE_MODULES } from './assistantGuideModules.js';
 
-const GUIDE_ADMIN = `### Admin console (sidebar: Admin)
+const GUIDE_ADMIN = `### Admin console (top bar: Admin)
 
 Sections: Users, Roles, Settings, Automations, Custom fields, Themes, Audit log, Trash, Vendors & map, Sites & assets, Integrations, Documentation. (The model, daily limit and monthly budget of each AI feature, and what each costs, are on the Dashboard's AI usage tab, which only super admins see.) Each needs its own permission row, \`admin/<section>\`: view to open it, edit to change anything. Users, Roles, Automations, Custom fields (with statuses), Holidays, Approval tiers, Audit log and Trash are checked against the person actually signed in, never the person they are viewing as. Super admins pass every check.
 
@@ -92,9 +92,9 @@ export const APP_GUIDE = `## Guide to the app's screens
 
 Each task says what it needs: a permission row and an action, as in \`admin/automations\` edit. Compare it with "What this person may do" before giving steps. Bold names are the labels on screen.
 
-The sidebar: Dashboard, Pulse, Notifications, Work Orders, Vendors, Sites, Assets, Clients, Quotes, Payments, Incoming Work Orders, Planned Maintenance, Maintenance, Approvals, Receivables, Contracts, Purchasing, Client Updates, and Admin with its sections. A person only sees the items their role includes. The top bar has the search box, **Viewing as** (super admins), this assistant and the theme switch.
+The top bar has two rows. The first: the OBI logo, the search box, **Viewing as** (super admins), this assistant, the theme switch, the bell (Notifications) and the round button with your initials (your name, role and **Sign out**). The second is the pages, as tabs: Work Orders, Vendors, Sites, Assets, Clients, Quotes, Prices, Payments, Incoming Work Orders, Planned Maintenance, Maintenance, Approvals, Receivables, Contracts, Purchasing, Client Updates. They fill the row up to the end of the search box; whatever does not fit is under **More**, with Dashboard and Pulse (always under More). **Admin** is its own tab after More and opens its sections. A person only sees the pages their role includes. On a work order, a tab with its number sits at the end of the row; its × goes back to the list.
 
-Notifications (the **Notifications** item in the sidebar, its number = unread): everything that happened to you — a work order assigned to you, a mention, a review or approval waiting, a vendor matter, and the Pulse's escalations if your role has the Pulse. The left column lists every type you have, grouped, with unread and total counts: pick **All notifications**, a group or one type to follow just that. Above the list, **Unread** (where the page opens) · **All** and **Search notifications**. Tick rows to **Mark read** or **Mark unread** several at once; each row has its own read / unread toggle, and opening one marks it read. Read notifications are cleared after 60 days.
+Notifications (the bell in the top bar, its number = unread): everything that happened to you — a work order assigned to you, a mention, a review or approval waiting, a vendor matter, and the Pulse's escalations if your role has the Pulse. The left column lists every type you have, grouped, with unread and total counts: pick **All notifications**, a group or one type to follow just that. Above the list, **Unread** (where the page opens) · **All** and **Search notifications**. Tick rows to **Mark read** or **Mark unread** several at once; each row has its own read / unread toggle, and opening one marks it read. Read notifications are cleared after 60 days.
 
 **Viewing as** (super admins only): pick a person in the top-bar select to see the app exactly as they do, and change what they could change; **Myself** ends it. Every change made meanwhile is logged under your own name, marked "viewing as" them (the histories read "Your Name (viewing as Their Name)"), and the top bar shows a **Changes logged as you** chip while it is on. The admin console shows what they would see too (an OM gets the OM's console).
 

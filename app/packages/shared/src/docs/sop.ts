@@ -19,7 +19,7 @@ export const SOP: SopDocument = {
     'Trust is tiered. A probation dispatcher requests status changes and cannot change the assignee; a senior dispatcher builds quotes; a manager decides. What each role may do is set in Admin › Roles and can be adjusted per person by a super admin.',
   ],
   scope:
-    'This SOP covers signing in, the sidebar and top bar, receiving and accepting work orders, drafting them by hand, working the list, running a work order (vendor, visits, status, flags, messages, calls, photos, sign-off), quoting, parts and purchasing, completing the job, paying technicians, auditing and invoicing, the Approvals inbox, vendors and the technician map, sites, assets and clients, planned maintenance, client updates, dashboards and Pulse, the assistant, and every control of the Admin console.',
+    'This SOP covers signing in, the top bar, receiving and accepting work orders, drafting them by hand, working the list, running a work order (vendor, visits, status, flags, messages, calls, photos, sign-off), quoting, parts and purchasing, completing the job, paying technicians, auditing and invoicing, the Approvals inbox, vendors and the technician map, sites, assets and clients, planned maintenance, client updates, dashboards and Pulse, the assistant, and every control of the Admin console.',
   whoCanUse:
     'Only people with a row in Admin › Users can sign in, with their Byblos Vista Microsoft account. A byblosvista.com account that is not on file enrols itself as OM Under Probation on first sign-in and is promoted by a super admin; any other address must be invited first. Super admins (Admin › Users marks them; the locked admin page names them) pass every check.',
 
@@ -51,23 +51,23 @@ export const SOP: SopDocument = {
       where: 'The sign-in page',
       needs: [],
       blocks: [
-        { kind: 'steps', items: ['Open the site and click **Sign in with Microsoft**.', 'Use your Byblos Vista Microsoft account; any other account is rejected unless it has been invited in Admin › Users.', 'You land on the Dashboard, or on the page whose link you followed. The Work Orders list is the first sidebar item below Pulse; the home route "/" opens it for roles that have work orders.'] },
-        { kind: 'note', title: 'NOTE', text: 'A session is a row on the server (12 hours by default). Sign out with the button in the sidebar footer next to your name; it also ends your Microsoft session. A disabled account loses its sessions immediately. A permission change takes effect on the next request, not the next sign-in.' },
+        { kind: 'steps', items: ['Open the site and click **Sign in with Microsoft**.', 'Use your Byblos Vista Microsoft account; any other account is rejected unless it has been invited in Admin › Users.', 'You land on the Dashboard, or on the page whose link you followed. The Work Orders list is the first tab in the top bar; the home route "/" opens it for roles that have work orders.'] },
+        { kind: 'note', title: 'NOTE', text: 'A session is a row on the server (12 hours by default). Sign out from the round button with your initials at the right of the top bar; it also ends your Microsoft session. A disabled account loses its sessions immediately. A permission change takes effect on the next request, not the next sign-in.' },
         { kind: 'note', title: 'FIRST SIGN-IN', text: 'A byblosvista.com account that is not on file is created as OM Under Probation and logged. Ask a super admin to set your role in Admin › Users. A failed sign-in returns you to the sign-in page with the reason ("Microsoft rejected the sign-in", "That sign-in link has expired", or that you have not been invited).' },
       ],
     },
     {
       n: 2,
       title: 'Finding Your Way',
-      lead: 'One frame around every screen: the sidebar is your job, the top bar is your tools.',
+      lead: 'One frame around every screen: the top bar holds your tools and, under them, your pages.',
       who: ['Everyone'],
       where: 'Every page',
       needs: [],
       blocks: [
         { kind: 'bullets', items: [
-          '**Sidebar**: Dashboard, Pulse, Work Orders, Vendors, Sites, Assets, Clients, Quotes, Payments, Incoming Work Orders, Planned Maintenance, Maintenance, Approvals, Receivables, Contracts, Purchasing, Client Updates, Admin (a group that opens to its sections). You only see the items your role includes. Collapse it to an icon rail with the arrow or **Ctrl/Cmd+B**. Badges: Work Orders (the count of the list you are looking at), Approvals (what waits on you: to decide plus to acknowledge), Incoming Work Orders (to accept plus open drafts). The footer shows who you are acting as and **Sign out**.',
+          '**Pages** (the row under the header): Work Orders, Vendors, Sites, Assets, Clients, Quotes, Prices, Payments, Incoming Work Orders, Planned Maintenance, Maintenance, Approvals, Receivables, Contracts, Purchasing, Client Updates. They fill the row up to the end of the search box; the rest is under **More**, with Dashboard and Pulse. **Admin** is a tab of its own that opens to its sections. You only see the pages your role includes. Badges: Work Orders (the count of the list you are looking at), Approvals (what waits on you: to decide plus to acknowledge), Incoming Work Orders (to accept plus open drafts). The round button with your initials shows who you are acting as and **Sign out**.',
           '**Search** (top bar, **Ctrl/Cmd+K**): a command palette over Pages, Work orders (WO #, client reference, title, client, city, state, trade), Quotes and, for super admins, People; arrow keys and Enter open a result.',
-          '**Bell**: "For you" notices (a task given to you, a review to make, a decision on your request, a work order assigned to you, an insurance date expiring, a permit, a purchase request, a dispatch answer, an asset request) above the Pulse pings; **Mark all read**; **Open the Pulse**.',
+          '**Bell**: Notifications, its number the unread count: everything that happened to you, by type, with the Pulse pings for whoever has the Pulse.',
           '**Sparkle**: the assistant. Ask a question about the data ("which of my work orders are waiting for parts?") or about the app ("how do I request a status change?"). It answers only from what you may see and never changes anything.',
           '**Sun / moon**: switch between the Blackout and Daylight Dispatch themes for this browser (the first visit follows your operating system).',
           '**Viewing as** (super admins): act as another person to see and do what they can. Changes are allowed, and each one is logged under your own name marked "viewing as" them; the top bar shows a **Changes logged as you** chip; **Myself** ends it; starting and ending it are in the audit log too, and the admin console shows what they would see (an OM gets the OM\'s console, nothing more).',
@@ -295,7 +295,7 @@ export const SOP: SopDocument = {
           'Move the status to **Please Order Parts** (AP orders) or **Waiting for Parts** (ordered). Both are refused while Parts Required is empty (rule 11.2.2). Due Today lists the arrival under **Parts arriving**.',
           'When parts arrive, schedule the job (**Job Sched**) and log the Job visit.',
         ] },
-        { kind: 'sub', title: 'Purchasing (Purchasing in the sidebar)' },
+        { kind: 'sub', title: 'Purchasing (Purchasing in the top bar)' },
         { kind: 'bullets', items: [
           '**Requests** (PR-n): **New request**, what is being bought, items (**+ Add a line**, each with a quantity above zero), optionally the work order; **Save as draft** or **Submit for approval**. A manager opens it and clicks **Approve**, or writes a **Note to the requester** and **Reject**; **Cancel the request**; **Back to draft** after a rejection. From an approved request: **Ask vendors for quotes** or **Raise a purchase order**.',
           '**Requests for quotation** (RFQ-n): items and vendors; **Mark as sent to vendors** (this records it; nothing is emailed; refused with no lines or vendors); **Record quote** for each vendor\'s answer; **Quotes side by side** marks the lowest and the fastest; **Close to quotes** / **Reopen** / **Cancel it**; **Award** on the chosen one drafts a purchase order (a blacklisted vendor cannot be awarded).',

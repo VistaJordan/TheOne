@@ -260,7 +260,7 @@ export const WORK_ORDERS_PART: DocPart = {
     {
       key: 'incoming',
       title: 'Incoming Work Orders: acceptance and drafts',
-      where: 'Sidebar › Incoming Work Orders: To accept and Drafts tabs (To accept, with the Unassigned list under its queue, comes with approvals/intake view; Drafts with intake view; the strip shows when the person holds both).',
+      where: 'Top bar › Incoming Work Orders: To accept and Drafts tabs (To accept, with the Unassigned list under its queue, comes with approvals/intake view; Drafts with intake view; the strip shows when the person holds both).',
       purpose: 'One door for every work order on its way in: the queue a manager accepts from and assigns, and the OP Admin\'s drafting area.',
       value: 'The inbox of client traffic is a queue with a badge, not an email folder; a work order cannot reach a dispatcher half-filled.',
       users: ['Team Lead', 'Associate Team Lead', 'Account Manager', 'Admin', 'Operations Admin'],
@@ -323,7 +323,7 @@ export const WORK_ORDERS_PART: DocPart = {
     {
       key: 'approvals',
       title: 'Approvals inbox',
-      where: 'Sidebar › Approvals.',
+      where: 'Top bar › Approvals.',
       purpose: 'The manager\'s to-do list: every yes-or-no the system needs from a person, in one sectioned inbox.',
       value: 'Nothing waits in a chat thread; the oldest waits first; escalated rows float to the top; every decision is audited and acted on by the system.',
       users: ['Team Lead', 'Associate Team Lead', 'Account Manager', 'Admin', 'Accounts Payable'],
@@ -351,7 +351,7 @@ export const WORK_ORDERS_PART: DocPart = {
         },
         {
           name: 'Badge and counts',
-          what: 'The sidebar badge = to decide (open tasks in sections the viewer may approve, plus quotes pending approval and payment requests in requested when the viewer may approve those) + to acknowledge (own decided requests); the Incoming badge carries to accept separately.',
+          what: 'The tab\'s badge = to decide (open tasks in sections the viewer may approve, plus quotes pending approval and payment requests in requested when the viewer may approve those) + to acknowledge (own decided requests); the Incoming badge carries to accept separately.',
           value: 'The manager knows from any page.',
         },
       ],

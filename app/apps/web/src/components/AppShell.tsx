@@ -4,26 +4,22 @@ import { Link, useLocation } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { ASSISTANT_PERM_KEY, INTAKE_PERM_KEY, PAYMENTS_PAGE_PERM_KEY, PULSE_PERM_KEY, QUOTES_PAGE_PERM_KEY, adminPermKey } from '@theone/shared';
 import { getApprovalCounts, getNoticeCount, listIntakeDrafts } from '../api/client';
-import { OBI_HEADER_LOGO, OBI_HEADER_LOGO_SRCSET, OBI_HEADER_MARK } from '../lib/brand';
+import { OBI_HEADER_LOGO, OBI_HEADER_LOGO_SRCSET } from '../lib/brand';
 import { ThemeToggle } from '../theme/ThemeToggle';
 import { Icon, IconSprite } from './Icon';
-import { NavIcon } from './NavIcon';
 import type { IconName } from './Icon';
 import { ActorSwitcher } from './ActorSwitcher';
 import { AfterHoursButton } from './AfterHoursToggle';
-import { CanvasBackdrop } from './CanvasBackdrop';
 import { GlobalSearch } from './GlobalSearch';
 import { AssistantButton } from './assistant/AssistantPanel';
-import { OKnobScrollbar } from './OKnobScrollbar';
 import { useAuth } from '../auth/AuthProvider';
-import { useSidebarCollapsed } from '../hooks/useSidebarCollapsed';
 import { useAppLiveUpdates } from '../hooks/useAppLiveUpdates';
 import { ADMIN_SECTIONS } from '../lib/adminSections';
 import { initialsOf, roleLabel } from '../lib/actor';
 import { isVersionTwo } from '../lib/versionTwo';
 
-/** The nav items that lead somewhere. Everything else still renders (the
-    shape of the product is part of the design) but stays inert. */
+/** The pages of the top bar, in the order the sidebar had them (kept on
+    purpose, Elise 2026-11-30). */
 export type NavKey =
   | 'Dashboard'
   | 'Pulse'
@@ -164,62 +160,34 @@ const NAV_PERM: Record<string, string | string[]> = {
 interface AppShellProps {
   children: ReactNode;
   total?: number;
-  /** Breadcrumb node rendered at the far left of the black topbar. */
+  /** A detail route's trail (Work Orders / WO-123). Drawn at the top of the
+      page, above its content, since the bar no longer has room for it. */
   breadcrumb?: ReactNode;
   /** Which nav item reads as current. Defaults to Work Orders. */
   active?: NavKey;
-  /** Glyph for the canvas O-knob's thumb in place of the O — the WO detail
-      page passes its trade's icon so the knob wears the job. */
-  knobIcon?: IconName;
+  /** A record open on this page (the work order's number): a tab at the end
+      of the nav row, its × back to the list it came from. */
+  record?: { label: string; closeTo: string };
 }
 
-/** Black-topbar + themed-sidebar chrome (SPRINT1-SPEC §6). "Work Orders" stays
-    the active item on every WO route (detail, quote, payment request). */
-/** The sidebar nav's scroll offset, kept across the shells each page mounts. */
-let sideNavScrollTop = 0;
+/** The pages that always sit under More: parked until the next version. */
+const MORE_ONLY: string[] = ['Dashboard', 'Pulse'];
 
-export function AppShell({
-  children,
-  total,
-  breadcrumb,
-  active = 'Work Orders',
-  knobIcon,
-}: AppShellProps) {
-  // Collapsing the sidebar to an icon rail gives the canvas ~170px back — it
-  // persists across routes and reloads, and answers to Cmd/Ctrl+B.
-  const [collapsed, toggleCollapsed] = useSidebarCollapsed();
+/** Width kept for the More and Admin tabs when the row is filled. */
+const MORE_TAB_W = 84;
+const ADMIN_TAB_W = 88;
+
+/** One open menu at a time in the bar: More, Admin or the account. */
+type MenuKey = 'more' | 'admin' | 'account' | null;
+
+/** The top bar (Elise, 2026-11-30): the sidebar became a row of tabs under
+    the header, so every page has the full width of the screen. The row keeps
+    the sidebar's order and the same permissions (NAV_PERM); it fills up to
+    the right edge of the search box and the rest goes under More. Admin stays
+    a tab of its own; Notifications is the bell; name and Sign out are in the
+    account menu. "Work Orders" stays the active item on every WO route. */
+export function AppShell({ children, total, breadcrumb, active = 'Work Orders', record }: AppShellProps) {
   const { pathname } = useLocation();
-  // The canvas scroller, handed to the O-knob overlay that replaces its bar.
-  const canvasRef = useRef<HTMLElement>(null);
-  // Every page mounts its own AppShell, so a route change rebuilds the
-  // sidebar — and a freshly built nav starts scrolled to the top, which is
-  // how clicking an Admin sub-page used to fling the list upward (Elise,
-  // 2026-10-06). The nav's offset lives outside React for the session and is
-  // put back before paint, so the list stays exactly where it was.
-  const navRef = useRef<HTMLElement>(null);
-  useLayoutEffect(() => {
-    const el = navRef.current;
-    if (!el) return;
-    el.scrollTop = sideNavScrollTop;
-    const remember = () => { sideNavScrollTop = el.scrollTop; };
-    el.addEventListener('scroll', remember, { passive: true });
-    return () => el.removeEventListener('scroll', remember);
-  }, []);
-  // A group opens itself when the route you are on lives inside it, so a deep
-  // link never lands you next to a nav that looks unrelated to the page.
-  const [openGroups, setOpenGroups] = useState<string[]>(() =>
-    NAV.filter((i) => i.children?.some((c) => c.to === pathname)).map((i) => i.label),
-  );
-
-  const toggleGroup = (label: string) => {
-    // Collapsed there is nowhere to draw the children — open the rail first.
-    if (collapsed) {
-      toggleCollapsed();
-      setOpenGroups((g) => (g.includes(label) ? g : [...g, label]));
-      return;
-    }
-    setOpenGroups((g) => (g.includes(label) ? g.filter((l) => l !== label) : [...g, label]));
-  };
   // S5 — identity comes from the session, not from a client-side pin. `actingAs`
   // is who the app behaves as; `user` is the human who actually signed in.
   const { user, actingAs, isImpersonating, signOut, can } = useAuth();
@@ -269,7 +237,7 @@ export function AppShell({
   const incomingWaiting =
     (countsQuery.data?.to_accept ?? 0) + (draftsQuery.data?.items.length ?? 0) || undefined;
 
-  // 0015 · a section the acting principal may not view leaves the nav; an
+  // 0015 · a section the acting principal may not view leaves the bar; an
   // Admin group with no visible section leaves with it. The Admin group follows
   // the acting principal like everything else, so viewing as a dispatcher hides
   // the console exactly as it is hidden for them.
@@ -291,330 +259,300 @@ export function AppShell({
     return (Array.isArray(perm) ? perm : [perm]).some((p) => can(p, 'view'));
   });
 
-  // ── Hover flyout ──────────────────────────────────────────────────────────
-  // Hovering a nav item shows what is inside it without committing to opening
-  // it: Admin's six sections are pickable straight from the flyout, and on the
-  // collapsed rail every item gets its name back. Positioned FIXED off the
-  // item's own rect, because .side-nav scrolls and would clip an absolute one.
-  const [flyout, setFlyout] = useState<{ label: string; top: number; left: number } | null>(null);
-  const closeTimer = useRef<number | null>(null);
+  const countFor = (item: NavItem): number | undefined =>
+    item.badge === 'total'
+      ? total
+      : item.badge === 'approvals' && approvalsWaiting
+        ? approvalsWaiting
+        : item.badge === 'incoming' && incomingWaiting
+          ? incomingWaiting
+          : item.badge === 'notifications' && noticesUnread
+            ? noticesUnread
+            : undefined;
 
-  const cancelClose = () => {
-    if (closeTimer.current !== null) {
-      window.clearTimeout(closeTimer.current);
-      closeTimer.current = null;
-    }
-  };
+  // The row: every page but Notifications (the bell), Admin (its own tab) and
+  // the Version 2 pages (always under More).
+  const rowItems = visibleNav.filter(
+    (i) => i.to && !i.children && i.label !== 'Notifications' && !MORE_ONLY.includes(i.label),
+  );
+  const moreOnly = visibleNav.filter((i) => MORE_ONLY.includes(i.label));
+  const adminItem = visibleNav.find((i) => i.children);
 
-  const openFlyout = (item: NavItem, el: HTMLElement) => {
-    cancelClose();
-    const r = el.getBoundingClientRect();
-    // Rows + header, clamped so a flyout near the foot of the rail stays on
-    // screen rather than running under the viewport edge.
-    const height = 14 + 26 + (item.children?.length ?? 0) * 30;
-    setFlyout({
-      label: item.label,
-      top: Math.max(8, Math.min(r.top - 6, window.innerHeight - height - 8)),
-      left: r.right + 8,
-    });
-  };
+  // ── Fill the row up to the end of the search box ─────────────────────────
+  // Every tab is drawn once, unseen, in a measuring strip, so its width is
+  // known whether it is in the row or under More; the row then takes as many
+  // as fit before the search box's right edge, keeping room for More / Admin.
+  const barRef = useRef<HTMLElement>(null);
+  const rowRef = useRef<HTMLDivElement>(null);
+  const searchRef = useRef<HTMLDivElement>(null);
+  const measureRef = useRef<HTMLDivElement>(null);
+  const recordRef = useRef<HTMLDivElement>(null);
+  const [fit, setFit] = useState(rowItems.length);
+  const rowKey = rowItems.map((i) => `${i.label}:${countFor(i) ?? ''}`).join('|');
 
-  const scheduleClose = () => {
-    cancelClose();
-    // Enough grace to cross the 8px gap diagonally without losing the panel.
-    closeTimer.current = window.setTimeout(() => setFlyout(null), 180);
-  };
-
-  useEffect(() => cancelClose, []);
-
-  // A scroll or a resize invalidates the measured rect, and Escape is the way
-  // out of any transient overlay.
-  useEffect(() => {
-    if (!flyout) return;
-    const dismiss = () => setFlyout(null);
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') dismiss();
+  useLayoutEffect(() => {
+    const measure = () => {
+      const row = rowRef.current;
+      const strip = measureRef.current;
+      if (!row || !strip) return;
+      const widths = Array.from(strip.children).map((el) => (el as HTMLElement).getBoundingClientRect().width);
+      const rowBox = row.getBoundingClientRect();
+      const searchRight = searchRef.current?.getBoundingClientRect().right ?? rowBox.right;
+      const recordW = recordRef.current?.getBoundingClientRect().width ?? 0;
+      const limit = Math.min(searchRight, rowBox.right - recordW - 8) - rowBox.left;
+      const reserve = (adminItem ? ADMIN_TAB_W : 0);
+      const all = widths.reduce((a, w) => a + w, 0);
+      let next = widths.length;
+      // Everything fits beside Admin (and More, when Version 2 pages need it).
+      if (all + reserve + (moreOnly.length ? MORE_TAB_W : 0) > limit) {
+        let x = 0;
+        next = 0;
+        for (const w of widths) {
+          if (x + w + reserve + MORE_TAB_W > limit) break;
+          x += w;
+          next += 1;
+        }
+      }
+      setFit((f) => (f === next ? f : next));
     };
-    window.addEventListener('resize', dismiss);
-    window.addEventListener('scroll', dismiss, true);
+    measure();
+    const ro = new ResizeObserver(measure);
+    if (barRef.current) ro.observe(barRef.current);
+    if (searchRef.current) ro.observe(searchRef.current);
+    return () => ro.disconnect();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rowKey, Boolean(adminItem), moreOnly.length, record?.label]);
+
+  const shown = rowItems.slice(0, fit);
+  const spilled = rowItems.slice(fit);
+  const moreItems = [...spilled, ...moreOnly];
+  const moreActive = moreItems.some((i) => i.label === active);
+
+  // ── Menus ────────────────────────────────────────────────────────────────
+  const [menu, setMenu] = useState<MenuKey>(null);
+  useEffect(() => {
+    if (!menu) return;
+    const onDown = (e: MouseEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (!t?.closest('[data-tnav-menu]')) setMenu(null);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMenu(null);
+    };
+    document.addEventListener('mousedown', onDown);
     document.addEventListener('keydown', onKey);
     return () => {
-      window.removeEventListener('resize', dismiss);
-      window.removeEventListener('scroll', dismiss, true);
+      document.removeEventListener('mousedown', onDown);
       document.removeEventListener('keydown', onKey);
     };
-  }, [flyout]);
+  }, [menu]);
+  // A route change closes whatever was open.
+  useEffect(() => setMenu(null), [pathname]);
+  const toggle = (m: Exclude<MenuKey, null>) => setMenu((cur) => (cur === m ? null : m));
 
-  const flyoutItem = flyout ? visibleNav.find((i) => i.label === flyout.label) : undefined;
+  const tab = (item: NavItem, extraClass = '') => {
+    const isActive = item.label === active;
+    const count = countFor(item);
+    const v2 = isVersionTwo(item.label, superAdminView);
+    return (
+      // A real link, so a middle-click or Ctrl-click opens it in a new tab.
+      <Link
+        key={item.label}
+        to={item.to!}
+        className={`tnav-item${isActive ? ' is-active' : ''}${v2 ? ' is-v2' : ''}${extraClass}`}
+        aria-current={isActive ? 'page' : undefined}
+        title={v2 ? `${item.label} — coming in Version 2` : undefined}
+      >
+        <span className="tnav-label">{item.label}</span>
+        {/* lib/versionTwo.ts · parked until the next version. */}
+        {v2 && <span className="tnav-v2">V2</span>}
+        {count != null && <span className="tnav-badge">{count.toLocaleString('en-US')}</span>}
+      </Link>
+    );
+  };
+
+  const notificationsItem = visibleNav.find((i) => i.label === 'Notifications');
+  const bellActive = active === 'Notifications';
 
   return (
-    <div className={`shell${collapsed ? ' is-collapsed' : ''}`}>
+    <div className="shell">
       <IconSprite />
-      {/* The bar spans the full width and the sidebar hangs below it, so the
-          logo sits in the bar rather than above the nav. Three columns —
-          brand+trail, search, actions — with the outer two on equal fractions,
-          so the search sits on the bar's own centre line rather than wherever
-          the trail happens to end. */}
-      <header className="topbar">
-        <div className="topbar-left">
-          {/* The OBI badge, at the sidebar's width so the trail still lines
-              up; on the collapsed rail, too narrow for it, the square mark. */}
-          <div className="topbar-brand">
+      <header className="topbar" ref={barRef}>
+        <div className="topbar-row">
+          <Link to="/" className="topbar-brand" aria-label="OBI, Work Orders">
             <img className="topbar-brand-full" src={OBI_HEADER_LOGO} srcSet={OBI_HEADER_LOGO_SRCSET} width={190} height={41} alt="OBI" />
-            <img className="topbar-brand-mark" src={OBI_HEADER_MARK} width={36} height={36} alt="" />
+          </Link>
+          {/* 0072 · the search looks up work orders, quotes and people; with
+              none of the three there is nothing for it to find. */}
+          <div className="topbar-search-slot" ref={searchRef}>
+            {(can('work_orders', 'view') || can('quotes', 'view') || can('admin', 'view')) && <GlobalSearch />}
           </div>
-          {/* Detail routes pass their own trail; list routes get the nav item
-              they are on, plus its section when the item has children. */}
-          {breadcrumb ?? <NavCrumbs active={active} pathname={pathname} />}
+          <div className="topbar-actions">
+            {/* UAT T1 · signed in with a role's test account (never a super admin). */}
+            {user?.is_test_account && (
+              <span className="chip chip-sm chip-test-account" title="Signed in with a test account: the role's real rights, minus users and roles">
+                Test account
+              </span>
+            )}
+            {/* 2026-11-17 · only for the AM / TL / ATL / OP Admin on call, during the shift. */}
+            <AfterHoursButton />
+            <ActorSwitcher />
+            {/* 0068 — ask anything; answers are looked up as the person asking. */}
+            {can(ASSISTANT_PERM_KEY, 'view') && <AssistantButton />}
+            <ThemeToggle />
+            {/* 2026-11-30 · Notifications is the bell; its badge is the unread count. */}
+            {notificationsItem && (
+              <Link
+                to="/notifications"
+                className={`topbar-bell${bellActive ? ' is-active' : ''}`}
+                aria-label={noticesUnread ? `Notifications, ${noticesUnread} unread` : 'Notifications'}
+                aria-current={bellActive ? 'page' : undefined}
+                title="Notifications"
+              >
+                <Icon name="bell" size={16} />
+                {noticesUnread != null && (
+                  <span className="topbar-bell-badge">{noticesUnread > 99 ? '99+' : noticesUnread}</span>
+                )}
+              </Link>
+            )}
+            {/* The ACTING principal, not a hardcoded identity — this is who the
+                API attributes every write to and whose role decides the gates. */}
+            <div className="tnav-menu-wrap" data-tnav-menu="">
+              <button
+                type="button"
+                className={`topbar-avatar${isImpersonating ? ' is-impersonating' : ''}`}
+                aria-haspopup="menu"
+                aria-expanded={menu === 'account'}
+                aria-label={`Your account: ${actingAs?.name ?? ''}`}
+                title={actingAs?.name}
+                onClick={() => toggle('account')}
+              >
+                {initialsOf(actingAs?.name)}
+              </button>
+              {menu === 'account' && (
+                <div className="tnav-menu is-right" role="menu">
+                  <div className="tnav-account">
+                    <span className="tnav-account-name">{actingAs?.name ?? '—'}</span>
+                    <span className="tnav-account-role">
+                      {roleLabel(actingAs?.role)}
+                      {isImpersonating && <em className="tnav-account-imp"> · viewing as</em>}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="tnav-menu-item"
+                    aria-label={`Sign out ${user?.name ?? ''}`}
+                    onClick={() => void signOut()}
+                  >
+                    <Icon name="ext" size={14} />
+                    Sign out
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
         </div>
-        {/* 0072 · the search looks up work orders, quotes and people; with
-            none of the three there is nothing for it to find. */}
-        {(can('work_orders', 'view') || can('quotes', 'view') || can('admin', 'view')) && <GlobalSearch />}
-        <div className="topbar-actions">
-          {/* UAT T1 · signed in with a role's test account (never a super admin). */}
-          {user?.is_test_account && (
-            <span className="chip chip-sm chip-test-account" title="Signed in with a test account: the role's real rights, minus users and roles">
-              Test account
-            </span>
+
+        <div className="tnav" ref={rowRef}>
+          <nav className="tnav-row" id="primary-nav" aria-label="Primary">
+            {shown.map((i) => tab(i))}
+            {moreItems.length > 0 && (
+              <div className="tnav-menu-wrap" data-tnav-menu="">
+                <button
+                  type="button"
+                  className={`tnav-item tnav-more${moreActive ? ' is-active' : ''}`}
+                  aria-haspopup="menu"
+                  aria-expanded={menu === 'more'}
+                  onClick={() => toggle('more')}
+                >
+                  <span className="tnav-label">{moreActive ? `More · ${active}` : 'More'}</span>
+                  <Icon name="chev-d" size={12} />
+                </button>
+                {menu === 'more' && (
+                  <div className="tnav-menu" role="menu">
+                    {moreItems.map((i) => {
+                      const count = countFor(i);
+                      const v2 = isVersionTwo(i.label, superAdminView);
+                      const isActive = i.label === active;
+                      return (
+                        <Link
+                          key={i.label}
+                          role="menuitem"
+                          to={i.to!}
+                          className={`tnav-menu-item${isActive ? ' is-active' : ''}${v2 ? ' is-v2' : ''}`}
+                          aria-current={isActive ? 'page' : undefined}
+                        >
+                          <span className="tnav-label">{i.label}</span>
+                          {v2 && <span className="tnav-v2">V2</span>}
+                          {count != null && <span className="tnav-badge">{count.toLocaleString('en-US')}</span>}
+                        </Link>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+            {adminItem && (
+              <div className="tnav-menu-wrap" data-tnav-menu="">
+                <button
+                  type="button"
+                  className={`tnav-item tnav-admin${active === 'Admin' ? ' is-active' : ''}`}
+                  aria-haspopup="menu"
+                  aria-expanded={menu === 'admin'}
+                  onClick={() => toggle('admin')}
+                >
+                  <span className="tnav-label">Admin</span>
+                  <Icon name="chev-d" size={12} />
+                </button>
+                {menu === 'admin' && (
+                  <div className="tnav-menu" role="menu">
+                    {adminItem.children!.map((child) => (
+                      <Link
+                        key={child.to}
+                        role="menuitem"
+                        to={child.to}
+                        className={`tnav-menu-item${pathname === child.to ? ' is-active' : ''}`}
+                        aria-current={pathname === child.to ? 'page' : undefined}
+                      >
+                        {child.label}
+                      </Link>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </nav>
+          {record && (
+            <div className="tnav-record" ref={recordRef}>
+              <span className="tnav-record-label" aria-current="page">
+                <Icon name="clipboard" size={14} />
+                {record.label}
+              </span>
+              <Link className="tnav-record-close" to={record.closeTo} aria-label={`Close ${record.label}`} title="Close">
+                <Icon name="x" size={14} />
+              </Link>
+            </div>
           )}
-          {/* 2026-11-17 · only for the AM / TL / ATL / OP Admin on call, during the shift. */}
-          <AfterHoursButton />
-          <ActorSwitcher />
-          {/* 0068 — ask anything; answers are looked up as the person asking. */}
-          {can(ASSISTANT_PERM_KEY, 'view') && <AssistantButton />}
-          <ThemeToggle />
+          {/* The measuring strip: every row tab, unseen, so the row knows how
+              wide each one is even while it sits under More. */}
+          <div className="tnav-measure" ref={measureRef} aria-hidden="true">
+            {rowItems.map((i) => (
+              <span key={i.label} className="tnav-item">
+                <span className="tnav-label">{i.label}</span>
+                {countFor(i) != null && <span className="tnav-badge">{countFor(i)!.toLocaleString('en-US')}</span>}
+              </span>
+            ))}
+          </div>
         </div>
       </header>
 
       <div className="shell-body">
-        <aside className="sidebar">
-          <div className="side-head">
-            <button
-              type="button"
-              className="side-collapse"
-              onClick={toggleCollapsed}
-              aria-expanded={!collapsed}
-              aria-controls="primary-nav"
-              aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-              title={`${collapsed ? 'Expand' : 'Collapse'} sidebar (Ctrl+B)`}
-            >
-              <Icon name={collapsed ? 'chevs-r' : 'chevs-l'} size={16} />
-            </button>
-          </div>
-          {/* data-oknob-own: no scrollbar on the sidebar (Elise, 2026-10-06).
-              The app-wide O-knob manager (lib/oknob.ts) would otherwise
-              mount a rail here whenever the nav overflows; native bars are
-              hidden app-wide, so the nav still scrolls by wheel, bar-less. */}
-          <nav className="side-nav" id="primary-nav" aria-label="Primary" data-oknob-own="" ref={navRef}>
-            {visibleNav.map((item) => {
-              const isActive = item.label === active;
-              const count =
-                item.badge === 'total'
-                  ? total
-                  : item.badge === 'approvals' && approvalsWaiting
-                    ? approvalsWaiting
-                    : item.badge === 'incoming' && incomingWaiting
-                      ? incomingWaiting
-                      : item.badge === 'notifications' && noticesUnread
-                        ? noticesUnread
-                        : undefined;
-
-              // ── Group: header discloses the children, it does not navigate ──
-              if (item.children) {
-                const open = !collapsed && openGroups.includes(item.label);
-                const panelId = `side-group-${item.label.toLowerCase().replace(/\s+/g, '-')}`;
-                return (
-                  <div
-                    key={item.label}
-                    className={`side-group${open ? ' is-open' : ''}${isActive ? ' is-current' : ''}`}
-                    // Rail only. With the sidebar open the header's own caret
-                    // is the way in, and a panel over the canvas on every pass
-                    // of the pointer is noise, not help.
-                    onMouseEnter={(e) => collapsed && openFlyout(item, e.currentTarget)}
-                    onMouseLeave={scheduleClose}
-                  >
-                    <button
-                      type="button"
-                      className={`side-item side-item-group${isActive ? ' is-active' : ''}`}
-                      aria-expanded={open}
-                      aria-controls={panelId}
-                      onFocus={(e) => collapsed && openFlyout(item, e.currentTarget)}
-                      onClick={() => toggleGroup(item.label)}
-                    >
-                      <span className="side-icon">
-                        <NavIcon name={item.icon} />
-                      </span>
-                      <span className="side-label">{item.label}</span>
-                      <span className="side-caret" aria-hidden="true">
-                        <Icon name={open ? 'chev-u' : 'chev-d'} size={14} />
-                      </span>
-                    </button>
-                    {open && (
-                      <div className="side-sub" id={panelId}>
-                        {item.children.map((child) => {
-                          const childActive = pathname === child.to;
-                          return (
-                            // A real link, so a middle-click or Ctrl-click opens it in a new tab.
-                            <Link
-                              key={child.to}
-                              to={child.to}
-                              className={`side-subitem${childActive ? ' is-active' : ''}`}
-                              aria-current={childActive ? 'page' : undefined}
-                            >
-                              {child.label}
-                            </Link>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-                );
-              }
-
-              // ── Leaf ────────────────────────────────────────────────────────
-              // A leaf has nothing to preview while the sidebar is open — the
-              // row already carries its name, and a panel that repeats it is
-              // noise on the pointer. Only the collapsed rail, where the label
-              // is hidden, gets one.
-              const previewable = collapsed;
-              // The wrapper, not the button, carries the hover: a disabled
-              // button swallows pointer events, so the inert items would
-              // otherwise never fire one on the rail either.
-              return (
-                <div
-                  key={item.label}
-                  className="side-leaf"
-                  onMouseEnter={(e) => previewable && openFlyout(item, e.currentTarget)}
-                  onMouseLeave={scheduleClose}
-                >
-                  {item.to ? (
-                    // A real link, so a middle-click or Ctrl-click opens it in a new tab.
-                    <Link
-                      to={item.to}
-                      className={`side-item${isActive ? ' is-active' : ''}${isVersionTwo(item.label, superAdminView) ? ' is-v2' : ''}`}
-                      aria-current={isActive ? 'page' : undefined}
-                      title={isVersionTwo(item.label, superAdminView) ? `${item.label} — coming in Version 2` : undefined}
-                      onFocus={(e) => previewable && openFlyout(item, e.currentTarget)}
-                    >
-                      <span className="side-icon">
-                        <NavIcon name={item.icon} />
-                      </span>
-                      <span className="side-label">{item.label}</span>
-                      {/* lib/versionTwo.ts · parked until the next version. */}
-                      {isVersionTwo(item.label, superAdminView) && <span className="side-v2">V2</span>}
-                      {count != null && (
-                        <span className="side-badge">{count.toLocaleString('en-US')}</span>
-                      )}
-                    </Link>
-                  ) : (
-                    <button
-                      type="button"
-                      className="side-item"
-                      disabled
-                      onFocus={(e) => previewable && openFlyout(item, e.currentTarget)}
-                    >
-                      <span className="side-icon">
-                        <NavIcon name={item.icon} />
-                      </span>
-                      <span className="side-label">{item.label}</span>
-                    </button>
-                  )}
-                </div>
-              );
-            })}
-          </nav>
-
-          {/* One panel, moved and refilled — the hovered item's sections when it
-              has them, its name (and why it is inert) when it does not. */}
-          {flyout && flyoutItem && (
-            <div
-              className={`side-flyout${flyoutItem.children ? '' : ' is-tag'}`}
-              style={{ top: flyout.top, left: flyout.left }}
-              role={flyoutItem.children ? 'menu' : undefined}
-              onMouseEnter={cancelClose}
-              onMouseLeave={scheduleClose}
-            >
-              <p className={`side-flyout-head${flyoutItem.children ? '' : ' is-solo'}`}>
-                {flyoutItem.label}
-              </p>
-              {flyoutItem.children ? (
-                flyoutItem.children.map((child) => (
-                  <Link
-                    role="menuitem"
-                    key={child.to}
-                    to={child.to}
-                    className={`side-flyout-item${pathname === child.to ? ' is-active' : ''}`}
-                    aria-current={pathname === child.to ? 'page' : undefined}
-                    onClick={() => setFlyout(null)}
-                  >
-                    {child.label}
-                  </Link>
-                ))
-              ) : null}
-            </div>
-          )}
-
-          {/* The ACTING principal, not a hardcoded identity — this is who the API
-              attributes every write to and whose role decides the gates. */}
-          <div className="side-user">
-            <span className="side-avatar" aria-hidden="true">
-              {initialsOf(actingAs?.name)}
-            </span>
-            <span className="side-user-meta">
-              <span className="side-user-name">{actingAs?.name ?? '—'}</span>
-              <span className="side-user-role">
-                {roleLabel(actingAs?.role)}
-                {isImpersonating && <em className="side-user-imp"> · viewing as</em>}
-              </span>
-            </span>
-            <button
-              type="button"
-              className="side-signout"
-              aria-label={`Sign out ${user?.name ?? ''}`}
-              title="Sign out"
-              onClick={() => void signOut()}
-            >
-              <Icon name="ext" size={14} />
-            </button>
-          </div>
-        </aside>
-
-        {/* The wrap is the grid cell so the O-knob rail (the 1c scrollbar —
-            the logo's ring riding a node line) can pin to the cell's edge
-            while the canvas underneath scrolls with its native bar hidden. */}
-        <div className="canvas-wrap">
-          {/* Behind the canvas, not inside it: the waves stay put while the
-              page scrolls over them, the way the sign-in route sits behind the
-              card. Same backdrop on every tab — it belongs to the shell. */}
-          <CanvasBackdrop />
-          {/* data-oknob-own: the canvas rail is this sibling component, so the
-              app-wide manager (lib/oknob.ts) must not mount a second one. */}
-          <main className="canvas" ref={canvasRef} data-oknob-own="">{children}</main>
-          <OKnobScrollbar scrollRef={canvasRef} icon={knobIcon} />
-        </div>
+        <main className="canvas">
+          {breadcrumb && <div className="canvas-crumbs">{breadcrumb}</div>}
+          {children}
+        </main>
       </div>
     </div>
-  );
-}
-
-/** The default trail for list routes: the nav item you are on, plus the section
-    inside it when that item has children (Admin → Users). Detail routes pass a
-    richer `breadcrumb` of their own and never reach this. */
-function NavCrumbs({ active, pathname }: { active: NavKey; pathname: string }) {
-  const item = NAV.find((i) => i.label === active);
-  const section = item?.children?.find((c) => c.to === pathname)?.label;
-
-  return (
-    <nav className="crumbs" aria-label="Breadcrumb">
-      {section ? (
-        <>
-          <span className="crumb">{active}</span>
-          <span className="crumb-sep" aria-hidden="true">/</span>
-          <span className="crumb-cur is-nav" aria-current="page">{section}</span>
-        </>
-      ) : (
-        <span className="crumb-cur is-nav" aria-current="page">{active}</span>
-      )}
-    </nav>
   );
 }

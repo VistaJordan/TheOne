@@ -12,7 +12,7 @@ export const PORTFOLIO_PART: DocPart = {
     {
       key: 'sites',
       title: 'Sites, buildings, floors and spaces',
-      where: 'Sidebar › Sites (List · Map · Events); the Site record block on a work order\'s Site tab.',
+      where: 'Top bar › Sites (List · Map · Events); the Site record block on a work order\'s Site tab.',
       purpose: 'A site is a record: type, ownership, manager, billing entity, contact, hours, access notes, geofence radius, a pin, and a tree of buildings, floors and spaces.',
       value: 'Address, access and hours are known before the technician leaves; work orders at the same site are found together; the geofence check reads the pin.',
       features: [
@@ -65,7 +65,7 @@ export const PORTFOLIO_PART: DocPart = {
     {
       key: 'assets',
       title: 'Assets and asset requests',
-      where: 'Sidebar › Assets (List · Requests); the asset page.',
+      where: 'Top bar › Assets (List · Requests); the asset page.',
       purpose: 'Equipment with category, manufacturer, serial, tag, install date, warranty state, status, parent, the place it stands and a condition log with the work order each reading came from.',
       value: 'Repeat failures on the same unit are visible, warranty is checked before paying for a repair, and changes to the register go through a request a manager approves.',
       features: [
@@ -92,7 +92,7 @@ export const PORTFOLIO_PART: DocPart = {
     {
       key: 'clients',
       title: 'Clients',
-      where: 'Sidebar › Clients; the Clients column in Admin › Users.',
+      where: 'Top bar › Clients; the Clients column in Admin › Users.',
       purpose: 'The client account: contact, billing, account manager, portal, terms; adopted automatically from any new client name on a work order.',
       value: 'A client in use cannot be renamed into a fork or deleted; the sales team\'s scope and the SharePoint folders key off this record.',
       features: [
@@ -125,7 +125,7 @@ export const MAINTENANCE_PART: DocPart = {
     {
       key: 'planned',
       title: 'Planned Maintenance',
-      where: 'Sidebar › Planned Maintenance.',
+      where: 'Top bar › Planned Maintenance.',
       purpose: 'A schedule is one job at one place on a rhythm (every n days / weeks / months / years from a first date, with lead days); it raises its own work orders, already assigned, as PM Sched.',
       value: 'Preventive contracts are honoured without a reminder spreadsheet; each occurrence is claimed once so nothing is raised twice.',
       features: [
@@ -148,7 +148,7 @@ export const MAINTENANCE_PART: DocPart = {
     {
       key: 'maint',
       title: 'Maintenance: assignment, job plans, services, time, permits',
-      where: 'Sidebar › Maintenance (Assignment · Job plans · Services · Time tracker · Work permits, each with its own view grant).',
+      where: 'Top bar › Maintenance (Assignment · Job plans · Services · Time tracker · Work permits, each with its own view grant).',
       purpose: 'The Facilio maintenance set: bulk assignment, reusable job plans, a services catalogue, technician time and permits to work.',
       value: 'Standard jobs are done the same way every time; time and permits are on the record instead of in a notebook.',
       features: [

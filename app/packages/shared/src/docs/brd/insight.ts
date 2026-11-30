@@ -10,7 +10,7 @@ export const INSIGHT_PART: DocPart = {
     {
       key: 'dashboards',
       title: 'Dashboards',
-      where: 'Sidebar › Dashboard.',
+      where: 'Top bar › Dashboard.',
       purpose: 'Needs Attention and Main Dashboard are built in; every other board is a record of cards anyone with the create right can build, share and tab.',
       value: 'Management questions are answered by a card, not an export; the same board counts each viewer\'s own book, so sharing never leaks a row.',
       features: [
@@ -69,7 +69,7 @@ export const INSIGHT_PART: DocPart = {
     {
       key: 'pulse',
       title: 'Pulse (obligations)',
-      where: 'Sidebar › Pulse; Sidebar › Notifications; the Obligations card on a work order and the Clock column of the list.',
+      where: 'Top bar › Pulse; Top bar › Notifications; the Obligations card on a work order and the Clock column of the list.',
       purpose: 'Who owes what, on which work order, by when, and who hears about it when the clock runs out.',
       value: 'Deadlines chase people instead of people chasing deadlines; the bottleneck of quotes waiting at the client is measured.',
       features: [
@@ -96,7 +96,7 @@ export const INSIGHT_PART: DocPart = {
         },
         {
           name: 'Notifications',
-          what: 'Sidebar › Notifications (2026-11-04; it replaced the bell in the top bar): the badge is the unread count. One inbox of what happened to the person signed in — their own notices and, with the Pulse grant, the Pulse pings ("<WO> · <rule>", the tier). Left, every type they have, grouped Work orders (Assigned to you, Assignment Manager, Mentions, Dispatch offers, Vendor portal notes) · Approvals & requests (NTE increase requests / decisions, Work permits, Purchasing, Credit notes, Asset requests / decisions) · Vendors (Vendor reviews, Vendor tasks / decisions, Vendors handed to you, Blacklisted vendors, Insurance dates, Vendor onboarding) · Pulse escalations (one per rule) · Other, each with its unread and total count; All notifications, a group or one type filters the list. Top: Unread (the default, since 2026-11-13) · All with counts, and Search notifications; there is no Read view and no Mark all button. Rows are drawn under Today · Yesterday · Earlier this week · Earlier, newest first, 50 at a time (Show older); each row has its type, the WO #, the time, the title and body, who did it, a tick box (Mark read / Mark unread on the ticked rows) and its own read / unread toggle; opening a row marks it read. The filter rides in the URL. Viewing as shows that person\'s notifications.',
+          what: 'The bell in the top bar (a sidebar item from 2026-11-04, the bell again since 2026-11-30): the badge is the unread count. One inbox of what happened to the person signed in — their own notices and, with the Pulse grant, the Pulse pings ("<WO> · <rule>", the tier). Left, every type they have, grouped Work orders (Assigned to you, Assignment Manager, Mentions, Dispatch offers, Vendor portal notes) · Approvals & requests (NTE increase requests / decisions, Work permits, Purchasing, Credit notes, Asset requests / decisions) · Vendors (Vendor reviews, Vendor tasks / decisions, Vendors handed to you, Blacklisted vendors, Insurance dates, Vendor onboarding) · Pulse escalations (one per rule) · Other, each with its unread and total count; All notifications, a group or one type filters the list. Top: Unread (the default, since 2026-11-13) · All with counts, and Search notifications; there is no Read view and no Mark all button. Rows are drawn under Today · Yesterday · Earlier this week · Earlier, newest first, 50 at a time (Show older); each row has its type, the WO #, the time, the title and body, who did it, a tick box (Mark read / Mark unread on the ticked rows) and its own read / unread toggle; opening a row marks it read. The filter rides in the URL. Viewing as shows that person\'s notifications.',
           value: 'Nobody has to poll a queue, and a type that matters can be followed on its own.',
           rules: ['Every route reads the acting person\'s own rows; no route takes another person\'s id. Pulse pings join only with work_orders/pulse view. Read notices older than 60 days are pruned; unread ones stay.'],
           since: '0059',

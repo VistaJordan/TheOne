@@ -234,18 +234,21 @@
 /* ── Impersonation ─────────────────────────────────────────────────────── */
 .topbar-actor.is-impersonating .topbar-actor-label { color: var(--topbar-warn); font-weight: 700; }
 .topbar-actor.is-impersonating .topbar-actor-select { border-color: var(--warn-border); }
-.side-user-imp { font-style: normal; color: var(--warn-solid); font-weight: 600; }
-
-.side-signout {
-  flex: none; margin-left: auto; display: grid; place-items: center;
-  width: 26px; height: 26px; padding: 0;
-  background: none; border: 1px solid transparent; border-radius: var(--radius-sm);
-  color: var(--side-ink); cursor: pointer;
-}
-.side-signout:hover { color: var(--ink); border-color: var(--side-border); }
-.side-signout:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 /* ── Admin › Users ─────────────────────────────────────────────────────── */
+/* The round initials beside a person's name (Admin › Users). */
+.side-avatar {
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+  display: inline-grid;
+  place-items: center;
+  font-weight: 700;
+  font-size: 12px;
+  flex: none;
+}
 .side-avatar.sm { width: 20px; height: 20px; font-size: 9px; margin-right: 6px; vertical-align: middle; }
 .sw.sm { transform: scale(.85); transform-origin: left center; }
 tr.is-dim td { opacity: .5; }
