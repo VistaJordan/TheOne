@@ -210,6 +210,19 @@ async function configuredOf(key: IntegrationKey): Promise<Configured> {
       const missing = [!token && 'CLICKUP_API_TOKEN on the server', !list && 'the List (set it up below)'].filter(Boolean);
       return { configured: false, note: `Missing ${missing.join(' and ')}.` };
     }
+    case 'clickup_inbound': {
+      const token = Boolean(process.env.CLICKUP_API_TOKEN?.trim());
+      let hook: string | null = null;
+      try {
+        const r = await query<{ registered_at: Date }>(`SELECT registered_at FROM clickup_webhook WHERE id = 1`);
+        hook = r.rows[0] ? new Date(r.rows[0].registered_at).toLocaleDateString('en-US', { timeZone: 'America/Chicago', month: 'short', day: 'numeric' }) : null;
+      } catch {
+        /* before 0169 */
+      }
+      if (token && hook) return { configured: true, note: `Webhook registered ${hook} · cost changes and Yoda payments come back.` };
+      const missing = [!token && 'CLICKUP_API_TOKEN on the server', !hook && 'the webhook (Register webhook, below)'].filter(Boolean);
+      return { configured: false, note: `Missing ${missing.join(' and ')}.` };
+    }
     case 'google_maps': {
       // Read by its literal name, like lib/googleGeocode.ts (which imports
       // nothing from here either way: this file imports no connector).

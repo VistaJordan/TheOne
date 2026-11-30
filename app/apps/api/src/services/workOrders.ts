@@ -43,6 +43,7 @@ import { assertStatusOrder } from './statusOrder.js';
 import { intakeMissingFor } from './intakeGate.js';
 import { obligationsReady, worstObligationsByTask, evaluateForTask } from './obligations.js';
 import { proposeBillingOnCompletion } from './billingProposals.js';
+import { yodaLinkFor } from './clickupInbound.js';
 import {
   Params,
   compileFilters,
@@ -557,6 +558,7 @@ export async function getWorkOrderDetail(idOrWo: string): Promise<WorkOrderDetai
     status_change: await pendingStatusChange(r.id),
     acceptance: await pendingAcceptance(r.id),
     created_by: await createdByFor(r.id),
+    yoda_link: await yodaLinkFor(r.id),
   };
 }
 

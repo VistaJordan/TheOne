@@ -2616,6 +2616,15 @@ export function syncEcotrakNow(): Promise<{ overview: EcotrakOverview }> {
 
 /** 0114 · the one write to Ecotrak: adds our two webhooks to our own
     integration settings there. Super admins only. */
+export function getClickUpInbound(): Promise<import('@theone/shared').ClickUpInboundState> {
+  return request('/admin/integrations/clickup/inbound');
+}
+
+/** 0169 · the one write to ClickUp this adds: OBI's webhook on the workspace. */
+export function registerClickUpWebhook(): Promise<import('@theone/shared').RegisterClickUpOutcome> {
+  return request('/admin/integrations/clickup/webhook', { method: 'POST', body: '{}' });
+}
+
 export function registerEcotrakWebhooks(): Promise<{
   outcomes: Array<{ action: string; result: 'registered' | 'already_ours' | 'already_on_ecotrak' | 'failed'; detail?: string }>;
   overview: EcotrakOverview;

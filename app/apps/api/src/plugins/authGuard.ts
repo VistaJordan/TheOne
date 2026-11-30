@@ -68,6 +68,9 @@ const PUBLIC_PATHS = new Set([
   // 0171: the once-a-minute cron that reads the email-intake mailboxes
   // (CRON_SECRET).
   '/api/webhooks/email-intake-run',
+  // 0169: ClickUp's webhook (ClickUp → OBI); the route checks ClickUp's
+  // signature with the secret it gave us when OBI registered the webhook.
+  '/api/webhooks/clickup',
 ]);
 
 // 0055: a client's read-only tracker link. Exactly a 32-character share token

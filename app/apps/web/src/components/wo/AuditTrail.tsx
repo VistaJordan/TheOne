@@ -295,6 +295,8 @@ function describe(e: ActivityEntry, byKey: Map<string, WoFieldDescriptor>): Reac
       return <>sent a technician payment to Yoda</>;
     case 'payment_paid':
       return <>marked a technician payment paid</>;
+    case 'payment_from_clickup':
+      return <>filed a technician payment Yoda posted on ClickUp</>;
     // Approval tasks (0026): the title says what was asked, the note why it
     // was decided that way.
     // A status change request (0025) reads as the ask itself — "requested a

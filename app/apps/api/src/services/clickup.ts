@@ -55,6 +55,7 @@ import {
   getList,
   getListFields,
   getMembers,
+  getTask,
   getTasksCreatedPage,
   getTasksCreatedSince,
   parseListId,
@@ -788,10 +789,10 @@ async function refreshRecent(cfg: ConfigRow): Promise<void> {
   const tasks = await getTasksCreatedSince(teamId, cfg.space_id, from);
   for (const k of tasks) {
     await query(
-      `INSERT INTO clickup_recent_task (cu_task_id, name_key, ecotrak_key, url, created_ms, custom_key) VALUES ($1, $2, $3, $4, $5, $6)
+      `INSERT INTO clickup_recent_task (cu_task_id, name_key, ecotrak_key, url, created_ms, custom_key, custom_id) VALUES ($1, $2, $3, $4, $5, $6, $7)
        ON CONFLICT (cu_task_id) DO UPDATE SET name_key = EXCLUDED.name_key, ecotrak_key = EXCLUDED.ecotrak_key, url = EXCLUDED.url,
-              custom_key = EXCLUDED.custom_key`,
-      [k.id, idKey(k.name), idKey(ecotrakIdOf(k)), k.url ?? `https://app.clickup.com/t/${k.id}`, Number(k.date_created) || startedAt, idKey(k.custom_id)],
+              custom_key = EXCLUDED.custom_key, custom_id = COALESCE(EXCLUDED.custom_id, clickup_recent_task.custom_id)`,
+      [k.id, idKey(k.name), idKey(ecotrakIdOf(k)), k.url ?? `https://app.clickup.com/t/${k.id}`, Number(k.date_created) || startedAt, idKey(k.custom_id), k.custom_id?.trim() || null],
     );
   }
   // 0165 · not pruned any more: the same table is the copy of every task
@@ -808,11 +809,11 @@ async function storeTasks(tasks: CuTaskSummary[]): Promise<void> {
   if (tasks.length === 0) return;
   const now = Date.now();
   await query(
-    `INSERT INTO clickup_recent_task (cu_task_id, name_key, ecotrak_key, url, created_ms, custom_key)
-     SELECT x.id, x.name_key, x.ecotrak_key, x.url, x.created_ms, x.custom_key
-       FROM jsonb_to_recordset($1::jsonb) AS x(id text, name_key text, ecotrak_key text, url text, created_ms bigint, custom_key text)
+    `INSERT INTO clickup_recent_task (cu_task_id, name_key, ecotrak_key, url, created_ms, custom_key, custom_id)
+     SELECT x.id, x.name_key, x.ecotrak_key, x.url, x.created_ms, x.custom_key, x.custom_id
+       FROM jsonb_to_recordset($1::jsonb) AS x(id text, name_key text, ecotrak_key text, url text, created_ms bigint, custom_key text, custom_id text)
      ON CONFLICT (cu_task_id) DO UPDATE SET name_key = EXCLUDED.name_key, ecotrak_key = EXCLUDED.ecotrak_key, url = EXCLUDED.url,
-            custom_key = EXCLUDED.custom_key`,
+            custom_key = EXCLUDED.custom_key, custom_id = COALESCE(EXCLUDED.custom_id, clickup_recent_task.custom_id)`,
     [
       JSON.stringify(
         tasks.map((k) => ({
@@ -822,6 +823,7 @@ async function storeTasks(tasks: CuTaskSummary[]): Promise<void> {
           url: k.url ?? `https://app.clickup.com/t/${k.id}`,
           created_ms: Number(k.date_created) || now,
           custom_key: idKey(k.custom_id),
+          custom_id: k.custom_id?.trim() || null,
         })),
       ),
     ],
@@ -946,7 +948,12 @@ async function pushOne(link: LinkRow, t: TaskRow, map: Resolved[], cfg: ConfigRo
   if (existing) {
     id = existing.id;
     url = existing.url;
-    await query(`UPDATE clickup_link SET clickup_task_id = $2, clickup_url = $3, matched_existing = true WHERE task_id = $1`, [t.id, id, url]);
+    await query(
+      `UPDATE clickup_link SET clickup_task_id = $2, clickup_url = $3, matched_existing = true,
+              clickup_custom_id = COALESCE((SELECT r.custom_id FROM clickup_recent_task r WHERE r.cu_task_id = $2), clickup_custom_id)
+        WHERE task_id = $1`,
+      [t.id, id, url],
+    );
   } else if (!id) {
     const body: CuTaskBody = { name: String(live.find((w) => w.key === 'name')?.value ?? t.wo_number) };
     const statusOk = new Set(cfg.cu_statuses.map((s) => s.status.toLowerCase()));
@@ -967,7 +974,7 @@ async function pushOne(link: LinkRow, t: TaskRow, map: Resolved[], cfg: ConfigRo
         custom.push({ id: w.field.id, value: w.value, ...(w.time !== undefined ? { value_options: { time: w.time } } : {}) });
       }
     }
-    let created: { id: string; url?: string };
+    let created: { id: string; url?: string; custom_id?: string | null };
     let withCustom = true;
     try {
       created = await createTask(cfg.list_id!, { ...body, custom_fields: custom });
@@ -991,11 +998,12 @@ async function pushOne(link: LinkRow, t: TaskRow, map: Resolved[], cfg: ConfigRo
       if (sent) pushed[w.key] = wantSig(w);
     }
     // Persist the id before anything else can fail.
-    await query(`UPDATE clickup_link SET clickup_task_id = $2, clickup_url = $3, pushed = $4::jsonb WHERE task_id = $1`, [
+    await query(`UPDATE clickup_link SET clickup_task_id = $2, clickup_url = $3, pushed = $4::jsonb, clickup_custom_id = $5 WHERE task_id = $1`, [
       t.id,
       id,
       url,
       JSON.stringify({ ...pushed, __errors: errors }),
+      created.custom_id?.trim() || null,
     ]);
   }
 
@@ -1334,12 +1342,45 @@ async function runOnce(reason: string): Promise<{ pushed: number; note: string }
       if (c.failed) note = [note, `${c.failed} comment(s) failed`].filter(Boolean).join(' · ');
       if (c.stop) note = [note, c.stop].filter(Boolean).join(' · ');
     }
+    // 0169 · the YODA link needs the task's custom id ("WO-48863"): filled
+    // for links made before 0169, a few a run, from the copy of the space
+    // when it has it, else read from the task.
+    await fillCustomIds(() => callCounter.n < CALL_BUDGET && Date.now() - started < TIME_BUDGET_MS);
   } finally {
     const summary = [`${done} pushed`, failed ? `${failed} failed` : '', note, `(${reason})`].filter(Boolean).join(' · ');
     await query(`UPDATE clickup_config SET lease_until = NULL, last_run_at = now(), last_run_note = $1 WHERE id = 1`, [summary]).catch(() => undefined);
     note = summary;
   }
   return { pushed: done, note };
+}
+
+const CUSTOM_ID_READS_PER_RUN = 10;
+
+/** 0169 · links with a ClickUp task but no custom id on file. The copy of the
+    space answers most of them with no call; the rest are read one by one. */
+async function fillCustomIds(budgetLeft: () => boolean): Promise<void> {
+  try {
+    await query(
+      `UPDATE clickup_link l SET clickup_custom_id = r.custom_id
+         FROM clickup_recent_task r
+        WHERE l.clickup_custom_id IS NULL AND l.clickup_task_id = r.cu_task_id AND r.custom_id IS NOT NULL`,
+    );
+    const r = await query<{ task_id: string; clickup_task_id: string }>(
+      `SELECT task_id, clickup_task_id FROM clickup_link
+        WHERE clickup_custom_id IS NULL AND clickup_task_id IS NOT NULL
+        ORDER BY synced_at DESC NULLS LAST LIMIT $1`,
+      [CUSTOM_ID_READS_PER_RUN],
+    );
+    for (const l of r.rows) {
+      if (!budgetLeft()) return;
+      const k = await getTask<{ id: string; custom_id?: string | null }>(l.clickup_task_id).catch(() => null);
+      if (!k) continue;
+      // No custom id on ClickUp: '' so it is not asked again.
+      await query(`UPDATE clickup_link SET clickup_custom_id = $2 WHERE task_id = $1`, [l.task_id, k.custom_id?.trim() || '']);
+    }
+  } catch (e) {
+    console.warn('[clickup] custom ids:', e instanceof Error ? e.message : e);
+  }
 }
 
 /** After a write request: push now, kept alive past the response on Vercel.

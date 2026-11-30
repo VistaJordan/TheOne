@@ -1,0 +1,182 @@
+// 0169 · ClickUp → OBI and the YODA link (Elise, 2026-11-30).
+// Pure parts tested directly; the rest pinned by source text. Above all this
+// file pins that the new code never writes to a ClickUp task: the only write
+// it may make is creating OBI's own webhook.
+
+import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import {
+  CLICKUP_PAYMENT_POSTER_IDS,
+  clickUpMoney,
+  isClickUpCostField,
+  parsePprComment,
+  pprMethod,
+  yodaLink,
+} from '../packages/shared/src/clickupInbound';
+import { INTEGRATIONS, INTEGRATION_KEYS } from '../packages/shared/src/integrations';
+import { clickUpSignature, clickUpSignatureOk } from '../apps/api/src/lib/clickupSignature';
+
+const read = (p: string) => readFileSync(resolve(__dirname, '..', p), 'utf8');
+const strip = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+
+const THANKS = '- Thank you for your hard work and dedication. Your payment request has been processed successfully.';
+
+describe('the YODA link', () => {
+  it('is Yoda’s quote page for the task’s custom id', () => {
+    expect(yodaLink('WO-48863')).toBe('https://alphafixers.azurewebsites.net/quote?customTaskId=WO-48863');
+    expect(yodaLink(' WO-1 ')).toBe('https://alphafixers.azurewebsites.net/quote?customTaskId=WO-1');
+    expect(yodaLink(null)).toBeNull();
+    expect(yodaLink('')).toBeNull();
+  });
+
+  it('is on the work-order detail and drawn read only on the Finances card, before the Client NTE', () => {
+    expect(read('apps/api/src/services/workOrders.ts')).toMatch(/yoda_link: await yodaLinkFor\(r\.id\)/);
+    const card = read('apps/web/src/components/wo/MoneyCard.tsx');
+    const yoda = card.indexOf('YODA link');
+    const nte = card.indexOf('<span className="nte-k">Client NTE</span>');
+    expect(yoda).toBeGreaterThan(0);
+    expect(yoda).toBeLessThan(nte);
+    expect(card).toMatch(/href=\{wo\.yoda_link\}/);
+  });
+});
+
+describe('reading a PPR comment', () => {
+  // The shape of Ion's comments on WO-48863 / 48857 / 48824 (numbers made up).
+  it('reads the recipient, method, purpose and amount', () => {
+    const p = parsePprComment(`PPR: Juan Moreno / (408) 555-0100 / ACH / ( Rout: 111000025, Acct: 000123 ) / 371974764-DoorDash-J / $500\n${THANKS}`);
+    expect(p).toEqual({ recipient: 'Juan Moreno', method: 'ach', purpose: 'J', amount: 500, reference: '371974764-DoorDash-J' });
+  });
+
+  it('keeps a name as written, and a client WO # with a dash of its own', () => {
+    expect(parsePprComment('PPR: Wel-Done Services, LL / (555) 555-0101 / ACH / ( Rout: 1, Acct: 2) / 8105922-Swig Stores-J / $650')).toMatchObject({
+      recipient: 'Wel-Done Services, LL',
+      purpose: 'J',
+      amount: 650,
+    });
+    expect(parsePprComment('PPR: 1 Man Can LLC / (555) 555-0102 / ACH / ( Rout: 1, Acct: 2) / 1107104-00000011-EMCOR-J / $225')).toMatchObject({
+      recipient: '1 Man Can LLC',
+      reference: '1107104-00000011-EMCOR-J',
+      amount: 225,
+    });
+  });
+
+  it('reads the other methods, purposes and cents', () => {
+    expect(parsePprComment('PPR: A B / (555) 555-0103 / Zelle / a@b.com / 1-X-M / $1,250.50')).toMatchObject({ method: 'zelle', purpose: 'M', amount: 1250.5 });
+    expect(pprMethod('Cash App')).toBe('cashapp');
+    expect(pprMethod('Check')).toBe('check');
+    expect(pprMethod('Credit Card')).toBe('credit');
+    expect(pprMethod('Wire')).toBeNull();
+  });
+
+  it('never returns the phone or bank numbers', () => {
+    const p = parsePprComment('PPR: Juan / (408) 555-0100 / ACH / ( Rout: 111000025, Acct: 999888777 ) / 1-X-J / $5');
+    expect(JSON.stringify(p)).not.toMatch(/555-0100|111000025|999888777/);
+  });
+
+  it('files nothing it cannot read whole', () => {
+    expect(parsePprComment('Thanks for the update')).toBeNull();
+    expect(parsePprComment('PPR: Juan / (408) 555-0100 / ACH / 1-X-J')).toBeNull(); // no amount
+    expect(parsePprComment('PPR: Juan / (408) 555-0100 / Wire / 1-X-J / $5')).toBeNull(); // unknown method
+    expect(parsePprComment('PPR: Juan / (408) 555-0100 / ACH / 1-X / $5')).toBeNull(); // no purpose letter
+    expect(parsePprComment('PPR: Juan / (408) 555-0100 / ACH / 1-X-J / $0')).toBeNull();
+  });
+
+  it('takes payments from Yoda’s bot only', () => {
+    expect(CLICKUP_PAYMENT_POSTER_IDS).toEqual(['81917863']);
+    expect(read('apps/api/src/services/clickupInbound.ts')).toMatch(/CLICKUP_PAYMENT_POSTER_IDS\.includes\(String\(c\.user\?\.id/);
+  });
+});
+
+describe('the cost', () => {
+  it('reads ClickUp’s 34. Cost', () => {
+    expect(isClickUpCostField('34. Cost')).toBe(true);
+    expect(isClickUpCostField('34.Cost')).toBe(true);
+    expect(isClickUpCostField('Cost')).toBe(false);
+    expect(clickUpMoney(500)).toBe(500);
+    expect(clickUpMoney('650')).toBe(650);
+    expect(clickUpMoney(null)).toBeNull();
+  });
+
+  it('is written as the system, via clickup, and a ClickUp payment never moves Cost', () => {
+    const money = read('apps/api/src/services/moneySync.ts');
+    expect(money).toMatch(/export async function setCostFromClickUp[\s\S]*?writeField\(tx, taskId, actorId, COST_FIELD_KEY, v, 'clickup'\)/);
+    const pay = read('apps/api/src/services/payments.ts');
+    const filer = pay.slice(pay.indexOf('export async function fileClickUpPayment'));
+    expect(filer).not.toMatch(/rollCost|addToCost/);
+    expect(pay).toMatch(/row\.status === 'paid' && row\.source !== 'clickup' \? await rollCost/);
+  });
+});
+
+describe('the webhook', () => {
+  it('checks ClickUp’s signature', () => {
+    const body = '{"event":"taskCommentPosted","task_id":"abc"}';
+    const s = clickUpSignature(body, 'sekret');
+    expect(clickUpSignatureOk(body, s, 'sekret')).toBe(true);
+    expect(clickUpSignatureOk(body, s.toUpperCase(), 'sekret')).toBe(true);
+    expect(clickUpSignatureOk(body + ' ', s, 'sekret')).toBe(false);
+    expect(clickUpSignatureOk(body, s, 'other')).toBe(false);
+    expect(clickUpSignatureOk(body, null, 'sekret')).toBe(false);
+  });
+
+  it('is public only for that route, which refuses an unsigned call', () => {
+    expect(read('apps/api/src/plugins/authGuard.ts')).toMatch(/'\/api\/webhooks\/clickup',/);
+    const route = read('apps/api/src/routes/webhooks.ts');
+    expect(route).toMatch(/app\.post\('\/webhooks\/clickup'[\s\S]*?verifyClickUpDelivery\(req\.rawBody[\s\S]*?'UNAUTHORIZED'/);
+  });
+
+  it('is registered by a super admin, the real person', () => {
+    const svc = read('apps/api/src/services/clickupInbound.ts');
+    expect(svc).toMatch(/if \(!actor\.isSuperAdmin\) throw new ApiError\('FORBIDDEN'/);
+    expect(read('apps/api/src/routes/adminIntegrations.ts')).toMatch(/clickup\/webhook'[\s\S]*?isImpersonating[\s\S]*?registerClickUpWebhook\(req\.auth\.user\)/);
+  });
+});
+
+describe('nothing in ClickUp is changed', () => {
+  it('the inbound service calls no ClickUp write but creating its webhook', () => {
+    const svc = strip(read('apps/api/src/services/clickupInbound.ts'));
+    for (const w of ['createTask', 'updateTask', 'setField', 'clearField', 'postTaskComment', 'uploadTaskAttachment']) {
+      expect(svc).not.toMatch(new RegExp(`\\b${w}\\b`));
+    }
+    const imported = /import \{([^}]*)\} from '\.\.\/lib\/clickupApi\.js'/.exec(svc)?.[1] ?? '';
+    const names = imported.split(',').map((x) => x.trim()).filter(Boolean).sort();
+    expect(names).toEqual(['ClickUpError', 'clickUpToken', 'createWebhook', 'getMembers', 'getTask', 'getTaskComments', 'listWebhooks']);
+  });
+
+  it('the calls 0169 added are GETs, plus the one POST that creates the webhook', () => {
+    const api = read('apps/api/src/lib/clickupApi.ts');
+    const added = api.slice(api.indexOf('// ── 0169'));
+    const calls = [...added.matchAll(/call<[^>]*>\('([A-Z]+)', `([^`]*)`/g)].map((m) => `${m[1]} ${m[2]}`);
+    expect(calls).toEqual([
+      'GET /task/${encodeURIComponent(taskId)}/comment',
+      'GET /team/${encodeURIComponent(teamId)}/webhook',
+      'POST /team/${encodeURIComponent(teamId)}/webhook',
+    ]);
+  });
+
+  it('the outbound sync only gained reads (the custom id for the YODA link)', () => {
+    const sync = read('apps/api/src/services/clickup.ts');
+    const fill = sync.slice(sync.indexOf('async function fillCustomIds'), sync.indexOf('/** After a write request'));
+    expect(fill).toMatch(/getTask</);
+    expect(fill).not.toMatch(/updateTask|setField|clearField|createTask|postTaskComment/);
+  });
+});
+
+describe('the switch', () => {
+  it('is its own key, off until turned on', () => {
+    expect(INTEGRATION_KEYS).toContain('clickup_inbound');
+    const def = INTEGRATIONS.find((d) => d.key === 'clickup_inbound');
+    expect(def?.default_on).toBe(false);
+    expect(read('packages/db/migrations/0169_clickup_inbound.sql')).toMatch(/INSERT INTO integration_setting \(key, enabled\) VALUES \('clickup_inbound', false\)/);
+    expect(read('apps/api/src/services/clickupInbound.ts')).toMatch(/integrationOnNow\('clickup_inbound'\)/);
+  });
+
+  it('reads only what was posted since it went on', () => {
+    expect(read('apps/api/src/services/clickupInbound.ts')).toMatch(/integrationOnSince\('clickup_inbound'\)[\s\S]*?postedAt\.getTime\(\) < since\) continue/);
+  });
+
+  it('files each comment once', () => {
+    expect(read('packages/db/migrations/0169_clickup_inbound.sql')).toMatch(/CREATE UNIQUE INDEX IF NOT EXISTS payment_request_clickup_comment_uniq/);
+    expect(read('apps/api/src/services/payments.ts')).toMatch(/WHERE clickup_comment_id = \$1/);
+  });
+});

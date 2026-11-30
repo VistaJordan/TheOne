@@ -197,7 +197,7 @@ export interface CuTaskBody {
 }
 
 export const createTask = (listId: string, body: CuTaskBody) =>
-  call<{ id: string; url?: string }>('POST', `/list/${encodeURIComponent(listId)}/task`, body);
+  call<{ id: string; url?: string; custom_id?: string | null }>('POST', `/list/${encodeURIComponent(listId)}/task`, body);
 
 export const updateTask = (taskId: string, body: CuTaskBody) =>
   call<{ id: string }>('PUT', `/task/${encodeURIComponent(taskId)}`, body);
@@ -264,3 +264,40 @@ export async function uploadTaskAttachment(taskId: string, fileName: string, byt
 /** POST /task/{id}/comment — plain text; ClickUp answers the comment's id. */
 export const postTaskComment = (taskId: string, text: string) =>
   call<{ id: string | number }>('POST', `/task/${encodeURIComponent(taskId)}/comment`, { comment_text: text, notify_all: false });
+
+// ── 0169 · ClickUp → OBI: comments read back, and the webhook ───────────────
+
+export interface CuComment {
+  id: string;
+  comment_text?: string | null;
+  user?: { id?: number | string | null; username?: string | null } | null;
+  date?: string | number | null;
+}
+
+/** GET /task/{id}/comment — the task's newest comments (ClickUp's page: 25). */
+export async function getTaskComments(taskId: string): Promise<CuComment[]> {
+  const r = await call<{ comments?: CuComment[] }>('GET', `/task/${encodeURIComponent(taskId)}/comment`);
+  return r.comments ?? [];
+}
+
+export interface CuWebhook {
+  id: string;
+  endpoint: string;
+  events?: string[];
+  space_id?: string | number | null;
+  secret?: string;
+}
+
+/** GET /team/{team_id}/webhook — the webhooks this token's user made. */
+export async function listWebhooks(teamId: string): Promise<CuWebhook[]> {
+  const r = await call<{ webhooks?: CuWebhook[] }>('GET', `/team/${encodeURIComponent(teamId)}/webhook`);
+  return r.webhooks ?? [];
+}
+
+/** POST /team/{team_id}/webhook — answers the webhook with its signing secret. */
+export async function createWebhook(
+  teamId: string,
+  body: { endpoint: string; events: string[]; space_id?: number },
+): Promise<{ id: string; webhook: CuWebhook }> {
+  return call<{ id: string; webhook: CuWebhook }>('POST', `/team/${encodeURIComponent(teamId)}/webhook`, body);
+}

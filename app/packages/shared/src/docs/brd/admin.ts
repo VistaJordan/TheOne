@@ -134,7 +134,7 @@ export const ADMIN_PART: DocPart = {
       key: 'integrations',
       title: 'Admin › Integrations',
       where: 'Admin › Integrations.',
-      purpose: 'Every connector on one page, grouped Client systems / Team tools / Calls, texts and email / AI / Files / Platform, each with the tool\'s mark, what it does, whether it is set up on the server ("Connected", "On · not set up on the server", "Connector not built yet", "Off", "Not connected yet"), a "When off:" line, who changed it and one switch: Ecotrak → OBI, OBI → Ecotrak (locked off until go-live), ServiceChannel, Corrigo, ClickUp, Google Maps, Quo, Outgoing email, Escalation emails, Claude, SharePoint, File storage, Microsoft sign-in (Always on).',
+      purpose: 'Every connector on one page, grouped Client systems / Team tools / Calls, texts and email / AI / Files / Platform, each with the tool\'s mark, what it does, whether it is set up on the server ("Connected", "On · not set up on the server", "Connector not built yet", "Off", "Not connected yet"), a "When off:" line, who changed it and one switch: Ecotrak → OBI, OBI → Ecotrak (locked off until go-live), ServiceChannel, Corrigo, ClickUp, ClickUp → OBI (payments made in Yoda for now: a 34. Cost changed on the task becomes OBI’s Cost, and each PPR payment comment from Yoda’s bot is filed as a paid payment, both logged via ClickUp; read only, off until turned on, its webhook registered by a super admin), Google Maps, Quo, Outgoing email, Escalation emails, Claude, SharePoint, File storage, Microsoft sign-in (Always on).',
       value: 'An integration misbehaving is switched off in one click, every button that uses it explains itself, and the keys stay on the server so switching back on needs nothing else.',
       features: [
         {

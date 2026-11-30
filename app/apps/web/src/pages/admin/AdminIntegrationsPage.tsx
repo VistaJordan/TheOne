@@ -21,6 +21,7 @@ import { Icon } from '../../components/Icon';
 import { errText } from '../../components/ui/Sheet';
 import { AdminShell } from './AdminShell';
 import { ClickUpPanel } from './ClickUpPanel';
+import { ClickUpInboundPanel } from './ClickUpInboundPanel';
 import { GoogleMapsPanel } from './GoogleMapsPanel';
 import { EcotrakPanel } from './EcotrakPanel';
 import { EmailIntakePanel } from './EmailIntakePanel';
@@ -184,6 +185,11 @@ function IntegrationRow({ it, canEdit, busy, onFlip }: { it: IntegrationStatus; 
       {EMAIL_INTAKE_BY_INTEGRATION[it.key] && (
         <div className="intg-extra">
           <EmailIntakePanel source={EMAIL_INTAKE_BY_INTEGRATION[it.key]!} canEdit={canEdit} enabled={it.enabled} />
+        </div>
+      )}
+      {it.key === 'clickup_inbound' && (
+        <div className="intg-extra">
+          <ClickUpInboundPanel enabled={it.enabled} />
         </div>
       )}
       {it.key === 'google_maps' && it.configured && (

@@ -33,6 +33,7 @@ export function viaLabel(after: unknown): string | null {
   // The email escalation receiver (rule 7.3.2) raises the Escalated flag.
   if (via === 'webhook') return 'the email escalation webhook';
   if (via === 'ecotrak') return 'Ecotrak';
+  if (via === 'clickup') return 'ClickUp';
   if (via === 'payment') return 'an accepted payment request';
   if (via === 'quote') return 'the quote, on invoicing';
   if (via === 'reopen') return 'Reopen';
@@ -417,6 +418,7 @@ export const ACTION_LABELS: Record<string, string> = {
   payment_released: 'Payment released from hold',
   payment_sent_to_yoda: 'Payment sent to Yoda',   // retired verb (0016) — old rows only
   payment_paid: 'Payment paid',
+  payment_from_clickup: 'Payment from ClickUp (Yoda)',
   payment_method_changed: 'Payment method changed',
   payment_delete_requested: 'Payment delete requested',
   payment_delete_rejected: 'Payment delete kept',

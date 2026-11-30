@@ -122,6 +122,22 @@ export async function addToCost(
 }
 
 /**
+ * 0169 · Cost := ClickUp's `34. Cost`, when it changes there while
+ * "ClickUp → OBI" is on (ClickUp's figure wins; Yoda keeps it). An ordinary
+ * audited field change stamped `via: 'clickup'`, signed by the ClickUp sync.
+ * Runs INSIDE the caller's transaction; the caller dispatches automations.
+ */
+export async function setCostFromClickUp(
+  tx: Queryable,
+  taskId: string,
+  actorId: string,
+  value: number | null,
+): Promise<TaskChange[]> {
+  const v = value === null ? null : Math.max(0, Math.round(value * 100) / 100);
+  return writeField(tx, taskId, actorId, COST_FIELD_KEY, v, 'clickup');
+}
+
+/**
  * 0083 (#10): Total Invoiced := the total of the invoice being sent. Runs
  * INSIDE the send's transaction, so the invoice and the figure it implies
  * commit together; an ordinary audited field change stamped `via: 'invoice'`.
