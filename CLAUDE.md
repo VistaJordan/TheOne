@@ -4412,6 +4412,11 @@ stored non-day as "not set" instead of failing the query; and `errors.ts` maps
 Postgres 22008 / 22007 to 400 for any route that does not check its dates
 first. Stored values are not rewritten.
 
+**Wingstop, Trulieve, Pollo Campero** (migration 0168, Elise 2026-11-30): three
+clients the ClickUp export named with no record in OBI, added with their SFM
+account team and portal (Wingstop Ecotrak, Pollo Campero Corrigo). Data only;
+the seed truncates neither `client` nor `client_team`, so no seed twin.
+
 **Updates of 2026-11-30** (migration 0166, Elise; `tests/updates-2026-11-30.test.ts`).
 **Pinned work orders:** **Pin** / **Unpin** in the work-order header
 (`components/wo/PinWoButton.tsx`) keeps the work order as a tab along the
