@@ -108,6 +108,8 @@ export async function getMembers(): Promise<{ teamId: string | null; members: Cu
 
 export interface CuTaskSummary {
   id: string;
+  /** ClickUp's own "WO-41017" id; our WO # for work orders imported from ClickUp. */
+  custom_id?: string | null;
   name: string;
   url?: string;
   date_created: string;
@@ -133,6 +135,50 @@ export async function getTasksCreatedSince(teamId: string, spaceId: string | nul
     if (tasks.length < 100 || r.last_page) break;
   }
   return out;
+}
+
+/** 0165 · one page (100) of the space's tasks created after `createdGtMs`,
+    closed ones too. The caller pages across runs with a fixed cursor, so the
+    order ClickUp answers in does not matter. */
+export async function getTasksCreatedPage(teamId: string, spaceId: string | null, createdGtMs: number, page: number): Promise<{ tasks: CuTaskSummary[]; last: boolean }> {
+  const q = new URLSearchParams({
+    date_created_gt: String(createdGtMs),
+    include_closed: 'true',
+    subtasks: 'true',
+    order_by: 'created',
+    page: String(page),
+  });
+  if (spaceId) q.append('space_ids[]', spaceId);
+  const r = await call<{ tasks?: CuTaskSummary[]; last_page?: boolean }>('GET', `/team/${encodeURIComponent(teamId)}/task?${q}`);
+  const tasks = r.tasks ?? [];
+  return { tasks, last: tasks.length < 100 || Boolean(r.last_page) };
+}
+
+// ── 0164 · reading tasks back (the sync monitor) ─────────────────────────────
+
+/** One task, with its custom fields (and each field's options). */
+export const getTask = <T>(taskId: string) => call<T>('GET', `/task/${encodeURIComponent(taskId)}?include_subtasks=false`);
+
+/** One page (100) of the space's tasks updated after `updatedGtMs`, oldest
+    change first, so a cursor can advance page by page. */
+export async function getTasksUpdatedPage<T extends { date_updated?: string | number }>(
+  teamId: string,
+  spaceId: string | null,
+  updatedGtMs: number,
+  page: number,
+): Promise<{ tasks: T[]; last: boolean }> {
+  const q = new URLSearchParams({
+    date_updated_gt: String(updatedGtMs),
+    include_closed: 'true',
+    subtasks: 'true',
+    order_by: 'updated',
+    reverse: 'true',
+    page: String(page),
+  });
+  if (spaceId) q.append('space_ids[]', spaceId);
+  const r = await call<{ tasks?: T[]; last_page?: boolean }>('GET', `/team/${encodeURIComponent(teamId)}/task?${q}`);
+  const tasks = r.tasks ?? [];
+  return { tasks, last: tasks.length < 100 || Boolean(r.last_page) };
 }
 
 // ── Writing tasks ────────────────────────────────────────────────────────────
@@ -176,3 +222,45 @@ export function parseListId(raw: string): string | null {
   if (l) return l[1];
   return null;
 }
+
+// ── Comments and attachments (0166, Elise 2026-11-30) ───────────────────────
+// A parts request is announced on the task: its screenshot goes up as a task
+// attachment, then a comment with the request's lines (and the file's link).
+
+export interface CuAttachment {
+  id: string;
+  url: string;
+  title?: string;
+}
+
+/** POST /task/{id}/attachment — multipart, field "attachment". */
+export async function uploadTaskAttachment(taskId: string, fileName: string, bytes: Buffer, contentType: string): Promise<CuAttachment> {
+  const token = clickUpToken();
+  if (!token) throw new ClickUpError('CLICKUP_API_TOKEN is not set on the server', 0, 'NO_TOKEN');
+  callCounter.n++;
+  const form = new FormData();
+  form.append('attachment', new Blob([new Uint8Array(bytes)], { type: contentType }), fileName);
+  const res = await fetch(`${BASE}/task/${encodeURIComponent(taskId)}/attachment`, {
+    method: 'POST',
+    headers: { Authorization: token },
+    body: form,
+    signal: AbortSignal.timeout(45_000),
+  });
+  if (res.status === 429) throw new ClickUpRateLimited('ClickUp rate limit reached; the rest goes on the next run');
+  const text = await res.text();
+  let json: unknown = null;
+  try {
+    json = text ? JSON.parse(text) : null;
+  } catch {
+    /* not JSON */
+  }
+  if (!res.ok) {
+    const j = (json ?? {}) as { err?: string; ECODE?: string };
+    throw new ClickUpError(`ClickUp ${res.status}: ${j.err ?? (text.slice(0, 200) || res.statusText)}`, res.status, j.ECODE ?? null);
+  }
+  return json as CuAttachment;
+}
+
+/** POST /task/{id}/comment — plain text; ClickUp answers the comment's id. */
+export const postTaskComment = (taskId: string, text: string) =>
+  call<{ id: string | number }>('POST', `/task/${encodeURIComponent(taskId)}/comment`, { comment_text: text, notify_all: false });

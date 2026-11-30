@@ -184,7 +184,8 @@ describe('M13 · who sees money', () => {
 
   it('the margin_pct column is computed in woFields and counted as a computed column', () => {
     expect(src('apps/api/src/services/woFields.ts')).toMatch(/key: 'margin_pct',[^\n]*sql: MARGIN_PCT_SQL,[^\n]*computed: true/);
-    expect(src('packages/shared/src/clientUpdates.ts')).toMatch(/'margin_pct',\n\] as const;/);
+    // 2026-11-30 · Created by follows it in the list.
+    expect(src('packages/shared/src/clientUpdates.ts')).toMatch(/COMPUTED_WO_COLUMNS = \[[^\]]*'margin_pct',[^\]]*\] as const;/);
   });
 
   it('the record rail and the Cost breakdown follow it', () => {

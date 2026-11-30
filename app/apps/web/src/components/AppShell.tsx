@@ -11,6 +11,7 @@ import type { IconName } from './Icon';
 import { ActorSwitcher } from './ActorSwitcher';
 import { AfterHoursButton } from './AfterHoursToggle';
 import { GlobalSearch } from './GlobalSearch';
+import { PinnedWoBar } from './PinnedWoBar';
 import { AssistantButton } from './assistant/AssistantPanel';
 import { useAuth } from '../auth/AuthProvider';
 import { useAppLiveUpdates } from '../hooks/useAppLiveUpdates';
@@ -553,6 +554,8 @@ export function AppShell({ children, total, breadcrumb, active = 'Work Orders', 
           {children}
         </main>
       </div>
+      {/* 2026-11-30 · the person's pinned work orders, as tabs along the bottom. */}
+      <PinnedWoBar />
     </div>
   );
 }

@@ -2007,7 +2007,7 @@ UNASSIGNED / REASSIGN), declined (REJECTED / CANCELLED) or accepted
 skipped on purpose: the acceptance happened on Ecotrak and cannot be refused
 here) or cancelled "Rejected or cancelled on Ecotrak". The ClickUp runner's
 queue query holds a link with no ClickUp task while the work order's
-acceptance is open, and an Ecotrak work order for `ACCEPT_GRACE` (10 min)
+acceptance is open, and an Ecotrak work order for `ACCEPT_GRACE` (1 min since 0165, was 10)
 after its acceptance was decided or after it arrived already accepted, so the
 old Ecotrak → ClickUp integration (fires on the Ecotrak accept, creates the
 task with few details, sends no updates) has made its task before the 0081
@@ -2066,16 +2066,29 @@ holds the message.
 
 **ClickUp sync** (migrations 0078 + 0080 + 0081, `services/clickup.ts`, `lib/clickupApi.ts`,
 `lib/clickupValues.ts`, `pages/admin/ClickUpPanel.tsx`, `tests/clickup.test.ts`).
-Every work order created after the ClickUp switch was FIRST turned on
-(`clickup_config.sync_from`; today's mock data never goes) becomes a task in
-the List pasted on the ClickUp panel under its row in Admin › Integrations,
-and every change made in The One follows it. **Off skips for good** (0080,
-Elise 2026-10-13): turning the switch on stamps `resumed_at` and runs
-`clickUpSwitchedOn` — every linked task's `pushed` becomes its current
-values with no ClickUp call, the cursor jumps to the newest activity row, and
-work orders created while it was off get a `skipped` link (never created,
-never marked dirty); `needs_baseline` makes the runner redo it if the call
-from the switch failed. **Look before creating** (0081, while the old
+Every work order created after the ClickUp switch was turned on becomes a
+task in the List pasted on the ClickUp panel under its row in Admin ›
+Integrations, and every change made in The One follows it. **Every work
+order, not only new ones** (0165, Elise 2026-11-30): turning the switch on
+stamps `resumed_at` and runs `clickUpSwitchedOn` → `baselineWorkOrders('all')`
+— every work order created before that moment (and every link) gets
+`pushed` = `baseline` = its current values, with no ClickUp call, so
+**nothing changed while the switch was off is ever sent** (0080's rule; the
+cursor jumps to the newest activity row; `needs_baseline` makes the runner
+redo it if the call from the switch failed). A work order with no ClickUp
+task yet is `legacy`: on its first change the runner finds its task in
+`clickup_recent_task`, now a copy of EVERY task in the space (`refreshIndex`:
+`getTasksCreatedPage` with the cursor held still during a pass, a few pages a
+run in the background, never pruned; `index_complete`), matched by our WO # =
+ClickUp's Task Custom ID (the import maps them so), else Client WO # = task
+name, else "Ecotrak ID", any age and not held by another link
+(`findLegacyTask`; until the copy is complete the work order waits) — and
+sends only the fields that changed since the baseline (a field mapped since
+counts as already there; `saveClickUpMap` no longer marks legacy links dirty).
+No task found = it is created with every mapped field (Elise's call). No
+`skipped` link is made any more; 0165's `legacy_pending` gives a database
+where ClickUp was already on its baselines once (`baselineWorkOrders
+('unlinked')`). A task deleted in ClickUp is dropped from the copy. **Look before creating** (0081, while the old
 Ecotrak → ClickUp integration still runs): before a create, `findExisting`
 links the work order to a task created in the last `dedupe_days` (30; 0 =
 off, panel checkbox, logged `clickup_dedupe_changed`) whose name or
@@ -2163,6 +2176,40 @@ written. Google unreachable or the key unset = nothing sent that run, tried
 again next run. `GOOGLE_MAPS_API_KEY` is the fifteenth `DEMO_MODE_SECRET_VARS`
 entry. This is the first lookup that sends addresses outside OBI; the
 technician map still uses only our own tables.
+
+**ClickUp sync monitor** (migration 0164, Elise 2026-11-30;
+`lib/clickupCheck.ts` pure, `services/clickupMonitor.ts`,
+`pages/admin/ClickUpMonitorPage.tsx` at `/admin/integrations/clickup-monitor`,
+linked from the ClickUp panel; `tests/clickup-monitor.test.ts`). Did every
+value OBI holds for a field mapped to ClickUp reach the task? Scope: work
+orders created in the last month or still open (status group not done /
+closed), not trashed (`SCOPE_FROM`). Since 0165 a field whose value is still
+its switch-on `baseline` is not checked, and a legacy work order not changed
+since reads Held on purpose. The
+minute cron (and the dev timer) runs it after the sync, at most every 270 s
+unless **Check now**: it reads ClickUp back (the space's tasks updated since a
+cursor, 100 a page, `cu_page` / `cu_pass_max_ms` keep a pass going across
+runs; the first pass goes back 31 days; then single tasks not read for a day),
+15 calls a run, READ ONLY (the test pins that it never calls a write). It
+checks the work orders that changed in OBI (activity cursor), were read, have
+a row not ok, or were never checked (400 a run), comparing the sync's own
+`wants()` value with ClickUp's answer in one form (`expectedNorm` /
+`actualOf`: a drop-down's orderindex to its id, people by id, a date-only by
+the Chicago day, location by address text). One `clickup_field_check` row per
+(work order, target) plus a `__task` row: ok · waiting (wrong for less than
+`alert_after_minutes`, default 15) · not_sent (OBI never sent the current
+value) · refused (`pushed.__errors`, or a value that cannot go, people with no
+ClickUp account included) · differs (sent, ClickUp shows other) · not_read ·
+no_task · held (open acceptance). A wrong row is read once more, then ONE Teams
+message per value (`alerted_norm`) goes to the incoming-webhook link pasted on
+the page (`clickup_monitor_setting`, Microsoft hosts only —
+`teamsWebhookProblem`; masked on the page and in the audit row; no link = page
+only; never from DEMO_MODE); differs alerts are a switch. Sends are logged in
+`clickup_monitor_alert`. **Send again** forgets what the sync sent for that
+work order and marks it dirty. Audit: `clickup_monitor_settings_updated`,
+`clickup_monitor_test_sent`, `clickup_monitor_check_requested`,
+`clickup_task_resent`. Gate `admin/integrations` view / edit. Ecotrak gets the
+same later.
 
 **Address suggestions from Google Maps** (migration 0140, Elise 2026-11-15;
 `packages/shared/src/addressSuggest.ts` pure, `lib/googlePlaces.ts`,
@@ -4361,6 +4408,46 @@ column) as a row error; `exprFor`'s `realDayGuard` (`woFields.ts`) reads a
 stored non-day as "not set" instead of failing the query; and `errors.ts` maps
 Postgres 22008 / 22007 to 400 for any route that does not check its dates
 first. Stored values are not rewritten.
+
+**Updates of 2026-11-30** (migration 0166, Elise; `tests/updates-2026-11-30.test.ts`).
+**Pinned work orders:** **Pin** / **Unpin** in the work-order header
+(`components/wo/PinWoButton.tsx`) keeps the work order as a tab along the
+bottom of every screen (`components/PinnedWoBar.tsx`, a row of the shell under
+the page, like a spreadsheet's sheet tabs): a click opens it on Overview, ×
+unpins, a tab drags to another place. The list is the real person's user_pref
+`wo.pins` (`lib/woPins.ts`, `{wo, label}`, at most 30), so it follows them to
+any machine. **Copy the reason:** `lib/copyReason.ts` (started in `main.tsx`)
+draws one floating **Copy** chip over the message under the pointer — any
+`role="alert"`, a `MessageLines` block, the error classes (`-err`, `-error`,
+`.err`, `.ferr`), `data-copy-reason`, or a disabled / `aria-disabled` control
+whose title explains why — and copies its text ("- " bullets kept). Plain DOM
+appended to `<body>`, so no screen was edited; a new error paragraph is
+covered if it uses one of those. **Created by:** the work order's `created`
+activity row read back as `WorkOrderDetail.created_by` (`createdByFor` in
+`workOrders.ts`: name, human / service, `after.source`, when), drawn as a
+**How it was created** card at the top of All fields, and the computed list
+column `created_by` (`CREATED_BY_SQL`, "(automation)" after a service
+principal; client-unsafe). Labels in shared `createdBy.ts`. **Quote text:**
+the option total reads **Total additional** ("Total additional — Option A"
+with several) and the summary no longer says where the total stands against
+the NTE. **SharePoint:** the import's preview says whether new work orders are
+filed (`ImportResult.sharepoint_folders_offered`) and the dialog offers
+**Create SharePoint folders** (on by default); off = each new row gets a
+`skipped` folder row (`skipWorkOrderFolders`), which the sweep never revisits
+and "Create folder now" still re-arms. A file is copied only for a work order
+created since the later of the copy-files switch and the Integrations switch,
+or one whose folder already exists (`filesStart` / `workOrderIsSharePoints`,
+the live path and the sweep). Uploads still wait for approval (1.3.1) before
+they are copied. **Parts request on ClickUp (0166):** `dispatchAutomations`
+calls `queuePopRequestComments` (`services/clickupComments.ts`): each POP
+request a save added or changed (`changedPopRequests` in shared
+`popRequest.ts`) queues one `clickup_comment` row (its ten lines,
+`popRequestCommentText`, and the screenshot's attachment ids from the line's
+"<name> (on the Drive tab)"), only while the ClickUp switch is on; the sync's
+`runOnce` sends the queue after its pushes, within its lease and budget, once
+the work order has its task: the screenshot goes up as a task attachment
+(`uploadTaskAttachment`), then the comment (`postTaskComment`) naming its
+link. Retries back off 1-2-5-15-60 min, six tries; a skipped link skips it.
 
 ## Verify
 

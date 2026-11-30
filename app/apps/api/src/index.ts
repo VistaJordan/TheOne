@@ -6,6 +6,7 @@ import { buildApp } from './app.js';
 import { config, describeAuth } from './config.js';
 import { startAutomationScheduler } from './services/automations.js';
 import { runClickUpSync } from './services/clickup.js';
+import { runClickUpMonitor } from './services/clickupMonitor.js';
 import { sweepLateQuotes } from './services/lateQuote.js';
 
 async function main(): Promise<void> {
@@ -19,7 +20,10 @@ async function main(): Promise<void> {
 
   // 0078 · ClickUp: the local stand-in for Vercel's minute cron.
   setInterval(() => {
-    void runClickUpSync('timer').catch((e: unknown) => app.log.warn({ err: e }, 'ClickUp sync failed'));
+    void runClickUpSync('timer')
+      .catch((e: unknown) => app.log.warn({ err: e }, 'ClickUp sync failed'))
+      .then(() => runClickUpMonitor('timer'))
+      .catch((e: unknown) => app.log.warn({ err: e }, 'ClickUp monitor failed'));
   }, 60_000);
 
   // Late Quote: the local stand-in for the hourly cron's sweep (every 15 min).

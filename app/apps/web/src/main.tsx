@@ -29,12 +29,15 @@ import './styles/docs.css';
 import './styles/parity.css';
 import { App } from './App';
 import { initNoAutofill } from './lib/noAutofill';
+import { initCopyReason } from './lib/copyReason';
 
 const rootEl = document.getElementById('root');
 if (!rootEl) throw new Error('Root element #root not found');
 
 // The browser's remembered entries are never offered in our boxes.
 initNoAutofill();
+// Every error, refusal and locked-button reason can be copied (hover → Copy).
+initCopyReason();
 
 createRoot(rootEl).render(
   <StrictMode>

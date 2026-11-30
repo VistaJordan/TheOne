@@ -199,3 +199,68 @@ export function formatPopRequest(r: PopRequest): string | null {
   const notes = r.notes.trim();
   return notes ? `${lines.join('\n')}\n\n${notes}` : lines.join('\n');
 }
+
+// ── The ClickUp comment (Elise, 2026-11-30) ──────────────────────────────────
+// Asking for parts is announced on the work order's ClickUp task: one comment
+// per POP request that a save added or changed, with its ten lines and the
+// screenshot. These say WHICH requests and WHAT the comment reads; the API
+// queues and sends it (services/clickupComments.ts).
+
+export interface ChangedPopRequest {
+  /** 0-based place in the field. */
+  index: number;
+  request: PopRequest;
+  /** No request with this text was in the field before (a new one). */
+  isNew: boolean;
+}
+
+/** The requests a save added or changed. A request whose text was already in
+    the field (anywhere) is neither; removing one sends nothing. Pure. */
+export function changedPopRequests(before: unknown, after: unknown): ChangedPopRequest[] {
+  const textOf = (r: PopRequest) => formatPopRequest(r);
+  const prior = parsePopRequests(before).filter((r) => !popRequestEmpty(r));
+  const priorTexts = new Set(prior.map(textOf));
+  const out: ChangedPopRequest[] = [];
+  parsePopRequests(after).forEach((r, index) => {
+    if (popRequestEmpty(r)) return;
+    if (priorTexts.has(textOf(r))) return;
+    // Changed, not new, when a request sat at the same place before.
+    out.push({ index, request: r, isNew: index >= prior.length });
+  });
+  return out;
+}
+
+/** The file names the screenshot line names: the upload writes
+    "<name> (on the Drive tab)", several joined by " · ". */
+export function popScreenshotFileNames(line: string): string[] {
+  const out: string[] = [];
+  for (const part of line.split(' · ')) {
+    const m = /^(.*\S)\s+\(on the Drive tab\)\s*$/.exec(part.trim());
+    if (m) out.push(m[1]);
+  }
+  return out;
+}
+
+/** The comment's text: who asked, then the ten lines as on the Parts tab. */
+export function popRequestCommentText(opts: {
+  woNumber: string;
+  index: number;
+  total: number;
+  isNew: boolean;
+  request: PopRequest;
+  by: string | null;
+}): string {
+  const which = opts.total > 1 ? `POP request ${opts.index + 1}` : 'POP request';
+  const head = opts.isNew ? `Parts requested on ${opts.woNumber} · ${which}` : `Parts request updated on ${opts.woNumber} · ${which}`;
+  const lines = POP_REQUEST_LINES.map((l, i) => {
+    const v = opts.request.values[l.key].replace(/\s*\n\s*/g, ' ').trim();
+    return `${i + 1}- ${l.label}: ${v === '' ? '—' : v}`;
+  });
+  const notes = opts.request.notes.trim();
+  return [
+    opts.by ? `${head} (by ${opts.by})` : head,
+    '',
+    ...lines,
+    ...(notes ? ['', `Also on this list: ${notes}`] : []),
+  ].join('\n');
+}

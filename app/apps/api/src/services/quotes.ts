@@ -519,7 +519,14 @@ export function buildAutoSummary(
 
     if (section.lines.length > 0) out.push('');
     out.push(...lineRows(section.lines, laborSpansDays(section)));
-    out.push(...amountRows(`${named(section.label)} total`, total ? total.total : 0));
+    // 2026-11-30 (Elise) · the totals keep the team's names: Total incurred,
+    // Total additional, Grand total.
+    out.push(
+      ...amountRows(
+        optionCount > 1 ? `Total additional — ${named(section.label)}` : 'Total additional',
+        total ? total.total : 0,
+      ),
+    );
     if (yoda && total) {
       if (totals.sales_tax_pct > 0) {
         out.push(
@@ -549,13 +556,8 @@ export function buildAutoSummary(
   } else {
     out.push(...amountRows('GRAND TOTAL', totals.grand_total, ''));
   }
-  if (totals.nte !== null) {
-    out.push(
-      totals.grand_total > totals.nte
-        ? `Over the client NTE by ${money(round2(totals.grand_total - totals.nte))}.`
-        : `Within the client NTE of ${money(totals.nte)}.`,
-    );
-  }
+  // 2026-11-30 (Elise) · no line on where the total stands against the NTE:
+  // the summary goes to the client, the NTE check is the builder's.
 
   // ── Note to customer ──────────────────────────────────────────────────────
   // Since 0146 each section prints its own note under it (above); a quote

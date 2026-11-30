@@ -345,6 +345,68 @@ export async function fileClient(clientId: string, actorId: string | null, force
   }
 }
 
+/**
+ * 2026-11-30 (Elise) · whether a new work order gets a folder right now: the
+ * Integrations switch on and Settings › a folder per new work order on. The
+ * import dialog asks this to offer "Create SharePoint folders". Never throws.
+ */
+export async function sharePointFoldersOffered(): Promise<boolean> {
+  try {
+    if (!integrationOn('sharepoint')) return false;
+    const s = await getSharePointSettings();
+    return s.wo_folders && Boolean(s.wo_folders_since);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * 2026-11-30 · work orders that must get no folder (an import that said no):
+ * a `skipped` row each, which the sweep never revisits (it looks only for
+ * work orders with no row, and retries only pending / failed ones). "Create
+ * folder now" re-arms the row like any other.
+ */
+export async function skipWorkOrderFolders(taskIds: string[], reason: string): Promise<void> {
+  if (taskIds.length === 0) return;
+  try {
+    await query(
+      `INSERT INTO sharepoint_folder (kind, entity_id, entity_name, path, status, error)
+       SELECT 'work_order', t.id::text, t.wo_number, '', 'skipped', $2
+         FROM task t WHERE t.id = ANY($1::uuid[])
+       ON CONFLICT (kind, entity_id) DO NOTHING`,
+      [taskIds, reason],
+    );
+  } catch (e) {
+    console.error('[sharepoint] skipWorkOrderFolders failed', e);
+  }
+}
+
+/**
+ * 2026-11-30 (Elise: "everything done before it was on should not affect
+ * it") · the moment from which work orders are SharePoint's: the later of the
+ * copy-files switch and the Integrations switch. A file is copied only for a
+ * work order created since then, or one that already has its folder (made by
+ * "Create folder now"). Null = no start known (nothing is copied).
+ */
+async function filesStart(s: SharePointSettings): Promise<string | null> {
+  if (!s.copy_files_since) return null;
+  const onSince = await integrationOnSince('sharepoint');
+  return onSince && onSince.getTime() > new Date(s.copy_files_since).getTime()
+    ? onSince.toISOString()
+    : s.copy_files_since;
+}
+
+async function workOrderIsSharePoints(taskId: string, start: string): Promise<boolean> {
+  const res = await query<{ ok: boolean }>(
+    `SELECT (t.created_at >= $2::timestamptz
+             OR EXISTS (SELECT 1 FROM sharepoint_folder f
+                         WHERE f.kind = 'work_order' AND f.entity_id = t.id::text AND f.status = 'created')) AS ok
+       FROM task t WHERE t.id = $1::uuid`,
+    [taskId, start],
+  );
+  return res.rows[0]?.ok === true;
+}
+
 // ── Files ────────────────────────────────────────────────────────────────────
 
 interface FileRow {
@@ -365,7 +427,8 @@ interface AttachmentBytes {
   review_status: string;
 }
 
-async function readBlob(storageKey: string): Promise<Buffer> {
+/** A stored file's bytes (also read by the ClickUp comments, 0166). */
+export async function readBlob(storageKey: string): Promise<Buffer> {
   const token = process.env.BLOB_READ_WRITE_TOKEN;
   if (!token) throw new Error('File storage is not connected (BLOB_READ_WRITE_TOKEN)');
   const blob = await blobGet(storageKey, { access: 'private', token });
@@ -399,6 +462,10 @@ export async function fileAttachment(attachmentId: string, actorId: string | nul
     ).rows[0];
     if (!a || !a.task_id) return;
     if (a.review_status !== 'approved') return;
+    if (!force) {
+      const start = await filesStart(s);
+      if (!start || !(await workOrderIsSharePoints(a.task_id, start))) return;
+    }
     const row = (
       await query<FileRow>(
         `INSERT INTO sharepoint_file (attachment_id, task_id, file_name, status)
@@ -555,8 +622,13 @@ export async function sweepSharePoint(actorId: string | null = null): Promise<Sw
   if (s.copy_files && s.copy_files_since) {
     const fresh = await query<{ id: string }>(
       `SELECT a.id::text AS id FROM attachment a
+        JOIN task t ON t.id = a.task_id
         WHERE a.task_id IS NOT NULL AND a.review_status = 'approved' AND a.storage_key IS NOT NULL
           AND COALESCE(a.reviewed_at, a.created_at) >= $1::timestamptz
+          -- 2026-11-30 · only work orders created since, or already filed.
+          AND (t.created_at >= $1::timestamptz
+               OR EXISTS (SELECT 1 FROM sharepoint_folder sf
+                           WHERE sf.kind = 'work_order' AND sf.entity_id = t.id::text AND sf.status = 'created'))
           AND NOT EXISTS (SELECT 1 FROM sharepoint_file f WHERE f.attachment_id = a.id)
         ORDER BY a.created_at LIMIT $2`,
       [since(s.copy_files_since), SWEEP_BATCH],

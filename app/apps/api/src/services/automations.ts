@@ -734,6 +734,12 @@ export async function dispatchAutomations(event: AutomationEvent, ctx?: AutoCtx)
       const { notifyAssignment } = await import('./assignmentNotices.js');
       await notifyAssignment(event);
     }
+    // 2026-11-30 (0166) · a POP request added or changed is announced on the
+    // work order's ClickUp task (queued here, sent by the ClickUp sync).
+    {
+      const { queuePopRequestComments } = await import('./clickupComments.js');
+      await queuePopRequestComments(event);
+    }
 
     const rules = await query<AutomationRow>(
       `SELECT ${AUTOMATION_COLS} FROM automation

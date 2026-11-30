@@ -663,6 +663,8 @@ export interface ImportResult {
   skipped: number;
   errored: number;
   rows: ImportRowResult[];
+  /** 2026-11-30 · SharePoint files new work orders right now (shared type). */
+  sharepoint_folders_offered?: boolean;
 }
 
 export const IMPORT_CAP = 2000;
@@ -881,7 +883,7 @@ export function importRefusal(g: ImportGuardInput): ApiError | null {
  */
 export async function importWorkOrders(
   rows: ImportRow[],
-  opts: { mode: 'create' | 'upsert'; dry_run: boolean },
+  opts: { mode: 'create' | 'upsert'; dry_run: boolean; sharepoint_folders?: boolean },
   actor: ActingPrincipal,
 ): Promise<ImportResult> {
   const actorId = actor.id;
@@ -1227,6 +1229,10 @@ export async function importWorkOrders(
     errored: tally('error'),
     rows: results,
   };
+  {
+    const { sharePointFoldersOffered } = await import('./sharepoint.js');
+    summary.sharepoint_folders_offered = await sharePointFoldersOffered();
+  }
 
   if (opts.dry_run) return summary;
 
@@ -1402,9 +1408,13 @@ export async function importWorkOrders(
   await raiseAcceptanceTasks(createdIds, actorId, 'import');
   // 0071 � a SharePoint folder for each new row, when that switch is on.
   // Each call is bounded and never throws; the hourly sweep retries.
+  // 2026-11-30 (Elise) · the person importing chooses: no folders = each new
+  // row is marked skipped, so the hourly sweep leaves it alone too ("Create
+  // folder now" on the work order still makes one).
   if (createdIds.length > 0) {
-    const { fileWorkOrder } = await import('./sharepoint.js');
-    for (const id of createdIds) await fileWorkOrder(id, actorId);
+    const { fileWorkOrder, skipWorkOrderFolders } = await import('./sharepoint.js');
+    if (opts.sharepoint_folders === false) await skipWorkOrderFolders(createdIds, 'Imported without a SharePoint folder');
+    else for (const id of createdIds) await fileWorkOrder(id, actorId);
   }
 
   // Recounted: a row trashed between the preview and the write is a skip now.

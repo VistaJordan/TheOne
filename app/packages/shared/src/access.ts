@@ -79,7 +79,7 @@ export function moneyHiddenPermKeys(): string[] {
 // are not field_defs: the one money column among them (Margin %) is off.
 
 export const CLIENT_UNSAFE_SECTION_SLUGS = ['finances', 'payments', 'invoicing', 'ar', 'penalties'] as const;
-export const CLIENT_UNSAFE_CORE_KEYS = [MARGIN_PCT_KEY] as const;
+export const CLIENT_UNSAFE_CORE_KEYS = [MARGIN_PCT_KEY, 'created_by'] as const;
 
 /** The default for a catalogue key, before anyone flips it in Admin › Custom fields. */
 export function defaultClientSafe(catalogueKey: string): boolean {

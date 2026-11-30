@@ -6,6 +6,7 @@
 import { isNteSynced } from './nteSync.js';
 import { query, withTransaction } from '../db.js';
 import type {
+  WoCreatedBy,
   StatusChangeDetail,
   WorkOrderListItem,
   WorkOrderListResponse,
@@ -555,7 +556,33 @@ export async function getWorkOrderDetail(idOrWo: string): Promise<WorkOrderDetai
     recent_activity: recent,
     status_change: await pendingStatusChange(r.id),
     acceptance: await pendingAcceptance(r.id),
+    created_by: await createdByFor(r.id),
   };
+}
+
+/**
+ * 2026-11-30 (Elise) · who raised the work order and how: the signer of its
+ * `created` activity row (a person, or a service principal such as Ecotrak
+ * sync), the `source` the creating path recorded, and when. Null when the
+ * work order has no such row.
+ */
+async function createdByFor(taskId: string): Promise<WoCreatedBy | null> {
+  const res = await query<{ name: string | null; kind: 'human' | 'service' | null; source: string | null; at: string }>(
+    `SELECT p.display_name AS name, p.kind::text AS kind, a.after->>'source' AS source,
+            to_char((t.created_at AT TIME ZONE 'UTC'), 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS at
+       FROM task t
+       LEFT JOIN LATERAL (
+         SELECT a.actor_principal_id, a.after FROM activity_log a
+          WHERE a.entity_type = 'task' AND a.entity_id = t.id::text AND a.action = 'created'
+          ORDER BY a.id LIMIT 1
+       ) a ON true
+       LEFT JOIN principal p ON p.id = a.actor_principal_id
+      WHERE t.id = $1`,
+    [taskId],
+  );
+  const r = res.rows[0];
+  if (!r) return null;
+  return { name: r.name, kind: r.kind, source: r.source, at: r.at };
 }
 
 /**

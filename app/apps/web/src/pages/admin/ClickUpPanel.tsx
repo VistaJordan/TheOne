@@ -136,11 +136,19 @@ export function ClickUpPanel({ canEdit }: { canEdit: boolean }) {
                 <b>{d.counts.matched}</b> found already in ClickUp
               </span>
             )}
+            {d.counts.legacy > 0 && (
+              <span title="Here before ClickUp was switched on and not changed since: their ClickUp task is found (or created) on their first change">
+                <b>{d.counts.legacy}</b> older, not changed since
+              </span>
+            )}
             {d.counts.skipped > 0 && (
               <span title="Received while ClickUp was switched off: never sent">
                 <b>{d.counts.skipped}</b> skipped while off
               </span>
             )}
+            <Link to="/admin/integrations/clickup-monitor" className="cu-ext">
+              Sync monitor: is every value in ClickUp?
+            </Link>
             <span className="cu-run">
               Last run {when(d.last_run_at)}
               {d.last_run_note ? ` · ${d.last_run_note}` : ''}
@@ -152,11 +160,15 @@ export function ClickUpPanel({ canEdit }: { canEdit: boolean }) {
             )}
           </div>
           <p className="intg-note">
-            {d.sync_from
-              ? `Sending every work order created since ${when(d.sync_from)}, and every change made to them.`
-              : 'Nothing has been sent yet. Work orders created after you turn it on are sent; the ones already here are not.'}{' '}
-            One-way: a change made in ClickUp is overwritten by the next change here. While the switch is off nothing
-            is sent, and nothing done in that time is sent later.
+            Every change made to any work order goes to ClickUp: a new work order is created there; one that was here before
+            the switch went on is found in ClickUp on its first change (WO # = Task Custom ID, else Client WO # = task name,
+            else Ecotrak ID), created when ClickUp has none, and only the fields that changed are sent. One-way: a change
+            made in ClickUp stays until that field changes here. While the switch is off nothing is sent, and nothing done
+            in that time is sent later.
+            {d.counts.legacy > 0 &&
+              (d.index.complete
+                ? ` ${d.index.tasks.toLocaleString('en-US')} ClickUp tasks read to find the older work orders in.`
+                : ` Reading ClickUp's tasks to find the older work orders in: ${d.index.tasks.toLocaleString('en-US')} so far; an older work order changed meanwhile is sent once the reading is done.`)}
           </p>
 
           <label className="cu-line cu-check">
