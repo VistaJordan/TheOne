@@ -174,12 +174,12 @@ async function touchedByPeople(taskIds: string[]): Promise<Set<string>> {
         AND COALESCE(a.after->>'via', 'bulk') = 'bulk'`,
     [taskIds],
   );
-  return new Set(r.rows.map((x) => `${x.entity_id} ${x.field}`));
+  return new Set(r.rows.map((x) => `${x.entity_id}\u0000${x.field}`));
 }
 
 /** Empty in OBI: the bag key, and its promoted column when it has one. */
 function emptyHere(w: WoRow, jsonKey: string, touched?: Set<string>): boolean {
-  if (touched?.has(`${w.id} fields.${jsonKey}`)) return false;
+  if (touched?.has(`${w.id}\u0000fields.${jsonKey}`)) return false;
   if (!emptyValue(w.fields?.[jsonKey])) return false;
   const mirror = MIRROR_BY_JSON_KEY[jsonKey];
   return !mirror || emptyValue(w.mirrors?.[mirror.column]);
