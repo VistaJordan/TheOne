@@ -58,6 +58,7 @@ import { requirePerm } from './permissions.js';
 import { logTaskChanges } from './woAudit.js';
 import { Params } from './woFields.js';
 import { woScopeSql } from './woScope.js';
+import { HISTORY_START_SQL } from '../lib/historyStart.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -1058,7 +1059,7 @@ export async function portfolioHistory(entity: 'site' | 'asset', id: string, act
   const res = await query<{ id: string; action: string; a_id: string | null; a_name: string | null; a_kind: 'human' | 'service' | null; before: Record<string, unknown> | null; after: Record<string, unknown> | null; created_at: Date }>(
     `SELECT a.id::text AS id, a.action, p.id::text AS a_id, ${ACTOR_NAME_SQL} AS a_name, p.kind AS a_kind, a.before, a.after, a.created_at
        FROM activity_log a LEFT JOIN principal p ON p.id = a.actor_principal_id
-      WHERE a.entity_type = $1 AND a.entity_id = $2::text
+      WHERE a.entity_type = $1 AND a.entity_id = $2::text AND a.created_at >= ${HISTORY_START_SQL}
       ORDER BY a.created_at DESC, a.id DESC LIMIT 200`,
     [entity, id],
   );

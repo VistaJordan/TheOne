@@ -566,14 +566,21 @@ export default async function adminRoutes(app: FastifyInstance): Promise<void> {
     action: z.string().trim().min(1).max(60).optional(),
     field: z.string().trim().min(1).max(200).optional(),
     q: z.string().trim().min(1).max(200).optional(),
+    all_history: z.enum(['1', 'true']).optional(),
     limit: z.coerce.number().int().min(1).max(500).default(100),
     offset: z.coerce.number().int().min(0).default(0),
   });
 
+  // 0173 · history before the fresh start is a super admin's to open.
+  const auditFilters = (req: FastifyRequest) => {
+    const { all_history, ...f } = parse(auditQuerySchema, req.query);
+    return { ...f, all_history: Boolean(all_history) && permissionSubject(req).isSuperAdmin };
+  };
+
   app.get('/admin/audit', async (req) => {
     requireAdmin(req, 'audit');
     // M28 · a field the reader cannot see keeps its row but not its values.
-    return listAuditLog(parse(auditQuerySchema, req.query), allowFor(permissionSubject(req)));
+    return listAuditLog(auditFilters(req), allowFor(permissionSubject(req)));
   });
 
   app.get('/admin/audit/export', async (req, reply) => {
@@ -581,7 +588,7 @@ export default async function adminRoutes(app: FastifyInstance): Promise<void> {
     // gets the 403 they would get); the export row is re-signed to the real
     // user with viewing_as_id by migration 0088's trigger.
     const actorId = requireAdmin(req, 'audit');
-    const { limit: _l, offset: _o, ...filters } = parse(auditQuerySchema, req.query);
+    const { limit: _l, offset: _o, ...filters } = auditFilters(req);
     const { csv, rows } = await exportAuditCsv(filters, allowFor(permissionSubject(req)));
     const stamp = new Date().toISOString().slice(0, 10);
     // Rule 1.2.1: the audit log records its own export, like any other button.

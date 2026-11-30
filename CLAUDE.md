@@ -2257,6 +2257,19 @@ disconnected`, `email_intake_mailbox_set`, `email_intake_retried` (entity
 `integration`). Turn off the n8n flow the day its source goes on: both read the
 same label.
 
+**Start fresh** (migration 0173, Elise 2026-11-30; `apps/api/src/lib/historyStart.ts`,
+`tests/history-start.test.ts`). Nothing was deleted: `app_meta` row `history_start` {at}
+is the moment the screens start from, and every reader that SHOWS history or
+notifications ANDs `created_at >= ${HISTORY_START_SQL}` — the Logs tab, per-field
+history, the Updates feed's status rows, site / asset / client / vendor histories,
+Admin › Audit and its CSV, the notifications inbox and badge, the work order's
+Notifications tab and the old `/notices` / `/notifications` lists. 0173 also marked
+every notice read. Admin › Audit has **Include history before …** for super admins
+(`all_history`, dropped by the route for anyone else), so sign-ins and who did what
+can still be read. Logic that READS the log (status clocks, Late Quote, created by,
+phases visited, completed on, ClickUp's cursor, cool-downs) is not cut. A new screen
+that lists activity_log or notices must ask the same cut-off.
+
 **Address suggestions from Google Maps** (migration 0140, Elise 2026-11-15;
 `packages/shared/src/addressSuggest.ts` pure, `lib/googlePlaces.ts`,
 `services/addressSuggest.ts`, `routes/address.ts`,

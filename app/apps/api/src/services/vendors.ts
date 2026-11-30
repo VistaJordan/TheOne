@@ -76,6 +76,7 @@ import { geoLookup } from './geo.js';
 import { notify } from './notices.js';
 import { requirePerm } from './permissions.js';
 import { autoCloseTasks, openVendorTask, recomputeMissing, requiredKeys } from './vendorTasks.js';
+import { HISTORY_START_SQL } from '../lib/historyStart.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const today = (): string => new Date().toISOString().slice(0, 10);
@@ -1363,7 +1364,7 @@ export async function vendorHistory(id: string, actor: ActingPrincipal): Promise
     `SELECT a.id::text AS id, a.action, p.id::text AS a_id, p.display_name AS a_name, p.kind AS a_kind,
             a.before, a.after, a.created_at
        FROM activity_log a LEFT JOIN principal p ON p.id = a.actor_principal_id
-      WHERE a.entity_type = 'vendor' AND a.entity_id = $1::text
+      WHERE a.entity_type = 'vendor' AND a.entity_id = $1::text AND a.created_at >= ${HISTORY_START_SQL}
       ORDER BY a.created_at DESC, a.id DESC LIMIT 200`,
     [id],
   );

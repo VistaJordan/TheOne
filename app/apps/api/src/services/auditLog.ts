@@ -22,6 +22,7 @@ import { query } from '../db.js';
 import { CREATED_AT_SQL } from './activity.js';
 import { AFTER_WITH_REQUESTER_SQL, VIEWING_AS_NAME_SQL } from '../lib/actorName.js';
 import { toCsv } from './woBulk.js';
+import { HISTORY_START_SQL } from '../lib/historyStart.js';
 import { activityValuesVisible, redactActivityValues, type Allow } from './permissions.js';
 
 export interface AuditLogFilters {
@@ -34,6 +35,9 @@ export interface AuditLogFilters {
   field?: string;
   /** Free text over WO #, ext ref, field key, and both values. */
   q?: string;
+  /** 0173 · true = also the rows before the fresh start (super admins only;
+      the route drops it for anyone else). */
+  all_history?: boolean;
   limit: number;
   offset: number;
 }
@@ -93,7 +97,8 @@ export function buildAuditWhere(
   f: Omit<AuditLogFilters, 'limit' | 'offset'>,
   visibleFields: readonly string[],
 ): { sql: string; params: unknown[] } {
-  const where: string[] = ['TRUE'];
+  // 0173 · the fresh start: older rows stay on file, off the screen.
+  const where: string[] = f.all_history ? ['TRUE'] : [`a.created_at >= ${HISTORY_START_SQL}`];
   const params: unknown[] = [];
   const add = (v: unknown) => {
     params.push(v);
@@ -155,6 +160,17 @@ export interface AuditLogPage {
     actors: { id: string; name: string }[];
     actions: string[];
   };
+  /** 0173 · the fresh start the list is cut at (null = none). */
+  history_start: string | null;
+}
+
+/** 0173 · when the screens start from (null = no fresh start on file). */
+export async function historyStartAt(): Promise<string | null> {
+  const r = await query<{ at: string | null }>(
+    `SELECT to_char((value->>'at')::timestamptz AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS at
+       FROM app_meta WHERE key = 'history_start'`,
+  );
+  return r.rows[0]?.at ?? null;
 }
 
 export async function listAuditLog(
@@ -204,6 +220,7 @@ export async function listAuditLog(
     items: rows.rows.map(mapRow).map((e) => redactActivityValues(allow, e)),
     total: Number(count.rows[0]?.n ?? 0),
     facets: { actors: actors.rows, actions: actions.rows.map((r) => r.action) },
+    history_start: await historyStartAt(),
   };
 }
 

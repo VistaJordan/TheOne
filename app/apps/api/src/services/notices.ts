@@ -37,6 +37,7 @@ import { addWorkingHours, wallStamp } from '../lib/businessDays.js';
 import { holidayDays } from './holidays.js';
 import { STATUS_SINCE_SQL } from './obligations.js';
 import { assignedToSql } from './woScope.js';
+import { HISTORY_START_SQL } from '../lib/historyStart.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -253,7 +254,7 @@ export async function listNotifications(principalId: string): Promise<AppNotific
       `SELECT n.id::text AS id, n.kind, n.title, n.body, n.link,
               a.id::text AS a_id, a.display_name AS a_name, a.kind AS a_kind, n.read_at, n.created_at
          FROM app_notice n LEFT JOIN principal a ON a.id = n.actor_id
-        WHERE n.principal_id = $1
+        WHERE n.principal_id = $1 AND n.created_at >= ${HISTORY_START_SQL}
         ORDER BY (n.read_at IS NOT NULL), n.created_at DESC
         LIMIT 60`,
       [principalId],
@@ -320,14 +321,14 @@ const INBOX_CTE = `WITH inbox AS (
          n.actor_id, NULL::text AS wo_number, NULL::int AS tier, n.read_at, n.created_at
     FROM app_notice n
     LEFT JOIN task t ON t.id = n.task_id
-   WHERE n.principal_id = $1
+   WHERE n.principal_id = $1 AND n.created_at >= ${HISTORY_START_SQL}
      AND (n.task_id IS NULL OR t.id IS NULL OR n.kind IN (${ALWAYS_SHOWN}) OR ${ON_THE_JOB('t')})
   UNION ALL
   SELECT 'pulse', n.id::text, '${PULSE_NOTICE_PREFIX}' || o.rule_key, n.title, n.body, NULL,
          NULL, n.wo_number, n.tier, n.read_at, n.created_at
     FROM notification n JOIN obligation o ON o.id = n.obligation_id
     LEFT JOIN task t ON t.id = o.task_id
-   WHERE $2::boolean AND n.principal_id = $1
+   WHERE $2::boolean AND n.principal_id = $1 AND n.created_at >= ${HISTORY_START_SQL}
      AND (t.id IS NULL OR ${ON_THE_JOB('t')})
 )`;
 
@@ -590,6 +591,7 @@ export async function listWorkOrderNotices(
          JOIN principal r ON r.id = n.principal_id
         WHERE o.task_id = $2
      ) x
+     WHERE x.created_at >= ${HISTORY_START_SQL}
      ORDER BY created_at DESC
      LIMIT ${WO_NOTICE_LIMIT}`,
     [base, taskId],
