@@ -51,6 +51,10 @@ import {
   assigneeNames,
   matchClientRecord,
   normalizeUsState,
+  isRealCalendarDate,
+  notARealDateMessage,
+  dateOrderProblem,
+  DUE_DATE_KEY,
 } from '@theone/shared';
 
 /** `$1, $2, …` for a list of values — the id sets below are bound as ordinary scalars. */
@@ -155,6 +159,14 @@ export async function bulkUpdate(
     if (c.value === null || c.value === '') continue;
     const f = await resolveField(`fields.${c.key}`);
     c.value = String(await checkWriteValue(f, c.value));
+  }
+  // Received on (the core column): a real day, refused before anything is
+  // locked — Postgres would refuse 2026-02-30 at the UPDATE as a 500.
+  if (patch.date_received && !isRealCalendarDate(patch.date_received)) {
+    throw new ApiError('BAD_REQUEST', notARealDateMessage('Received on'), {
+      code: VALIDATION_CODE,
+      field: 'date_received',
+    });
   }
   if (patch.client !== undefined && patch.client !== null && patch.client.trim() !== '') {
     patch = { ...patch, client: await canonicalClient(patch.client, 'client') };
@@ -436,6 +448,17 @@ export async function bulkUpdate(
         }
       }
 
+      // M2 for the Received on COLUMN: it must not be after the row's Due Date
+      // as this save leaves it (the bag rule above covers the two bag keys).
+      if (patch.date_received && changed(row.date_received, patch.date_received)) {
+        const dueSet = customPatch.find((c) => c.key === DUE_DATE_KEY);
+        const due = dueSet ? dueSet.value : rowFields[DUE_DATE_KEY];
+        const p = dateOrderProblem(patch.date_received, due);
+        if (p) {
+          throw new ApiError('BAD_REQUEST', `${row.wo_number}: ${p}`, { code: VALIDATION_CODE, field: 'date_received' });
+        }
+      }
+
       // Nothing to do for this row — the value it already had was the target.
       // Not an error and not a skip: the requested end state holds.
       if (sets.length === 0) continue;
@@ -672,11 +695,14 @@ function cleanNumber(v: string): number | null {
 
 function cleanDate(v: string): string | null {
   const s = v.trim();
-  if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+  let out: string | null = null;
+  if (/^\d{4}-\d{2}-\d{2}/.test(s)) out = s.slice(0, 10);
   // Accept the M/D/YYYY a spreadsheet export produces.
   const m = /^(\d{1,2})[/-](\d{1,2})[/-](\d{4})/.exec(s);
-  if (m) return `${m[3]}-${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}`;
-  return null;
+  if (!out && m) out = `${m[3]}-${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}`;
+  // A day the calendar lacks (2/30/2026) is not a date: Postgres would refuse
+  // it at the write and fail the whole file (Elise, 2026-11-25).
+  return out && isRealCalendarDate(out) ? out : null;
 }
 
 /** The bag an import writes: the file's keys over what the row holds, with
@@ -797,8 +823,12 @@ export async function importWorkOrders(
   const listByName = new Map(lists.rows.map((l) => [l.name.toLowerCase(), l]));
   const defaultList = lists.rows[0] ?? null;
 
-  const customKeys = new Map(
-    (await listCustomFields()).map((f) => [f.key, (f.key as string).slice('fields.'.length)]),
+  const customDefs = await listCustomFields();
+  const customKeys = new Map(customDefs.map((f) => [f.key, (f.key as string).slice('fields.'.length)]));
+  // Date columns: a cell that names a day must name a real one (2027-02-30 in
+  // a Due Date used to be stored and then failed every list filtered on it).
+  const customDateLabels = new Map(
+    customDefs.filter((f) => f.type === 'date' || f.type === 'datetime').map((f) => [f.key, f.label]),
   );
 
   const numbers = rows
@@ -1021,7 +1051,17 @@ export async function importWorkOrders(
       const jsonKey = customKeys.get(key);
       if (!jsonKey) continue;
       const v = (value ?? '').toString().trim();
-      if (v !== '') fields[jsonKey] = v;
+      if (v === '') continue;
+      const dateLabel = customDateLabels.get(key);
+      if (dateLabel && /^\d{4}-\d{2}-\d{2}/.test(v) && !isRealCalendarDate(v.slice(0, 10))) {
+        bad = notARealDateMessage(dateLabel) + `: ${v}`;
+        break;
+      }
+      fields[jsonKey] = v;
+    }
+    if (bad) {
+      results.push({ row: rowNo, wo_number: woNumber, action: 'error', message: bad });
+      return;
     }
 
     // A create needs something to call the work order. An update does not —

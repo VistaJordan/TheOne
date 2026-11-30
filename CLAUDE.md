@@ -3954,7 +3954,7 @@ longer refuses; the builder draws an **Above NTE** warning chip
 (`quoteOverNteWarning`) beside an unlocked Send to client, Request NTE
 increase stays as an option (since 2026-11-19 only while a visit is checked in
 and not checked out: the button locks with `NTE_INCREASE_CHECK_IN_MESSAGE` and
-`requestNteIncrease` refuses 409 `NTE_INCREASE_CHECK_IN`), and the client's approval still sets the NTE.
+`requestNteIncrease` refuses 409 `NTE_INCREASE_CHECK_IN`; since 2026-11-25 the request also needs the **Estimated cost** of the work, `wo_nte_request.estimated_cost` (migration 0163), 400 `NTE_INCREASE_ESTIMATE_MESSAGE` without it, shown in Approvals › NTE increase requests and in the notice; `tests/nte-increase-estimate.test.ts`), and the client's approval still sets the NTE.
 `QUOTE_OVER_NTE_CODE` is no longer raised. **A message seen is a notice
 read:** the Messages tab posts the ids it shows to `POST
 /notices/seen-messages` (`markMessageNoticesSeen`, quiet for live sync: under
@@ -4347,6 +4347,20 @@ rebuilt as a `Quote` (the live quote's fields, the version's sections, lines
 re-priced with the API's own arithmetic, totals recomputed; Date = the
 version's day) and a click draws it as the client document (`QuoteDocument`)
 with **PDF** (`QuotePdfButton`, the date added to the file name). Read-only.
+
+**Dates must be real days** (Elise, 2026-11-25, no migration;
+`isRealCalendarDate` / `notARealDateMessage` in shared `dataQuality.ts`,
+`tests/real-calendar-dates.test.ts`). A shape check let "2027-02-30" through:
+stored in a bag date it failed every list filtered or sorted on the field for
+everyone, and Received on / bulk edit answered 500. Now `coerceValue` (field
+editor, Add work order, drafts) refuses a day or time the calendar lacks (400
+`VALIDATION`, `details.field`); bulk edit refuses a bad `date_received` and asks
+Received on ≤ Due date for that column too; the CSV import refuses a bad date
+cell (core `cleanDate`, or an ISO-looking cell in a date / datetime custom
+column) as a row error; `exprFor`'s `realDayGuard` (`woFields.ts`) reads a
+stored non-day as "not set" instead of failing the query; and `errors.ts` maps
+Postgres 22008 / 22007 to 400 for any route that does not check its dates
+first. Stored values are not rewritten.
 
 ## Verify
 

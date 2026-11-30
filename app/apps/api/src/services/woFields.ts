@@ -560,6 +560,23 @@ export class Params {
   }
 }
 
+/** What may follow a real day in a datetime value Postgres can cast: nothing,
+    or 'T' / ' ' + HH:MM[:SS[.fff]] (hour 00–23) + an optional zone. */
+const DATETIME_TAIL_RE =
+  '^.{10}([T ]([01][0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9](\\.[0-9]+)?)?(Z|[+-][0-9]{2}(:?[0-9]{2})?)?)?$';
+
+/** `then` only when `raw` starts with a day the calendar has; NULL otherwise.
+    A shape check alone let '2027-02-30' reach the cast, which failed the whole
+    list for everyone (Elise, 2026-11-25). The CASEs are nested on purpose:
+    Postgres evaluates a CASE's conditions in order, AND gives no such promise,
+    and the day check casts text that only the outer pattern makes safe. */
+function realDayGuard(raw: string, then: string): string {
+  return `CASE WHEN ${raw} ~ '^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])'
+    THEN CASE WHEN substring(${raw} from 9 for 2)::int
+                   <= extract(day from (substring(${raw} from 1 for 7) || '-01')::date + interval '1 month' - interval '1 day')
+              THEN ${then} END END`;
+}
+
 /**
  * The SQL expression for a field, TYPED for comparison.
  *
@@ -579,11 +596,15 @@ function exprFor(f: ResolvedField, p: Params, forceText = false): string {
     case 'money':
       return `CASE WHEN ${raw} ~ '^-?[0-9]+(\\.[0-9]+)?$' THEN ${raw}::numeric END`;
     case 'date':
-      return `CASE WHEN ${raw} ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}' THEN substring(${raw} from 1 for 10)::date END`;
+      return realDayGuard(raw, `substring(${raw} from 1 for 10)::date`);
     case 'datetime':
       // Full precision, so sorting keeps the time; a date-only value casts to
       // midnight. Filters go through dateExpr, which truncates back to days.
-      return `CASE WHEN ${raw} ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}' THEN ${raw}::timestamp END`;
+      // A time Postgres could not read after a real day counts as midnight.
+      return realDayGuard(
+        raw,
+        `CASE WHEN ${raw} ~ '${DATETIME_TAIL_RE}' THEN ${raw}::timestamp ELSE substring(${raw} from 1 for 10)::timestamp END`,
+      );
     case 'boolean':
       return `CASE WHEN lower(${raw}) IN ('true','yes','1') THEN true
                    WHEN lower(${raw}) IN ('false','no','0') THEN false END`;

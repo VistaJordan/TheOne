@@ -94,6 +94,19 @@ export function registerErrorHandler(app: FastifyInstance): void {
         },
       });
     }
+    // A date the calendar lacks (22008 datetime_field_overflow: 2026-02-30) or
+    // a date Postgres cannot read (22007 invalid_datetime_format) is the
+    // caller's input too. Every route checks its dates first; this is the net
+    // for one that does not (Elise, 2026-11-25).
+    if (pgCode === '22008' || pgCode === '22007') {
+      return reply.status(400).send({
+        error: {
+          code: 'BAD_REQUEST',
+          message: 'A date is not a real date — check the day and the month',
+          details: { code: 'VALIDATION', pg_code: pgCode },
+        },
+      });
+    }
     app.log.error(err);
     return reply
       .status(500)

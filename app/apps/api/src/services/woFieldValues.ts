@@ -23,7 +23,7 @@ import { getWorkOrderDetail } from './workOrders.js';
 import { CREATED_AT_SQL } from './activity.js';
 import { ACTOR_NAME_SQL } from '../lib/actorName.js';
 import type { ActivityEntry } from '@theone/shared';
-import { COMPLETION_ASSIGNEE_KEY, SUPPORT_TRAINEE_KEY, OA_SEAT_KEY, EMERGENCY_KEY, ESCALATED_KEY, MONEY_MAX, VALIDATION_CODE, addedAssignees, flagTicked, parseTypedNumber, withinMoneyBound } from '@theone/shared';
+import { COMPLETION_ASSIGNEE_KEY, SUPPORT_TRAINEE_KEY, OA_SEAT_KEY, EMERGENCY_KEY, ESCALATED_KEY, MONEY_MAX, VALIDATION_CODE, addedAssignees, flagTicked, isRealCalendarDate, notARealDateMessage, parseTypedNumber, withinMoneyBound } from '@theone/shared';
 import { assertCompletionAssignees, assertSupportTrainees, assertOaSeat, assertDateOrder, assertDispatchers, assertMayClearEmergency, assertMayClearEscalation, assertNoDisabledAssignees, assertPenaltyDescription, assertNotHistoryField, checkFieldValue } from './dataRules.js';
 import { addressWritten, fillFromAddress } from './addressFill.js';
 import { ADDRESS_KEY } from '@theone/shared';
@@ -128,6 +128,9 @@ function coerceValue(f: ResolvedField, raw: unknown): unknown {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) {
         throw new ApiError('BAD_REQUEST', `"${f.label}" needs a date (YYYY-MM-DD)`);
       }
+      if (!isRealCalendarDate(s)) {
+        throw new ApiError('BAD_REQUEST', notARealDateMessage(f.label), { code: VALIDATION_CODE, field: f.key });
+      }
       return s;
     }
     case 'datetime': {
@@ -139,6 +142,9 @@ function coerceValue(f: ResolvedField, raw: unknown): unknown {
           'BAD_REQUEST',
           `"${f.label}" needs a date and time (YYYY-MM-DDTHH:MM)`,
         );
+      }
+      if (!isRealCalendarDate(s)) {
+        throw new ApiError('BAD_REQUEST', notARealDateMessage(f.label), { code: VALIDATION_CODE, field: f.key });
       }
       return s;
     }

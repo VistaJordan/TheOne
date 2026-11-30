@@ -198,6 +198,30 @@ export function dateFloorProblem(label: string, iso: string): string | null {
   return null;
 }
 
+/** True when `iso` starts with a day that exists on the calendar: 'YYYY-MM-DD'
+    with a month 01–12 and a day the month has (Feb 29 only in a leap year).
+    When a time follows ('THH:MM', ' HH:MM', seconds, a zone), the hour must be
+    00–23 and the minutes and seconds 00–59. A shape check alone let
+    "2027-02-30" through, and Postgres refused it later — in a list, for
+    everyone (Elise, 2026-11-25). */
+export function isRealCalendarDate(iso: unknown): boolean {
+  if (typeof iso !== 'string') return false;
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:Z|[+-]\d{2}(?::?\d{2})?)?)?$/.exec(iso.trim());
+  if (!m) return false;
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  if (mo < 1 || mo > 12 || d < 1) return false;
+  // Day 0 of the next month is the last day of this one (UTC, no DST).
+  if (d > new Date(Date.UTC(y, mo, 0)).getUTCDate()) return false;
+  if (m[4] !== undefined && (Number(m[4]) > 23 || Number(m[5]) > 59)) return false;
+  if (m[6] !== undefined && Number(m[6]) > 59) return false;
+  return true;
+}
+
+/** The sentence for a date that is not a real day (see isRealCalendarDate). */
+export function notARealDateMessage(label: string): string {
+  return `"${label}" is not a real date — check the day and the month`;
+}
+
 /** Received on ≤ Due date (bag keys). */
 export const RECEIVED_ON_KEY = 'Date-Time Received';
 export const DUE_DATE_KEY = 'Due Date';
