@@ -385,7 +385,7 @@
   flex: 1;
   min-width: 0;
   margin: 0;
-  font-family: var(--th-font), 'Barlow Condensed', sans-serif;
+  font-family: var(--th-font);
   font-size: 13px;
   font-weight: 700;
   text-transform: uppercase;
@@ -394,7 +394,7 @@
 }
 
 .pulse-col-count {
-  font-family: var(--kpi-font), 'Barlow Condensed', sans-serif;
+  font-family: var(--kpi-font);
   font-weight: var(--kpi-weight);
   font-size: 20px;
   line-height: 1;
@@ -490,7 +490,7 @@
 }
 
 .pulse-card-client {
-  font-family: 'Barlow', sans-serif;
+  font-family: var(--font-ui);
   font-size: 11.5px;
   color: var(--ink-2);
 }

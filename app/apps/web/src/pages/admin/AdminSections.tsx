@@ -3018,12 +3018,12 @@ export function AdminThemesPage() {
       <div className="theme-picker">
         <ThemeCard
           id="night" name="Blackout" current={theme}
-          note="Near-black ground, cyan accent. Built for dispatch floors and long shifts."
+          note="Dark blue-grey ground, blue accent. Built for dispatch floors and long shifts."
           onPick={setTheme}
         />
         <ThemeCard
           id="day" name="Daylight Dispatch" current={theme}
-          note="Light neutral ground, deeper accent for contrast. Built for bright offices and print."
+          note="Light grey ground, blue accent. Built for bright offices and print."
           onPick={setTheme}
         />
       </div>

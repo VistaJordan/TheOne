@@ -66,7 +66,7 @@
   display: flex;
   align-items: center;
   gap: 5px;
-  font-family: var(--th-font), 'Barlow Condensed', sans-serif;
+  font-family: var(--th-font);
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.07em;
@@ -120,7 +120,7 @@
   background: var(--tab-on-bg);
   color: var(--tab-on-ink);
   border: 1px solid color-mix(in srgb, var(--accent) 26%, transparent);
-  font-family: 'Barlow Condensed', sans-serif;
+  font-family: var(--font-ui);
   font-weight: 700;
   font-size: 13px;
   line-height: 1;
@@ -153,7 +153,7 @@
   margin-bottom: 5px;
 }
 
-.pay .opt { font-family: 'Barlow', sans-serif; font-size: 12px; font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--ink-3); }
+.pay .opt { font-family: var(--font-ui); font-size: 12px; font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--ink-3); }
 
 .pay .finput,
 .pay .fselect,
@@ -427,7 +427,6 @@
 .pay .life-name { font-size: 12px; font-weight: 600; color: var(--ink-3); white-space: nowrap; }
 .pay .life-mark { width: 13px; height: 13px; flex: none; display: grid; place-items: center; color: var(--ink-3); }
 .pay .life.is-current .life-track { background: var(--accent); }
-:root[data-theme='night'] .pay .life.is-current .life-track { box-shadow: 0 0 12px rgba(53, 184, 243, 0.55); }
 .pay .life.is-current .life-name { color: var(--accent-text); font-weight: 700; }
 .pay .life.is-done .life-track { background: color-mix(in srgb, var(--accent) 58%, transparent); }
 .pay .life.is-done .life-name { color: var(--ink-2); }
@@ -498,7 +497,7 @@
   padding: 8px 12px;
   border: 0;
   background: transparent;
-  font-family: var(--th-font), 'Barlow Condensed', sans-serif;
+  font-family: var(--th-font);
   font-size: var(--th-size);
   font-weight: 700;
   letter-spacing: 0.06em;
@@ -523,7 +522,7 @@
 .pay .tbl tfoot td { padding: 11px 12px; border-bottom: 0; color: var(--ink); font-weight: 600; font-size: 13px; }
 
 .pay .tbl tfoot .td-amt {
-  font-family: var(--kpi-font), 'Barlow Condensed', sans-serif;
+  font-family: var(--kpi-font);
   font-weight: var(--kpi-weight);
   letter-spacing: var(--kpi-ls);
   font-size: 18px;

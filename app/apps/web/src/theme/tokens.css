@@ -1,47 +1,53 @@
-/* The One — design tokens. Two brand skins toggled by data-theme on <html>.
-   Values are the .d1 (Blackout → night) and .d2 (Daylight Dispatch → day)
-   custom-property blocks from ui-directions-template.html, translated 1:1 into
-   app token names per SPRINT1-SPEC §6. The ONE documented exception is --ink-3,
-   darkened in both themes to clear the §7 WCAG AA ≥4.5:1 gate. */
-
-:root[data-theme="night"] {          /* .d1 Blackout */
-  --bg:#050505;            --surface:#0c0d0e;
-  --border:rgba(255,255,255,.09);    --border-strong:rgba(255,255,255,.14);
-  --row-border:rgba(255,255,255,.055);
-  --ink:#f2f3f5;          --ink-2:#9aa0ab;      --ink-3:#7f838c;  /* darkened from template #6b7078 (3.90:1) → 5.12:1 on #0c0d0e, clears AA */
-  --side-bg:#000;          --side-border:rgba(53,184,243,.16);   --side-ink:#8b9098;
-  --side-active-bg:rgba(53,184,243,.12);        --side-active-ink:#fff;
-  /* The topbar follows the theme. In night it shares the sidebar's black and
-     its teal-tinted edge so the two read as one piece of chrome; the ink is the
-     page ink. (S5 briefly pinned the bar white in both themes — reverted.) */
-  --topbar-bg:#000;        --field-bg:#0c0d0e;
-  --topbar-ink:#f2f3f5;    --topbar-ink-2:#9aa0ab;   --topbar-line:rgba(53,184,243,.16);
-  --topbar-field:#0c0d0e;  --topbar-hover:rgba(255,255,255,.08);  --topbar-warn:#f8ae00;
-  --accent:#35b8f3;        --on-accent:#00121c;  --accent-text:#35b8f3;
-  --tab-on-bg:rgba(53,184,243,.14);             --tab-on-ink:#7fd5f8;
-  --chip:rgba(255,255,255,.08);
-  --danger:#ff6b6a;        --danger-border:rgba(255,107,106,.35);
-  --radius:4px;            --radius-sm:3px;      --pill-radius:3px;   --shadow:none;
-  --thead-bg:#0c0d0e;      --th-font:'Barlow Condensed'; --th-size:11px;
-  --kpi-font:'Barlow Condensed'; --kpi-weight:800; --kpi-ls:.02em;
+/* OBI — design tokens (restyle 2026-11-30, Elise: the "calmer layout" mockup).
+   Day is the mockup's own palette; night is its dark twin, approved on the
+   mockup canvas's "Night theme" pages. Every role keeps its meaning in both:
+   blue = action, green = done, amber = waiting, red = emergency / error.
+   Contrast (WCAG AA, text >= 4.5:1), measured on each theme's --surface:
+     day   ink #181818 17.8 · ink-2 #444444 9.7 · ink-3 #5c5c5c 6.7 (6.0 on --chip)
+           accent-text #0b5cab 6.7 · accent #0176d3 4.6 (4.1 straight on --bg:
+           links on the page ground use --accent-text)
+     night ink #e6eaef 13.6 · ink-2 #b4bdc8 8.6 · ink-3 #8d97a3 5.5 (4.8 on --chip)
+           accent-text #7cbcf7 8.1 · accent #5eaef5 6.9
+   Buttons: day white on #0176d3 4.6; night white on #1a73c8 4.9 (--btn-accent);
+   a night fill in --accent (#5eaef5) carries dark --on-accent (#0b1a2b, 7.4). */
+:root {
+  --font-ui: 'Segoe UI', -apple-system, BlinkMacSystemFont, system-ui, Roboto, 'Helvetica Neue', Arial, sans-serif;
 }
-:root[data-theme="day"] {            /* .d2 Daylight Dispatch */
-  --bg:#f2f4f6;            --surface:#ffffff;
-  --border:#e3e6ea;        --border-strong:#d4d9df;   --row-border:#edf0f3;
-  --ink:#191c21;          --ink-2:#555c68;      --ink-3:#6c727b;  /* darkened from template #8a919d (3.17:1) → 4.85:1 on #ffffff, 4.68:1 on #fafbfc, clears AA */
-  --side-bg:#ffffff;       --side-border:#e3e6ea;      --side-ink:#555c68;
-  --side-active-bg:#e5f5fd;                     --side-active-ink:#0d6e97;
+:root[data-theme="night"] {
+  --bg:#0f141b;            --surface:#18202a;
+  --border:#2f3a47;        --border-strong:#3d4a59;
+  --row-border:#27313d;
+  --ink:#e6eaef;          --ink-2:#b4bdc8;      --ink-3:#8d97a3;
+  --side-bg:#18202a;       --side-border:#2f3a47;   --side-ink:#b4bdc8;
+  --side-active-bg:#1b2a3d;                     --side-active-ink:#a8d1fa;
+  --topbar-bg:#18202a;     --field-bg:#131a22;
+  --topbar-ink:#e6eaef;    --topbar-ink-2:#b4bdc8;   --topbar-line:#2f3a47;
+  --topbar-field:#0f141b;  --topbar-hover:#222c38;  --topbar-warn:#f0a858;
+  --accent:#5eaef5;        --on-accent:#0b1a2b;  --accent-text:#7cbcf7;
+  --tab-on-bg:#1b2a3d;                          --tab-on-ink:#a8d1fa;
+  --chip:#222c38;
+  --danger:#ff8a8a;        --danger-border:#6b2a31;
+  --radius:4px;            --radius-sm:4px;      --pill-radius:3px;   --shadow:none;
+  --thead-bg:#222c38;      --th-font:var(--font-ui); --th-size:11px;
+  --kpi-font:var(--font-ui); --kpi-weight:700; --kpi-ls:0;
+}
+:root[data-theme="day"] {
+  --bg:#eef1f6;            --surface:#ffffff;
+  --border:#dddbda;        --border-strong:#c9c9c9;   --row-border:#e5e5e5;
+  --ink:#181818;          --ink-2:#444444;      --ink-3:#5c5c5c;
+  --side-bg:#ffffff;       --side-border:#dddbda;      --side-ink:#444444;
+  --side-active-bg:#e8f1fc;                     --side-active-ink:#014486;
   --topbar-bg:#ffffff;     --field-bg:#ffffff;
-  --topbar-ink:#191c21;    --topbar-ink-2:#555c68;   --topbar-line:#e3e6ea;
-  --topbar-field:#f2f4f6;  --topbar-hover:#e5e9ed;  --topbar-warn:#7c5700;
-  --accent:#1a9fd4;        --on-accent:#ffffff;  --accent-text:#0d6e97;
-  --tab-on-bg:#e5f5fd;                          --tab-on-ink:#0d6e97;
-  --chip:#eceff2;
-  --danger:#c92a29;        --danger-border:#f3b9b9;
-  --radius:10px;           --radius-sm:7px;      --pill-radius:999px;
-  --shadow:0 1px 2px rgba(20,25,35,.05);
-  --thead-bg:#fafbfc;      --th-font:'Barlow'; --th-size:10.5px;
-  --kpi-font:'Barlow'; --kpi-weight:600; --kpi-ls:-.02em;
+  --topbar-ink:#181818;    --topbar-ink-2:#5c5c5c;   --topbar-line:#dddbda;
+  --topbar-field:#ffffff;  --topbar-hover:#f3f3f3;  --topbar-warn:#8c4b02;
+  --accent:#0176d3;        --on-accent:#ffffff;  --accent-text:#0b5cab;
+  --tab-on-bg:#e8f1fc;                          --tab-on-ink:#014486;
+  --chip:#f3f3f3;
+  --danger:#ba0517;        --danger-border:#f2b8bf;
+  --radius:4px;            --radius-sm:4px;      --pill-radius:3px;
+  --shadow:0 1px 2px rgba(24,24,24,.06);
+  --thead-bg:#f3f3f3;      --th-font:var(--font-ui); --th-size:11px;
+  --kpi-font:var(--font-ui); --kpi-weight:700; --kpi-ls:0;
 }
 
 /* ══ 0042 — the chart palette (dashboards) ═════════════════════════════════
@@ -53,7 +59,8 @@
    reads on black.
 
    Both sets were CHECKED, not eyeballed, against their own surface (day on
-   #ffffff, night on #0c0d0e): every slot sits inside its mode's lightness
+   #ffffff, night on #0c0d0e; re-measured on the 2026-11-30 night surface
+   #18202a: every slot still >= 3:1, the lowest --chart-other 3.4): every slot sits inside its mode's lightness
    band and above the chroma floor, clears 3:1 against the surface, and every
    adjacent pair stays apart under deuteranopia, protanopia and tritanopia as
    well as normal vision. Re-run that check before changing a value here.
@@ -69,58 +76,42 @@
   --chart-other:#8b94a3;
   /* The 2px gap drawn between touching marks, and the grid behind them. */
   --chart-gap:#ffffff;
-  --chart-grid:#edf0f3;
+  --chart-grid:#e5e5e5;
 }
 :root[data-theme="night"] {
   --chart-1:#3b82f6;  --chart-2:#b8760a;  --chart-3:#0f9c8d;  --chart-4:#ef4444;
   --chart-5:#8b5cf6;  --chart-6:#1eab52;  --chart-7:#ec4899;  --chart-8:#b0652f;
   --chart-other:#6b7280;
-  --chart-gap:#0c0d0e;
-  --chart-grid:rgba(255,255,255,.075);
+  --chart-gap:#18202a;
+  --chart-grid:#27313d;
 }
 
-/* ══ S2 — warn ramp (folded in from the approved WO-detail comp) ════════════
-   S1 shipped no "warn" ramp (it only ever needed --danger). The detail page
-   needs a third, NON-FATAL severity for aging / NTE-pressure. Both values are
-   lifted from the product's OWN palette: the real ClickUp amber #f8ae00
-   (On Site (Assessment) / On Site (Job)) for night, and its already-certified day
-   ink #7c5700 (SPRINT1-SPEC §6 pill override table) for day.
-     night  #f8ae00 on #0c0d0e = 10.23:1     day  #7c5700 on #ffffff = 6.52:1
+/* ══ S2 — warn ramp ═══════════════════════════════════════════════════════
+   A NON-FATAL severity for aging / NTE pressure. Values since the 2026-11-30
+   restyle:  day #8c4b02 on #ffffff 6.7, on --warn-bg 6.0;
+             night #f0a858 on #18202a 8.2, on --warn-bg 6.6.
    --warn-solid is a NON-TEXT fill (meter bars, dots) only.
-   --on-warn is text ON a solid --warn fill (the status request's Approve):
-     night  #1a1200 on #f8ae00 = 10.9:1      day  #ffffff on #7c5700 = 6.52:1  */
-:root[data-theme="night"]{ --warn:#f8ae00; --warn-solid:#f8ae00; --warn-bg:rgba(248,174,0,.13); --warn-border:rgba(248,174,0,.34); --on-warn:#1a1200; }
-:root[data-theme="day"]  { --warn:#7c5700; --warn-solid:#d98c00; --warn-bg:#fdf3e0;            --warn-border:#f0d49a; --on-warn:#ffffff; }
+   --on-warn is text ON a solid --warn fill (the status request's Approve). */
+:root[data-theme="night"]{ --warn:#f0a858; --warn-solid:#dd7a01; --warn-bg:#3a2e10; --warn-border:#6b5320; --on-warn:#1a1200; }
+:root[data-theme="day"]  { --warn:#8c4b02; --warn-solid:#dd7a01; --warn-bg:#fef1cd;            --warn-border:#f2d48b; --on-warn:#ffffff; }
 
-/* ══ 0021 — ok ramp (the visit log: a finished visit, a "Completed" chip) ═══
-   The product's own status green: #6bed5e (the ClickUp "Done" pill) for night,
-   and its certified day ink #36772f (SPRINT1-SPEC §6, 5.11:1) for day.
-     night  #6bed5e on #0c0d0e = 12.4:1      day  #36772f on #ffffff = 5.11:1  */
-:root[data-theme="night"]{ --ok:#6bed5e; --ok-solid:#6bed5e; --ok-bg:rgba(107,237,94,.12); --ok-border:rgba(107,237,94,.32); }
-:root[data-theme="day"]  { --ok:#36772f; --ok-solid:#4caf50; --ok-bg:#e8f5e6;            --ok-border:#bfe3ba; }
+/* ══ 0021 — ok ramp (a finished visit, a "Completed" chip, the AR audit) ══
+   day #1f6b3b on #ffffff 6.5, on --ok-bg 5.5; night #8fdcab on #18202a 10.2,
+   on --ok-bg 8.5. --ok-solid is a NON-TEXT fill only. */
+:root[data-theme="night"]{ --ok:#8fdcab; --ok-solid:#2e844a; --ok-bg:#143323; --ok-border:#2b5a3c; }
+:root[data-theme="day"]  { --ok:#1f6b3b; --ok-solid:#2e844a; --ok-bg:#d9f2e2;            --ok-border:#a8dcb9; }
 
-/* ══ S2 — day-theme contrast exception #2 (flagged by the comp) ═════════════
-   The topbar "New Work Order" button is a solid --accent fill sitting on the
-   ALWAYS-BLACK topbar. In day that pair is #ffffff on #1a9fd4 = 3.02:1, which
-   misses the §7 WCAG AA >=4.5:1 gate for its 12.5px/600 label.
-   Fix is scoped to the BUTTON pair only — the page-level --accent/--on-accent
-   and every pill token are untouched. Day re-uses the already-certified day
-   accent ink #0d6e97 as the FILL: #ffffff on #0d6e97 = 5.68:1, clears AA.
-   Night is unchanged (#00121c on #35b8f3 = 10.4:1) and keeps its glow. */
-:root[data-theme="night"]{ --btn-accent:#35b8f3; --on-btn-accent:#00121c; }
-:root[data-theme="day"]  { --btn-accent:#0d6e97; --on-btn-accent:#ffffff; }
+/* ══ S2 — the solid primary button ═══════════════════════════════════════
+   Its own pair so the fill can differ from --accent: white on #0176d3 4.6
+   (day), white on #1a73c8 4.9 (night, where --accent is the lighter blue). */
+:root[data-theme="night"]{ --btn-accent:#1a73c8; --on-btn-accent:#ffffff; }
+:root[data-theme="day"]  { --btn-accent:#0176d3; --on-btn-accent:#ffffff; }
 
-/* ══ S4 — --danger-bg (folded in from the approved quote/payment comps) ══════
-   S1–S3 shipped --danger + --danger-border but no danger TINT. The quote
-   builder and the payment request both need one: the inline-error chip, the
-   error-summary chip beside the blocked CTA, the .is-err field fill and the
-   invalid line-item row wash. Derived the same way the S2 warn ramp was — a
-   12% wash of the theme's own --danger over --surface:
-     night  #ff6b6a on rgba(255,107,106,.12) over #0c0d0e = 7.60:1
-     day    #c92a29 on #fdecec                            = 6.45:1
-   Both clear the §7 WCAG AA >=4.5:1 gate for the 11.5px/600 error text. */
-:root[data-theme="night"]{ --danger-bg:rgba(255,107,106,.12); }
-:root[data-theme="day"]  { --danger-bg:#fdecec; }
+/* ══ S4 — --danger-bg ══════════════════════════════════════════════════════
+   The danger tint (inline-error chip, .is-err field fill, invalid row wash):
+   day #ba0517 on #fddde3 5.3; night #ff8a8a on #3d1a1f 6.8. */
+:root[data-theme="night"]{ --danger-bg:#3d1a1f; }
+:root[data-theme="day"]  { --danger-bg:#fddde3; }
 
 /* ══ 0057 — the map palette (technician map, coverage map) ═════════════════
    Marker fills by trade, read off :root by components/map/VendorMap.tsx and
@@ -135,7 +126,7 @@
   --map-9:#0891b2;  --map-10:#ca8a04; --map-11:#4f46e5; --map-12:#334155;
   --map-13:#65a30d; --map-14:#9333ea; --map-15:#0f766e; --map-16:#b45309;
   --map-other:#6b7280;
-  --map-center:#111827;  --map-ring:#1a9fd4;  --map-halo:#ffffff;
+  --map-center:#111827;  --map-ring:#0176d3;  --map-halo:#ffffff;
   --map-blacklist:#9ca3af;
 }
 :root[data-theme="night"] {
@@ -144,6 +135,6 @@
   --map-9:#22d3ee;  --map-10:#facc15; --map-11:#818cf8; --map-12:#cbd5e1;
   --map-13:#a3e635; --map-14:#c084fc; --map-15:#5eead4; --map-16:#fb923c;
   --map-other:#9ca3af;
-  --map-center:#f2f3f5;  --map-ring:#35b8f3;  --map-halo:#0c0d0e;
+  --map-center:#e6eaef;  --map-ring:#5eaef5;  --map-halo:#18202a;
   --map-blacklist:#6b7280;
 }

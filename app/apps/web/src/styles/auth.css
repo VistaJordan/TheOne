@@ -60,14 +60,14 @@
 .signin-stop circle {
   /* The pale sky blue the active sidebar item uses, with the same accent ink
      for the glyph — the bubbles read as "selected stops" on the route. */
-  fill: #e5f5fd;
+  fill: var(--tab-on-bg);
   stroke: var(--bg);
   stroke-width: 4;
 }
 .signin-stop-icon {
   overflow: visible;
   fill: none;
-  stroke: #0d6e97;
+  stroke: var(--accent-text);
   stroke-width: 2;
   stroke-linecap: round;
   stroke-linejoin: round;
@@ -290,7 +290,7 @@ select.fld.sm {
 .adm-head { display: flex; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
 .adm-head-text { flex: 1; min-width: 0; }
 .adm-title {
-  font-family: var(--kpi-font), 'Barlow', sans-serif;
+  font-family: var(--kpi-font);
   font-weight: var(--kpi-weight); letter-spacing: var(--kpi-ls);
   font-size: 21px; margin: 0; color: var(--ink);
 }
@@ -400,7 +400,7 @@ td.pcell .sw { justify-content: center; }
 .adm-subsec { display: flex; align-items: flex-start; gap: 16px; margin-top: 10px; }
 .adm-subsec-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .adm-subsec-title {
-  font-family: var(--kpi-font), 'Barlow', sans-serif;
+  font-family: var(--kpi-font);
   font-weight: var(--kpi-weight); letter-spacing: var(--kpi-ls);
   font-size: 17px; margin: 0; color: var(--ink);
 }
@@ -605,7 +605,7 @@ td.pcell .sw { justify-content: center; }
 .fpick-sect { position: relative; }
 .fpick-group {
   position: sticky; top: 0; z-index: 2; padding: 8px 5px 4px;
-  font-family: 'Barlow Condensed', sans-serif; font-size: 10.5px; font-weight: 700;
+  font-family: var(--font-ui); font-size: 10.5px; font-weight: 700;
   text-transform: uppercase; letter-spacing: .06em; color: var(--ink-2);
   background: var(--surface);
 }
@@ -651,15 +651,18 @@ td.pcell .sw { justify-content: center; }
   position: relative; display: block; height: 92px; border-radius: var(--radius-sm);
   overflow: hidden; border: 1px solid var(--border);
 }
-.theme-preview.is-night { background: #050505; }
-.theme-preview.is-day   { background: #f2f4f6; }
+/* Miniatures of each theme, so they show the OTHER theme's colours too: hex
+   on purpose, kept in step with theme/tokens.css. */
+.theme-preview.is-night { background: #0f141b; }
+.theme-preview.is-day   { background: #eef1f6; }
 .tp-side { position: absolute; inset: 0 auto 0 0; width: 26%; }
-.is-night .tp-side { background: #000; } .is-day .tp-side { background: #fff; border-right: 1px solid #e3e6ea; }
-.tp-bar { position: absolute; top: 0; left: 26%; right: 0; height: 17px; background: #000; }
+.is-night .tp-side { background: #18202a; border-right: 1px solid #2f3a47; } .is-day .tp-side { background: #fff; border-right: 1px solid #dddbda; }
+.tp-bar { position: absolute; top: 0; left: 26%; right: 0; height: 17px; }
+.is-night .tp-bar { background: #18202a; border-bottom: 1px solid #2f3a47; } .is-day .tp-bar { background: #fff; border-bottom: 1px solid #dddbda; }
 .tp-row { position: absolute; left: 32%; right: 8%; height: 9px; top: 34px; border-radius: 2px; }
 .tp-row.short { top: 52px; right: 34%; }
-.is-night .tp-row { background: #0c0d0e; border: 1px solid rgba(255,255,255,.1); }
-.is-day .tp-row   { background: #fff;    border: 1px solid #e3e6ea; }
+.is-night .tp-row { background: #18202a; border: 1px solid #2f3a47; }
+.is-day .tp-row   { background: #fff;    border: 1px solid #dddbda; }
 .theme-meta { display: flex; flex-direction: column; gap: 3px; }
 .theme-meta b { display: flex; align-items: center; gap: 6px; font-size: 14px; }
 .theme-meta small { font-size: 12px; color: var(--ink-3); line-height: 1.5; }

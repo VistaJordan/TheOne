@@ -120,7 +120,7 @@ a.btn[aria-disabled="true"] { opacity: 0.55; pointer-events: none; }
   flex: none;
   border: 1px dashed var(--border-strong);
   border-radius: var(--pill-radius);
-  font-family: var(--th-font), 'Barlow Condensed', sans-serif;
+  font-family: var(--th-font);
   font-size: var(--th-size);
   font-weight: 700;
   text-transform: uppercase;
@@ -131,7 +131,7 @@ a.btn[aria-disabled="true"] { opacity: 0.55; pointer-events: none; }
 .daydiv { display: flex; justify-content: center; padding: 13px 0 3px; }
 
 .daydiv span {
-  font-family: var(--th-font), 'Barlow Condensed', sans-serif;
+  font-family: var(--th-font);
   font-size: 10.5px;
   font-weight: 700;
   letter-spacing: 0.08em;
@@ -208,7 +208,7 @@ a.btn[aria-disabled="true"] { opacity: 0.55; pointer-events: none; }
 }
 
 .msg-who {
-  font-family: var(--th-font), 'Barlow Condensed', sans-serif;
+  font-family: var(--th-font);
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.06em;
@@ -277,7 +277,7 @@ a.btn[aria-disabled="true"] { opacity: 0.55; pointer-events: none; }
   bottom: 5px;
   padding: 1px 6px;
   border-radius: var(--pill-radius);
-  font-family: var(--th-font), 'Barlow Condensed', sans-serif;
+  font-family: var(--th-font);
   font-size: 9.5px;
   font-weight: 700;
   letter-spacing: 0.08em;
@@ -420,7 +420,7 @@ a.btn[aria-disabled="true"] { opacity: 0.55; pointer-events: none; }
 }
 
 .stat-v {
-  font-family: var(--kpi-font), 'Barlow Condensed', sans-serif;
+  font-family: var(--kpi-font);
   font-weight: var(--kpi-weight);
   letter-spacing: var(--kpi-ls);
   font-size: 20px;
@@ -433,7 +433,7 @@ a.btn[aria-disabled="true"] { opacity: 0.55; pointer-events: none; }
   display: flex;
   align-items: center;
   gap: 4px;
-  font-family: var(--th-font), 'Barlow Condensed', sans-serif;
+  font-family: var(--th-font);
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.07em;

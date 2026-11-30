@@ -216,7 +216,7 @@ button.chip { cursor: pointer; }
 .req { color: var(--danger); font-weight: 700; }
 
 .opt {
-  font-family: var(--th-font), 'Barlow Condensed', sans-serif;
+  font-family: var(--th-font);
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.07em;
@@ -277,7 +277,7 @@ button.chip { cursor: pointer; }
   color: var(--ink-2);
   font-size: 9.5px;
   font-weight: 700;
-  font-family: 'Barlow', sans-serif;
+  font-family: var(--font-ui);
   letter-spacing: 0;
   text-transform: none;
   cursor: help;

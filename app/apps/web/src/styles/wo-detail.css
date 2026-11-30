@@ -74,7 +74,7 @@ textarea {
   flex: 1;
   min-width: 0;
   margin: 0;
-  font-family: var(--th-font), 'Barlow Condensed', sans-serif;
+  font-family: var(--th-font);
   font-size: 12px;
   font-weight: 700;
   text-transform: uppercase;
@@ -89,7 +89,7 @@ textarea {
 }
 
 .overline {
-  font-family: var(--th-font), 'Barlow Condensed', sans-serif;
+  font-family: var(--th-font);
   font-size: var(--th-size);
   font-weight: 700;
   text-transform: uppercase;
@@ -180,7 +180,7 @@ a.chip-folder:hover { border-color: var(--accent); color: var(--accent-text); }
 }
 
 .worth-k {
-  font-family: var(--th-font), 'Barlow Condensed', sans-serif;
+  font-family: var(--th-font);
   font-size: 9.5px;
   font-weight: 700;
   letter-spacing: 0.07em;
@@ -271,9 +271,6 @@ a.chip-folder:hover { border-color: var(--accent); color: var(--accent-text); }
 .btn-primary:hover { background: var(--btn-accent); filter: brightness(1.06); }
 .btn-primary:disabled:hover { filter: none; }
 
-:root[data-theme="night"] .btn-primary {
-  box-shadow: 0 0 0 1px rgba(53, 184, 243, 0.4), 0 0 18px rgba(53, 184, 243, 0.32);
-}
 
 .btn-icon { width: 32px; padding: 0; color: var(--ink-2); }
 .btn-icon:hover { color: var(--ink); }
@@ -387,7 +384,7 @@ a.chip-folder:hover { border-color: var(--accent); color: var(--accent-text); }
 }
 
 .extref-k {
-  font-family: var(--th-font), 'Barlow Condensed', sans-serif;
+  font-family: var(--th-font);
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.08em;
@@ -458,7 +455,7 @@ a.chip-folder:hover { border-color: var(--accent); color: var(--accent-text); }
 .aging-cell + .aging-cell { border-left: 1px solid var(--border); }
 
 .aging-k {
-  font-family: var(--th-font), 'Barlow Condensed', sans-serif;
+  font-family: var(--th-font);
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.07em;
@@ -536,9 +533,6 @@ a.chip-folder:hover { border-color: var(--accent); color: var(--accent-text); }
 .phase.is-skipped .phase-track { background: repeating-linear-gradient(90deg, var(--border-strong) 0 4px, transparent 4px 8px); }
 .phase.is-skipped .phase-name { color: var(--ink-3); }
 
-:root[data-theme="night"] .phase.is-current .phase-track {
-  box-shadow: 0 0 12px rgba(53, 184, 243, 0.55);
-}
 
 .phase.is-current .phase-name { color: var(--accent-text); font-weight: 700; }
 
@@ -579,7 +573,7 @@ a.chip-folder:hover { border-color: var(--accent); color: var(--accent-text); }
 .phase.is-cond .phase-name { color: var(--ink-3); }
 
 .phase-if {
-  font-family: var(--th-font), 'Barlow Condensed', sans-serif;
+  font-family: var(--th-font);
   font-size: 9.5px;
   font-weight: 700;
   letter-spacing: 0.06em;
@@ -798,7 +792,7 @@ a.chip-folder:hover { border-color: var(--accent); color: var(--accent-text); }
   font-weight: 700;
   letter-spacing: 0.07em;
   text-transform: uppercase;
-  font-family: var(--th-font), 'Barlow Condensed', sans-serif;
+  font-family: var(--th-font);
   background: var(--chip);
   color: var(--ink-2);
   border: 1px solid transparent;
@@ -988,7 +982,7 @@ a.chip-folder:hover { border-color: var(--accent); color: var(--accent-text); }
   display: flex;
   align-items: center;
   gap: 7px;
-  font-family: var(--th-font), 'Barlow Condensed', sans-serif;
+  font-family: var(--th-font);
   font-size: var(--th-size);
   font-weight: 700;
   text-transform: uppercase;
@@ -1021,7 +1015,7 @@ a.chip-folder:hover { border-color: var(--accent); color: var(--accent-text); }
   left: 6px;
   padding: 1px 6px;
   border-radius: var(--pill-radius);
-  font-family: var(--th-font), 'Barlow Condensed', sans-serif;
+  font-family: var(--th-font);
   font-size: 9.5px;
   font-weight: 700;
   letter-spacing: 0.08em;
@@ -1130,7 +1124,7 @@ a.chip-folder:hover { border-color: var(--accent); color: var(--accent-text); }
 }
 
 .nte-v {
-  font-family: var(--kpi-font), 'Barlow Condensed', sans-serif;
+  font-family: var(--kpi-font);
   font-weight: var(--kpi-weight);
   letter-spacing: var(--kpi-ls);
   font-size: 30px;
@@ -1496,7 +1490,7 @@ a.chip-folder:hover { border-color: var(--accent); color: var(--accent-text); }
   gap: 8px;
   margin-left: auto;
   /* The section title is uppercase condensed; the chip inside it is not. */
-  font-family: 'Barlow', sans-serif;
+  font-family: var(--font-ui);
   text-transform: none;
   letter-spacing: normal;
 }
@@ -1531,7 +1525,7 @@ a.chip-folder:hover { border-color: var(--accent); color: var(--accent-text); }
 }
 .cv-sum > div:last-child { border-right: 0; }
 .cv-sum-k {
-  font-family: var(--th-font), 'Barlow Condensed', sans-serif;
+  font-family: var(--th-font);
   font-size: 10.5px;
   font-weight: 700;
   letter-spacing: 0.06em;
@@ -1539,7 +1533,7 @@ a.chip-folder:hover { border-color: var(--accent); color: var(--accent-text); }
   color: var(--ink-3);
 }
 .cv-sum-v {
-  font-family: var(--kpi-font), 'Barlow', sans-serif;
+  font-family: var(--kpi-font);
   font-weight: var(--kpi-weight);
   font-size: 20px;
   line-height: 1.15;
@@ -1547,7 +1541,7 @@ a.chip-folder:hover { border-color: var(--accent); color: var(--accent-text); }
   color: var(--ink);
 }
 .cv-sum-v small {
-  font-family: 'Barlow', sans-serif;
+  font-family: var(--font-ui);
   font-weight: 500;
   font-size: 12px;
   color: var(--ink-2);
@@ -1594,7 +1588,7 @@ a.chip-folder:hover { border-color: var(--accent); color: var(--accent-text); }
 .cv-body { min-width: 0; }
 .cv-vhead { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .cv-n {
-  font-family: var(--th-font), 'Barlow Condensed', sans-serif;
+  font-family: var(--th-font);
   font-size: 11.5px;
   font-weight: 700;
   letter-spacing: 0.06em;
@@ -1616,7 +1610,7 @@ a.chip-folder:hover { border-color: var(--accent); color: var(--accent-text); }
   font-variant-numeric: tabular-nums;
 }
 .cv-k {
-  font-family: var(--th-font), 'Barlow Condensed', sans-serif;
+  font-family: var(--th-font);
   font-size: 10.5px;
   font-weight: 700;
   letter-spacing: 0.05em;
@@ -2237,7 +2231,7 @@ a.chip-folder:hover { border-color: var(--accent); color: var(--accent-text); }
   gap: 8px;
   margin: 0;
   padding: 10px 14px 9px;
-  font-family: 'Barlow Condensed', sans-serif;
+  font-family: var(--font-ui);
   font-size: 12.5px;
   font-weight: 700;
   text-transform: uppercase;

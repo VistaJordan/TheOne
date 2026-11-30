@@ -2,24 +2,10 @@
    Look and feel ported from the Support Automation shadow-audit assistant
    (queue stat cards, green audit checkboxes, severity-striped issue cards,
    per-WO evidence panel), translated onto the app's token system so both
-   skins hold. ONE new ramp is introduced: the audit's "clean / checked"
-   green, which no existing token covers (the ClickUp emerald the admins
-   already read as "released"). Contrast, per the §7 AA >=4.5:1 gate:
-     night  #4cd07d on #0c0d0e = 9.4:1      day  #12713f on #ffffff = 6.2:1
-   --ok-solid is a NON-TEXT fill (check squares, dots) only. */
+   skins hold. The audit's "clean / checked" green is the global --ok ramp
+   (theme/tokens.css); this sheet kept its own copy until the 2026-11-30
+   restyle. --ok-solid is a NON-TEXT fill (check squares, dots) only. */
 
-:root[data-theme='night'] {
-  --ok: #4cd07d;
-  --ok-solid: #23a45a;
-  --ok-bg: rgba(76, 208, 125, 0.12);
-  --ok-border: rgba(76, 208, 125, 0.32);
-}
-:root[data-theme='day'] {
-  --ok: #12713f;
-  --ok-solid: #17a05c;
-  --ok-bg: #e6f6ec;
-  --ok-border: #bfe4cd;
-}
 
 /* ── Subtabs + counts ─────────────────────────────────────────────────────── */
 .rcv-subtabs {
@@ -94,7 +80,7 @@
   color: var(--ink-3);
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  font-family: var(--th-font), 'Barlow Condensed', sans-serif;
+  font-family: var(--th-font);
 }
 
 .rcv-stat-dot {
@@ -112,7 +98,7 @@
 .rcv-stat-value {
   display: block;
   margin-top: 4px;
-  font-family: var(--kpi-font), 'Barlow Condensed', sans-serif;
+  font-family: var(--kpi-font);
   font-weight: var(--kpi-weight);
   letter-spacing: var(--kpi-ls);
   font-size: 24px;
@@ -360,7 +346,7 @@
   align-items: baseline;
   gap: 8px;
   margin: 0 0 9px;
-  font-family: var(--th-font), 'Barlow Condensed', sans-serif;
+  font-family: var(--th-font);
   font-size: 12px;
   font-weight: 700;
   text-transform: uppercase;
