@@ -164,6 +164,21 @@ export default async function webhookRoutes(app: FastifyInstance): Promise<void>
   app.put('/webhooks/ecotrak', async (req) => ecotrakDelivery(req));
   app.patch('/webhooks/ecotrak', async (req) => ecotrakDelivery(req));
 
+  // 0168 · ClickUp's webhook (registered from Admin › Integrations › ClickUp).
+  // Signed by ClickUp with the secret it handed us (X-Signature); a delivery
+  // is only a signal — services/clickupInbound.ts reads the task back with
+  // GETs. A well-signed delivery always gets a 200 (ClickUp disables a
+  // webhook that keeps failing); what was done with it is recorded.
+  app.post('/webhooks/clickup', async (req) => {
+    if (config.demoMode) throw new ApiError('FORBIDDEN', 'Webhooks are disabled in the public demo.');
+    const { verifyClickUpDelivery, handleClickUpDelivery } = await import('../services/clickupInbound.js');
+    const header = req.headers['x-signature'];
+    const outcome = await verifyClickUpDelivery(req.rawBody ?? '', Array.isArray(header) ? header[0] : header);
+    if (outcome === 'unregistered') throw new ApiError('FORBIDDEN', 'No ClickUp webhook is registered.');
+    if (outcome !== 'ok') throw new ApiError('UNAUTHORIZED', 'ClickUp signature missing or invalid');
+    return { ok: true, ...(await handleClickUpDelivery(req.body)) };
+  });
+
   app.post('/webhooks/email-escalation', async (req) => {
     // The public demo runs on seed data with the dev bypass; a reachable
     // receiver there would let anyone flag demo rows from the internet.

@@ -1,0 +1,123 @@
+/* 0168 · ClickUp → OBI's panel, under its row in Admin › Integrations.
+ *
+ * Whether ClickUp can reach OBI (the webhook), what came through it lately,
+ * and the Register webhook button (super admins, the real person). The
+ * webhook is the only thing this ever writes to ClickUp: no task, field,
+ * status or comment there is changed.
+ */
+
+import { useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { getClickUpInbound, registerClickUpWebhook } from '../../api/client';
+import { useAuth } from '../../auth/AuthProvider';
+import { ConfirmDialog } from '../../components/ConfirmDialog';
+import { Icon } from '../../components/Icon';
+import { errText } from '../../components/ui/Sheet';
+
+const KEY = ['admin', 'integrations', 'clickup-inbound'];
+
+const when = (iso: string | null | undefined) =>
+  iso ? new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '—';
+
+const OUTCOME: Record<string, string> = {
+  cost_updated: 'Cost taken from ClickUp',
+  cost_same: 'Cost already the same',
+  payments_filed: 'Payment filed',
+  no_new_payment: 'No new payment',
+  not_ours: 'Not one of our work orders',
+  switched_off: 'Switch off, not read',
+  ignored: 'Nothing to take',
+  other_webhook: 'From another webhook',
+  failed: 'Failed',
+};
+
+export function ClickUpInboundPanel({ enabled }: { enabled: boolean }) {
+  const qc = useQueryClient();
+  const q = useQuery({ queryKey: KEY, queryFn: getClickUpInbound, retry: false });
+  const [confirm, setConfirm] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const { user, isImpersonating } = useAuth();
+  const mayRegister = Boolean(user?.is_super_admin) && !isImpersonating;
+
+  const reg = useMutation({
+    mutationFn: registerClickUpWebhook,
+    onMutate: () => setError(null),
+    onSuccess: () => {
+      setConfirm(false);
+      void qc.invalidateQueries({ queryKey: KEY });
+      void qc.invalidateQueries({ queryKey: ['admin', 'integrations'], exact: true });
+    },
+    onError: (e) => {
+      setConfirm(false);
+      setError(errText(e, 'The webhook was not registered.'));
+    },
+  });
+
+  if (q.isError && !q.data) return <p className="intg-note is-warn cu-panel">{errText(q.error, 'Could not load ClickUp → OBI.')}</p>;
+  const d = q.data;
+  if (!d) return <p className="intg-note cu-panel">Loading…</p>;
+
+  return (
+    <div className="cu-panel">
+      {error && (
+        <div className="callout intg-err" role="alert">
+          <Icon name="alert-circle" size={14} /> {error}
+        </div>
+      )}
+      <p className="intg-note">
+        {!enabled
+          ? 'Off: nothing is read back from ClickUp.'
+          : d.registered_at
+            ? 'On: when 34. Cost changes on a task, OBI’s Cost takes ClickUp’s figure, and each payment Yoda posts (PPR from Ion) is filed as a paid payment. OBI only reads the task; nothing in ClickUp is changed.'
+            : 'On, but ClickUp cannot reach OBI yet: register the webhook.'}
+      </p>
+      <div className="cu-stats">
+        <span>
+          <b>Webhook</b>{' '}
+          {d.registered_at
+            ? `registered ${when(d.registered_at)} · ${d.deliveries_24h} call${d.deliveries_24h === 1 ? '' : 's'} in 24 h · last ${when(d.last_delivery_at)}`
+            : 'not registered'}
+        </span>
+        <span>
+          <b>{d.payments_filed_30d}</b> payment{d.payments_filed_30d === 1 ? '' : 's'} from Yoda in 30 days
+        </span>
+        {!d.registered_at && mayRegister && d.url && (
+          <button type="button" className="btn btn-sm" disabled={reg.isPending} onClick={() => setConfirm(true)}>
+            <Icon name="plug" size={14} /> Register webhook
+          </button>
+        )}
+      </div>
+      {!d.registered_at && !d.url && (
+        <p className="intg-note">The webhook needs this app’s public https address; it can only be registered from the live site.</p>
+      )}
+      {d.recent.length > 0 && (
+        <ul className="intg-note">
+          {d.recent.map((r, i) => (
+            <li key={i}>
+              {when(r.at)} · {r.wo_number ?? '—'} · {OUTCOME[r.outcome] ?? r.outcome}
+              {r.detail ? ` (${r.detail})` : ''}
+            </li>
+          ))}
+        </ul>
+      )}
+      {confirm && (
+        <ConfirmDialog
+          title="Register the ClickUp webhook?"
+          message={
+            <>
+              ClickUp will call <code>{d.url}</code> when a task in the Space changes or gets a comment, and OBI will read
+              that task back.
+            </>
+          }
+          note="This adds one webhook to the ClickUp workspace. It does not change any task, field, status or comment in ClickUp."
+          noteTone="info"
+          confirmLabel="Register webhook"
+          busyLabel="Registering…"
+          busy={reg.isPending}
+          onCancel={() => setConfirm(false)}
+          onConfirm={() => reg.mutate()}
+        />
+      )}
+    </div>
+  );
+}

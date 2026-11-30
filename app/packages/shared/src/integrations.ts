@@ -25,6 +25,7 @@ export const INTEGRATION_KEYS = [
   'blob',
   'entra',
   'clickup',
+  'clickup_inbound',
   'google_maps',
 ] as const;
 export type IntegrationKey = (typeof INTEGRATION_KEYS)[number];
@@ -121,6 +122,19 @@ export const INTEGRATIONS: IntegrationDef[] = [
     off_means: 'Nothing is sent, and what happens while it is off is skipped for good: turning it back on carries on from that moment. Work orders received while it is off are never created in ClickUp.',
     logo: 'clickup.png',
     built: true,
+  },
+  {
+    key: 'clickup_inbound',
+    name: 'ClickUp → OBI',
+    vendor: 'ClickUp',
+    group: 'team',
+    summary:
+      "What Yoda does on ClickUp comes back: when a task's 34. Cost changes there, OBI's Cost takes ClickUp's figure, and each payment Yoda posts (\"PPR: …\" from Ion) is filed as a paid payment on the work order. The audit trail says it came from ClickUp.",
+    off_means:
+      'Nothing is read back from ClickUp: a cost changed there or a payment posted there stays in ClickUp. Turning it back on takes the next change; nothing posted while it was off is read.',
+    logo: 'clickup.png',
+    built: true,
+    default_on: false,
   },
   {
     key: 'google_maps',

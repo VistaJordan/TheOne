@@ -207,6 +207,7 @@ interface PaymentRow {
   held_by_kind: 'human' | 'service' | null;
   held_at: string | null;
   hold_note: string | null;
+  source: 'obi' | 'clickup' | null;
 }
 
 const SELECT_SQL = `
@@ -227,6 +228,7 @@ const SELECT_SQL = `
          pr.status, pr.needs_w9, pr.pending_delete, pr.delete_reason,
          pr.auto_approved,
          pr.overage_reason,
+         pr.source,
          pr.attachment_id::text AS attachment_id,
          rb.id::text        AS requested_by_id,
          rb.display_name    AS requested_by_name,
@@ -513,6 +515,7 @@ function mapPayment(
       r.status === 'requested' && r.held_at
         ? { by: actorOf(r.held_by_id, r.held_by_name, r.held_by_kind), at: r.held_at, note: r.hold_note ?? null }
         : null,
+    source: r.source === 'clickup' ? 'clickup' : 'obi',
   };
 }
 
@@ -613,7 +616,7 @@ export async function listPaymentRequests(taskId: string, viewer?: ActingPrincip
 const HISTORY_ACTIONS: PaymentHistoryAction[] = [
   'payment_requested', 'payment_updated', 'payment_approved', 'payment_paid', 'payment_rejected',
   'payment_method_changed', 'payment_delete_requested', 'payment_delete_rejected', 'payment_deleted',
-  'payment_held', 'payment_released',
+  'payment_held', 'payment_released', 'payment_from_clickup',
 ];
 
 interface HistoryRow {
@@ -2033,7 +2036,10 @@ async function hardDelete(tx: Queryable, row: PaymentRow, reason: string, actor:
     `UPDATE payment_request SET deleted_at = now(), deleted_by = $2, delete_reason = $3, pending_delete = false WHERE id = $1`,
     [row.id, actor.id, reason],
   );
-  const costChanges = row.status === 'paid' ? await rollCost(tx, row.task_id, actor.id, -Number(row.amount ?? 0)) : [];
+  // 0168 · a payment filed from ClickUp never added to Cost (ClickUp's own
+  // 34. Cost carries it), so deleting one takes nothing off.
+  const costChanges =
+    row.status === 'paid' && row.source !== 'clickup' ? await rollCost(tx, row.task_id, actor.id, -Number(row.amount ?? 0)) : [];
   if (row.vendor_id) await recomputeNeedsW9(tx, row.vendor_id);
   await logPayment(tx, actor.id, row.task_id, 'payment_deleted', { payment_request_id: row.id, status: row.status }, {
     payment_request_id: row.id,
@@ -2117,4 +2123,74 @@ export async function rejectDeletePaymentRequest(id: string, actor: ActingPrinci
     await logPayment(tx, actor.id, row.task_id, 'payment_delete_rejected', null, { payment_request_id: id });
   });
   return mapOne(await loadRow(id), { fullAddress: true, viewer: actor });
+}
+
+// ── 0168 · payments Yoda posts on the ClickUp task ──────────────────────────
+
+export interface ClickUpPaymentInput {
+  taskId: string;
+  /** ClickUp's id for the comment: one payment per comment, ever. */
+  commentId: string;
+  /** When the comment was posted (the payment's date). */
+  postedAt: Date;
+  /** Who posted it on ClickUp ("Ion"), kept in the audit row. */
+  postedBy: string | null;
+  recipient: string;
+  method: PaymentMethod;
+  purpose: PaymentPurposeCode;
+  amount: number;
+  /** The comment's reference ("371974764-DoorDash-J"). */
+  reference: string;
+}
+
+/**
+ * File a payment Yoda posted on the work order's ClickUp task as a PAID
+ * request, signed by the ClickUp sync. Only what Payments on this work order
+ * shows is kept (recipient, method, purpose, amount, date) — never the phone
+ * or the bank numbers in the comment. Cost is NOT touched: ClickUp's own
+ * `34. Cost` is what OBI's Cost takes (clickupInbound.ts), so adding here
+ * would count the payment twice. A comment already filed answers its payment.
+ */
+export async function fileClickUpPayment(
+  input: ClickUpPaymentInput,
+  actorId: string,
+): Promise<{ id: string; created: boolean }> {
+  return withTransaction(async (tx) => {
+    // The task row first (the bag-lock rule), then the purpose number under it.
+    const t = await tx.query<{ id: string }>(
+      `SELECT id FROM task WHERE id = $1 AND deleted_at IS NULL FOR NO KEY UPDATE`,
+      [input.taskId],
+    );
+    if (!t.rows[0]) throw notFound('Work order not found');
+    const had = await tx.query<{ id: string }>(
+      `SELECT id::text AS id FROM payment_request WHERE clickup_comment_id = $1`,
+      [input.commentId],
+    );
+    if (had.rows[0]) return { id: had.rows[0].id, created: false };
+    const purpose = await numberPurpose(tx, input.taskId, input.purpose, null);
+    const ins = await tx.query<{ id: string }>(
+      `INSERT INTO payment_request
+         (task_id, payee_name, purpose, amount, method, status, requested_by,
+          approved_by, approved_at, paid_by, paid_at, created_at, source, clickup_comment_id)
+       VALUES ($1, $2, $3, $4, $5, 'paid', $6, $6, $7, $6, $7, $7, 'clickup', $8)
+       RETURNING id::text AS id`,
+      [input.taskId, input.recipient, purpose, input.amount, input.method, actorId, input.postedAt, input.commentId],
+    );
+    const id = ins.rows[0].id;
+    await logPayment(tx, actorId, input.taskId, 'payment_from_clickup', null, {
+      status: 'paid',
+      payment_request_id: id,
+      payee: input.recipient,
+      purpose,
+      amount: input.amount,
+      method: input.method,
+      via: 'clickup',
+      source: 'clickup',
+      clickup_comment_id: input.commentId,
+      posted_by: input.postedBy,
+      posted_at: input.postedAt.toISOString(),
+      reference: input.reference,
+    });
+    return { id, created: true };
+  });
 }

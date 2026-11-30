@@ -13,6 +13,9 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { ApiError, parse } from '../errors.js';
 import { listIntegrations, setIntegration } from '../services/integrations.js';
+import { clickUpInboundState, registerClickUpWebhook } from '../services/clickupInbound.js';
+import { requirePerm } from '../services/permissions.js';
+import { INTEGRATIONS_PERM_KEY } from '@theone/shared';
 import { ecotrakOverview, registerEcotrakWebhooksNow, syncEcotrakNow } from '../services/ecotrakAdmin.js';
 import {
   clickUpOverview,
@@ -96,6 +99,17 @@ export default async function adminIntegrationRoutes(app: FastifyInstance): Prom
   app.put('/admin/integrations/clickup/map', async (req) => saveClickUpMap(realUser(req), parse(clickUpMapBody, req.body).rows));
   app.post('/admin/integrations/clickup/sync', async (req) => syncClickUpNow(realUser(req)));
   app.put('/admin/integrations/clickup/dedupe', async (req) => setClickUpDedupe(realUser(req), parse(clickUpDedupeBody, req.body).days));
+  // 0168 · ClickUp → OBI: the webhook's state and Register webhook (the
+  // person signed in, a super admin, never while viewing as someone else).
+  app.get('/admin/integrations/clickup/inbound', async (req) => {
+    requirePerm(realUser(req), INTEGRATIONS_PERM_KEY, 'view', 'Admin › Integrations is not available to you');
+    return clickUpInboundState();
+  });
+  app.post('/admin/integrations/clickup/webhook', async (req) => {
+    if (!req.auth) throw new ApiError('UNAUTHORIZED', 'Sign in to continue');
+    if (req.auth.isImpersonating) throw new ApiError('FORBIDDEN', 'Stop viewing as someone else to register the ClickUp webhook');
+    return registerClickUpWebhook(req.auth.user);
+  });
   // 0164 · the ClickUp sync monitor: is every mapped value in ClickUp?
   //   GET  /admin/integrations/clickup/monitor?state=&q=   the page
   //   POST /admin/integrations/clickup/monitor/check        check now

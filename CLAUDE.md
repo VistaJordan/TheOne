@@ -2243,6 +2243,37 @@ work order and marks it dirty. Audit: `clickup_monitor_settings_updated`,
 `clickup_task_resent`. Gate `admin/integrations` view / edit. Ecotrak gets the
 same later.
 
+**ClickUp → OBI and the YODA link** (migration 0168, Elise 2026-11-30;
+`packages/shared/src/clickupInbound.ts` pure, `services/clickupInbound.ts`,
+`lib/clickupSignature.ts`, `pages/admin/ClickUpInboundPanel.tsx`,
+`tests/clickup-inbound.test.ts`). Payments are made in Yoda for now, not
+requested in OBI. **YODA link**: the Finances card's first row (before the
+Client NTE), read only — `https://alphafixers.azurewebsites.net/quote?customTaskId=<custom id>`,
+the ClickUp task's own "WO-48863" id (`WorkOrderDetail.yoda_link`,
+`yodaLinkFor`: `clickup_link.clickup_custom_id`, set from the create response
+or the space copy, else `clickup_recent_task.custom_id`, else a task whose
+custom id is our WO #; `fillCustomIds` back-fills old links, 10 GETs a run).
+**ClickUp → OBI** is a second switch (`clickup_inbound`, `default_on: false`,
+0168 inserts it off). ClickUp calls `POST /api/webhooks/clickup` (allowlisted),
+signed X-Signature = HMAC-SHA256 of the raw body with the secret ClickUp gave
+when OBI registered the webhook (`clickup_webhook`, one row; **Register
+webhook** on the panel, super admins, never while viewing as, logged
+`clickup_webhook_registered`; events `taskUpdated`, `taskCommentPosted`). A
+delivery is a signal: `taskUpdated` whose history names `34. Cost` → the task is
+read and Cost takes ClickUp's figure (`setCostFromClickUp`, `via: 'clickup'`,
+signed "ClickUp sync"; `clickup_link.pushed` is set to it so the outbound sync
+never sends an older figure back) — ClickUp wins while the switch is on;
+`taskCommentPosted` → the task's newest comments are read and every "PPR: …"
+comment by Yoda's bot (`CLICKUP_PAYMENT_POSTER_IDS`, Ion 81917863) posted since
+the switch went on is filed by `fileClickUpPayment` as a PAID payment request
+(`source 'clickup'`, unique `clickup_comment_id`, recipient / method / purpose
+numbered J, J1… / amount / the comment's date only — never the phone or bank
+numbers; logged `payment_from_clickup`, in Payment history). It never touches
+Cost (ClickUp's cost carries it), and deleting one takes nothing off Cost.
+Every delivery is kept 30 days in `clickup_inbound_event` (the panel lists the
+last 15). **Nothing in ClickUp is changed**: the only write added is creating
+the webhook; the test pins the service's imports and the new API calls.
+
 **Address suggestions from Google Maps** (migration 0140, Elise 2026-11-15;
 `packages/shared/src/addressSuggest.ts` pure, `lib/googlePlaces.ts`,
 `services/addressSuggest.ts`, `routes/address.ts`,

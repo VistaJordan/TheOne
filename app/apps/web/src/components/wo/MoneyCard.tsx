@@ -37,6 +37,25 @@ export function MoneyCard({ wo }: MoneyCardProps) {
         {comp && <span className="card-meta">{comp}</span>}
       </div>
 
+      {/* 0168 (Elise, 2026-11-30): Yoda's quote page for this work order's
+          ClickUp task, by its custom id. Read only; blank until the task exists. */}
+      <dl className="kvlist kvlist-yoda">
+        <div className="kvrow">
+          <dt>YODA link</dt>
+          <dd>
+            {wo.yoda_link ? (
+              <a href={wo.yoda_link} target="_blank" rel="noopener noreferrer" className="link" title={wo.yoda_link}>
+                Open in Yoda <Icon name="ext" size={12} />
+              </a>
+            ) : (
+              <span className="muted" title="The link appears once this work order has its ClickUp task">
+                {DASH}
+              </span>
+            )}
+          </dd>
+        </div>
+      </dl>
+
       <div className="nte-row">
         <span className="nte-k">Client NTE</span>
         <InlineField wo={wo} fieldKey={`fields.${FIELD.nte}`} label="Client NTE" className="nte-v">

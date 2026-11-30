@@ -194,8 +194,13 @@ export function PaymentsTable({ items, loading, error, woNumber, totalPaid, acti
                   </td>
                   <td>
                     <PaymentStatusPill status={p.status} pendingDelete={p.pending_delete} />
-                    {p.paid_by && p.status === 'paid' && (
-                      <span className="ctx-sub"> · {p.paid_by.display_name}</span>
+                    {p.source === 'clickup' ? (
+                      // 0168 · paid in Yoda, read from the ClickUp task.
+                      <span className="ctx-sub" title="Paid in Yoda; filed from the payment comment on the ClickUp task">
+                        {' '}· from ClickUp (Yoda)
+                      </span>
+                    ) : (
+                      p.paid_by && p.status === 'paid' && <span className="ctx-sub"> · {p.paid_by.display_name}</span>
                     )}
                   </td>
                   <td className="td-amt">{usd(p.amount)}</td>

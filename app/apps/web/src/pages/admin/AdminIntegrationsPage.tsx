@@ -20,6 +20,7 @@ import { Icon } from '../../components/Icon';
 import { errText } from '../../components/ui/Sheet';
 import { AdminShell } from './AdminShell';
 import { ClickUpPanel } from './ClickUpPanel';
+import { ClickUpInboundPanel } from './ClickUpInboundPanel';
 import { GoogleMapsPanel } from './GoogleMapsPanel';
 import { EcotrakPanel } from './EcotrakPanel';
 
@@ -158,6 +159,11 @@ function IntegrationRow({ it, canEdit, busy, onFlip }: { it: IntegrationStatus; 
       {it.key === 'clickup' && (
         <div className="intg-extra">
           <ClickUpPanel canEdit={canEdit} />
+        </div>
+      )}
+      {it.key === 'clickup_inbound' && (
+        <div className="intg-extra">
+          <ClickUpInboundPanel enabled={it.enabled} />
         </div>
       )}
       {it.key === 'google_maps' && it.configured && (
