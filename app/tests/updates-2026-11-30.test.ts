@@ -51,6 +51,14 @@ describe('pinned work orders', () => {
   it('the bar is part of the shell and the header has the button', () => {
     expect(src('apps/web/src/components/AppShell.tsx')).toMatch(/<PinnedWoBar \/>/);
     expect(src('apps/web/src/components/wo/WoHeader.tsx')).toMatch(/<PinWoButton woNumber=\{wo\.wo_number\}/);
+    // No "Pinned" heading: the bar is the tabs alone.
+    expect(src('apps/web/src/components/PinnedWoBar.tsx')).not.toMatch(/wopins-head/);
+  });
+
+  it('the list pins a selection from the bulk bar, beside Edit', () => {
+    const bar = src('apps/web/src/components/wo/list/BulkBar.tsx');
+    expect(bar).toMatch(/<BulkEditMenu[^\n]*\r?\n\s*<BulkPinButton targets=\{pinTargets\} \/>/);
+    expect(src('apps/web/src/pages/WorkOrdersPage.tsx')).toMatch(/pinTargets=\{items/);
   });
 });
 

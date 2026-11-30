@@ -17,6 +17,7 @@ import { StatusCircle } from '../../StatusCircle';
 import { bucketStatuses, useStatusGroups } from '../../../lib/statusGroups';
 import { Popover } from './Popover';
 import { FieldPicker } from './FieldPicker';
+import { useWoPins, type WoPin } from '../../../lib/woPins';
 import { ADDRESS_ZIP_KEY, numericInputValue, zipInputValue } from '@theone/shared';
 
 interface BulkBarProps {
@@ -28,6 +29,10 @@ interface BulkBarProps {
   onClear: () => void;
   fields: WoFieldDescriptor[];
   selectingAll?: boolean;
+  /** The selected rows this page holds, as pins (WO # + label) — what Pin
+      acts on. A row picked by "select all matching" but not on the page has
+      no number here and is not pinned. */
+  pinTargets?: WoPin[];
 }
 
 /**
@@ -46,6 +51,7 @@ export function BulkBar({
   onClear,
   fields,
   selectingAll,
+  pinTargets = [],
 }: BulkBarProps) {
   const qc = useQueryClient();
   const { can } = useAuth();
@@ -100,6 +106,8 @@ export function BulkBar({
       )}
 
       <BulkEditMenu fields={fields} disabled={busy} onApply={(patch) => apply.mutate(patch)} />
+
+      <BulkPinButton targets={pinTargets} />
 
       <BulkEnrollMenu
         ids={ids}
@@ -168,6 +176,33 @@ export function BulkBar({
         <span className={`bulk-note ${enrollNote.ok ? 'is-ok' : 'is-err'}`}>{enrollNote.text}</span>
       )}
     </div>
+  );
+}
+
+/**
+ * Pin the selection as tabs along the bottom of the screen (Elise,
+ * 2026-11-30). When every selected row is already pinned it reads Unpin.
+ */
+function BulkPinButton({ targets }: { targets: WoPin[] }) {
+  const { isPinned, pinMany, unpinMany, loaded } = useWoPins();
+  if (targets.length === 0) return null;
+  const allPinned = targets.every((t) => isPinned(t.wo));
+  return (
+    <button
+      type="button"
+      className="bulk-btn"
+      disabled={!loaded}
+      aria-pressed={allPinned}
+      onClick={() => (allPinned ? unpinMany(targets.map((t) => t.wo)) : pinMany(targets))}
+      title={
+        allPinned
+          ? 'Remove the selected work orders from the tabs at the bottom of the screen'
+          : 'Keep the selected work orders as tabs at the bottom of every screen'
+      }
+    >
+      <Icon name="pushpin" size={14} />
+      {allPinned ? 'Unpin' : 'Pin'}
+    </button>
   );
 }
 

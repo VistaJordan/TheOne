@@ -83,6 +83,9 @@ export function useWoPins() {
     isPinned: (wo: string) => pins.some((p) => p.wo === wo),
     pin: (pin: WoPin) => save.mutate(withPin(current(), pin)),
     unpin: (wo: string) => save.mutate(withoutPin(current(), wo)),
+    /** Several at once (the list's bulk bar), saved as one write. */
+    pinMany: (list: WoPin[]) => save.mutate(list.reduce(withPin, current())),
+    unpinMany: (wos: string[]) => save.mutate(current().filter((p) => !wos.includes(p.wo))),
     move: (from: number, to: number) => {
       const list = [...current()];
       if (from < 0 || from >= list.length || to < 0 || to >= list.length || from === to) return;

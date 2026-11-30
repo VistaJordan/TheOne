@@ -609,6 +609,9 @@ export function WorkOrdersPage() {
                 setAllMatchingSelected(false);
               }}
               fields={fields}
+              pinTargets={items
+                .filter((it) => selected.has(it.id))
+                .map((it) => ({ wo: it.wo_number, label: it.client ?? it.title ?? null }))}
             />
           ) : (
             <>
