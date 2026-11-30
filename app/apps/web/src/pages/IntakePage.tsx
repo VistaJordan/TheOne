@@ -23,7 +23,7 @@
    form does not draw (AM, TL, Problem Type…): they are listed read-only under
    the form and go onto the work order with the rest at Submit. */
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type MouseEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useLinkNav } from '../lib/linkNav';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -49,6 +49,7 @@ import {
   ApiRequestError,
   createIntakeDraft,
   discardIntakeDraft,
+  discardIntakeDrafts,
   getIntakeDraft,
   getPrincipals,
   listIntakeDrafts,
@@ -160,7 +161,25 @@ function DraftsList() {
     },
     onError: (err) => setError(err instanceof ApiRequestError ? err.message : 'Could not discard the draft'),
   });
-  const cols = mayDiscard ? 8 : 7;
+  // 2026-11-30 (Elise): tick several rows and discard them in one go —
+  // POST …/drafts/discard, each draft still logged on its own.
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [confirmBulk, setConfirmBulk] = useState(false);
+  const bulkDiscard = useMutation({
+    mutationFn: (ids: string[]) => discardIntakeDrafts(ids),
+    onSuccess: (res) => {
+      setPicked(new Set());
+      setConfirmBulk(false);
+      setError(
+        res.skipped.length
+          ? `${res.discarded.length} discarded · ${res.skipped.length} not discarded: ${[...new Set(res.skipped.map((x) => x.reason))].join('; ')}`
+          : null,
+      );
+      void qc.invalidateQueries({ queryKey: ['intake-drafts'] });
+    },
+    onError: (err) => setError(err instanceof ApiRequestError ? err.message : 'Could not discard the drafts'),
+  });
+  const cols = mayDiscard ? 9 : 7;
 
   const start = useMutation({
     mutationFn: () => createIntakeDraft({}),
@@ -172,6 +191,22 @@ function DraftsList() {
   });
 
   const items = drafts.data?.items ?? [];
+  // Only rows still on the list count as ticked (a draft discarded or
+  // submitted elsewhere drops out on the next read).
+  const pickedIds = items.filter((d) => picked.has(d.id)).map((d) => d.id);
+  const allPicked = items.length > 0 && pickedIds.length === items.length;
+  const togglePick = (id: string) =>
+    setPicked((cur) => {
+      const next = new Set(cur);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  const stop = {
+    onClick: (e: MouseEvent) => e.stopPropagation(),
+    onAuxClick: (e: MouseEvent) => e.stopPropagation(),
+    onMouseDown: (e: MouseEvent) => e.stopPropagation(),
+  };
 
   return (
     <AppShell active="Incoming Work Orders">
@@ -199,12 +234,70 @@ function DraftsList() {
             : 'Could not load the intake drafts.'}
         </p>
       )}
+      {!drafts.isError && mayDiscard && pickedIds.length > 0 && (
+        <div className="intake-bulkbar" role="region" aria-label="Selected drafts">
+          <span>
+            <strong>{pickedIds.length}</strong> draft{pickedIds.length === 1 ? '' : 's'} selected
+          </span>
+          {confirmBulk ? (
+            <span className="intake-row-confirm">
+              <span className="intake-dim">
+                Discard {pickedIds.length} draft{pickedIds.length === 1 ? '' : 's'}?
+              </span>
+              <button
+                type="button"
+                className="btn btn-sm btn-danger"
+                onClick={() => bulkDiscard.mutate(pickedIds)}
+                disabled={bulkDiscard.isPending}
+              >
+                Yes, discard
+              </button>
+              <button type="button" className="btn btn-sm" onClick={() => setConfirmBulk(false)} disabled={bulkDiscard.isPending}>
+                Keep
+              </button>
+            </span>
+          ) : (
+            <button type="button" className="btn btn-sm btn-danger" onClick={() => setConfirmBulk(true)}>
+              <Icon name="trash" size={14} />
+              Discard selected
+            </button>
+          )}
+          <button
+            type="button"
+            className="btn btn-sm btn-ghost"
+            onClick={() => {
+              setPicked(new Set());
+              setConfirmBulk(false);
+            }}
+            disabled={bulkDiscard.isPending}
+          >
+            Clear selection
+          </button>
+        </div>
+      )}
       {!drafts.isError && (
         <div className="card intake-list">
           <div className="intake-tbl">
             <table className="ct">
               <thead>
                 <tr>
+                  {mayDiscard && (
+                    <th className="intake-pick">
+                      <input
+                        type="checkbox"
+                        aria-label="Select every draft"
+                        checked={allPicked}
+                        ref={(el) => {
+                          if (el) el.indeterminate = pickedIds.length > 0 && !allPicked;
+                        }}
+                        disabled={items.length === 0}
+                        onChange={() => {
+                          setConfirmBulk(false);
+                          setPicked(allPicked ? new Set() : new Set(items.map((d) => d.id)));
+                        }}
+                      />
+                    </th>
+                  )}
                   <th>WO#</th>
                   <th>Client · Store</th>
                   <th>Trade</th>
@@ -227,9 +320,22 @@ function DraftsList() {
                   return (
                     <tr
                       key={d.id}
-                      className="is-link"
+                      className={picked.has(d.id) ? 'is-link is-picked' : 'is-link'}
                       {...linkTo(`/incoming/drafts/${encodeURIComponent(d.id)}`)}
                     >
+                      {mayDiscard && (
+                        <td className="intake-pick" {...stop}>
+                          <input
+                            type="checkbox"
+                            aria-label={`Select draft ${d.wo_number?.trim() || ''}`.trim()}
+                            checked={picked.has(d.id)}
+                            onChange={() => {
+                              setConfirmBulk(false);
+                              togglePick(d.id);
+                            }}
+                          />
+                        </td>
+                      )}
                       <td className="mono">{d.wo_number?.trim() || <span className="intake-dim">No WO# yet</span>}</td>
                       <td>
                         {str(d.fields['Client']) || DASH}

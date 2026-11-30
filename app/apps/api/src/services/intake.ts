@@ -298,6 +298,29 @@ export async function discardIntakeDraft(id: string, actor: ActingPrincipal): Pr
   return updated;
 }
 
+/** Bulk discard (Elise, 2026-11-30): the Drafts list's ticked rows. Each
+    draft goes through discardIntakeDraft, so each is checked and logged
+    `intake_draft_discarded` on its own; one already submitted or gone is
+    reported as skipped instead of failing the rest. */
+export async function discardIntakeDrafts(
+  ids: string[],
+  actor: ActingPrincipal,
+): Promise<{ discarded: string[]; skipped: { id: string; reason: string }[] }> {
+  requireIntakeEdit(actor);
+  const discarded: string[] = [];
+  const skipped: { id: string; reason: string }[] = [];
+  for (const id of [...new Set(ids)]) {
+    try {
+      await discardIntakeDraft(id, actor);
+      discarded.push(id);
+    } catch (err) {
+      if (err instanceof ApiError) skipped.push({ id, reason: err.message });
+      else throw err;
+    }
+  }
+  return { discarded, skipped };
+}
+
 // ── Submit: the draft becomes a work order ───────────────────────────────────
 
 /** First meaningful line of the description, the way the seed and the

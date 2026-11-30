@@ -98,4 +98,5 @@ Two tabs: **To accept** (needs \`approvals/intake\` view), with the **Unassigned
 - Reject one: **Reject**, type the reason, **Reject with note**.
 - Give an unassigned work order a dispatcher: in the **Unassigned** list under the To accept queue (every live work order whose Assignee is empty, oldest first) click **Assign**, pick the dispatcher under **Assign to**, click **Assign**. Needs edit on the Assignee field (the dispatcher tiers are view-only on it).
 - Draft a new work order: on **Drafts** click **New draft** (needs \`intake\` create), or click **Save as draft** on **Add work order** to keep what is typed there (the site, asset and files are not kept; closing the form with ✕, a page refresh or Back keeps it as a draft too — only **Cancel** throws it away); fill the fields and the **Assignee**, **Save draft** to keep it, and when it shows **Ready to submit** click **Submit & assign** (needs \`intake\` edit). That creates the work order already assigned.
-- **Discard**, then **Yes, discard**, removes a draft.`;
+- **Discard**, then **Yes, discard**, removes a draft.
+- To remove several: tick them in the Drafts list (the box in the header ticks them all), **Discard selected**, then **Yes, discard**.`;
