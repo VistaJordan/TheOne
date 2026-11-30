@@ -2244,6 +2244,48 @@ work order and marks it dirty. Audit: `clickup_monitor_settings_updated`,
 `clickup_task_resent`. Gate `admin/integrations` view / edit. Ecotrak gets the
 same later.
 
+**Work orders by email** (migration 0171, Elise 2026-11-30;
+`packages/shared/src/emailIntake.ts` pure, `lib/gmailApi.ts`, `lib/emailPdf.ts`,
+`services/emailIntake.ts`, `pages/admin/EmailIntakePanel.tsx`,
+`tests/email-intake.test.ts`). What the n8n "Entramos" workflows did for
+ClickUp, into Incoming Work Orders. Five sources, each its own integration key
+(`email_intake_7eleven|servicechannel|openwrench|trulieve|corrigo`, group
+"Work orders by email", `default_on: false`) with the n8n rules kept
+(`EMAIL_INTAKE`): 7-Eleven reads 7-eleven@ with no label (only mail after the
+switch went on, `integrationOnSince`; WO Created added and marked read); the
+other four read contact@ mail carrying **Entramos**, take it off, and add
+**Done** (made or already there) or **Error**, plus INBOX. Labels are found by
+n8n's ids, else by name. The parsers are ports of the n8n code nodes — change
+one there and in the test together; the client tables
+(`SERVICECHANNEL_CLIENTS`, `OPENWRENCH_CLIENTS`, `CORRIGO_CLIENTS`) list our
+record names, matched by `resolveIntakeClient` (exact, punctuation-free, then
+the ClickUp alias). An email naming a client with no active record is NOT
+filed (Error, reason on the panel). **Mailboxes:** Connect mailbox is Google
+OAuth as the mailbox (`GMAIL_OAUTH_CLIENT_ID` / `GMAIL_OAUTH_CLIENT_SECRET`,
+the "OBI" Cloud project, Internal; scope `gmail.modify`; redirect
+`/api/integrations/gmail/callback`, an ordinary signed-in route, registered in
+Google for each web address); the refresh token is sealed in `gmail_mailbox`
+(AES-GCM, key from the client secret: rotate the secret = reconnect). No send,
+draft or delete call exists (the test pins it). **The run:** minute cron
+`/api/webhooks/email-intake-run` (CRON_SECRET, allowlisted; dev timer in
+`index.ts`), a 5-minute lease per source (`email_intake_setting`), 10 emails a
+source a run, each email once (`email_intake_message`, unique mailbox + Gmail
+id; a failed one still in the queue is retried after 10 minutes; Retry on the
+panel forgets it and puts Entramos back). **The write** (not `createWorkOrder`:
+the form's required fields do not apply): WO # = Client WO # = the client's
+number (a number already on file = "Already in OBI", Done), Comp SFM, the
+fields the email gives (`intakeBag`; Corrigo's On-Site By is Due Date AND SLA
+Due Date; 7-Eleven's incident is Portal ID), each checked like the editor
+(`validateBagValues` one at a time: a value that does not fit is left out with
+a note), the account team and portal type filled, status Open, signed "Email
+intake", `created` with `source: 'email'`, then the create rules, the
+SharePoint folder, the email as a "From client" pdf approved as it lands
+(Trulieve's own pdf too), and `raiseAcceptanceTasks(…, 'email')`
+(`ACCEPTANCE_SOURCE_LABEL.email`). Audit: `gmail_mailbox_connected|
+disconnected`, `email_intake_mailbox_set`, `email_intake_retried` (entity
+`integration`). Turn off the n8n flow the day its source goes on: both read the
+same label.
+
 **Address suggestions from Google Maps** (migration 0140, Elise 2026-11-15;
 `packages/shared/src/addressSuggest.ts` pure, `lib/googlePlaces.ts`,
 `services/addressSuggest.ts`, `routes/address.ts`,
@@ -2327,9 +2369,10 @@ rule, IMPERSONATION_READ_ONLY and its allow / deny lists, was replaced on
 2026-10-20 by migration 0088: viewing as can write and the audit row names
 the real person — see "Viewing as writes" below.) **DEMO_MODE guards**
 (`config.ts`, `services/auth.ts`, `routes/auth.ts`, migration 0082): the API
-refuses to boot while `DEMO_MODE=true` if any of the 16 credentials in
+refuses to boot while `DEMO_MODE=true` if any of the 17 credentials in
 `DEMO_MODE_SECRET_VARS` is set (`demoModeConflict`, pure; `SALES_TAX_API_KEY`
-is the fourteenth, `GOOGLE_MAPS_API_KEY` (0132) the fifteenth, `GOOGLE_AUTH_CLIENT_SECRET` (Sign in with Google) the sixteenth). `CRON_SECRET` is left out on purpose: it authenticates
+is the fourteenth, `GOOGLE_MAPS_API_KEY` (0132) the fifteenth, `GOOGLE_AUTH_CLIENT_SECRET` (Sign in with Google) the sixteenth,
+`GMAIL_OAUTH_CLIENT_SECRET` (0171) the seventeenth). `CRON_SECRET` is left out on purpose: it authenticates
 Vercel's cron to us, reaches nothing outside, and is inert in the demo, where
 every cron route answers 403 before it reads it. The list is not exhaustive
 by construction: `DATABASE_URL` (`user:pass@host`, no credential suffix) is

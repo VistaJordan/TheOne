@@ -11,8 +11,9 @@
  */
 
 import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { INTEGRATION_GROUPS, INTEGRATION_GROUP_LABELS, adminPermKey, integrationState } from '@theone/shared';
+import { EMAIL_INTAKE_BY_INTEGRATION, INTEGRATION_GROUPS, INTEGRATION_GROUP_LABELS, adminPermKey, integrationState } from '@theone/shared';
 import type { IntegrationStatus, IntegrationsResponse } from '@theone/shared';
 import { getIntegrations, setIntegrationEnabled } from '../../api/client';
 import { useAuth } from '../../auth/AuthProvider';
@@ -22,6 +23,7 @@ import { AdminShell } from './AdminShell';
 import { ClickUpPanel } from './ClickUpPanel';
 import { GoogleMapsPanel } from './GoogleMapsPanel';
 import { EcotrakPanel } from './EcotrakPanel';
+import { EmailIntakePanel } from './EmailIntakePanel';
 
 const KEY = ['admin', 'integrations'];
 
@@ -30,6 +32,16 @@ export function AdminIntegrationsPage() {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: KEY, queryFn: getIntegrations, retry: false });
   const [error, setError] = useState<string | null>(null);
+  // 0171 · back from Google's sign-in (Connect mailbox): say how it went.
+  const [params, setParams] = useSearchParams();
+  const connected = params.get('mailbox');
+  const connectError = params.get('mailbox_error');
+  const clearConnect = () => {
+    const next = new URLSearchParams(params);
+    next.delete('mailbox');
+    next.delete('mailbox_error');
+    setParams(next, { replace: true });
+  };
   const canEdit = can(adminPermKey('integrations'), 'edit') && q.data?.can.edit !== false;
 
   const flip = useMutation({
@@ -65,6 +77,15 @@ export function AdminIntegrationsPage() {
       {error && (
         <div className="callout intg-err" role="alert">
           <Icon name="alert-circle" size={14} /> {error}
+        </div>
+      )}
+      {(connected || connectError) && (
+        <div className={`callout${connectError ? ' intg-err' : ''}`} role={connectError ? 'alert' : 'status'}>
+          <Icon name={connectError ? 'alert-circle' : 'check-circle'} size={14} />{' '}
+          {connectError ? `The mailbox was not connected: ${connectError}` : `${connected} is connected. OBI can now read and label its email.`}{' '}
+          <button type="button" className="btn btn-sm is-ghost" onClick={clearConnect}>
+            Dismiss
+          </button>
         </div>
       )}
       {q.isError && !q.data && (
@@ -158,6 +179,11 @@ function IntegrationRow({ it, canEdit, busy, onFlip }: { it: IntegrationStatus; 
       {it.key === 'clickup' && (
         <div className="intg-extra">
           <ClickUpPanel canEdit={canEdit} />
+        </div>
+      )}
+      {EMAIL_INTAKE_BY_INTEGRATION[it.key] && (
+        <div className="intg-extra">
+          <EmailIntakePanel source={EMAIL_INTAKE_BY_INTEGRATION[it.key]!} canEdit={canEdit} enabled={it.enabled} />
         </div>
       )}
       {it.key === 'google_maps' && it.configured && (

@@ -19,6 +19,7 @@
 
 import {
   CLIENT_MESSAGE_INTEGRATION,
+  EMAIL_INTAKE_BY_INTEGRATION,
   GOOGLE_USAGE_KINDS,
   INTEGRATIONS,
   INTEGRATIONS_PERM_KEY,
@@ -227,6 +228,16 @@ async function configuredOf(key: IntegrationKey): Promise<Configured> {
         month = emptyGoogleUsage(); // before 0140
       }
       return { configured: true, note: `Key set · ${googleUsageSentence(month)}` };
+    }
+    // 0171 · Email intake: the OAuth client and the source's mailbox. Imported
+    // late: the intake service imports this file.
+    case 'email_intake_7eleven':
+    case 'email_intake_servicechannel':
+    case 'email_intake_openwrench':
+    case 'email_intake_trulieve':
+    case 'email_intake_corrigo': {
+      const { emailIntakeConfigured } = await import('./emailIntake.js');
+      return emailIntakeConfigured(EMAIL_INTAKE_BY_INTEGRATION[key]!);
     }
     case 'entra':
       return config.entra

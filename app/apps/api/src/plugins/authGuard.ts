@@ -65,6 +65,9 @@ const PUBLIC_PATHS = new Set([
   // 0114: Ecotrak's own webhook calls; the route checks the key in the URL
   // (hashed in ecotrak_webhook) and only ever reads Ecotrak back.
   '/api/webhooks/ecotrak',
+  // 0171: the once-a-minute cron that reads the email-intake mailboxes
+  // (CRON_SECRET).
+  '/api/webhooks/email-intake-run',
 ]);
 
 // 0055: a client's read-only tracker link. Exactly a 32-character share token

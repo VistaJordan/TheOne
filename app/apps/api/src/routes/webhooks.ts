@@ -142,6 +142,22 @@ export default async function webhookRoutes(app: FastifyInstance): Promise<void>
     const { runEcotrakCron } = await import('../services/ecotrakAdmin.js');
     return { ok: true, ...(await runEcotrakCron()) };
   };
+  // 0171 · Email intake: Vercel's cron calls it every minute (same
+  // CRON_SECRET). Each source whose switch is off answers at once without
+  // contacting Gmail.
+  const emailIntakeRun = async (req: { headers: Record<string, unknown> }) => {
+    if (config.demoMode) throw new ApiError('FORBIDDEN', 'Webhooks are disabled in the public demo.');
+    const outcome = checkWebhookSecret(presentedSecret(req.headers), config.cronSecret);
+    if (outcome === 'unconfigured') {
+      throw new ApiError('FORBIDDEN', 'The cron is not configured (CRON_SECRET is unset).');
+    }
+    if (outcome !== 'ok') throw new ApiError('UNAUTHORIZED', 'Cron secret missing or invalid');
+    const { runEmailIntake } = await import('../services/emailIntake.js');
+    return { ok: true, sources: await runEmailIntake('cron') };
+  };
+  app.get('/webhooks/email-intake-run', async (req) => emailIntakeRun(req));
+  app.post('/webhooks/email-intake-run', async (req) => emailIntakeRun(req));
+
   app.get('/webhooks/ecotrak-sync', async (req) => ecotrakRun(req));
   app.post('/webhooks/ecotrak-sync', async (req) => ecotrakRun(req));
 

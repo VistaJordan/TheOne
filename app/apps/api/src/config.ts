@@ -69,6 +69,9 @@ export const DEMO_MODE_SECRET_VARS = [
   'GOOGLE_MAPS_API_KEY',
   // The Google sign-in client secret auth/google.ts presents (2026-11-30).
   'GOOGLE_AUTH_CLIENT_SECRET',
+  // 0171 · the Google OAuth client the email intake's Connect mailbox uses;
+  // it also derives the key the stored mailbox tokens are encrypted with.
+  'GMAIL_OAUTH_CLIENT_SECRET',
 ] as const;
 
 /** The first real credential set while DEMO_MODE is on, or null. Pure — it
@@ -184,6 +187,9 @@ export interface Config {
   /** 0054: the Claude API key that drafts a quote from a call transcript.
       Unset = the draft page says AI drafting is not configured. Never logged. */
   anthropicApiKey: string | null;
+  /** 0171 · the Google OAuth web client behind Admin › Integrations ›
+      Connect mailbox (email intake). Both set, or null. Never logged. */
+  gmailOAuth: { clientId: string; clientSecret: string } | null;
   /** 0054: the Claude model that drafts quotes (QUOTE_AI_MODEL). Default
       Claude Haiku 4.5, the cheapest current model (Elise, 2026-10-13). */
   quoteAiModel: string;
@@ -380,6 +386,11 @@ function build(): Config {
     quoFromNumber: str('QUO_FROM_NUMBER') ?? null,
     quoApiBase: (str('QUO_API_BASE') ?? 'https://api.quo.com/v1').replace(/\/+$/, ''),
     anthropicApiKey: str('ANTHROPIC_API_KEY') ?? null,
+    gmailOAuth: (() => {
+      const clientId = str('GMAIL_OAUTH_CLIENT_ID');
+      const clientSecret = str('GMAIL_OAUTH_CLIENT_SECRET');
+      return clientId && clientSecret ? { clientId, clientSecret } : null;
+    })(),
     quoteAiModel: str('QUOTE_AI_MODEL') ?? 'claude-haiku-4-5',
     assistant: buildAssistant(),
     mail: buildMail(entra, demoMode),

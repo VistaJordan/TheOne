@@ -30,6 +30,23 @@ import {
   saveClickUpMonitorSettings,
   sendClickUpMonitorTest,
 } from '../services/clickupMonitor.js';
+import {
+  checkSourceNow,
+  disconnectMailbox,
+  emailIntakeOverview,
+  finishGmailConnect,
+  parseSource,
+  retryIntakeMessage,
+  setSourceMailbox,
+  startGmailConnect,
+} from '../services/emailIntake.js';
+// 0171 · Email intake.
+const sourceParams = z.object({ source: z.string().min(1).max(40) });
+const intakeMessageParams = z.object({ source: z.string().min(1).max(40), id: z.string().uuid() });
+const connectBody = z.object({ origin: z.string().min(1).max(300), mailbox: z.string().max(320).nullable().optional() }).strict();
+const mailboxBody = z.object({ mailbox: z.string().max(320).nullable() }).strict();
+const mailboxParams = z.object({ email: z.string().min(3).max(320) });
+const callbackQuery = z.object({ code: z.string().max(2000).optional(), state: z.string().max(2000).optional(), error: z.string().max(200).optional() }).passthrough();
 // 0164 · the ClickUp sync monitor.
 const monitorQuery = z.object({ state: z.string().max(20).optional(), q: z.string().max(100).optional() });
 const monitorSettingsBody = z
@@ -109,6 +126,42 @@ export default async function adminIntegrationRoutes(app: FastifyInstance): Prom
   app.post('/admin/integrations/clickup/monitor/resend/:taskId', async (req) =>
     resendClickUpTask(realUser(req), parse(taskParams, req.params).taskId, parse(monitorQuery, req.query)),
   );
+  // 0171 · Email intake: one panel per source, the mailboxes it reads.
+  //   GET  /admin/integrations/email-intake/:source            the panel
+  //   PUT  /admin/integrations/email-intake/:source/mailbox    { mailbox }
+  //   POST /admin/integrations/email-intake/:source/check      read it now
+  //   POST /admin/integrations/email-intake/:source/retry/:id  read that email again
+  //   POST /admin/integrations/gmail/connect                    { origin, mailbox } → Google's sign-in link
+  //   DELETE /admin/integrations/gmail/mailboxes/:email
+  //   GET  /integrations/gmail/callback                         Google sends the person back here
+  // Connecting and disconnecting are the person signed in, never while viewing as.
+  app.get('/admin/integrations/email-intake/:source', async (req) => emailIntakeOverview(realUser(req), parseSource(parse(sourceParams, req.params).source)));
+  app.put('/admin/integrations/email-intake/:source/mailbox', async (req) =>
+    setSourceMailbox(realUser(req), parseSource(parse(sourceParams, req.params).source), parse(mailboxBody, req.body).mailbox),
+  );
+  app.post('/admin/integrations/email-intake/:source/check', async (req) => checkSourceNow(realUser(req), parseSource(parse(sourceParams, req.params).source)));
+  app.post('/admin/integrations/email-intake/:source/retry/:id', async (req) => {
+    const p = parse(intakeMessageParams, req.params);
+    return retryIntakeMessage(realUser(req), parseSource(p.source), p.id);
+  });
+  app.post('/admin/integrations/gmail/connect', async (req) => {
+    if (!req.auth) throw new ApiError('UNAUTHORIZED', 'Sign in to continue');
+    if (req.auth.isImpersonating) throw new ApiError('FORBIDDEN', 'Stop viewing as someone else to connect a mailbox');
+    const b = parse(connectBody, req.body);
+    const host = String(req.headers['x-forwarded-host'] ?? req.headers.host ?? '').split(',')[0].trim() || null;
+    return startGmailConnect(req.auth.user, { origin: b.origin, mailbox: b.mailbox ?? null, host });
+  });
+  app.delete('/admin/integrations/gmail/mailboxes/:email', async (req) => {
+    if (!req.auth) throw new ApiError('UNAUTHORIZED', 'Sign in to continue');
+    if (req.auth.isImpersonating) throw new ApiError('FORBIDDEN', 'Stop viewing as someone else to disconnect a mailbox');
+    return { mailboxes: await disconnectMailbox(req.auth.user, parse(mailboxParams, req.params).email) };
+  });
+  app.get('/integrations/gmail/callback', async (req, reply) => {
+    if (!req.auth) throw new ApiError('UNAUTHORIZED', 'Sign in to continue');
+    const to = await finishGmailConnect(req.auth.user, parse(callbackQuery, req.query));
+    return reply.redirect(to);
+  });
+
   app.post('/admin/integrations/clickup/retry/:taskId', async (req) =>
     retryClickUpTask(realUser(req), parse(taskParams, req.params).taskId),
   );

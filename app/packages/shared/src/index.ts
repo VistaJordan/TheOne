@@ -1733,12 +1733,13 @@ export const APPROVAL_TASK_LABEL: Record<ApprovalTaskType, string> = {
  * (7.1.2). The task is cancelled on its own once somebody assigns or cancels
  * the work order by hand.
  */
-export type AcceptanceSource = 'ecotrak' | 'import' | 'manual';
+export type AcceptanceSource = 'ecotrak' | 'import' | 'manual' | 'email';
 
 export const ACCEPTANCE_SOURCE_LABEL: Record<AcceptanceSource, string> = {
   ecotrak: 'Ecotrak',
   import: 'CSV import',
   manual: 'Created by hand',
+  email: 'Email',
 };
 
 /** Where a rejected work order lands (rule 7.1.2). Looked up by name. */
@@ -2386,6 +2387,7 @@ export * from './assigneeAvailability';
 
 // 0074: Admin › Integrations — every connector, each with one switch.
 export * from './integrations';
+export * from './emailIntake';
 // 0075 · Admin › Documentation: the living BRD, SOP and lifecycle registry.
 export * from './docs';
 // Advisory lock keys: the one registry, so no two purposes can ever share an int4.
