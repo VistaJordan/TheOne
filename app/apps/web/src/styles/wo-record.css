@@ -224,7 +224,7 @@ button.rec-pdf-item:disabled { opacity: 0.5; cursor: default; }
 .rec-pdf-item.is-danger b { color: var(--danger); }
 
 /* The ETA card on CICO lines up with the CICO card under it (.card-cico). */
-.rec-eta { max-width: 960px; }
+.rec-eta { max-width: none; }
 /* The Timelog cards merged onto CICO keep the same width. */
-.cico-timelog { max-width: 960px; margin-top: 14px; }
+.cico-timelog { margin-top: 14px; }
 
