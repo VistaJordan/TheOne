@@ -222,3 +222,45 @@ export function parseListId(raw: string): string | null {
   if (l) return l[1];
   return null;
 }
+
+// ── Comments and attachments (0166, Elise 2026-11-30) ───────────────────────
+// A parts request is announced on the task: its screenshot goes up as a task
+// attachment, then a comment with the request's lines (and the file's link).
+
+export interface CuAttachment {
+  id: string;
+  url: string;
+  title?: string;
+}
+
+/** POST /task/{id}/attachment — multipart, field "attachment". */
+export async function uploadTaskAttachment(taskId: string, fileName: string, bytes: Buffer, contentType: string): Promise<CuAttachment> {
+  const token = clickUpToken();
+  if (!token) throw new ClickUpError('CLICKUP_API_TOKEN is not set on the server', 0, 'NO_TOKEN');
+  callCounter.n++;
+  const form = new FormData();
+  form.append('attachment', new Blob([new Uint8Array(bytes)], { type: contentType }), fileName);
+  const res = await fetch(`${BASE}/task/${encodeURIComponent(taskId)}/attachment`, {
+    method: 'POST',
+    headers: { Authorization: token },
+    body: form,
+    signal: AbortSignal.timeout(45_000),
+  });
+  if (res.status === 429) throw new ClickUpRateLimited('ClickUp rate limit reached; the rest goes on the next run');
+  const text = await res.text();
+  let json: unknown = null;
+  try {
+    json = text ? JSON.parse(text) : null;
+  } catch {
+    /* not JSON */
+  }
+  if (!res.ok) {
+    const j = (json ?? {}) as { err?: string; ECODE?: string };
+    throw new ClickUpError(`ClickUp ${res.status}: ${j.err ?? (text.slice(0, 200) || res.statusText)}`, res.status, j.ECODE ?? null);
+  }
+  return json as CuAttachment;
+}
+
+/** POST /task/{id}/comment — plain text; ClickUp answers the comment's id. */
+export const postTaskComment = (taskId: string, text: string) =>
+  call<{ id: string | number }>('POST', `/task/${encodeURIComponent(taskId)}/comment`, { comment_text: text, notify_all: false });

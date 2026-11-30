@@ -38,6 +38,9 @@ export const COMPUTED_WO_COLUMNS = [
   // UAT round 1, Wave B (M13): Profit over Total Invoiced, the one money
   // figure every role sees. Not client-safe (#17).
   'margin_pct',
+  // 2026-11-30 (Elise) · who raised the work order (a person, or a system
+  // actor such as Ecotrak sync), from its `created` activity row. Internal.
+  'created_by',
 ] as const;
 export type ComputedWoColumn = (typeof COMPUTED_WO_COLUMNS)[number];
 

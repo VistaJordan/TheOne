@@ -66,6 +66,9 @@ export function ImportDialog({ fields, onClose }: ImportDialogProps) {
   const [rows, setRows] = useState<string[][]>([]);
   const [mapping, setMapping] = useState<Record<number, string>>({});
   const [mode, setMode] = useState<'upsert' | 'create'>('upsert');
+  // 2026-11-30 · make a SharePoint folder for each new work order (offered
+  // only while SharePoint files new work orders; the preview says so).
+  const [spFolders, setSpFolders] = useState(true);
   const [preview, setPreview] = useState<ImportResult | null>(null);
   /** The failure on screen: the sentence and, for a refusal that names rows
       (IMPORT_SCOPE / IMPORT_STATUS_PERMISSION), the WO numbers it named. */
@@ -113,7 +116,7 @@ export function ImportDialog({ fields, onClose }: ImportDialogProps) {
 
   const run = useMutation({
     mutationFn: (dry: boolean) =>
-      importWorkOrders({ rows: buildRows(), mode, dry_run: dry }),
+      importWorkOrders({ rows: buildRows(), mode, dry_run: dry, sharepoint_folders: spFolders }),
     onError: (e: Error) => setError({ message: e.message || 'The import failed', rows: importRefusalRows(e) }),
   });
 
@@ -285,6 +288,24 @@ export function ImportDialog({ fields, onClose }: ImportDialogProps) {
                 <p className="import-hint">
                   Rows with errors are left out; the rest still import.
                 </p>
+              )}
+              {preview.sharepoint_folders_offered && preview.created > 0 && (
+                <label className="check-row import-sp">
+                  <input
+                    type="checkbox"
+                    checked={spFolders}
+                    disabled={committed || run.isPending}
+                    onChange={(e) => setSpFolders(e.target.checked)}
+                  />
+                  <span>
+                    Create SharePoint folders
+                    <small>
+                      {spFolders
+                        ? `Each of the ${preview.created.toLocaleString()} new work order(s) gets its folder in SharePoint.`
+                        : 'No folder is made for these work orders. “Create folder now” on a work order still makes one.'}
+                    </small>
+                  </span>
+                </label>
               )}
             </section>
           )}

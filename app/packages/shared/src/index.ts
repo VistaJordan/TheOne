@@ -305,6 +305,10 @@ export interface ImportResult {
   skipped: number;
   errored: number;
   rows: ImportRowResult[];
+  /** 2026-11-30 · SharePoint files new work orders in folders (the
+      Integrations switch and Settings › SharePoint folders › a folder per new
+      work order are both on), so the dialog offers the choice for this file. */
+  sharepoint_folders_offered?: boolean;
 }
 
 // ── Automations (the rules engine) ───────────────────────────────────────────
@@ -446,6 +450,9 @@ export interface WorkOrderDetail {
   /** UAT Wave C (M9): every phase the work order has been in (its status
       history plus now). The phase bar ticks only these. Absent = unknown. */
   phases_visited?: Phase[];
+  /** 2026-11-30 · who raised it (a person or a system actor) and how, read
+      from its `created` activity row. */
+  created_by?: import('./createdBy').WoCreatedBy | null;
 }
 
 // ── Money (S2) ───────────────────────────────────────────────────────────────
@@ -2310,6 +2317,7 @@ export * from './ecotrakInbound';
 // Rules 11.2.1 / 11.2.2: the Quoting & Parts gate (vocabulary + "filled").
 export * from './statusGates';
 export * from './popRequest';
+export * from './createdBy';
 export * from './intakeGate';
 export * from './intakeDrafts';
 export * from './visitStatus';

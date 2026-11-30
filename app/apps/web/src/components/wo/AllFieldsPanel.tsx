@@ -32,6 +32,8 @@ import {
   SYSTEM_MONEY_KEYS,
   VISIT_HIDDEN_KEYS,
   VISIT_OWNED_KEYS,
+  createdByText,
+  createdSourceLabel,
   fieldPermKey,
   isViewLevelField,
   type ActivityEntry,
@@ -440,6 +442,10 @@ export function AllFieldsPanel({ wo, detailKey }: AllFieldsPanelProps) {
     );
   };
 
+  // 2026-11-30 · Created by is not a bag field: it is read off the work
+  // order's own `created` row, so it heads the list as its own card.
+  const showCreated = needle === '' || 'created by'.includes(needle) || 'how it was created'.includes(needle);
+
   if (catalogue.isLoading) {
     return <div className="tab-empty"><span>Loading the field catalogue…</span></div>;
   }
@@ -484,6 +490,7 @@ export function AllFieldsPanel({ wo, detailKey }: AllFieldsPanelProps) {
 
       {pref.mode === 'default' ? (
         <div className="afp-sections">
+          {showCreated && <CreatedByCard wo={wo} />}
           {shownSections.map((s) => (
             // The CICO section IS the visit log — the same card as the CICO
             // tab, so the two can never drift. A search narrows it back to
@@ -506,14 +513,52 @@ export function AllFieldsPanel({ wo, detailKey }: AllFieldsPanelProps) {
           )}
         </div>
       ) : (
+        <>
+        {showCreated && <CreatedByCard wo={wo} />}
         <dl className="card fieldlist afp afp-flat">
           {shown.map((f, i) => renderRow(f, i))}
           {shown.length === 0 && (
             <p className="afp-none">No field matches “{q}”.</p>
           )}
         </dl>
+        </>
       )}
     </>
+  );
+}
+
+// ── Created by ───────────────────────────────────────────────────────────────
+
+function CreatedByCard({ wo }: { wo: WorkOrderDetailV2 }) {
+  const c = wo.created_by ?? null;
+  const how = createdSourceLabel(c?.source);
+  return (
+    <section className="card afp-sect afp-created">
+      <h3 className="afp-sect-title">
+        <Icon name="user" size={14} />
+        How it was created
+      </h3>
+      <dl className="fieldlist afp">
+        <div className="fieldrow afp-row">
+          <dt>Created by</dt>
+          <dd>
+            <span className="afp-val">{createdByText(c)}</span>
+          </dd>
+        </div>
+        <div className="fieldrow afp-row">
+          <dt>Created through</dt>
+          <dd>
+            <span className="afp-val">{how ?? DASH}</span>
+          </dd>
+        </div>
+        <div className="fieldrow afp-row">
+          <dt>Created on</dt>
+          <dd>
+            <span className="afp-val">{c?.at ? feedTime(c.at) : DASH}</span>
+          </dd>
+        </div>
+      </dl>
+    </section>
   );
 }
 

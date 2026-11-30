@@ -193,6 +193,8 @@ const importBodySchema = z.object({
   rows: z.array(z.record(z.string(), z.string().nullable())).min(1).max(IMPORT_CAP),
   mode: z.enum(['create', 'upsert']).default('upsert'),
   dry_run: z.boolean().default(false),
+  /** 2026-11-30 · false = make no SharePoint folder for the rows it creates. */
+  sharepoint_folders: z.boolean().optional(),
 });
 
 // 0041 · "Add work order". The bag is whatever the configured form offered;
@@ -460,7 +462,7 @@ export default async function workOrdersRoutes(app: FastifyInstance): Promise<vo
   app.post('/work-orders/import', async (req) => {
     const { p, allow } = acting(req);
     requirePerm(p, 'work_orders', 'create', 'You cannot import work orders');
-    const { rows, mode, dry_run } = parse(importBodySchema, req.body);
+    const { rows, mode, dry_run, sharepoint_folders } = parse(importBodySchema, req.body);
     // Upserting rewrites fields on existing rows: gate every column the file
     // carries, exactly as the bulk editor would.
     const keys = new Set<string>();
@@ -469,7 +471,7 @@ export default async function workOrdersRoutes(app: FastifyInstance): Promise<vo
     // The principal goes down whole (D7): the service refuses a file that
     // touches work orders outside their scope, or carries a status cell
     // without `work_orders/status` edit — the same two gates bulk edit runs.
-    return importWorkOrders(rows, { mode, dry_run }, p);
+    return importWorkOrders(rows, { mode, dry_run, sharepoint_folders }, p);
   });
 
   // ── Raising one by hand (0041) ─────────────────────────────────────────────

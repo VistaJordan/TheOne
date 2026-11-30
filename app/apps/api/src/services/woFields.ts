@@ -131,6 +131,14 @@ const LAST_SENT_TO_CLIENT_SQL = `(SELECT (max(a.created_at) AT TIME ZONE 'Americ
 const LAST_CLIENT_MESSAGE_AT_SQL = `(SELECT (max(c.created_at) AT TIME ZONE 'America/Chicago')::date FROM comment c
     WHERE c.task_id = t.id AND c.client_visible)`;
 
+/** 2026-11-30 · who raised the work order: the signer of its `created` row,
+    "(automation)" after a service principal's name (Ecotrak sync, Planned
+    maintenance, a rule). NULL for a row loaded before the log existed. */
+const CREATED_BY_SQL = `(SELECT CASE WHEN p.kind = 'service' THEN p.display_name || ' (automation)' ELSE p.display_name END
+    FROM activity_log a JOIN principal p ON p.id = a.actor_principal_id
+    WHERE a.entity_type = 'task' AND a.entity_id = t.id::text AND a.action = 'created'
+    ORDER BY a.id LIMIT 1)`;
+
 const CORE_FIELDS: CoreField[] = [
   { key: 'wo_number',      label: 'WO #',           type: 'text',   group: 'Work order', sql: 't.wo_number',      sortable: true },
   { key: 'ext_name',       label: 'Client WO #',    type: 'text',   group: 'Work order', sql: 't.ext_name',       sortable: true },
@@ -160,6 +168,7 @@ const CORE_FIELDS: CoreField[] = [
   { key: 'last_sent_to_client',    label: 'Last sent to client',    type: 'date', group: 'Messages', sql: LAST_SENT_TO_CLIENT_SQL,    sortable: true,  computed: true },
   // 0084 (M13) · the money figure every role sees; Cost and Profit are hidden below TL.
   { key: 'margin_pct',     label: 'Margin %',       type: 'number', group: 'Money',      sql: MARGIN_PCT_SQL,     sortable: true, numeric: true, computed: true },
+  { key: 'created_by',     label: 'Created by',     type: 'text',   group: 'Work order', sql: CREATED_BY_SQL,     sortable: true, computed: true },
 ];
 
 const CORE_BY_KEY = new Map(CORE_FIELDS.map((f) => [f.key, f]));

@@ -2080,6 +2080,8 @@ export function importWorkOrders(input: {
   rows: Record<string, string | null>[];
   mode: 'create' | 'upsert';
   dry_run: boolean;
+  /** 2026-11-30 · false = no SharePoint folder for the rows it creates. */
+  sharepoint_folders?: boolean;
 }): Promise<ImportResult> {
   return request('/work-orders/import', { method: 'POST', body: JSON.stringify(input) });
 }

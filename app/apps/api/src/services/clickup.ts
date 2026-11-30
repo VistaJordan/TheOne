@@ -1325,6 +1325,15 @@ async function runOnce(reason: string): Promise<{ pushed: number; note: string }
       }
       if (note) break;
     }
+    // 0166 · the queued parts-request comments, for work orders whose task
+    // now exists (inside the same lease and call budget).
+    if (!note) {
+      const { sendQueuedComments } = await import('./clickupComments.js');
+      const c = await sendQueuedComments(() => callCounter.n < CALL_BUDGET && Date.now() - started < TIME_BUDGET_MS);
+      if (c.sent) note = `${c.sent} comment(s) sent`;
+      if (c.failed) note = [note, `${c.failed} comment(s) failed`].filter(Boolean).join(' · ');
+      if (c.stop) note = [note, c.stop].filter(Boolean).join(' · ');
+    }
   } finally {
     const summary = [`${done} pushed`, failed ? `${failed} failed` : '', note, `(${reason})`].filter(Boolean).join(' · ');
     await query(`UPDATE clickup_config SET lease_until = NULL, last_run_at = now(), last_run_note = $1 WHERE id = 1`, [summary]).catch(() => undefined);

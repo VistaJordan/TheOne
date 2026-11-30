@@ -203,8 +203,9 @@ describe('importWorkOrders takes the acting principal and refuses before anythin
 
 describe('the import route hands the principal down (W4-4)', () => {
   it('passes `p` from acting(req), not an id', () => {
-    expect(routeSrc).toMatch(/importWorkOrders\(rows, \{ mode, dry_run \}, p\)/);
-    expect(routeSrc).not.toMatch(/importWorkOrders\(rows, \{ mode, dry_run \}, actorIdFromRequest\(req\)\)/);
+    // 2026-11-30 · the options also carry `sharepoint_folders`.
+    expect(routeSrc).toMatch(/importWorkOrders\(rows, \{ mode, dry_run(, sharepoint_folders)? \}, p\)/);
+    expect(routeSrc).not.toMatch(/importWorkOrders\(rows, \{[^}]*\}, actorIdFromRequest\(req\)\)/);
   });
 });
 

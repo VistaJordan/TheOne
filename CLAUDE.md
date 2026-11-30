@@ -4409,6 +4409,46 @@ stored non-day as "not set" instead of failing the query; and `errors.ts` maps
 Postgres 22008 / 22007 to 400 for any route that does not check its dates
 first. Stored values are not rewritten.
 
+**Updates of 2026-11-30** (migration 0166, Elise; `tests/updates-2026-11-30.test.ts`).
+**Pinned work orders:** **Pin** / **Unpin** in the work-order header
+(`components/wo/PinWoButton.tsx`) keeps the work order as a tab along the
+bottom of every screen (`components/PinnedWoBar.tsx`, a row of the shell under
+the page, like a spreadsheet's sheet tabs): a click opens it on Overview, ×
+unpins, a tab drags to another place. The list is the real person's user_pref
+`wo.pins` (`lib/woPins.ts`, `{wo, label}`, at most 30), so it follows them to
+any machine. **Copy the reason:** `lib/copyReason.ts` (started in `main.tsx`)
+draws one floating **Copy** chip over the message under the pointer — any
+`role="alert"`, a `MessageLines` block, the error classes (`-err`, `-error`,
+`.err`, `.ferr`), `data-copy-reason`, or a disabled / `aria-disabled` control
+whose title explains why — and copies its text ("- " bullets kept). Plain DOM
+appended to `<body>`, so no screen was edited; a new error paragraph is
+covered if it uses one of those. **Created by:** the work order's `created`
+activity row read back as `WorkOrderDetail.created_by` (`createdByFor` in
+`workOrders.ts`: name, human / service, `after.source`, when), drawn as a
+**How it was created** card at the top of All fields, and the computed list
+column `created_by` (`CREATED_BY_SQL`, "(automation)" after a service
+principal; client-unsafe). Labels in shared `createdBy.ts`. **Quote text:**
+the option total reads **Total additional** ("Total additional — Option A"
+with several) and the summary no longer says where the total stands against
+the NTE. **SharePoint:** the import's preview says whether new work orders are
+filed (`ImportResult.sharepoint_folders_offered`) and the dialog offers
+**Create SharePoint folders** (on by default); off = each new row gets a
+`skipped` folder row (`skipWorkOrderFolders`), which the sweep never revisits
+and "Create folder now" still re-arms. A file is copied only for a work order
+created since the later of the copy-files switch and the Integrations switch,
+or one whose folder already exists (`filesStart` / `workOrderIsSharePoints`,
+the live path and the sweep). Uploads still wait for approval (1.3.1) before
+they are copied. **Parts request on ClickUp (0166):** `dispatchAutomations`
+calls `queuePopRequestComments` (`services/clickupComments.ts`): each POP
+request a save added or changed (`changedPopRequests` in shared
+`popRequest.ts`) queues one `clickup_comment` row (its ten lines,
+`popRequestCommentText`, and the screenshot's attachment ids from the line's
+"<name> (on the Drive tab)"), only while the ClickUp switch is on; the sync's
+`runOnce` sends the queue after its pushes, within its lease and budget, once
+the work order has its task: the screenshot goes up as a task attachment
+(`uploadTaskAttachment`), then the comment (`postTaskComment`) naming its
+link. Retries back off 1-2-5-15-60 min, six tries; a skipped link skips it.
+
 ## Verify
 
 ```
