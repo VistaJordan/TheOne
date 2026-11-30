@@ -57,7 +57,6 @@ import {
   getMembers,
   getTask,
   getTasksCreatedPage,
-  getTasksCreatedSince,
   parseListId,
   setField,
   updateTask,
@@ -758,48 +757,11 @@ class TaskGone extends Error {}
 
 // ── 0081 · finding a work order ClickUp already has ──────────────────────────
 
-/** The local copy of recent tasks is current for this run; false = it could
-    not be topped up, so creations wait rather than risk a duplicate. */
-let recentReady = false;
-
 class DedupeNotReady extends Error {}
 
 function ecotrakIdOf(task: CuTaskSummary): string | null {
   const f = (task.custom_fields ?? []).find((c) => bareName(c.name) === 'ecotrak id');
   return f && typeof f.value === 'string' ? f.value : f && typeof f.value === 'number' ? String(f.value) : null;
-}
-
-/** Top up the copy of tasks created in the window: since the last top-up
-    (with five minutes of overlap), or the whole window the first time. */
-async function refreshRecent(cfg: ConfigRow): Promise<void> {
-  recentReady = false;
-  if (cfg.dedupe_days <= 0) {
-    recentReady = true;
-    return;
-  }
-  let teamId = cfg.team_id;
-  if (!teamId) {
-    teamId = (await getMembers()).teamId;
-    if (!teamId) return;
-    await query(`UPDATE clickup_config SET team_id = $1 WHERE id = 1`, [teamId]);
-  }
-  const windowStart = Date.now() - cfg.dedupe_days * 86_400_000;
-  const last = cfg.recent_synced_ms === null ? null : Number(cfg.recent_synced_ms);
-  const from = last && last > windowStart ? last - 5 * 60_000 : windowStart;
-  const startedAt = Date.now();
-  const tasks = await getTasksCreatedSince(teamId, cfg.space_id, from);
-  for (const k of tasks) {
-    await query(
-      `INSERT INTO clickup_recent_task (cu_task_id, name_key, ecotrak_key, url, created_ms, custom_key, custom_id) VALUES ($1, $2, $3, $4, $5, $6, $7)
-       ON CONFLICT (cu_task_id) DO UPDATE SET name_key = EXCLUDED.name_key, ecotrak_key = EXCLUDED.ecotrak_key, url = EXCLUDED.url,
-              custom_key = EXCLUDED.custom_key, custom_id = COALESCE(EXCLUDED.custom_id, clickup_recent_task.custom_id)`,
-      [k.id, idKey(k.name), idKey(ecotrakIdOf(k)), k.url ?? `https://app.clickup.com/t/${k.id}`, Number(k.date_created) || startedAt, idKey(k.custom_id), k.custom_id?.trim() || null],
-    );
-  }
-  // 0165 · not pruned any more: the same table is the copy of every task
-  // (refreshIndex) that work orders from before the switch are found in.
-  await query(`UPDATE clickup_config SET recent_synced_ms = $1 WHERE id = 1`, [startedAt]);
-  recentReady = true;
 }
 
 /** 0165 · the copy of every task in the space is current for this run. */
@@ -869,34 +831,18 @@ async function refreshIndex(cfg: ConfigRow, maxPages: number): Promise<void> {
   }
 }
 
-/** A task created in the window whose name or "Ecotrak ID" is this work
-    order's Client WO # or Ecotrak ID, and that no other work order holds. */
-async function findExisting(t: TaskRow, cfg: ConfigRow, legacy = false): Promise<{ id: string; url: string } | null> {
-  if (legacy) return findLegacyTask(t);
-  if (cfg.dedupe_days <= 0) return null;
-  if (!recentReady) throw new DedupeNotReady('Could not check ClickUp for this work order yet; it will be created on the next run');
-  const keys = [idKey(t.ext_name), idKey(t.fields?.['Ecotrak ID'])].filter((k): k is string => Boolean(k));
-  if (keys.length === 0) return null;
-  const r = await query<{ cu_task_id: string; url: string | null }>(
-    `SELECT r.cu_task_id, r.url FROM clickup_recent_task r
-      WHERE (r.name_key = ANY($1::text[]) OR r.ecotrak_key = ANY($1::text[]))
-        AND r.created_ms >= $2
-        AND NOT EXISTS (SELECT 1 FROM clickup_link l WHERE l.clickup_task_id = r.cu_task_id)
-      ORDER BY r.created_ms DESC LIMIT 1`,
-    [keys, Date.now() - cfg.dedupe_days * 86_400_000],
-  );
-  const hit = r.rows[0];
-  return hit ? { id: hit.cu_task_id, url: hit.url ?? `https://app.clickup.com/t/${hit.cu_task_id}` } : null;
-}
-
-/** 0165 · the task of a work order that was here before the switch went on:
-    Task Custom ID = our WO # first (the ClickUp import maps them so), then
-    Task Name = Client WO #, then "Ecotrak ID"; any age, not held by another
-    work order. Waits until the copy of every task is complete and current. */
-async function findLegacyTask(t: TaskRow): Promise<{ id: string; url: string } | null> {
+/** The ClickUp task this work order already has, if any — so a work order
+    already in ClickUp is never created a second time (Elise, 2026-11-30).
+    Every work order, new or from before the switch, is looked for in the copy
+    of EVERY task in the space (0165), any age: Task Custom ID = our WO # first
+    (the ClickUp import maps them so), then Task Name or "Ecotrak ID" = the
+    Client WO #, our WO # or the Ecotrak ID; not held by another work order.
+    Waits (DedupeNotReady) until that copy is complete and current, rather
+    than risk a duplicate. */
+async function findExisting(t: TaskRow): Promise<{ id: string; url: string } | null> {
   if (!indexReady) throw new DedupeNotReady("ClickUp's tasks are still being read; this work order is matched on a later run");
   const wo = idKey(t.wo_number);
-  const keys = [idKey(t.ext_name), idKey(t.fields?.['Ecotrak ID'])].filter((k): k is string => Boolean(k));
+  const keys = [...new Set([idKey(t.ext_name), wo, idKey(t.fields?.['Ecotrak ID'])].filter((k): k is string => Boolean(k)))];
   if (!wo && keys.length === 0) return null;
   const r = await query<{ cu_task_id: string; url: string | null }>(
     `SELECT r.cu_task_id, r.url FROM clickup_recent_task r
@@ -944,7 +890,7 @@ async function pushOne(link: LinkRow, t: TaskRow, map: Resolved[], cfg: ConfigRo
 
   // 0081 · already in ClickUp (the old Ecotrak integration made it)? Link to
   // it; every mapped value then goes to that task in the update pass below.
-  const existing = !id ? await findExisting(t, cfg, link.legacy) : null;
+  const existing = !id ? await findExisting(t) : null;
   let createdNow = false;
   if (existing) {
     id = existing.id;
@@ -1211,9 +1157,8 @@ async function runOnce(reason: string): Promise<{ pushed: number; note: string }
   let note = '';
   try {
     if ((await getConfig()).needs_baseline) await clickUpSwitchedOn();
-    // The copy of recent ClickUp tasks is topped up once a run, before the
-    // first creation; until then no creation is allowed (0081).
-    recentReady = false;
+    // The copy of every ClickUp task is brought up to date once a run, before
+    // the first creation; until then no creation is allowed.
     indexReady = false;
     let refreshed = false;
     let indexed = false;
@@ -1261,10 +1206,9 @@ async function runOnce(reason: string): Promise<{ pushed: number; note: string }
       if (links.rows.length === 0) break;
       if (!refreshed && links.rows.some((l) => !l.clickup_task_id)) {
         refreshed = true;
-        await refreshRecent(fresh).catch((e: unknown) => console.warn('[clickup] could not top up recent tasks:', e));
-        // 0165 · a work order from before the switch is looked for in the
-        // copy of every task: brought up to date first.
-        if (!indexed && links.rows.some((l) => !l.clickup_task_id && l.legacy)) {
+        // Every work order with no task yet is looked for in the copy of
+        // every task (findExisting): brought up to date first.
+        if (!indexed) {
           indexed = true;
           await refreshIndex(await getConfig(), INDEX_PAGES_PER_RUN).catch((e: unknown) => console.warn('[clickup] could not read the ClickUp tasks:', e));
         }

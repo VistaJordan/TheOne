@@ -179,9 +179,9 @@ export function ClickUpPanel({ canEdit }: { canEdit: boolean }) {
               onChange={(e) => m.mutate(() => setClickUpDedupe(e.target.checked ? 30 : 0))}
             />
             <span>
-              Look for the work order in ClickUp before creating it (tasks created in the last {d.dedupe_days > 0 ? d.dedupe_days : 30} days,
-              by name or Ecotrak ID). Found: it is linked to that task; not found: it is created. A new work order waits a
-              minute before going to ClickUp while this is on.
+              Wait a minute before sending a new work order to ClickUp, so a task made for it elsewhere in that minute is
+              found. Every work order is always looked for in ClickUp first (any age, by WO #, name or Ecotrak ID): found,
+              it is linked to that task; not found, it is created.
             </span>
           </label>
 

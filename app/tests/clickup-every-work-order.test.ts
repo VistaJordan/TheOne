@@ -35,11 +35,22 @@ describe('switching ClickUp on', () => {
 
 describe('an older work order changes', () => {
   it('is found by WO # = Task Custom ID first, then Client WO # / Ecotrak ID, at any age', () => {
-    const find = sync.slice(sync.indexOf('async function findLegacyTask'), sync.indexOf('/** ClickUp\'s reply to a value'));
+    const find = sync.slice(sync.indexOf('async function findExisting'), sync.indexOf('/** ClickUp\'s reply to a value'));
     expect(find).toContain('r.custom_key = $1 OR r.name_key = ANY($2::text[]) OR r.ecotrak_key = ANY($2::text[])');
     expect(find).toContain('ORDER BY (r.custom_key IS NOT DISTINCT FROM $1) DESC');
     expect(find).not.toContain('created_ms >=');
     expect(find).toContain('throw new DedupeNotReady');
+  });
+});
+
+describe('a work order already in ClickUp is never created again (2026-11-30)', () => {
+  it('new and older work orders use the same any-age lookup, with our WO # among the keys', () => {
+    const find = sync.slice(sync.indexOf('async function findExisting'), sync.indexOf('/** ClickUp\'s reply to a value'));
+    expect(find).toContain('[idKey(t.ext_name), wo, idKey(t.fields?.[\'Ecotrak ID\'])]');
+    // No 30-day window and no off switch on the lookup itself.
+    expect(find).not.toContain('dedupe_days');
+    expect(sync).toContain('const existing = !id ? await findExisting(t) : null;');
+    expect(sync).not.toContain('findLegacyTask');
   });
 
   it('sends only what changed: a field with no baseline (mapped since) counts as already there', () => {

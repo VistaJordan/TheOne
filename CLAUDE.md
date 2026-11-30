@@ -2120,24 +2120,21 @@ counts as already there; `saveClickUpMap` no longer marks legacy links dirty).
 No task found = it is created with every mapped field (Elise's call). No
 `skipped` link is made any more; 0165's `legacy_pending` gives a database
 where ClickUp was already on its baselines once (`baselineWorkOrders
-('unlinked')`). A task deleted in ClickUp is dropped from the copy. **Look before creating** (0081, while the old
-Ecotrak → ClickUp integration still runs): before a create, `findExisting`
-links the work order to a task created in the last `dedupe_days` (30; 0 =
-off, panel checkbox, logged `clickup_dedupe_changed`) whose name or
-"Ecotrak ID" field equals its Client WO # (`ext_name`) or Ecotrak ID
-(`idKey`: case, spaces, dashes ignored, 4+ chars) and no other link holds;
-`matched_existing` marks it and the update pass pushes every mapped value
-onto it. The lookup is local: `clickup_recent_task` is topped up once a run
-before the first creation (`GET /team/{team_id}/task?date_created_gt=…&
-space_ids[]=…`, 100 a page; the first fill reads the whole window) and
-pruned past the window; if the top-up fails, creations wait
-(`DedupeNotReady`) rather than risk a duplicate. While the check is on, a
-new work order is created only once it is `CREATE_WAIT_SECONDS` (60, Elise;
-env `CLICKUP_CREATE_WAIT_SECONDS` for tests) old — the minute cron creates
-it; updates never wait. Work orders typed in by
-hand have no Client WO # / Ecotrak ID, so they are always created. A task
-made elsewhere more than a minute after the work order arrived here is not
-caught. **One-way** (Elise 2026-10-13:
+('unlinked')`). A task deleted in ClickUp is dropped from the copy. **Look before creating** (0081; since 2026-11-30, Elise: "we should not be
+creating work orders on ClickUp if they are already there"): before ANY
+create, new work order or older, `findExisting` looks in the copy of every
+task in the space (`clickup_recent_task`, `refreshIndex`, any age) for one no
+other link holds whose Task Custom ID = our WO #, else whose name or "Ecotrak
+ID" = the Client WO # (`ext_name`), our WO # or the Ecotrak ID (`idKey`:
+case, spaces, dashes ignored, 4+ chars); found = linked (`matched_existing`)
+and every mapped value pushed onto it. Until that copy is complete and
+topped up this run, creations wait (`DedupeNotReady`) rather than risk a
+duplicate. The 30-day window and its separate top-up are gone; the panel's
+checkbox (`dedupe_days` > 0, logged `clickup_dedupe_changed`) now only
+decides the wait: a new work order is created once it is
+`CREATE_WAIT_SECONDS` (60; env `CLICKUP_CREATE_WAIT_SECONDS` for tests) old,
+so a task the old Ecotrak → ClickUp integration makes in that minute is found;
+updates never wait. **One-way** (Elise 2026-10-13:
 "The One is the source of truth"): nothing is read back but the List's
 vocabulary (fields + options, statuses, workspace members), so an edit made
 in ClickUp is overwritten by the next change here. This lifts the July
