@@ -19,7 +19,7 @@ import { useSearchParams } from 'react-router-dom';
 import { ObiLogo } from '../components/ObiLogo';
 import { useAuth } from '../auth/AuthProvider';
 import { Icon, IconSprite, type IconName } from '../components/Icon';
-import { devSignIn, listDevCandidates, startMicrosoftSignIn, testSignIn } from '../api/client';
+import { devSignIn, listDevCandidates, passwordSignIn, startMicrosoftSignIn } from '../api/client';
 import { initialsOf, roleLabel } from '../lib/actor';
 
 /** Who the Microsoft button signs in as under the dev bypass. Falls back to the
@@ -59,7 +59,7 @@ function landingFrom(_params: URLSearchParams): string {
 }
 
 export function SignInPage() {
-  const { authMode, refresh, loading, testAccounts } = useAuth();
+  const { authMode, refresh, loading, testAccounts, passwordSignIn: passwordAccounts } = useAuth();
   const [params] = useSearchParams();
   const [busy, setBusy] = useState<string | null>(null);
   const [localError, setLocalError] = useState<string | null>(null);
@@ -203,7 +203,7 @@ export function SignInPage() {
           </>
         )}
 
-        {!loading && (authMode === 'entra' || authMode === 'bypass' || testAccounts) && (
+        {!loading && (authMode === 'entra' || authMode === 'bypass' || testAccounts || passwordAccounts) && (
           <label className="signin-remember">
             <input
               type="checkbox"
@@ -218,18 +218,20 @@ export function SignInPage() {
           </label>
         )}
 
-        {!loading && testAccounts && (
+        {!loading && (testAccounts || passwordAccounts) && (
           <TestAccountForm
             busy={busy !== null}
+            testAccounts={testAccounts}
+            passwordAccounts={passwordAccounts}
             onSignIn={async (username, password) => {
               setBusy('test');
               setLocalError(null);
               try {
-                await testSignIn(username, password, remember);
+                await passwordSignIn(username, password, remember);
                 await refresh();
                 window.location.replace(landingFrom(params));
               } catch (err) {
-                setLocalError((err as Error).message || 'Could not sign in with that test account.');
+                setLocalError((err as Error).message || 'Could not sign in with that username and password.');
                 setBusy(null);
               }
             }}
@@ -293,14 +295,27 @@ export function SignInPage() {
 }
 
 /** UAT T1 · the test-account sign-in: a role code and the shared test
-    password. Drawn only while the server says the feature is on. */
+    password. 0167 · the same form signs in a person who has their own
+    password (no Byblos Vista account), by their name or email. Drawn while
+    the server says either is on. */
 function TestAccountForm({
   busy,
+  testAccounts,
+  passwordAccounts,
   onSignIn,
 }: {
   busy: boolean;
+  testAccounts: boolean;
+  passwordAccounts: boolean;
   onSignIn: (username: string, password: string) => void;
 }) {
+  const own = passwordAccounts;
+  const title = own ? 'Sign in with a password' : 'Test account';
+  const userHint = own
+    ? testAccounts
+      ? 'Your name or email (or a test role code)'
+      : 'Your name or email'
+    : 'Username (a role code)';
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   return (
@@ -311,11 +326,11 @@ function TestAccountForm({
         if (username.trim() && password) onSignIn(username.trim(), password);
       }}
     >
-      <span className="signin-test-title">Test account</span>
+      <span className="signin-test-title">{title}</span>
       <input
         className="signin-test-input"
-        aria-label="Test account username (a role code, such as om)"
-        placeholder="Username (a role code)"
+        aria-label={own ? 'Username: your name or email' : 'Test account username (a role code, such as om)'}
+        placeholder={userHint}
         autoComplete="username"
         autoCapitalize="none"
         spellCheck={false}
@@ -325,14 +340,14 @@ function TestAccountForm({
       <input
         className="signin-test-input"
         type="password"
-        aria-label="Test account password"
+        aria-label={own ? 'Password' : 'Test account password'}
         placeholder="Password"
         autoComplete="current-password"
         value={password}
         onChange={(e) => setPassword(e.target.value)}
       />
       <button type="submit" className="signin-test-go" disabled={busy || !username.trim() || !password}>
-        {busy ? 'Signing in…' : 'Sign in with a test account'}
+        {busy ? 'Signing in…' : own ? 'Sign in' : 'Sign in with a test account'}
       </button>
     </form>
   );

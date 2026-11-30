@@ -1562,6 +1562,10 @@ export interface MeResponse {
   auth_mode: AuthMode;
   /** UAT T1 · the test-account form is switched on (TEST_ACCOUNTS_ENABLED + a password). */
   test_accounts?: boolean;
+  /** 0167 · somebody signs in with their own password → draw the password form. */
+  password_sign_in?: boolean;
+  /** 0167 · the signed-in person has a password (Change password in their menu). */
+  has_password?: boolean;
   user: SessionUser | null;
   acting_as: SessionUser | null;
   is_impersonating?: boolean;
@@ -1616,6 +1620,8 @@ export interface AdminUserItem extends Omit<SessionUser, 'clients'> {
   has_signed_in: boolean;
   /** A super admin has adjusted this person beyond their role (0015). */
   has_overrides: boolean;
+  /** 0167 · signs in with a password set in Admin › Users. */
+  has_password: boolean;
   /** 0072 · the clients assigned to this person (`principal_client`). */
   clients: UserClient[];
   /** 0143 · their own quote sending limit; null = the role's default. */
@@ -1673,6 +1679,32 @@ export function testSignIn(username: string, password: string, remember = false)
   return request<{ user: SessionUser }>('/auth/test-login', {
     method: 'POST',
     body: JSON.stringify({ username, password, remember }),
+  });
+}
+
+/** 0167 · the sign-in page's password form: a test account (role code) or a
+    person's own password (their name or email). */
+export function passwordSignIn(username: string, password: string, remember = false): Promise<{ user: SessionUser }> {
+  return request<{ user: SessionUser }>('/auth/password-login', {
+    method: 'POST',
+    body: JSON.stringify({ username, password, remember }),
+  });
+}
+
+/** 0167 · change one's own password (current one required). */
+export function changeOwnPassword(current: string, next: string): Promise<{ ok: true }> {
+  return request('/auth/password', { method: 'POST', body: JSON.stringify({ current, next }) });
+}
+
+/** 0167 · Admin › Users · set (or, with null, remove) a person's password. Super admins only. */
+export function setUserPassword(
+  id: string,
+  password: string | null,
+  email?: string | null,
+): Promise<{ has_password: boolean; email: string | null }> {
+  return request(`/admin/users/${encodeURIComponent(id)}/password`, {
+    method: 'PUT',
+    body: JSON.stringify(email === undefined ? { password } : { password, email }),
   });
 }
 

@@ -52,6 +52,8 @@ export interface AdminUser {
   has_signed_in: boolean;
   /** True when a super admin has adjusted this person beyond their role (0015). */
   has_overrides: boolean;
+  /** 0167 · signs in with a password set here (not Microsoft). */
+  has_password: boolean;
   /** 0072 · the clients assigned to this person (`principal_client`). */
   clients: UserClient[];
   /** 0143 · this person's own quote sending limit (Admin › Users); null =
@@ -71,6 +73,7 @@ const SELECT_USER = `
          p.last_login_at,
          (p.entra_oid IS NOT NULL) AS has_signed_in,
          (p.permission_overrides <> '{}'::jsonb) AS has_overrides,
+         (p.password_hash IS NOT NULL) AS has_password,
          p.quote_send_limit::float8 AS quote_send_limit,
          COALESCE((SELECT jsonb_agg(jsonb_build_object('id', c.id::text, 'name', c.name) ORDER BY lower(c.name))
                      FROM principal_client pc

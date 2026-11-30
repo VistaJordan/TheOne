@@ -38,6 +38,9 @@ const PUBLIC_PATHS = new Set([
   // UAT T1: the test-account sign-in. 404 unless TEST_ACCOUNTS_ENABLED=true
   // and TEST_ACCOUNTS_PASSWORD is set; services/testAccounts.ts guards it.
   '/api/auth/test-login',
+  // 0167: the password form (test accounts or a person's own password);
+  // services/passwordAccounts.ts guards it.
+  '/api/auth/password-login',
   // Rule 7.3.2: the email tool has no session; routes/webhooks.ts checks its
   // shared secret instead. Nothing else under /api/webhooks is public.
   '/api/webhooks/email-escalation',

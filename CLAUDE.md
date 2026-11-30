@@ -80,6 +80,25 @@ Two mutually exclusive modes, chosen by env (`app/.env`, template in `.env.examp
   (default `om_probation`, OM Under Probation), logged `user_auto_enrolled`, and
   a super admin promotes them from Admin › Users. Any other address is
   **invite-only**: creating the row in Admin › Users *is* the invitation.
+- **Password sign-in for one person** (migration 0167, Elise 2026-11-30;
+`services/passwordAccounts.ts`, `lib/passwordHash.ts`, shared
+`passwordAccounts.ts`, `components/PasswordDialogs.tsx`,
+`tests/password-sign-in.test.ts`). For someone with no Byblos Vista account
+(Peter Hope): a super admin signed in as themselves (`assertRealSuperAdmin`,
+never while viewing as) clicks **Set password** in Admin › Users (`PUT
+/admin/users/:id/password {password|null, email?}`; the email box sets their
+sign-in address, unique), refused on test accounts and service rows — a super
+admin MAY have one (Peter is one, Elise's call, so the attempt limit and the
+strength rule guard the admin console there); only a scrypt hash is stored (`principal.password_hash`). The sign-in
+page's username + password form (drawn when `/auth/me` says
+`password_sign_in` or `test_accounts`) posts `/auth/password-login`: a role
+code while test accounts are on is the T1 test sign-in, anything else is the
+name or email of a passworded person (5 failures a minute per IP and per name,
+one refusal sentence, logged `password_sign_in` / `_failed`, an invited row
+turns active). **Change password** in the account menu (`POST /auth/password`,
+current one required) ends their other sessions; setting or removing one ends
+all. Audit `user_password_set|removed`, `password_changed`; the password is
+never written anywhere.
 - **Super admins** (`principal.is_super_admin`) gate the whole admin console.
   The four are Elise, Jordan Brown, Jeff S, Jack — created by migration 0004
   *and* by `seed.ts` (see "keep in step" below).
@@ -4413,8 +4432,10 @@ first. Stored values are not rewritten.
 **Pinned work orders:** **Pin** / **Unpin** in the work-order header
 (`components/wo/PinWoButton.tsx`) keeps the work order as a tab along the
 bottom of every screen (`components/PinnedWoBar.tsx`, a row of the shell under
-the page, like a spreadsheet's sheet tabs): a click opens it on Overview, ×
-unpins, a tab drags to another place. The list is the real person's user_pref
+the page, like a spreadsheet's sheet tabs, no heading): a click opens it on
+Overview, × unpins, a tab drags to another place. The Work Orders list pins
+a selection too: **Pin** / **Unpin** in the bulk bar beside Edit
+(`BulkPinButton`, the ticked rows on the page). The list is the real person's user_pref
 `wo.pins` (`lib/woPins.ts`, `{wo, label}`, at most 30), so it follows them to
 any machine. **Copy the reason:** `lib/copyReason.ts` (started in `main.tsx`)
 draws one floating **Copy** chip over the message under the pointer — any

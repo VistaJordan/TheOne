@@ -27,6 +27,7 @@ import { AdminShell } from './AdminShell';
 import { Icon } from '../../components/Icon';
 import { PermissionMatrix } from '../../components/admin/PermissionMatrix';
 import { useAuth } from '../../auth/AuthProvider';
+import { SetPasswordDialog } from '../../components/PasswordDialogs';
 import {
   createRole,
   deleteRole,
@@ -305,6 +306,11 @@ function UsersTable({
   // (T1), and no sign-in refreshes it; a Microsoft account's comes from the
   // directory. So only test accounts get a Rename here.
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
+  // 0167 · a password for someone without a Byblos Vista account: the REAL
+  // user a super admin (the API also refuses while viewing as someone).
+  const qc = useQueryClient();
+  const mayPassword = editorIsSuperAdmin;
+  const [passwordFor, setPasswordFor] = useState<AdminUserItem | null>(null);
   const cols = canAdjust ? 9 : 8;
   return (
     <div className="table-wrap">
@@ -448,7 +454,16 @@ function UsersTable({
                   {canAdjust && (
                     <td>
                       {u.is_super_admin ? (
-                        <span className="faint" title="A super admin already has every permission">Everything</span>
+                        <span className="confirm-row">
+                          <span className="faint" title="A super admin already has every permission">Everything</span>
+                          {mayPassword && (
+                            <button type="button" className="linkbtn" title="Sign in without a Byblos Vista account: a password set here"
+                              onClick={() => setPasswordFor(u)}>
+                              <Icon name="lock" size={12} />
+                              {u.has_password ? 'Password' : 'Set password'}
+                            </button>
+                          )}
+                        </span>
                       ) : (
                         <span className="confirm-row">
                           <button
@@ -467,6 +482,18 @@ function UsersTable({
                               Adjusted
                             </span>
                           )}
+                          {mayPassword && !isTestAccountEmail(u.email) && (
+                            <button
+                              type="button"
+                              className="linkbtn"
+                              title="Sign in without a Byblos Vista account: a password set here"
+                              onClick={() => setPasswordFor(u)}
+                            >
+                              <Icon name="lock" size={12} />
+                              {u.has_password ? 'Password' : 'Set password'}
+                            </button>
+                          )}
+                          {u.has_password && <span className="pill" title="Signs in with a password">Password</span>}
                         </span>
                       )}
                     </td>
@@ -502,6 +529,13 @@ function UsersTable({
           })}
         </tbody>
       </table>
+      {passwordFor && (
+        <SetPasswordDialog
+          user={passwordFor}
+          onClose={() => setPasswordFor(null)}
+          onSaved={() => void qc.invalidateQueries({ queryKey: ['admin-users'] })}
+        />
+      )}
     </div>
   );
 }

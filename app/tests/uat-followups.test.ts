@@ -600,9 +600,10 @@ describe('T1 — test sign-in against a scripted database', () => {
 describe('T1 — test accounts: the web', () => {
   it('the sign-in page draws the form only when /auth/me says so', () => {
     const page = read('apps', 'web', 'src', 'pages', 'SignInPage.tsx');
-    expect(page).toContain('testAccounts &&');
+    // 0167 · the same form also signs in a person with their own password.
+    expect(page).toContain('(testAccounts || passwordAccounts) &&');
     expect(page).toContain('Test account');
-    expect(page).toContain('testSignIn(');
+    expect(page).toContain('passwordSignIn(');
   });
 
   it('the header shows an amber "Test account" chip from the session', () => {

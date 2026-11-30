@@ -4,6 +4,8 @@
 //   GET  /auth/callback       ← Microsoft returns here with ?code & ?state
 //   POST /auth/dev-login      dev bypass only; refuses in every other mode
 //   POST /auth/test-login     UAT T1 test accounts; 404 unless switched on
+//   POST /auth/password-login 0167 the password form: test accounts or a person's own password
+//   POST /auth/password       0167 change one's own password
 //   GET  /auth/me             who am I, who am I acting as, what can I do
 //   POST /auth/logout
 //   POST /auth/impersonate    super admin only — the "Viewing as" switcher
@@ -43,6 +45,8 @@ import {
 import { listSignInCandidates } from '../services/users.js';
 import { testAccountSignIn, testAccountsEnabled, testSessionFingerprint } from '../services/testAccounts.js';
 import { recordAuthEvent } from '../services/activity.js';
+import { changeOwnPassword, hasPassword, passwordSignIn, passwordSignInAvailable } from '../services/passwordAccounts.js';
+import { testAccountRoleAllowed } from '@theone/shared';
 
 /** Only ever redirect somewhere inside our own app — never to a supplied URL. */
 function safeRedirect(raw: string | undefined): string {
@@ -221,18 +225,65 @@ export default async function authRoutes(app: FastifyInstance): Promise<void> {
     return { user: publicPrincipal(principal) };
   });
 
+  // ── 0167 · password sign-in ───────────────────────────────────────────────
+  // The sign-in page's username + password form posts here. A role code while
+  // test accounts are on is a test sign-in (unchanged rules); anything else is
+  // a person with their own password (services/passwordAccounts.ts).
+  app.post('/auth/password-login', async (req, reply) => {
+    const { username, password, remember: rememberRaw } = parse(
+      z.object({ username: z.string().max(200), password: z.string().max(256), remember: z.boolean().optional() }),
+      req.body,
+    );
+    const code = username.trim().toLowerCase();
+    const isTest = testAccountsEnabled() && /^[a-z_]+$/.test(code) && testAccountRoleAllowed(code, config.testAccounts?.includeAdmin ?? false);
+    const principal = isTest
+      ? await testAccountSignIn({ username, password, ip: clientIp(req) })
+      : await passwordSignIn({ username, password, ip: clientIp(req) });
+    const remember = rememberFlag(rememberRaw);
+    const { id, expiresAt } = await createSession(principal.id, {
+      userAgent: req.headers['user-agent'],
+      ip: req.ip,
+      testPasswordFp: isTest ? testSessionFingerprint() : null,
+      remember,
+    });
+    setSessionCookie(reply, id, expiresAt, remember);
+    return { user: publicPrincipal(principal) };
+  });
+
+  // The person's own change, from the account menu. Always the REAL user,
+  // never the person being viewed as.
+  app.post('/auth/password', async (req) => {
+    if (!req.auth) throw unauthorized();
+    if (req.auth.isImpersonating) throw new ApiError('FORBIDDEN', 'Stop viewing as someone before changing a password');
+    const { current, next } = parse(
+      z.object({ current: z.string().max(256), next: z.string().max(256) }).strict(),
+      req.body,
+    );
+    await changeOwnPassword(req.auth.user.id, current, next, req.auth.sessionId);
+    return { ok: true };
+  });
+
   // ── Identity ──────────────────────────────────────────────────────────────
   // The one authenticated-ish route the guard lets through unguarded: the web
   // app calls it on boot to decide between the app and the sign-in screen, so
   // "not signed in" has to be an answer rather than an error.
   app.get('/auth/me', async (req: FastifyRequest) => {
     if (!req.auth) {
-      return { authenticated: false, auth_mode: config.authMode, test_accounts: testAccountsEnabled(), user: null, acting_as: null };
+      return {
+        authenticated: false,
+        auth_mode: config.authMode,
+        test_accounts: testAccountsEnabled(),
+        password_sign_in: await passwordSignInAvailable(),
+        user: null,
+        acting_as: null,
+      };
     }
     return {
       authenticated: true,
       auth_mode: config.authMode,
       test_accounts: testAccountsEnabled(),
+      // 0167 · the real user signs in with a password → Change password.
+      has_password: await hasPassword(req.auth.user.id),
       user: publicPrincipal(req.auth.user),
       acting_as: publicPrincipal(req.auth.actingAs),
       is_impersonating: req.auth.isImpersonating,
