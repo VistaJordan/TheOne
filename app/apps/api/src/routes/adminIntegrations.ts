@@ -13,7 +13,12 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { ApiError, parse } from '../errors.js';
 import { listIntegrations, setIntegration } from '../services/integrations.js';
-import { clickUpInboundState, registerClickUpWebhook } from '../services/clickupInbound.js';
+import {
+  clickUpInboundState,
+  makeClickUpAutomationLink,
+  registerClickUpWebhook,
+  removeClickUpWebhook,
+} from '../services/clickupInbound.js';
 import { requirePerm } from '../services/permissions.js';
 import { INTEGRATIONS_PERM_KEY } from '@theone/shared';
 import { ecotrakOverview, registerEcotrakWebhooksNow, syncEcotrakNow } from '../services/ecotrakAdmin.js';
@@ -126,6 +131,18 @@ export default async function adminIntegrationRoutes(app: FastifyInstance): Prom
     if (!req.auth) throw new ApiError('UNAUTHORIZED', 'Sign in to continue');
     if (req.auth.isImpersonating) throw new ApiError('FORBIDDEN', 'Stop viewing as someone else to register the ClickUp webhook');
     return registerClickUpWebhook(req.auth.user);
+  });
+  // 0174 · the ClickUp automation's link (made / replaced, shown once) and
+  // removing the workspace webhook. Same people as above.
+  app.post('/admin/integrations/clickup/automation-link', async (req) => {
+    if (!req.auth) throw new ApiError('UNAUTHORIZED', 'Sign in to continue');
+    if (req.auth.isImpersonating) throw new ApiError('FORBIDDEN', 'Stop viewing as someone else to make the ClickUp automation link');
+    return makeClickUpAutomationLink(req.auth.user);
+  });
+  app.delete('/admin/integrations/clickup/webhook', async (req) => {
+    if (!req.auth) throw new ApiError('UNAUTHORIZED', 'Sign in to continue');
+    if (req.auth.isImpersonating) throw new ApiError('FORBIDDEN', 'Stop viewing as someone else to remove the ClickUp webhook');
+    return removeClickUpWebhook(req.auth.user);
   });
   // 0164 · the ClickUp sync monitor: is every mapped value in ClickUp?
   //   GET  /admin/integrations/clickup/monitor?state=&q=   the page

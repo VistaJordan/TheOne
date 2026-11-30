@@ -212,15 +212,24 @@ async function configuredOf(key: IntegrationKey): Promise<Configured> {
     }
     case 'clickup_inbound': {
       const token = Boolean(process.env.CLICKUP_API_TOKEN?.trim());
+      const day = (d: Date) => new Date(d).toLocaleDateString('en-US', { timeZone: 'America/Chicago', month: 'short', day: 'numeric' });
       let hook: string | null = null;
+      let auto: string | null = null;
       try {
         const r = await query<{ registered_at: Date }>(`SELECT registered_at FROM clickup_webhook WHERE id = 1`);
-        hook = r.rows[0] ? new Date(r.rows[0].registered_at).toLocaleDateString('en-US', { timeZone: 'America/Chicago', month: 'short', day: 'numeric' }) : null;
+        hook = r.rows[0] ? day(r.rows[0].registered_at) : null;
       } catch {
         /* before 0169 */
       }
+      try {
+        const r = await query<{ created_at: Date }>(`SELECT created_at FROM clickup_automation_hook WHERE id = 1`);
+        auto = r.rows[0] ? day(r.rows[0].created_at) : null;
+      } catch {
+        /* before 0174 */
+      }
+      if (token && auto) return { configured: true, note: `Automation link made ${auto} · cost changes and Yoda payments come back.` };
       if (token && hook) return { configured: true, note: `Webhook registered ${hook} · cost changes and Yoda payments come back.` };
-      const missing = [!token && 'CLICKUP_API_TOKEN on the server', !hook && 'the webhook (Register webhook, below)'].filter(Boolean);
+      const missing = [!token && 'CLICKUP_API_TOKEN on the server', !hook && 'the automation link (below)'].filter(Boolean);
       return { configured: false, note: `Missing ${missing.join(' and ')}.` };
     }
     case 'google_maps': {

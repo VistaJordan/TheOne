@@ -2637,6 +2637,16 @@ export function registerClickUpWebhook(): Promise<import('@theone/shared').Regis
   return request('/admin/integrations/clickup/webhook', { method: 'POST', body: '{}' });
 }
 
+/** 0174 · removes OBI's workspace webhook on ClickUp (the every-change one). */
+export function removeClickUpWebhook(): Promise<{ removed: boolean }> {
+  return request('/admin/integrations/clickup/webhook', { method: 'DELETE' });
+}
+
+/** 0174 · makes (or replaces) the link the ClickUp automation calls; shown once. */
+export function makeClickUpAutomationLink(): Promise<import('@theone/shared').ClickUpAutomationLink> {
+  return request('/admin/integrations/clickup/automation-link', { method: 'POST', body: '{}' });
+}
+
 export function registerEcotrakWebhooks(): Promise<{
   outcomes: Array<{ action: string; result: 'registered' | 'already_ours' | 'already_on_ecotrak' | 'failed'; detail?: string }>;
   overview: EcotrakOverview;

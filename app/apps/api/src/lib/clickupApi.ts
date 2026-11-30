@@ -301,3 +301,8 @@ export async function createWebhook(
 ): Promise<{ id: string; webhook: CuWebhook }> {
   return call<{ id: string; webhook: CuWebhook }>('POST', `/team/${encodeURIComponent(teamId)}/webhook`, body);
 }
+
+/** DELETE /webhook/{webhook_id} — removes OBI's own webhook (0174); never a task. */
+export async function deleteWebhook(webhookId: string): Promise<void> {
+  await call<unknown>('DELETE', `/webhook/${encodeURIComponent(webhookId)}`);
+}

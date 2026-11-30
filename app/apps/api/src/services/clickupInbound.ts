@@ -24,13 +24,18 @@
 import {
   CLICKUP_INBOUND_EVENTS,
   CLICKUP_PAYMENT_POSTER_IDS,
+  type ClickUpAutomationLink,
+  type ClickUpHistoryItem,
   type ClickUpInboundState,
+  automationTaskId,
+  commentDeliveryKind,
   type RegisterClickUpOutcome,
   clickUpMoney,
   isClickUpCostField,
   parsePprComment,
   yodaLink,
 } from '@theone/shared';
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { config } from '../config.js';
 import { query, withTransaction } from '../db.js';
 import { ApiError } from '../errors.js';
@@ -38,6 +43,7 @@ import {
   ClickUpError,
   clickUpToken,
   createWebhook,
+  deleteWebhook,
   getMembers,
   getTask,
   getTaskComments,
@@ -108,9 +114,19 @@ async function webhookRow(): Promise<WebhookRow | null> {
 
 export async function clickUpInboundState(): Promise<ClickUpInboundState> {
   const hook = await webhookRow();
+  const auto = await automationRow();
+  let watching = 0;
+  try {
+    const w = await query<{ n: string }>(`SELECT count(*)::text AS n FROM clickup_payment_watch WHERE until_at > now()`);
+    watching = Number(w.rows[0]?.n ?? 0);
+  } catch {
+    /* before 0174 */
+  }
   const state: ClickUpInboundState = {
     url: clickUpWebhookUrl(),
     registered_at: hook ? new Date(hook.registered_at).toISOString() : null,
+    automation_link_at: auto ? new Date(auto.created_at).toISOString() : null,
+    watching,
     last_delivery_at: null,
     deliveries_24h: 0,
     payments_filed_30d: 0,
@@ -126,9 +142,12 @@ export async function clickUpInboundState(): Promise<ClickUpInboundState> {
     state.last_delivery_at = d.rows[0]?.last ? new Date(d.rows[0].last).toISOString() : null;
     state.deliveries_24h = Number(d.rows[0]?.n ?? 0);
     state.payments_filed_30d = Number(d.rows[0]?.paid ?? 0);
+    // Only what mattered: a cost or a payment taken, or a failure. The other
+    // tasks' changes ClickUp sends ("nothing to take") are counted above.
     const r = await query<{ at: Date; event: string | null; outcome: string; detail: string | null; wo_number: string | null }>(
       `SELECT e.received_at AS at, e.event, e.outcome, e.detail, t.wo_number
          FROM clickup_inbound_event e LEFT JOIN task t ON t.id = e.task_id
+        WHERE e.outcome NOT IN ('ignored', 'switched_off', 'other_webhook')
         ORDER BY e.received_at DESC LIMIT 15`,
     );
     state.recent = r.rows.map((x) => ({ ...x, at: new Date(x.at).toISOString() }));
@@ -197,12 +216,167 @@ export async function verifyClickUpDelivery(rawBody: string, signature: string |
   return clickUpSignatureOk(rawBody, signature, hook.secret) ? 'ok' : 'bad_signature';
 }
 
+// ── 0174 · the ClickUp automation ────────────────────────────────────────────
+//
+// A ClickUp automation ("When 34. Cost changes → Call webhook") calls
+// CLICKUP_AUTOMATION_PATH?key=… only when the cost changes, instead of the
+// workspace webhook's every change to every task. ClickUp does not sign those
+// calls, so the key in the address is the credential (sha256 kept, the key
+// shown once). Nothing in ClickUp is changed by any of it.
+
+export const CLICKUP_AUTOMATION_PATH = '/api/webhooks/clickup-automation';
+
+/** Minutes a task is re-read for Yoda's PPR comment after a call. */
+export const PAYMENT_WATCH_MINUTES = 10;
+
+const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
+
+async function automationRow(): Promise<{ key_hash: string; created_at: Date } | null> {
+  try {
+    const r = await query<{ key_hash: string; created_at: Date }>(`SELECT key_hash, created_at FROM clickup_automation_hook WHERE id = 1`);
+    return r.rows[0] ?? null;
+  } catch {
+    return null; // before 0174
+  }
+}
+
+/** Make (or replace) the automation's address. Super admins, the real person.
+    The old address stops working at once. */
+export async function makeClickUpAutomationLink(actor: { id: string; isSuperAdmin: boolean }): Promise<ClickUpAutomationLink> {
+  if (!actor.isSuperAdmin) throw new ApiError('FORBIDDEN', 'Only a super admin can make the ClickUp automation link');
+  const origin = config.webOrigin.replace(/\/+$/, '');
+  if (!origin.startsWith('https://')) {
+    throw new ApiError('CONFLICT', 'The link needs the app’s public https address (WEB_ORIGIN); make it from the live site.');
+  }
+  const key = randomBytes(24).toString('base64url'); // 32 characters
+  const replaced = Boolean(await automationRow());
+  await query(
+    `INSERT INTO clickup_automation_hook (id, key_hash, created_by) VALUES (1, $1, $2)
+     ON CONFLICT (id) DO UPDATE SET key_hash = EXCLUDED.key_hash, created_by = EXCLUDED.created_by, created_at = now()`,
+    [sha256(key), actor.id],
+  );
+  await logAdminEvent({
+    actorId: actor.id,
+    entity: 'integration',
+    entityId: 'clickup_inbound',
+    action: 'clickup_automation_link_made',
+    after: { name: 'ClickUp automation link', replaced }, // never the key
+  });
+  return { url: `${origin}${CLICKUP_AUTOMATION_PATH}?key=${key}` };
+}
+
+export async function clickUpAutomationKeyOk(key: string | null): Promise<boolean> {
+  if (!key) return false;
+  const row = await automationRow();
+  if (!row) return false;
+  const a = Buffer.from(sha256(key), 'hex');
+  const b = Buffer.from(row.key_hash, 'hex');
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+/** Remove the 0169 workspace webhook (the one that sends every change). Super
+    admins, the real person. Deletes OBI's own webhook on ClickUp — no task. */
+export async function removeClickUpWebhook(actor: { id: string; isSuperAdmin: boolean }): Promise<{ removed: boolean }> {
+  if (!actor.isSuperAdmin) throw new ApiError('FORBIDDEN', 'Only a super admin can remove the ClickUp webhook');
+  const hook = await webhookRow();
+  if (!hook) return { removed: false };
+  try {
+    await deleteWebhook(hook.webhook_id);
+  } catch (e) {
+    // Already gone on ClickUp: forget it here too.
+    if (!(e instanceof ClickUpError && e.status === 404)) throw new ApiError('CONFLICT', `ClickUp did not remove the webhook: ${(e as Error).message}`);
+  }
+  await query(`DELETE FROM clickup_webhook WHERE id = 1`);
+  await logAdminEvent({
+    actorId: actor.id,
+    entity: 'integration',
+    entityId: 'clickup_inbound',
+    action: 'clickup_webhook_removed',
+    before: { name: 'ClickUp webhook', url: hook.endpoint, webhook_id: hook.webhook_id },
+  });
+  return { removed: true };
+}
+
+async function watchForPayment(cuTaskId: string, taskId: string, filed: boolean): Promise<void> {
+  if (filed) {
+    await query(`DELETE FROM clickup_payment_watch WHERE cu_task_id = $1`, [cuTaskId]).catch(() => undefined);
+    return;
+  }
+  await query(
+    `INSERT INTO clickup_payment_watch (cu_task_id, task_id, until_at) VALUES ($1, $2, now() + make_interval(mins => $3))
+     ON CONFLICT (cu_task_id) DO UPDATE SET task_id = EXCLUDED.task_id, until_at = EXCLUDED.until_at`,
+    [cuTaskId, taskId, PAYMENT_WATCH_MINUTES],
+  ).catch(() => undefined);
+}
+
+/** One call from the ClickUp automation: the task's cost, then any new PPR
+    comment. Never throws (a good key always gets its 200). */
+export async function handleClickUpAutomation(body: unknown): Promise<{ outcome: Outcome }> {
+  const cuTaskId = automationTaskId(body);
+  let taskId: string | null = null;
+  let outcome: Outcome = 'failed';
+  let detail: string | null = null;
+  try {
+    if (!(await integrationOnNow('clickup_inbound'))) {
+      outcome = 'switched_off';
+    } else if (!cuTaskId) {
+      outcome = 'failed';
+      detail = 'The call named no task (the automation must send the task)';
+    } else {
+      const task = await getTask<TaskRead>(cuTaskId);
+      taskId = await workOrderFor(cuTaskId, task);
+      if (!taskId) outcome = 'not_ours';
+      else {
+        await rememberCustomId(cuTaskId, task).catch(() => undefined);
+        outcome = await takeCost(taskId, task);
+        const pay = await takePayments(taskId, cuTaskId);
+        await watchForPayment(cuTaskId, taskId, pay.outcome === 'payments_filed');
+        if (pay.outcome === 'payments_filed') outcome = 'payments_filed';
+        detail = pay.detail;
+      }
+    }
+  } catch (e) {
+    outcome = 'failed';
+    detail = e instanceof ClickUpError ? e.message : (e as Error).message;
+  }
+  await record('automation', cuTaskId, taskId, outcome, detail);
+  return { outcome };
+}
+
+/** The minute cron: re-read the comments of the tasks the automation named in
+    the last PAYMENT_WATCH_MINUTES, in case Yoda posted its PPR comment after
+    changing the cost. Never throws. */
+export async function recheckClickUpPayments(): Promise<{ checked: number; filed: number }> {
+  let checked = 0;
+  let filed = 0;
+  try {
+    await query(`DELETE FROM clickup_payment_watch WHERE until_at <= now()`);
+    if (!(await integrationOnNow('clickup_inbound'))) return { checked, filed };
+    const r = await query<{ cu_task_id: string; task_id: string }>(
+      `SELECT cu_task_id, task_id FROM clickup_payment_watch ORDER BY until_at LIMIT 20`,
+    );
+    for (const w of r.rows) {
+      checked++;
+      try {
+        const pay = await takePayments(w.task_id, w.cu_task_id);
+        if (pay.outcome === 'payments_filed') {
+          filed++;
+          await watchForPayment(w.cu_task_id, w.task_id, true);
+          await record('automation_recheck', w.cu_task_id, w.task_id, 'payments_filed', pay.detail);
+        }
+      } catch (e) {
+        await record('automation_recheck', w.cu_task_id, w.task_id, 'failed', (e as Error).message);
+      }
+    }
+  } catch {
+    /* before 0174 */
+  }
+  return { checked, filed };
+}
+
 // ── A delivery ───────────────────────────────────────────────────────────────
 
-interface HistoryItem {
-  field?: string;
-  custom_field?: { id?: string; name?: string } | null;
-}
+type HistoryItem = ClickUpHistoryItem;
 
 interface Delivery {
   event?: string;
@@ -365,6 +539,8 @@ export async function handleClickUpDelivery(payload: unknown): Promise<{ outcome
         if (taskId) await rememberCustomId(cuTaskId, task).catch(() => undefined);
         outcome = taskId ? await takeCost(taskId, task) : 'not_ours';
       }
+    } else if (event === 'taskCommentPosted' && commentDeliveryKind(d.history_items) === 'other') {
+      outcome = 'ignored'; // someone else's comment, or not a PPR line: nothing read
     } else if (event === 'taskCommentPosted') {
       taskId = await workOrderFor(cuTaskId, null);
       if (!taskId) taskId = await workOrderFor(cuTaskId, await getTask<TaskRead>(cuTaskId));
@@ -380,6 +556,9 @@ export async function handleClickUpDelivery(payload: unknown): Promise<{ outcome
     outcome = 'failed';
     detail = e instanceof ClickUpError ? e.message : (e as Error).message;
   }
+  // ClickUp has no per-field webhook: every change to every task in the space
+  // is delivered as taskUpdated. Those carry nothing for us and are dropped
+  // without a ClickUp read; they are counted, not listed.
   await record(event, cuTaskId, taskId, outcome, detail);
   return { outcome };
 }

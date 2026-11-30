@@ -114,6 +114,32 @@ export function clickUpMoney(v: unknown): number | null {
   return Number.isFinite(n) ? Math.round(n * 100) / 100 : null;
 }
 
+/** One entry of a ClickUp delivery's history_items (the parts OBI reads). */
+export interface ClickUpHistoryItem {
+  field?: string;
+  custom_field?: { id?: string; name?: string } | null;
+  user?: { id?: string | number } | null;
+  comment?: { comment_text?: string; user?: { id?: string | number } | null } | null;
+}
+
+/** Does a taskCommentPosted delivery carry a PPR comment by Yoda's bot? Read
+    off the delivery itself, so a comment by anyone else costs no ClickUp call.
+    'unknown' when the delivery does not say who wrote what (then the task's
+    comments are read, as before). */
+export function commentDeliveryKind(items: ClickUpHistoryItem[] | undefined): 'payment' | 'other' | 'unknown' {
+  const withComment = (items ?? []).filter((h) => h.field === 'comment' || h.comment);
+  if (withComment.length === 0) return 'unknown';
+  let known = false;
+  for (const h of withComment) {
+    const who = h.comment?.user?.id ?? h.user?.id;
+    const text = h.comment?.comment_text;
+    if (who === undefined || who === null || typeof text !== 'string') continue;
+    known = true;
+    if (CLICKUP_PAYMENT_POSTER_IDS.includes(String(who)) && /^\s*PPR\s*:/im.test(text)) return 'payment';
+  }
+  return known ? 'other' : 'unknown';
+}
+
 /** "34. Cost" and "34.Cost" are the same field. */
 export function isClickUpCostField(name: string | null | undefined): boolean {
   const k = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -129,10 +155,30 @@ export interface ClickUpInboundState {
   /** Where ClickUp would call; null off the live https site. */
   url: string | null;
   registered_at: string | null;
+  /** 0174 · whether the ClickUp automation's link (with its key) was made. */
+  automation_link_at: string | null;
+  /** 0174 · tasks still being re-read for Yoda's PPR comment. */
+  watching: number;
   last_delivery_at: string | null;
   deliveries_24h: number;
   payments_filed_30d: number;
   recent: Array<{ at: string; event: string | null; outcome: string; detail: string | null; wo_number: string | null }>;
+}
+
+/** 0174 · the address the ClickUp automation calls, key included. Shown once. */
+export interface ClickUpAutomationLink {
+  url: string;
+}
+
+/** 0174 · pulling a ClickUp automation call apart: the task it is about.
+    ClickUp's "Call webhook" action sends `{ auto_id, trigger_id, date,
+    payload: { id: <task id>, … } }`; a hand-made call may send `task_id`. */
+export function automationTaskId(body: unknown): string | null {
+  const b = (body ?? {}) as { payload?: { id?: unknown } | null; task_id?: unknown; task?: { id?: unknown } | null };
+  for (const v of [b.payload?.id, b.task_id, b.task?.id]) {
+    if ((typeof v === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(v)) || typeof v === 'number') return String(v);
+  }
+  return null;
 }
 
 export interface RegisterClickUpOutcome {

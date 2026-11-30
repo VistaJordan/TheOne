@@ -71,6 +71,9 @@ const PUBLIC_PATHS = new Set([
   // 0169: ClickUp's webhook (ClickUp → OBI); the route checks ClickUp's
   // signature with the secret it gave us when OBI registered the webhook.
   '/api/webhooks/clickup',
+  // 0174: the ClickUp automation's call (34. Cost changed); the route checks
+  // the key in the URL (hashed in clickup_automation_hook) and only reads.
+  '/api/webhooks/clickup-automation',
 ]);
 
 // 0055: a client's read-only tracker link. Exactly a 32-character share token

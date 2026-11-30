@@ -8,7 +8,7 @@
 
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { getClickUpInbound, registerClickUpWebhook } from '../../api/client';
+import { getClickUpInbound, makeClickUpAutomationLink, registerClickUpWebhook, removeClickUpWebhook } from '../../api/client';
 import { useAuth } from '../../auth/AuthProvider';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { Icon } from '../../components/Icon';
@@ -53,6 +53,41 @@ export function ClickUpInboundPanel({ enabled }: { enabled: boolean }) {
     },
   });
 
+  const done = () => {
+    void qc.invalidateQueries({ queryKey: KEY });
+    void qc.invalidateQueries({ queryKey: ['admin', 'integrations'], exact: true });
+  };
+  const [link, setLink] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [confirmLink, setConfirmLink] = useState(false);
+  const [confirmRemove, setConfirmRemove] = useState(false);
+  const mk = useMutation({
+    mutationFn: makeClickUpAutomationLink,
+    onMutate: () => setError(null),
+    onSuccess: (r) => {
+      setConfirmLink(false);
+      setLink(r.url);
+      setCopied(false);
+      done();
+    },
+    onError: (e) => {
+      setConfirmLink(false);
+      setError(errText(e, 'The link was not made.'));
+    },
+  });
+  const rm = useMutation({
+    mutationFn: removeClickUpWebhook,
+    onMutate: () => setError(null),
+    onSuccess: () => {
+      setConfirmRemove(false);
+      done();
+    },
+    onError: (e) => {
+      setConfirmRemove(false);
+      setError(errText(e, 'The webhook was not removed.'));
+    },
+  });
+
   if (q.isError && !q.data) return <p className="intg-note is-warn cu-panel">{errText(q.error, 'Could not load ClickUp → OBI.')}</p>;
   const d = q.data;
   if (!d) return <p className="intg-note cu-panel">Loading…</p>;
@@ -67,28 +102,66 @@ export function ClickUpInboundPanel({ enabled }: { enabled: boolean }) {
       <p className="intg-note">
         {!enabled
           ? 'Off: nothing is read back from ClickUp.'
-          : d.registered_at
+          : d.automation_link_at || d.registered_at
             ? 'On: when 34. Cost changes on a task, OBI’s Cost takes ClickUp’s figure, and each payment Yoda posts (PPR from Ion) is filed as a paid payment. OBI only reads the task; nothing in ClickUp is changed.'
-            : 'On, but ClickUp cannot reach OBI yet: register the webhook.'}
+            : 'On, but ClickUp cannot reach OBI yet: make the automation link below and add it to a ClickUp automation.'}
       </p>
       <div className="cu-stats">
         <span>
-          <b>Webhook</b>{' '}
-          {d.registered_at
-            ? `registered ${when(d.registered_at)} · ${d.deliveries_24h} call${d.deliveries_24h === 1 ? '' : 's'} in 24 h · last ${when(d.last_delivery_at)}`
-            : 'not registered'}
+          <b>ClickUp automation</b>{' '}
+          {d.automation_link_at
+            ? `link made ${when(d.automation_link_at)} · ${d.deliveries_24h} call${d.deliveries_24h === 1 ? '' : 's'} in 24 h · last ${when(d.last_delivery_at)}`
+            : 'no link yet'}
         </span>
         <span>
           <b>{d.payments_filed_30d}</b> payment{d.payments_filed_30d === 1 ? '' : 's'} from Yoda in 30 days
+          {d.watching > 0 ? ` · watching ${d.watching} task${d.watching === 1 ? '' : 's'} for Yoda’s comment` : ''}
         </span>
-        {!d.registered_at && mayRegister && d.url && (
-          <button type="button" className="btn btn-sm" disabled={reg.isPending} onClick={() => setConfirm(true)}>
-            <Icon name="plug" size={14} /> Register webhook
+        {mayRegister && (
+          <button type="button" className="btn btn-sm" disabled={mk.isPending} onClick={() => (d.automation_link_at ? setConfirmLink(true) : mk.mutate())}>
+            <Icon name="plug" size={14} /> {d.automation_link_at ? 'Make a new link' : 'Make automation link'}
           </button>
         )}
       </div>
-      {!d.registered_at && !d.url && (
-        <p className="intg-note">The webhook needs this app’s public https address; it can only be registered from the live site.</p>
+      {link && (
+        <div className="callout" role="status">
+          <p className="intg-note">
+            Copy this now: it is shown only once. In ClickUp, add an automation to the Space: <b>When</b> Custom field
+            changes → <b>34. Cost</b>, <b>Then</b> Call webhook → paste this address.
+          </p>
+          <p className="intg-note">
+            <code style={{ wordBreak: 'break-all' }}>{link}</code>{' '}
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => void navigator.clipboard.writeText(link).then(() => setCopied(true))}
+            >
+              {copied ? 'Copied' : 'Copy'}
+            </button>
+          </p>
+        </div>
+      )}
+      {d.registered_at && (
+        <div className="cu-stats">
+          <span className="intg-note">
+            <b>Space webhook</b> registered {when(d.registered_at)}. It sends OBI every change to every task; once the
+            automation is set up in ClickUp, remove it.
+          </span>
+          {mayRegister && (
+            <button type="button" className="btn btn-sm" disabled={rm.isPending} onClick={() => setConfirmRemove(true)}>
+              Remove webhook
+            </button>
+          )}
+        </div>
+      )}
+      {!d.registered_at && !d.automation_link_at && mayRegister && d.url && (
+        <p className="intg-note">
+          Or, instead of an automation:{' '}
+          <button type="button" className="btn btn-sm" disabled={reg.isPending} onClick={() => setConfirm(true)}>
+            Register a Space webhook
+          </button>{' '}
+          (ClickUp then sends every change to every task).
+        </p>
       )}
       {d.recent.length > 0 && (
         <ul className="intg-note">
@@ -116,6 +189,30 @@ export function ClickUpInboundPanel({ enabled }: { enabled: boolean }) {
           busy={reg.isPending}
           onCancel={() => setConfirm(false)}
           onConfirm={() => reg.mutate()}
+        />
+      )}
+      {confirmLink && (
+        <ConfirmDialog
+          title="Make a new automation link?"
+          message="The link already in the ClickUp automation stops working at once; paste the new one there."
+          confirmLabel="Make a new link"
+          busyLabel="Making…"
+          busy={mk.isPending}
+          onCancel={() => setConfirmLink(false)}
+          onConfirm={() => mk.mutate()}
+        />
+      )}
+      {confirmRemove && (
+        <ConfirmDialog
+          title="Remove the Space webhook?"
+          message="ClickUp stops sending OBI every task change. Cost changes and Yoda payments come back only through the ClickUp automation."
+          note="This removes OBI’s own webhook from the ClickUp workspace. No task, field or comment is changed."
+          noteTone="info"
+          confirmLabel="Remove webhook"
+          busyLabel="Removing…"
+          busy={rm.isPending}
+          onCancel={() => setConfirmRemove(false)}
+          onConfirm={() => rm.mutate()}
         />
       )}
     </div>

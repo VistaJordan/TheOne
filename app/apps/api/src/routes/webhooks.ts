@@ -124,7 +124,10 @@ export default async function webhookRoutes(app: FastifyInstance): Promise<void>
     // 0164 · then the sync monitor (it runs every few minutes; never throws).
     const { runClickUpMonitor } = await import('../services/clickupMonitor.js');
     const monitor = await runClickUpMonitor('cron').catch((e: unknown) => ({ note: `failed: ${(e as Error).message}` }));
-    return { ok: true, ...sync, monitor: monitor.note };
+    // 0174 · Yoda's PPR comment may land just after the cost change.
+    const { recheckClickUpPayments } = await import('../services/clickupInbound.js');
+    const payments = await recheckClickUpPayments();
+    return { ok: true, ...sync, monitor: monitor.note, payments };
   };
   app.get('/webhooks/clickup-sync', async (req) => clickUpRun(req));
   app.post('/webhooks/clickup-sync', async (req) => clickUpRun(req));
@@ -193,6 +196,20 @@ export default async function webhookRoutes(app: FastifyInstance): Promise<void>
     if (outcome === 'unregistered') throw new ApiError('FORBIDDEN', 'No ClickUp webhook is registered.');
     if (outcome !== 'ok') throw new ApiError('UNAUTHORIZED', 'ClickUp signature missing or invalid');
     return { ok: true, ...(await handleClickUpDelivery(req.body)) };
+  });
+
+  // 0174 · a ClickUp automation ("When 34. Cost changes → Call webhook") calls
+  // this only for that field. ClickUp does not sign automation calls: the key
+  // in the URL is the credential (its sha256 in clickup_automation_hook). The
+  // call is only a signal; the task is read back with GETs.
+  app.post('/webhooks/clickup-automation', async (req) => {
+    if (config.demoMode) throw new ApiError('FORBIDDEN', 'Webhooks are disabled in the public demo.');
+    const key = (req.query as { key?: unknown } | null)?.key;
+    const { clickUpAutomationKeyOk, handleClickUpAutomation } = await import('../services/clickupInbound.js');
+    if (!(await clickUpAutomationKeyOk(typeof key === 'string' ? key : null))) {
+      throw new ApiError('UNAUTHORIZED', 'Webhook key missing or invalid');
+    }
+    return { ok: true, ...(await handleClickUpAutomation(req.body)) };
   });
 
   app.post('/webhooks/email-escalation', async (req) => {

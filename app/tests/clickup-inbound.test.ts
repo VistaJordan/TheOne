@@ -8,7 +8,9 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
   CLICKUP_PAYMENT_POSTER_IDS,
+  automationTaskId,
   clickUpMoney,
+  commentDeliveryKind,
   isClickUpCostField,
   parsePprComment,
   pprMethod,
@@ -21,6 +23,54 @@ const read = (p: string) => readFileSync(resolve(__dirname, '..', p), 'utf8');
 const strip = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
 
 const THANKS = '- Thank you for your hard work and dedication. Your payment request has been processed successfully.';
+
+describe('a comment delivery is judged before ClickUp is read', () => {
+  const ion = CLICKUP_PAYMENT_POSTER_IDS[0];
+  const item = (who: string | number, text: string) => ({ field: 'comment', user: { id: who }, comment: { comment_text: text, user: { id: who } } });
+  it('a PPR comment by Ion is a payment', () => {
+    expect(commentDeliveryKind([item(Number(ion), `PPR: A / ACH / 1-X-J / $5\n${THANKS}`)])).toBe('payment');
+  });
+  it('anyone else, or Ion without PPR, is skipped', () => {
+    expect(commentDeliveryKind([item('123', 'PPR: A / ACH / 1-X-J / $5')])).toBe('other');
+    expect(commentDeliveryKind([item(ion, 'Tech is on the way')])).toBe('other');
+  });
+  it('a delivery that does not say who wrote what is read as before', () => {
+    expect(commentDeliveryKind(undefined)).toBe('unknown');
+    expect(commentDeliveryKind([{ field: 'comment' }])).toBe('unknown');
+  });
+  it('the service uses it and the panel lists only what mattered', () => {
+    const svc = strip(read('apps/api/src/services/clickupInbound.ts'));
+    expect(svc).toMatch(/commentDeliveryKind\(d\.history_items\) === 'other'/);
+    expect(svc).toMatch(/outcome NOT IN \('ignored', 'switched_off', 'other_webhook'\)/);
+  });
+});
+
+describe('0174 · the ClickUp automation', () => {
+  it('finds the task in ClickUp’s Call webhook body', () => {
+    expect(automationTaskId({ auto_id: 'a1', trigger_id: 't1', payload: { id: '86b3xyz', name: 'X' } })).toBe('86b3xyz');
+    expect(automationTaskId({ task_id: 'abc123' })).toBe('abc123');
+    expect(automationTaskId({ auto_id: 'a1' })).toBeNull();
+    expect(automationTaskId({ payload: { id: '../task' } })).toBeNull();
+    expect(automationTaskId(null)).toBeNull();
+  });
+  it('is public only for its route, which asks the key', () => {
+    expect(read('apps/api/src/plugins/authGuard.ts')).toMatch(/'\/api\/webhooks\/clickup-automation',/);
+    const route = read('apps/api/src/routes/webhooks.ts');
+    expect(route).toMatch(/app\.post\('\/webhooks\/clickup-automation'[\s\S]*?clickUpAutomationKeyOk[\s\S]*?'UNAUTHORIZED'/);
+  });
+  it('keeps only the key’s hash, compared in constant time, and never logs the key', () => {
+    const svc = strip(read('apps/api/src/services\/clickupInbound.ts'));
+    expect(svc).toMatch(/VALUES \(1, \$1, \$2\)[\s\S]*?\[sha256\(key\), actor\.id\]/);
+    expect(svc).toMatch(/timingSafeEqual/);
+    const made = svc.slice(svc.indexOf('export async function makeClickUpAutomationLink'), svc.indexOf('export async function clickUpAutomationKeyOk'));
+    expect(made).toMatch(/if \(!actor\.isSuperAdmin\)/);
+    expect(made).not.toMatch(/after: \{[^}]*\bkey\b/);
+  });
+  it('the minute cron re-reads named tasks for Yoda’s comment', () => {
+    expect(read('apps/api/src/routes/webhooks.ts')).toMatch(/recheckClickUpPayments\(\)/);
+    expect(read('apps/api/src/index.ts')).toMatch(/recheckClickUpPayments\(\)/);
+  });
+});
 
 describe('the YODA link', () => {
   it('is Yoda’s quote page for the task’s custom id', () => {
@@ -140,7 +190,7 @@ describe('nothing in ClickUp is changed', () => {
     }
     const imported = /import \{([^}]*)\} from '\.\.\/lib\/clickupApi\.js'/.exec(svc)?.[1] ?? '';
     const names = imported.split(',').map((x) => x.trim()).filter(Boolean).sort();
-    expect(names).toEqual(['ClickUpError', 'clickUpToken', 'createWebhook', 'getMembers', 'getTask', 'getTaskComments', 'listWebhooks']);
+    expect(names).toEqual(['ClickUpError', 'clickUpToken', 'createWebhook', 'deleteWebhook', 'getMembers', 'getTask', 'getTaskComments', 'listWebhooks']);
   });
 
   it('the calls 0169 added are GETs, plus the one POST that creates the webhook', () => {
@@ -151,6 +201,7 @@ describe('nothing in ClickUp is changed', () => {
       'GET /task/${encodeURIComponent(taskId)}/comment',
       'GET /team/${encodeURIComponent(teamId)}/webhook',
       'POST /team/${encodeURIComponent(teamId)}/webhook',
+      'DELETE /webhook/${encodeURIComponent(webhookId)}',
     ]);
   });
 
