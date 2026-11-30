@@ -70,7 +70,7 @@ Afterwards each automation is a card with a switch (on, or paused), its run log 
 Filter with **From**, **To**, **User**, **Change** and **Search**; page with **Newer** and **Older**. **Export CSV** downloads the filtered rows. The log cannot be edited or deleted by anyone.
 
 **Trash** (Admin › Trash; \`admin/trash\` view to see it, edit to restore)
-Deleted work orders wait here; click **Restore** on a row. Nothing is removed permanently.
+Deleted work orders wait here; click **Restore** on a row, or tick several (or **Select all**) and click **Restore**. A super admin can click **Delete permanently** to remove the ticked work orders and everything on them for good; it cannot be undone.
 
 **Themes** (Admin › Themes; \`admin/themes\` view)
 Click the **Blackout** or **Daylight Dispatch** card. It applies to that browser only. Everyone can also switch with the sun/moon button in the top bar.

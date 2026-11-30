@@ -2065,6 +2065,18 @@ export function restoreFromTrash(id: string): Promise<{ item: { wo_number: strin
   return request(`/admin/trash/${id}/restore`, { method: 'POST' });
 }
 
+/** 2026-11-30 · Trash: restore several at once. */
+export function restoreManyFromTrash(ids: string[]): Promise<{ restored: string[]; failed: { id: string; error: string }[] }> {
+  return request('/admin/trash/restore', { method: 'POST', body: JSON.stringify({ ids }) });
+}
+
+/** 2026-11-30 · Trash: delete for good, with everything on them (super admins only). */
+export function purgeFromTrash(
+  ids: string[],
+): Promise<{ deleted: string[]; failed: { id: string; wo_number: string | null; error: string }[]; files_removed: number }> {
+  return request('/admin/trash/delete', { method: 'POST', body: JSON.stringify({ ids }) });
+}
+
 // ── S6 — the work-order list: fields, saved views, bulk, import/export ───────
 // The list stopped being a fixed table. Which columns it shows, what it filters
 // on, how it groups and sorts are now the user's choices, so the FIELD
@@ -3620,6 +3632,15 @@ export const getOnCall = (): Promise<OnCallOverview> => request<OnCallOverview>(
 export const saveOnCall = (body: { sheet: string | null; tab: string | null; start_hour: number; end_hour: number }): Promise<OnCallOverview> =>
   request<OnCallOverview>('/admin/on-call', { method: 'PUT', body: JSON.stringify(body) });
 export const syncOnCallNow = (): Promise<OnCallOverview> => post<OnCallOverview>('/admin/on-call/sync', {});
+
+// 0172 · the guided tour: is it due for me, I finished / skipped it, and the
+// switch in Admin › Settings › Guided tour.
+export const getTourState = (): Promise<import('@theone/shared').TourState> => request('/tour');
+export const finishTour = (outcome: 'finished' | 'skipped', step: number | null): Promise<import('@theone/shared').TourState> =>
+  request('/tour/done', { method: 'POST', body: JSON.stringify({ outcome, step }) });
+export const getTourOverview = (): Promise<import('@theone/shared').TourOverview> => request('/admin/tour');
+export const setTourEnabled = (enabled: boolean): Promise<import('@theone/shared').TourOverview> =>
+  request('/admin/tour', { method: 'PUT', body: JSON.stringify({ enabled }) });
 
 export function getNoticeInbox(p: NoticeInboxParams): Promise<NoticeInboxResponse> {
   const qs = new URLSearchParams({ show: p.show });

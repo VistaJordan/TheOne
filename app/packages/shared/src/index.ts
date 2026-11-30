@@ -2418,4 +2418,5 @@ export * from './quoteTemplates';
 export * from './quoteTax';
 export * from './notices';
 export * from './onCall';
+export * from './tour';
 export * from './woImport';

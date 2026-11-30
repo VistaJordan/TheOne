@@ -19,6 +19,8 @@ const QUIET_PREFIXES = [
   '/api/auth/',
   '/api/prefs/',
   '/api/notices/',
+  // 0172 · finishing the guided tour changes nobody else's screen.
+  '/api/tour/',
   '/api/assistant/',
   '/api/activity/',
   '/api/webhooks/clickup-sync',
