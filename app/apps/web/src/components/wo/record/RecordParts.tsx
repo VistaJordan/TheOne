@@ -100,6 +100,14 @@ export function RecordBar({ woId, woNumber, record, note, chips = true }: { woId
   const s = record.state;
   const edit = record.can.edit;
   const openNte = record.nte_requests.find((n) => n.status === 'open');
+  // 2026-11-30 (Elise) · nothing to show = no bar at all: its padding would
+  // otherwise push the tabs further from the header than on the Quote tab.
+  const anyChip =
+    Boolean(s.cancelled || s.paused || s.eta || s.completion || openNte) ||
+    Boolean(record.can.see_vendors && record.responsibility.vendor) ||
+    record.site_events.length > 0 ||
+    record.tags.length > 0;
+  if (!anyChip && !note) return null;
 
   return (
     <div className="rec-bar">
