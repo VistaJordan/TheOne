@@ -148,10 +148,11 @@ describe('wiring', () => {
     expect(read('apps/api/src/index.ts')).toMatch(/runClickUpMonitor\('timer'\)/);
   });
 
-  it('the scope is the last month plus every open work order, since the sync began', () => {
+  it('the scope is the last month plus every open work order', () => {
     const svc = read('apps/api/src/services/clickupMonitor.ts');
     expect(svc).toContain("t.created_at >= now() - interval '1 month' OR t.status_group::text NOT IN ('done','closed')");
     expect(svc).toContain('t.deleted_at IS NULL AND t.created_at >= $1');
+    expect(svc).toContain("const SCOPE_FROM = '-infinity';");
   });
 
   it('the rows live in clickup_field_check (migration 0164) and the monitor never writes to ClickUp', () => {

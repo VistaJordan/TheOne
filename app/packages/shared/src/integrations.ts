@@ -337,8 +337,13 @@ export interface ClickUpOverview {
   sync_from: string | null;
   last_run_at: string | null;
   last_run_note: string | null;
-  /** skipped = arrived while the switch was off: never sent (0080). */
-  counts: { linked: number; waiting: number; skipped: number; matched: number; failing: number };
+  /** skipped = arrived while the switch was off: never sent (0080; none
+      since 0165). legacy = here before the switch went on and not changed
+      since: its task is looked up on its first change (0165). */
+  counts: { linked: number; waiting: number; skipped: number; matched: number; failing: number; legacy: number };
+  /** 0165 · OBI's copy of every task in the ClickUp space (old work orders
+      are found in it). */
+  index: { complete: boolean; tasks: number };
   /** 0081 · look for the work order in ClickUp (created in the last N days)
       before creating it; 0 = off. */
   dedupe_days: number;
@@ -382,7 +387,7 @@ export const CLICKUP_CHECK_STATE_HINT: Record<ClickUpCheckState, string> = {
   differs: 'OBI sent the value, but ClickUp shows something else (changed in ClickUp, or not applied).',
   not_read: 'The ClickUp task has not been read back yet.',
   no_task: 'The work order has no ClickUp task.',
-  held: 'Not sent yet on purpose (waiting for acceptance in Incoming Work Orders).',
+  held: 'Not sent yet on purpose: waiting for acceptance in Incoming Work Orders, or here before ClickUp was switched on and not changed since.',
 };
 
 export interface ClickUpCheckRow {

@@ -108,6 +108,8 @@ export async function getMembers(): Promise<{ teamId: string | null; members: Cu
 
 export interface CuTaskSummary {
   id: string;
+  /** ClickUp's own "WO-41017" id; our WO # for work orders imported from ClickUp. */
+  custom_id?: string | null;
   name: string;
   url?: string;
   date_created: string;
@@ -133,6 +135,23 @@ export async function getTasksCreatedSince(teamId: string, spaceId: string | nul
     if (tasks.length < 100 || r.last_page) break;
   }
   return out;
+}
+
+/** 0165 · one page (100) of the space's tasks created after `createdGtMs`,
+    closed ones too. The caller pages across runs with a fixed cursor, so the
+    order ClickUp answers in does not matter. */
+export async function getTasksCreatedPage(teamId: string, spaceId: string | null, createdGtMs: number, page: number): Promise<{ tasks: CuTaskSummary[]; last: boolean }> {
+  const q = new URLSearchParams({
+    date_created_gt: String(createdGtMs),
+    include_closed: 'true',
+    subtasks: 'true',
+    order_by: 'created',
+    page: String(page),
+  });
+  if (spaceId) q.append('space_ids[]', spaceId);
+  const r = await call<{ tasks?: CuTaskSummary[]; last_page?: boolean }>('GET', `/team/${encodeURIComponent(teamId)}/task?${q}`);
+  const tasks = r.tasks ?? [];
+  return { tasks, last: tasks.length < 100 || Boolean(r.last_page) };
 }
 
 // ── 0164 · reading tasks back (the sync monitor) ─────────────────────────────

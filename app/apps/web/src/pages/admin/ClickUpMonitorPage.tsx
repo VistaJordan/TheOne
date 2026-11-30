@@ -153,7 +153,7 @@ export function ClickUpMonitorPage() {
             <p className="cu-run">
               Last check {when(d.last_check_at)}
               {d.last_check_note ? ` · ${d.last_check_note}` : ''}
-              {d.sync_from ? ` · Work orders created before ${when(d.sync_from)} were never sent and are not watched.` : ''}
+              {' · Work orders that were here before ClickUp was switched on are checked on the fields changed since.'}
             </p>
             {d.by_field.length > 0 && (
               <p className="cum-fields">

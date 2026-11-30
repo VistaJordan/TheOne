@@ -2007,7 +2007,7 @@ UNASSIGNED / REASSIGN), declined (REJECTED / CANCELLED) or accepted
 skipped on purpose: the acceptance happened on Ecotrak and cannot be refused
 here) or cancelled "Rejected or cancelled on Ecotrak". The ClickUp runner's
 queue query holds a link with no ClickUp task while the work order's
-acceptance is open, and an Ecotrak work order for `ACCEPT_GRACE` (10 min)
+acceptance is open, and an Ecotrak work order for `ACCEPT_GRACE` (1 min since 0165, was 10)
 after its acceptance was decided or after it arrived already accepted, so the
 old Ecotrak → ClickUp integration (fires on the Ecotrak accept, creates the
 task with few details, sends no updates) has made its task before the 0081
@@ -2066,16 +2066,29 @@ holds the message.
 
 **ClickUp sync** (migrations 0078 + 0080 + 0081, `services/clickup.ts`, `lib/clickupApi.ts`,
 `lib/clickupValues.ts`, `pages/admin/ClickUpPanel.tsx`, `tests/clickup.test.ts`).
-Every work order created after the ClickUp switch was FIRST turned on
-(`clickup_config.sync_from`; today's mock data never goes) becomes a task in
-the List pasted on the ClickUp panel under its row in Admin › Integrations,
-and every change made in The One follows it. **Off skips for good** (0080,
-Elise 2026-10-13): turning the switch on stamps `resumed_at` and runs
-`clickUpSwitchedOn` — every linked task's `pushed` becomes its current
-values with no ClickUp call, the cursor jumps to the newest activity row, and
-work orders created while it was off get a `skipped` link (never created,
-never marked dirty); `needs_baseline` makes the runner redo it if the call
-from the switch failed. **Look before creating** (0081, while the old
+Every work order created after the ClickUp switch was turned on becomes a
+task in the List pasted on the ClickUp panel under its row in Admin ›
+Integrations, and every change made in The One follows it. **Every work
+order, not only new ones** (0165, Elise 2026-11-30): turning the switch on
+stamps `resumed_at` and runs `clickUpSwitchedOn` → `baselineWorkOrders('all')`
+— every work order created before that moment (and every link) gets
+`pushed` = `baseline` = its current values, with no ClickUp call, so
+**nothing changed while the switch was off is ever sent** (0080's rule; the
+cursor jumps to the newest activity row; `needs_baseline` makes the runner
+redo it if the call from the switch failed). A work order with no ClickUp
+task yet is `legacy`: on its first change the runner finds its task in
+`clickup_recent_task`, now a copy of EVERY task in the space (`refreshIndex`:
+`getTasksCreatedPage` with the cursor held still during a pass, a few pages a
+run in the background, never pruned; `index_complete`), matched by our WO # =
+ClickUp's Task Custom ID (the import maps them so), else Client WO # = task
+name, else "Ecotrak ID", any age and not held by another link
+(`findLegacyTask`; until the copy is complete the work order waits) — and
+sends only the fields that changed since the baseline (a field mapped since
+counts as already there; `saveClickUpMap` no longer marks legacy links dirty).
+No task found = it is created with every mapped field (Elise's call). No
+`skipped` link is made any more; 0165's `legacy_pending` gives a database
+where ClickUp was already on its baselines once (`baselineWorkOrders
+('unlinked')`). A task deleted in ClickUp is dropped from the copy. **Look before creating** (0081, while the old
 Ecotrak → ClickUp integration still runs): before a create, `findExisting`
 links the work order to a task created in the last `dedupe_days` (30; 0 =
 off, panel checkbox, logged `clickup_dedupe_changed`) whose name or
@@ -2169,8 +2182,10 @@ technician map still uses only our own tables.
 `pages/admin/ClickUpMonitorPage.tsx` at `/admin/integrations/clickup-monitor`,
 linked from the ClickUp panel; `tests/clickup-monitor.test.ts`). Did every
 value OBI holds for a field mapped to ClickUp reach the task? Scope: work
-orders created since `sync_from` that were created in the last month or are
-still open (status group not done / closed), not trashed, not skipped. The
+orders created in the last month or still open (status group not done /
+closed), not trashed (`SCOPE_FROM`). Since 0165 a field whose value is still
+its switch-on `baseline` is not checked, and a legacy work order not changed
+since reads Held on purpose. The
 minute cron (and the dev timer) runs it after the sync, at most every 270 s
 unless **Check now**: it reads ClickUp back (the space's tasks updated since a
 cursor, 100 a page, `cu_page` / `cu_pass_max_ms` keep a pass going across

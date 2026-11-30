@@ -1,5 +1,11 @@
 // 0078 · ClickUp sync: every new work order becomes a ClickUp task in the
 // configured List, and every change made in The One follows it there.
+// Since 0165 (Elise, 2026-11-30) that is EVERY work order: turning the switch
+// on gives each work order already here a baseline (its values count as in
+// ClickUp; nothing changed while the switch was off is sent), and its first
+// change after that finds its ClickUp task (Task Custom ID = our WO #, else
+// Task Name = Client WO #, else "Ecotrak ID") and sends the fields that
+// changed, or creates the task when ClickUp has none.
 //
 // ONE-WAY on purpose: The One is the source of truth (Elise, 2026-10-13).
 // Nothing is read back from ClickUp but the List's own vocabulary (fields,
@@ -49,6 +55,7 @@ import {
   getList,
   getListFields,
   getMembers,
+  getTasksCreatedPage,
   getTasksCreatedSince,
   parseListId,
   setField,
@@ -100,6 +107,12 @@ export interface ConfigRow {
   recent_synced_ms: string | number | null;
   last_run_at: Date | string | null;
   last_run_note: string | null;
+  // 0165 · the copy of every task in the space, read page by page.
+  index_cursor_ms: string | number;
+  index_page: number;
+  index_pass_max_ms: string | number | null;
+  index_complete: boolean;
+  legacy_pending: boolean;
 }
 
 export async function getConfig(): Promise<ConfigRow> {
@@ -304,8 +317,10 @@ export async function clickUpOverview(user: Admin): Promise<ClickUpOverview> {
   const cfg = await getConfig();
   const [map, counts, problems, statuses, people] = await Promise.all([
     resolveMap(cfg),
-    query<{ linked: string; waiting: string; skipped: string; matched: string; failing: string }>(
+    query<{ linked: string; waiting: string; skipped: string; matched: string; failing: string; legacy: string; indexed: string }>(
       `SELECT count(*) FILTER (WHERE clickup_task_id IS NOT NULL) AS linked,
+              count(*) FILTER (WHERE legacy AND clickup_task_id IS NULL AND NOT dirty) AS legacy,
+              (SELECT count(*) FROM clickup_recent_task) AS indexed,
               count(*) FILTER (WHERE dirty AND NOT skipped) AS waiting,
               count(*) FILTER (WHERE skipped) AS skipped,
               count(*) FILTER (WHERE matched_existing) AS matched,
@@ -347,7 +362,9 @@ export async function clickUpOverview(user: Admin): Promise<ClickUpOverview> {
       skipped: Number(c?.skipped ?? 0),
       matched: Number(c?.matched ?? 0),
       failing: Number(c?.failing ?? 0),
+      legacy: Number(c?.legacy ?? 0),
     },
+    index: { complete: cfg.index_complete, tasks: Number(c?.indexed ?? 0) },
     problems: problems.rows.map((p) => ({
       task_id: p.task_id,
       wo_number: p.wo_number,
@@ -501,7 +518,9 @@ export async function saveClickUpMap(
     after: { name: 'ClickUp field map', map: pick(after) },
   });
   // A newly mapped field is owed on every linked work order.
-  await query(`UPDATE clickup_link SET dirty = true, dirty_since = now() WHERE clickup_task_id IS NOT NULL AND NOT dirty`);
+  // 0165 · not the work orders from before the switch: a newly mapped field
+  // goes with their next change.
+  await query(`UPDATE clickup_link SET dirty = true, dirty_since = now() WHERE clickup_task_id IS NOT NULL AND NOT dirty AND NOT legacy`);
   return clickUpOverview(user);
 }
 
@@ -580,7 +599,7 @@ const TIME_BUDGET_MS = 45_000;
 const BACKOFF_MIN = [1, 2, 5, 15, 60];
 /** Ecotrak acceptance · how long an accepted Ecotrak work order waits before ClickUp is
     searched for it and, if absent, the task is created. */
-const ACCEPT_GRACE = '10 minutes';
+const ACCEPT_GRACE = '1 minute'; // Elise 2026-11-30: was 10 minutes
 
 export interface TaskRow {
   id: string;
@@ -599,6 +618,10 @@ interface LinkRow {
   clickup_task_id: string | null;
   pushed: Record<string, unknown>;
   attempts: number;
+  /** 0165 · here before the switch went on: its task is looked up, not assumed new. */
+  legacy: boolean;
+  /** 0165 · the values at the last switch-on (null = none: send everything). */
+  baseline: Record<string, unknown> | null;
 }
 
 export function rawValue(t: TaskRow, source: string): unknown {
@@ -765,19 +788,88 @@ async function refreshRecent(cfg: ConfigRow): Promise<void> {
   const tasks = await getTasksCreatedSince(teamId, cfg.space_id, from);
   for (const k of tasks) {
     await query(
-      `INSERT INTO clickup_recent_task (cu_task_id, name_key, ecotrak_key, url, created_ms) VALUES ($1, $2, $3, $4, $5)
-       ON CONFLICT (cu_task_id) DO UPDATE SET name_key = EXCLUDED.name_key, ecotrak_key = EXCLUDED.ecotrak_key, url = EXCLUDED.url`,
-      [k.id, idKey(k.name), idKey(ecotrakIdOf(k)), k.url ?? `https://app.clickup.com/t/${k.id}`, Number(k.date_created) || startedAt],
+      `INSERT INTO clickup_recent_task (cu_task_id, name_key, ecotrak_key, url, created_ms, custom_key) VALUES ($1, $2, $3, $4, $5, $6)
+       ON CONFLICT (cu_task_id) DO UPDATE SET name_key = EXCLUDED.name_key, ecotrak_key = EXCLUDED.ecotrak_key, url = EXCLUDED.url,
+              custom_key = EXCLUDED.custom_key`,
+      [k.id, idKey(k.name), idKey(ecotrakIdOf(k)), k.url ?? `https://app.clickup.com/t/${k.id}`, Number(k.date_created) || startedAt, idKey(k.custom_id)],
     );
   }
-  await query(`DELETE FROM clickup_recent_task WHERE created_ms < $1`, [windowStart]);
+  // 0165 · not pruned any more: the same table is the copy of every task
+  // (refreshIndex) that work orders from before the switch are found in.
   await query(`UPDATE clickup_config SET recent_synced_ms = $1 WHERE id = 1`, [startedAt]);
   recentReady = true;
 }
 
+/** 0165 · the copy of every task in the space is current for this run. */
+let indexReady = false;
+const INDEX_PAGES_PER_RUN = 20;
+
+async function storeTasks(tasks: CuTaskSummary[]): Promise<void> {
+  if (tasks.length === 0) return;
+  const now = Date.now();
+  await query(
+    `INSERT INTO clickup_recent_task (cu_task_id, name_key, ecotrak_key, url, created_ms, custom_key)
+     SELECT x.id, x.name_key, x.ecotrak_key, x.url, x.created_ms, x.custom_key
+       FROM jsonb_to_recordset($1::jsonb) AS x(id text, name_key text, ecotrak_key text, url text, created_ms bigint, custom_key text)
+     ON CONFLICT (cu_task_id) DO UPDATE SET name_key = EXCLUDED.name_key, ecotrak_key = EXCLUDED.ecotrak_key, url = EXCLUDED.url,
+            custom_key = EXCLUDED.custom_key`,
+    [
+      JSON.stringify(
+        tasks.map((k) => ({
+          id: k.id,
+          name_key: idKey(k.name),
+          ecotrak_key: idKey(ecotrakIdOf(k)),
+          url: k.url ?? `https://app.clickup.com/t/${k.id}`,
+          created_ms: Number(k.date_created) || now,
+          custom_key: idKey(k.custom_id),
+        })),
+      ),
+    ],
+  );
+}
+
+/** 0165 · read every task in the space into clickup_recent_task, page by
+    page, with the cursor held still during a pass (so the order ClickUp
+    answers in does not matter); a pass that does not finish goes on next
+    run. After the first complete pass each run reads only what was created
+    since (with five minutes of overlap). */
+async function refreshIndex(cfg: ConfigRow, maxPages: number): Promise<void> {
+  indexReady = false;
+  let teamId = cfg.team_id;
+  if (!teamId) {
+    teamId = (await getMembers()).teamId;
+    if (!teamId) return;
+    await query(`UPDATE clickup_config SET team_id = $1 WHERE id = 1`, [teamId]);
+  }
+  const cursor = Number(cfg.index_cursor_ms) || 0;
+  let page = cfg.index_page;
+  let passMax = cfg.index_pass_max_ms === null ? cursor : Number(cfg.index_pass_max_ms);
+  let finished = false;
+  for (let i = 0; i < maxPages && callCounter.n < CALL_BUDGET; i++) {
+    const r = await getTasksCreatedPage(teamId, cfg.space_id, cursor, page);
+    await storeTasks(r.tasks);
+    for (const k of r.tasks) passMax = Math.max(passMax, Number(k.date_created) || 0);
+    if (r.last) {
+      finished = true;
+      break;
+    }
+    page++;
+  }
+  if (finished) {
+    await query(
+      `UPDATE clickup_config SET index_cursor_ms = $1, index_page = 0, index_pass_max_ms = NULL, index_complete = true WHERE id = 1`,
+      [Math.max(0, passMax - 5 * 60_000)],
+    );
+    indexReady = true;
+  } else {
+    await query(`UPDATE clickup_config SET index_page = $1, index_pass_max_ms = $2 WHERE id = 1`, [page, passMax]);
+  }
+}
+
 /** A task created in the window whose name or "Ecotrak ID" is this work
     order's Client WO # or Ecotrak ID, and that no other work order holds. */
-async function findExisting(t: TaskRow, cfg: ConfigRow): Promise<{ id: string; url: string } | null> {
+async function findExisting(t: TaskRow, cfg: ConfigRow, legacy = false): Promise<{ id: string; url: string } | null> {
+  if (legacy) return findLegacyTask(t);
   if (cfg.dedupe_days <= 0) return null;
   if (!recentReady) throw new DedupeNotReady('Could not check ClickUp for this work order yet; it will be created on the next run');
   const keys = [idKey(t.ext_name), idKey(t.fields?.['Ecotrak ID'])].filter((k): k is string => Boolean(k));
@@ -789,6 +881,26 @@ async function findExisting(t: TaskRow, cfg: ConfigRow): Promise<{ id: string; u
         AND NOT EXISTS (SELECT 1 FROM clickup_link l WHERE l.clickup_task_id = r.cu_task_id)
       ORDER BY r.created_ms DESC LIMIT 1`,
     [keys, Date.now() - cfg.dedupe_days * 86_400_000],
+  );
+  const hit = r.rows[0];
+  return hit ? { id: hit.cu_task_id, url: hit.url ?? `https://app.clickup.com/t/${hit.cu_task_id}` } : null;
+}
+
+/** 0165 · the task of a work order that was here before the switch went on:
+    Task Custom ID = our WO # first (the ClickUp import maps them so), then
+    Task Name = Client WO #, then "Ecotrak ID"; any age, not held by another
+    work order. Waits until the copy of every task is complete and current. */
+async function findLegacyTask(t: TaskRow): Promise<{ id: string; url: string } | null> {
+  if (!indexReady) throw new DedupeNotReady("ClickUp's tasks are still being read; this work order is matched on a later run");
+  const wo = idKey(t.wo_number);
+  const keys = [idKey(t.ext_name), idKey(t.fields?.['Ecotrak ID'])].filter((k): k is string => Boolean(k));
+  if (!wo && keys.length === 0) return null;
+  const r = await query<{ cu_task_id: string; url: string | null }>(
+    `SELECT r.cu_task_id, r.url FROM clickup_recent_task r
+      WHERE (r.custom_key = $1 OR r.name_key = ANY($2::text[]) OR r.ecotrak_key = ANY($2::text[]))
+        AND NOT EXISTS (SELECT 1 FROM clickup_link l WHERE l.clickup_task_id = r.cu_task_id)
+      ORDER BY (r.custom_key IS NOT DISTINCT FROM $1) DESC, r.created_ms DESC LIMIT 1`,
+    [wo, keys],
   );
   const hit = r.rows[0];
   return hit ? { id: hit.cu_task_id, url: hit.url ?? `https://app.clickup.com/t/${hit.cu_task_id}` } : null;
@@ -829,7 +941,8 @@ async function pushOne(link: LinkRow, t: TaskRow, map: Resolved[], cfg: ConfigRo
 
   // 0081 · already in ClickUp (the old Ecotrak integration made it)? Link to
   // it; every mapped value then goes to that task in the update pass below.
-  const existing = !id ? await findExisting(t, cfg) : null;
+  const existing = !id ? await findExisting(t, cfg, link.legacy) : null;
+  let createdNow = false;
   if (existing) {
     id = existing.id;
     url = existing.url;
@@ -867,6 +980,7 @@ async function pushOne(link: LinkRow, t: TaskRow, map: Resolved[], cfg: ConfigRo
     }
     id = created.id;
     url = created.url ?? `https://app.clickup.com/t/${created.id}`;
+    createdNow = true;
     // Record what went in with the create; the rest falls to the update pass.
     for (const w of live) {
       if (errors[w.key]) continue;
@@ -883,6 +997,13 @@ async function pushOne(link: LinkRow, t: TaskRow, map: Resolved[], cfg: ConfigRo
       url,
       JSON.stringify({ ...pushed, __errors: errors }),
     ]);
+  }
+
+  // 0165 · a work order from before the switch: a field with no baseline
+  // (mapped since) is taken as already in ClickUp, so only what changed in
+  // OBI goes, never a sweep of every newly mapped field.
+  if (link.legacy && link.baseline && !createdNow) {
+    for (const w of live) if (!(w.key in pushed)) pushed[w.key] = wantSig(w);
   }
 
   // ── Update: only what differs from the last push ──
@@ -959,48 +1080,65 @@ async function pushOne(link: LinkRow, t: TaskRow, map: Resolved[], cfg: ConfigRo
   return { errors: [...Object.values(errors).map((x) => x.msg), ...warnings], pushed, id, url };
 }
 
-/** Phase 1: link new work orders, mark changed ones. */
-/** 0080 · the switch went on: what happened while it was off is skipped
-    for good. Everything as it stands now counts as sent — each linked task's
-    `pushed` becomes its current values (no ClickUp call), the cursor jumps
-    to the newest activity row, and work orders that arrived while it was off
-    get a skipped link so they are never created in ClickUp. Called from the
-    switch itself (services/integrations.ts) and, as a fallback, by the
-    runner while `needs_baseline` is still raised. */
+/** 0080 / 0165 · the switch went on. Whatever happened while it was off is
+    never sent: every work order already here gets a baseline, its values as
+    they stand counting as sent (no ClickUp call). One that already has a
+    ClickUp task keeps it; every other one becomes `legacy`: its task is
+    looked up on its first change, and only what changed then is sent. The
+    cursor jumps to the newest activity row. Called from the switch itself
+    (services/integrations.ts) and, as a fallback, by the runner while
+    `needs_baseline` is still raised. */
 export async function clickUpSwitchedOn(): Promise<void> {
-  const cfg = await getConfig();
   const max = Number((await query<{ m: string | null }>(`SELECT max(id)::text AS m FROM activity_log`)).rows[0]?.m ?? 0);
-  if (!cfg.sync_from) {
-    // The first time ever: from now on, and nothing before.
-    await query(`UPDATE clickup_config SET sync_from = now(), cursor_log_id = $1, needs_baseline = false WHERE id = 1`, [max]);
-    return;
-  }
-  const resumed = cfg.resumed_at ?? new Date();
-  await query(
-    `INSERT INTO clickup_link (task_id, skipped, dirty)
-     SELECT t.id, true, false FROM task t
-      WHERE t.created_at >= $1 AND t.created_at < $2
-        AND NOT EXISTS (SELECT 1 FROM clickup_link l WHERE l.task_id = t.id)
-     ON CONFLICT (task_id) DO NOTHING`,
-    [cfg.sync_from, resumed],
-  );
+  // The first time ever: from now on.
+  await query(`UPDATE clickup_config SET sync_from = COALESCE(sync_from, now()), resumed_at = COALESCE(resumed_at, now()) WHERE id = 1`);
+  await baselineWorkOrders('all');
+  await query(`UPDATE clickup_config SET cursor_log_id = $1, needs_baseline = false, legacy_pending = false WHERE id = 1`, [max]);
+}
+
+const BASELINE_CHUNK = 500;
+
+/** Give work orders their baseline. 'all' = every work order created before
+    the switch went on (and every link); 'unlinked' = only those with no link
+    or a skipped one (0165, a database where ClickUp was already on). */
+export async function baselineWorkOrders(which: 'all' | 'unlinked'): Promise<number> {
+  const cfg = await getConfig();
+  const since = cfg.resumed_at ?? cfg.sync_from ?? new Date();
   const [map, people] = await Promise.all([resolveMap(cfg), peopleMap(cfg.cu_members)]);
-  const rows = await query<TaskRow & { clickup_task_id: string }>(
-    `SELECT t.id, t.wo_number, t.ext_name, t.title, t.description, t.priority, t.fields, s.name AS status_name, t.deleted_at,
-            l.clickup_task_id
-       FROM clickup_link l JOIN task t ON t.id = l.task_id JOIN status s ON s.id = t.status_id
-      WHERE l.clickup_task_id IS NOT NULL AND NOT l.skipped`,
-  );
-  for (const t of rows.rows) {
-    const pushed: Record<string, unknown> = {};
-    for (const w of wants(t, map, cfg, people.idByName)) if (w.value !== undefined) pushed[w.key] = wantSig(w);
-    await query(
-      `UPDATE clickup_link SET pushed = $2::jsonb, dirty = false, attempts = 0, next_try_at = NULL,
-              last_error = NULL, last_error_at = NULL WHERE task_id = $1`,
-      [t.id, JSON.stringify(pushed)],
+  let after = '00000000-0000-0000-0000-000000000000';
+  let n = 0;
+  for (;;) {
+    const rows = await query<TaskRow & { linked: boolean }>(
+      `SELECT t.id, t.wo_number, t.ext_name, t.title, t.description, t.priority, t.fields, s.name AS status_name, t.deleted_at,
+              (l.task_id IS NOT NULL) AS linked
+         FROM task t JOIN status s ON s.id = t.status_id
+         LEFT JOIN clickup_link l ON l.task_id = t.id
+        WHERE t.id > $1 AND t.deleted_at IS NULL
+          AND ${which === 'all' ? '(l.task_id IS NOT NULL OR t.created_at < $2)' : '(l.task_id IS NULL OR l.skipped) AND t.created_at < $2'}
+        ORDER BY t.id LIMIT ${BASELINE_CHUNK}`,
+      [after, since],
     );
+    if (rows.rows.length === 0) break;
+    const batch = rows.rows.map((t) => {
+      const pushed: Record<string, unknown> = {};
+      for (const w of wants(t, map, cfg, people.idByName)) if (w.value !== undefined) pushed[w.key] = wantSig(w);
+      return { task_id: t.id, pushed };
+    });
+    await query(
+      `INSERT INTO clickup_link (task_id, legacy, pushed, baseline, dirty, skipped)
+       SELECT x.task_id, true, x.pushed, x.pushed, false, false
+         FROM jsonb_to_recordset($1::jsonb) AS x(task_id uuid, pushed jsonb)
+       ON CONFLICT (task_id) DO UPDATE SET
+         pushed = EXCLUDED.pushed, baseline = EXCLUDED.baseline, dirty = false, skipped = false,
+         legacy = clickup_link.legacy OR clickup_link.clickup_task_id IS NULL,
+         attempts = 0, next_try_at = NULL, last_error = NULL, last_error_at = NULL`,
+      [JSON.stringify(batch)],
+    );
+    n += batch.length;
+    after = rows.rows[rows.rows.length - 1].id;
   }
-  await query(`UPDATE clickup_config SET cursor_log_id = $1, needs_baseline = false WHERE id = 1`, [max]);
+  if (which === 'unlinked') await query(`UPDATE clickup_config SET legacy_pending = false WHERE id = 1`);
+  return n;
 }
 
 async function markDirty(cfg: ConfigRow): Promise<void> {
@@ -1067,7 +1205,19 @@ async function runOnce(reason: string): Promise<{ pushed: number; note: string }
     // The copy of recent ClickUp tasks is topped up once a run, before the
     // first creation; until then no creation is allowed (0081).
     recentReady = false;
+    indexReady = false;
     let refreshed = false;
+    let indexed = false;
+    const start = await getConfig();
+    // 0165 · a database where ClickUp was already on: the work orders with
+    // no link (or a skipped one) get their baseline once.
+    if (start.legacy_pending && start.sync_from) await baselineWorkOrders('unlinked');
+    // The first full read of ClickUp's tasks goes on in the background, a few
+    // pages a run.
+    if (!start.index_complete && start.sync_from) {
+      indexed = true;
+      await refreshIndex(start, 8).catch((e: unknown) => console.warn('[clickup] could not read the ClickUp tasks:', e));
+    }
     for (let pass = 0; pass < 3; pass++) {
       const cfg = await getConfig();
       await markDirty(cfg);
@@ -1085,7 +1235,7 @@ async function runOnce(reason: string): Promise<{ pushed: number; note: string }
         // Every work order also waits CREATE_WAIT_SECONDS ($2, one minute)
         // while the duplicate check is on, so a task made for it elsewhere in
         // that minute is found.
-        `SELECT l.task_id, l.clickup_task_id, l.pushed, l.attempts
+        `SELECT l.task_id, l.clickup_task_id, l.pushed, l.attempts, l.legacy, l.baseline
            FROM clickup_link l JOIN task t ON t.id = l.task_id
           WHERE l.dirty AND NOT l.skipped AND (l.next_try_at IS NULL OR l.next_try_at <= now())
             AND (l.clickup_task_id IS NOT NULL OR (
@@ -1103,6 +1253,12 @@ async function runOnce(reason: string): Promise<{ pushed: number; note: string }
       if (!refreshed && links.rows.some((l) => !l.clickup_task_id)) {
         refreshed = true;
         await refreshRecent(fresh).catch((e: unknown) => console.warn('[clickup] could not top up recent tasks:', e));
+        // 0165 · a work order from before the switch is looked for in the
+        // copy of every task: brought up to date first.
+        if (!indexed && links.rows.some((l) => !l.clickup_task_id && l.legacy)) {
+          indexed = true;
+          await refreshIndex(await getConfig(), INDEX_PAGES_PER_RUN).catch((e: unknown) => console.warn('[clickup] could not read the ClickUp tasks:', e));
+        }
       }
       for (const link of links.rows) {
         if (callCounter.n >= CALL_BUDGET || Date.now() - started > TIME_BUDGET_MS) {
@@ -1134,7 +1290,8 @@ async function runOnce(reason: string): Promise<{ pushed: number; note: string }
         } catch (e) {
           if (e instanceof TaskGone) {
             // Deleted on the ClickUp side: The One is the source of truth, so
-            // the next run creates it again.
+            // the next run creates it again (and does not find it again).
+            if (link.clickup_task_id) await query(`DELETE FROM clickup_recent_task WHERE cu_task_id = $1`, [link.clickup_task_id]);
             await query(
               `UPDATE clickup_link SET clickup_task_id = NULL, clickup_url = NULL, pushed = '{}'::jsonb,
                       last_error = 'The ClickUp task was deleted; it will be created again', last_error_at = now()

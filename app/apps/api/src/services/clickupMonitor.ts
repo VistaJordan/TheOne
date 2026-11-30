@@ -1,9 +1,11 @@
 // 0164 · ClickUp sync monitor (Elise, 2026-11-30): did every value OBI holds
 // for a field mapped to ClickUp reach the ClickUp task?
 //
-// Scope: work orders created since the sync was first switched on that were
-// created in the last month or are still open (status group not done /
-// closed), never a trashed one, never one skipped while the switch was off.
+// Scope: work orders created in the last month or still open (status group
+// not done / closed), never a trashed one. Since 0165 every work order goes
+// to ClickUp; one that was here before the switch went on is checked only on
+// the fields that changed since (its `baseline`), and while nothing changed
+// it reads "Held on purpose".
 //
 // Every few minutes (the ClickUp minute cron calls it; it runs at most every
 // CHECK_EVERY_SECONDS unless asked) it:
@@ -67,6 +69,9 @@ const TIME_BUDGET_MS = 40_000;
 const EVAL_CAP = 400;
 const REREAD_AFTER = '24 hours';
 const FIRST_LOOK_BACK_MS = 31 * 86_400_000;
+// $1 is SCOPE_FROM: every query keeps the same first parameter (Postgres
+// cannot type a parameter a statement never uses).
+const SCOPE_FROM = '-infinity';
 const SCOPE_SQL = `t.deleted_at IS NULL AND t.created_at >= $1
   AND (t.created_at >= now() - interval '1 month' OR t.status_group::text NOT IN ('done','closed'))`;
 
@@ -108,6 +113,10 @@ interface WoRow extends TaskRow {
   pushed: Record<string, unknown> | null;
   last_error: string | null;
   held: boolean;
+  legacy: boolean | null;
+  baseline: Record<string, unknown> | null;
+  dirty: boolean | null;
+  dirty_since: Date | null;
 }
 
 interface OutRow {
@@ -229,7 +238,7 @@ async function pickWorkOrders(syncFrom: Date | string, s: Setting, readIds: stri
       WHERE ${SCOPE_SQL} AND NOT COALESCE(l.skipped, false)
         AND (
           NOT EXISTS (SELECT 1 FROM clickup_field_check c WHERE c.task_id = t.id AND c.target_key = '__task')
-          OR EXISTS (SELECT 1 FROM clickup_field_check c WHERE c.task_id = t.id AND (c.state <> 'ok' OR c.recheck))
+          OR EXISTS (SELECT 1 FROM clickup_field_check c WHERE c.task_id = t.id AND (c.state NOT IN ('ok','held') OR c.recheck))
           OR l.clickup_task_id = ANY($2::text[])
           OR l.synced_at > COALESCE($4::timestamptz, '-infinity'::timestamptz) - interval '1 minute'
           OR t.id::text IN (SELECT a.entity_id FROM activity_log a
@@ -246,7 +255,7 @@ async function loadWorkOrders(ids: string[]): Promise<WoRow[]> {
   if (ids.length === 0) return [];
   const r = await query<WoRow>(
     `SELECT t.id, t.wo_number, t.ext_name, t.title, t.description, t.priority, t.fields, s.name AS status_name, t.deleted_at,
-            t.created_at, l.clickup_task_id, l.pushed, l.last_error,
+            t.created_at, l.clickup_task_id, l.pushed, l.last_error, l.legacy, l.baseline, l.dirty, l.dirty_since,
             EXISTS (SELECT 1 FROM approval_task a WHERE a.task_id = t.id AND a.type = 'wo_acceptance' AND a.status = 'open') AS held
        FROM task t JOIN status s ON s.id = t.status_id
        LEFT JOIN clickup_link l ON l.task_id = t.id
@@ -283,12 +292,18 @@ function checkWorkOrder(
   const fresh = t.clickup_task_id ? reads.get(t.clickup_task_id) : undefined;
   if (!t.clickup_task_id || fresh === null) {
     if (t.held) return [taskRow('held', 'Waiting for acceptance in Incoming Work Orders; sent once accepted', null, null)];
+    // 0165 · here before the switch went on and not changed since: nothing
+    // is owed to ClickUp yet.
+    if (t.legacy && !t.dirty && fresh !== null) {
+      return [taskRow('held', 'Here before ClickUp was switched on and not changed since: nothing to send yet', null, null)];
+    }
     const d = decideState({
       expected: 'task',
       actual: 'none',
       refusal: null,
       sentCurrent: false,
-      problemSince: prevTask?.problem_since ?? t.created_at,
+      // An older work order is owed its task from its first change, not from its creation.
+      problemSince: prevTask?.problem_since ?? (t.legacy ? (t.dirty_since ?? now) : t.created_at),
       now,
       graceMs,
     });
@@ -300,7 +315,12 @@ function checkWorkOrder(
   const out: OutRow[] = [taskRow('ok', null, null, readAt)];
   const pushed = t.pushed ?? {};
   const errors = (pushed.__errors ?? {}) as Record<string, { sig: string; msg: string }>;
+  const baseline = t.baseline;
   for (const w of wants(t, ctx.map, ctx.cfg, ctx.idByName, fakePlaces(t, ctx.map))) {
+    // 0165 · a value still what it was at the last switch-on is not owed to
+    // ClickUp (changes made while the switch was off are never sent); for an
+    // older work order a field mapped since counts the same.
+    if (baseline && (w.key in baseline ? baseline[w.key] === wantSig(w) : Boolean(t.legacy))) continue;
     const prev = existing.get(w.key);
     const cannot = w.value === undefined;
     const expected = cannot ? 'cannot be sent' : expectedNorm(w);
@@ -504,7 +524,7 @@ async function runOnce(reason: string, force: boolean): Promise<{ note: string }
     await query(
       `DELETE FROM clickup_field_check c USING task t
         WHERE c.task_id = t.id AND NOT (${SCOPE_SQL.replace('$1', '$1::timestamptz')})`,
-      [cfg.sync_from],
+      [SCOPE_FROM],
     );
     await query(`DELETE FROM clickup_field_check c USING clickup_link l WHERE c.task_id = l.task_id AND l.skipped`);
 
@@ -514,7 +534,7 @@ async function runOnce(reason: string, force: boolean): Promise<{ note: string }
       // Single tasks once the space's changes are read through (the first
       // pass covers most of them).
       if (pass.finished) {
-        const n = await rereadStale(cfg.sync_from, reads, calls, CONFIRM_MAX);
+        const n = await rereadStale(SCOPE_FROM, reads, calls, CONFIRM_MAX);
         if (n) notes.push(`${n} task${n === 1 ? '' : 's'} re-read`);
       }
     } catch (e) {
@@ -523,7 +543,7 @@ async function runOnce(reason: string, force: boolean): Promise<{ note: string }
     }
 
     const ctx = { map, cfg, idByName: people.idByName, graceMs: s.alert_after_minutes * 60_000 };
-    const ids = await pickWorkOrders(cfg.sync_from, s, [...reads.keys()]);
+    const ids = await pickWorkOrders(SCOPE_FROM, s, [...reads.keys()]);
     const checked = await checkWorkOrders(ids, reads, ctx);
     notes.push(`${checked} work order${checked === 1 ? '' : 's'} checked`);
     await query(`UPDATE clickup_monitor_setting SET obi_cursor_log_id = $1 WHERE id = 1`, [logMax]);
@@ -579,7 +599,7 @@ export interface MonitorFilter {
 export async function clickUpMonitorOverview(user: Admin, f: MonitorFilter = {}): Promise<ClickUpMonitorOverview> {
   requirePerm(user, INTEGRATIONS_PERM_KEY, 'view', 'Admin › Integrations is not available to you');
   const [cfg, s] = await Promise.all([getConfig(), getSetting()]);
-  const scope = cfg.sync_from ?? new Date();
+  const scope = SCOPE_FROM;
   const [counts, wos, byField, alerts] = await Promise.all([
     query<{ state: ClickUpCheckState; n: string }>(`SELECT state, count(*) AS n FROM clickup_field_check WHERE target_key <> '__task' OR state <> 'ok' GROUP BY state`),
     query<{ n: string }>(`SELECT count(*) AS n FROM task t LEFT JOIN clickup_link l ON l.task_id = t.id WHERE ${SCOPE_SQL} AND NOT COALESCE(l.skipped, false)`, [scope]),
