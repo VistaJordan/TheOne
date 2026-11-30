@@ -110,7 +110,9 @@ export interface EcotrakConfig {
  */
 export function configFromEnv(ref = 'ECOTRAK'): EcotrakConfig {
   const get = (k: string): string => {
-    const v = process.env[`${ref}_${k}`];
+    // A value pasted from a file can carry a byte-order mark or stray spaces
+    // ("Failed to parse URL from ﻿https://…"): drop them.
+    const v = process.env[`${ref}_${k}`]?.replace(/^﻿+/, '').trim();
     if (!v) throw new Error(`missing env ${ref}_${k}`);
     return v;
   };
