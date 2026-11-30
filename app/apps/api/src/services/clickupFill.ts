@@ -111,7 +111,7 @@ async function matchWorkOrders(tasks: CuTask[]): Promise<Map<string, WoRow>> {
   const ids = tasks.map((t) => t.id);
   const customs = tasks.map((t) => idKey(t.custom_id)).filter((k): k is string => Boolean(k));
   const names = tasks.map((t) => idKey(t.name)).filter((k): k is string => Boolean(k));
-  const keyOf = (col: string) => `lower(regexp_replace(COALESCE(${col}, ''), '[\\s\\-_.]', '', 'g'))`;
+  const keyOf = (col: string) => `lower(regexp_replace(COALESCE(${col}, ''), '[[:space:]_.-]', '', 'g'))`;
   const r = await query<WoRow & { k_wo: string; k_ext: string }>(
     `SELECT t.id, t.wo_number, t.ext_name, t.fields, l.clickup_task_id AS linked_task, l.clickup_custom_id AS link_custom,
             jsonb_build_object(${MIRROR_COLS.map((c) => `'${c}', t.${c}`).join(', ')}) AS mirrors,
