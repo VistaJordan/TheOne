@@ -205,21 +205,22 @@ export function WoHeader({ wo, phase, inStatusDays, obligations, onClockClick, q
     </>
   );
 
+  const taskName = wo.ext_name?.trim() || wo.wo_number;
+
   return (
     <section className={`card wohead${collapsed ? ' is-collapsed' : ''}${emergency ? ' is-emergency' : ''}${escalated ? ' is-escalated' : ''}`}>
       <div className="wohead-top">
         <div className="wohead-idline">
-          <h1 className="wo-title">{wo.wo_number}</h1>
-          <CopyButton value={wo.wo_number} label="Copy WO number" />
+          {/* Client WO # first (the ClickUp task name), then our WO # (the ClickUp task ID). */}
+          <h1 className="wo-title">{taskName}</h1>
+          <CopyButton value={taskName} label="Copy Client WO #" />
           {emergency && <EmergencyBadge />}
           {escalated && <EscalatedBadge />}
-          {wo.ext_name && (
-            <span className="extref">
-              <span className="extref-k">Ext ref</span>
-              <span className="extref-v">{wo.ext_name}</span>
-              <CopyButton value={wo.ext_name} label="Copy external reference" size={12} />
-            </span>
-          )}
+          <span className="extref">
+            <span className="extref-k">WO #</span>
+            <span className="extref-v">{wo.wo_number}</span>
+            <CopyButton value={wo.wo_number} label="Copy WO number" size={12} />
+          </span>
         </div>
         <div className="wohead-actions">
           {collapsed && whoAndWorth}
