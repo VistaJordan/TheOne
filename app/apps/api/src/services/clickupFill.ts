@@ -218,7 +218,7 @@ export async function clickUpFillStep(
   let next: number | null = opts.page;
   try {
     for (let i = 0; i < FILL_PAGES_PER_STEP && next !== null; i++) {
-      const r = await getTasksCreatedPage(teamId, cfg.space_id, 0, next);
+      const r = await getTasksCreatedPage(teamId, cfg.space_id, 0, next, 90_000);
       tasks.push(...(r.tasks as CuTask[]));
       next = r.last ? null : next + 1;
     }

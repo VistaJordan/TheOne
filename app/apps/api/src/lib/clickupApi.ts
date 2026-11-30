@@ -29,7 +29,7 @@ export function clickUpToken(): string | null {
 /** Calls made in this run — the runner stops before the per-minute allowance. */
 export const callCounter = { n: 0 };
 
-async function call<T>(method: string, path: string, body?: unknown, retried = false): Promise<T> {
+async function call<T>(method: string, path: string, body?: unknown, retried = false, timeoutMs = 20_000): Promise<T> {
   const token = clickUpToken();
   if (!token) throw new ClickUpError('CLICKUP_API_TOKEN is not set on the server', 0, 'NO_TOKEN');
   callCounter.n++;
@@ -37,14 +37,14 @@ async function call<T>(method: string, path: string, body?: unknown, retried = f
     method,
     headers: { Authorization: token, 'Content-Type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
-    signal: AbortSignal.timeout(20_000),
+    signal: AbortSignal.timeout(timeoutMs),
   });
   if (res.status === 429) {
     const reset = Number(res.headers.get('x-ratelimit-reset') ?? 0) * 1000;
     const wait = reset ? reset - Date.now() : 60_000;
     if (!retried && wait <= 20_000) {
       await new Promise((r) => setTimeout(r, Math.max(wait, 1000)));
-      return call<T>(method, path, body, true);
+      return call<T>(method, path, body, true, timeoutMs);
     }
     throw new ClickUpRateLimited('ClickUp rate limit reached; the rest goes on the next run');
   }
@@ -140,7 +140,14 @@ export async function getTasksCreatedSince(teamId: string, spaceId: string | nul
 /** 0165 · one page (100) of the space's tasks created after `createdGtMs`,
     closed ones too. The caller pages across runs with a fixed cursor, so the
     order ClickUp answers in does not matter. */
-export async function getTasksCreatedPage(teamId: string, spaceId: string | null, createdGtMs: number, page: number): Promise<{ tasks: CuTaskSummary[]; last: boolean }> {
+export async function getTasksCreatedPage(
+  teamId: string,
+  spaceId: string | null,
+  createdGtMs: number,
+  page: number,
+  /** Fill from ClickUp: a page of the whole space takes ClickUp ~20 s. */
+  timeoutMs = 20_000,
+): Promise<{ tasks: CuTaskSummary[]; last: boolean }> {
   const q = new URLSearchParams({
     date_created_gt: String(createdGtMs),
     include_closed: 'true',
@@ -149,7 +156,7 @@ export async function getTasksCreatedPage(teamId: string, spaceId: string | null
     page: String(page),
   });
   if (spaceId) q.append('space_ids[]', spaceId);
-  const r = await call<{ tasks?: CuTaskSummary[]; last_page?: boolean }>('GET', `/team/${encodeURIComponent(teamId)}/task?${q}`);
+  const r = await call<{ tasks?: CuTaskSummary[]; last_page?: boolean }>('GET', `/team/${encodeURIComponent(teamId)}/task?${q}`, undefined, false, timeoutMs);
   const tasks = r.tasks ?? [];
   return { tasks, last: tasks.length < 100 || Boolean(r.last_page) };
 }
