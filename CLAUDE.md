@@ -2164,6 +2164,38 @@ again next run. `GOOGLE_MAPS_API_KEY` is the fifteenth `DEMO_MODE_SECRET_VARS`
 entry. This is the first lookup that sends addresses outside OBI; the
 technician map still uses only our own tables.
 
+**ClickUp sync monitor** (migration 0164, Elise 2026-11-30;
+`lib/clickupCheck.ts` pure, `services/clickupMonitor.ts`,
+`pages/admin/ClickUpMonitorPage.tsx` at `/admin/integrations/clickup-monitor`,
+linked from the ClickUp panel; `tests/clickup-monitor.test.ts`). Did every
+value OBI holds for a field mapped to ClickUp reach the task? Scope: work
+orders created since `sync_from` that were created in the last month or are
+still open (status group not done / closed), not trashed, not skipped. The
+minute cron (and the dev timer) runs it after the sync, at most every 270 s
+unless **Check now**: it reads ClickUp back (the space's tasks updated since a
+cursor, 100 a page, `cu_page` / `cu_pass_max_ms` keep a pass going across
+runs; the first pass goes back 31 days; then single tasks not read for a day),
+15 calls a run, READ ONLY (the test pins that it never calls a write). It
+checks the work orders that changed in OBI (activity cursor), were read, have
+a row not ok, or were never checked (400 a run), comparing the sync's own
+`wants()` value with ClickUp's answer in one form (`expectedNorm` /
+`actualOf`: a drop-down's orderindex to its id, people by id, a date-only by
+the Chicago day, location by address text). One `clickup_field_check` row per
+(work order, target) plus a `__task` row: ok · waiting (wrong for less than
+`alert_after_minutes`, default 15) · not_sent (OBI never sent the current
+value) · refused (`pushed.__errors`, or a value that cannot go, people with no
+ClickUp account included) · differs (sent, ClickUp shows other) · not_read ·
+no_task · held (open acceptance). A wrong row is read once more, then ONE Teams
+message per value (`alerted_norm`) goes to the incoming-webhook link pasted on
+the page (`clickup_monitor_setting`, Microsoft hosts only —
+`teamsWebhookProblem`; masked on the page and in the audit row; no link = page
+only; never from DEMO_MODE); differs alerts are a switch. Sends are logged in
+`clickup_monitor_alert`. **Send again** forgets what the sync sent for that
+work order and marks it dirty. Audit: `clickup_monitor_settings_updated`,
+`clickup_monitor_test_sent`, `clickup_monitor_check_requested`,
+`clickup_task_resent`. Gate `admin/integrations` view / edit. Ecotrak gets the
+same later.
+
 **Address suggestions from Google Maps** (migration 0140, Elise 2026-11-15;
 `packages/shared/src/addressSuggest.ts` pure, `lib/googlePlaces.ts`,
 `services/addressSuggest.ts`, `routes/address.ts`,

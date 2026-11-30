@@ -141,6 +141,9 @@ export function ClickUpPanel({ canEdit }: { canEdit: boolean }) {
                 <b>{d.counts.skipped}</b> skipped while off
               </span>
             )}
+            <Link to="/admin/integrations/clickup-monitor" className="cu-ext">
+              Sync monitor: is every value in ClickUp?
+            </Link>
             <span className="cu-run">
               Last run {when(d.last_run_at)}
               {d.last_run_note ? ` · ${d.last_run_note}` : ''}
