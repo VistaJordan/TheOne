@@ -6,8 +6,10 @@
                footnote says so and can reveal the full account picker for
                testing other roles
    UAT T1: in either mode, when the server has test accounts switched on
-   (/auth/me `test_accounts`), a small "Test account" form under the button
-   signs in as a role's test account (username = role code).
+   (/auth/me `test_accounts`), a small "Sign in with a username" form under
+   the button signs in as a role's test account (username = role code); since
+   0167 the same form signs in a person with their own password (their name
+   or email as the username).
    0088: "Keep me signed in" under the button applies to every way in: the
    session then lasts REMEMBER_ME_DAYS and renews as it is used; unticked, it
    ends when the browser closes (or after SESSION_TTL_HOURS). The last choice
@@ -19,7 +21,7 @@ import { useSearchParams } from 'react-router-dom';
 import { ObiLogo } from '../components/ObiLogo';
 import { useAuth } from '../auth/AuthProvider';
 import { Icon, IconSprite, type IconName } from '../components/Icon';
-import { devSignIn, listDevCandidates, startMicrosoftSignIn, testSignIn } from '../api/client';
+import { devSignIn, listDevCandidates, passwordSignIn, startGoogleSignIn, startMicrosoftSignIn } from '../api/client';
 import { initialsOf, roleLabel } from '../lib/actor';
 
 /** Who the Microsoft button signs in as under the dev bypass. Falls back to the
@@ -59,7 +61,7 @@ function landingFrom(_params: URLSearchParams): string {
 }
 
 export function SignInPage() {
-  const { authMode, refresh, loading, testAccounts } = useAuth();
+  const { authMode, refresh, loading, testAccounts, passwordSignIn: passwordAccounts, googleSignIn } = useAuth();
   const [params] = useSearchParams();
   const [busy, setBusy] = useState<string | null>(null);
   const [localError, setLocalError] = useState<string | null>(null);
@@ -203,7 +205,21 @@ export function SignInPage() {
           </>
         )}
 
-        {!loading && (authMode === 'entra' || authMode === 'bypass' || testAccounts) && (
+        {/* 2026-11-30 · for people on a seamlessfm.com Google Workspace
+            account; invite-only, matched by email (services/googleSignIn.ts). */}
+        {!loading && googleSignIn && (
+          <button
+            type="button"
+            className="signin-ms"
+            disabled={busy !== null}
+            onClick={() => startGoogleSignIn(landingFrom(params), remember)}
+          >
+            <GoogleMark />
+            Sign in with Google
+          </button>
+        )}
+
+        {!loading && (authMode === 'entra' || authMode === 'bypass' || testAccounts || passwordAccounts || googleSignIn) && (
           <label className="signin-remember">
             <input
               type="checkbox"
@@ -218,19 +234,23 @@ export function SignInPage() {
           </label>
         )}
 
-        {!loading && testAccounts && (
+        {!loading && (testAccounts || passwordAccounts) && (
           <TestAccountForm
             busy={busy !== null}
             onSignIn={async (username, password) => {
               setBusy('test');
               setLocalError(null);
               try {
-                await testSignIn(username, password, remember);
+                await passwordSignIn(username, password, remember);
                 await refresh();
                 window.location.replace(landingFrom(params));
               } catch (err) {
-                setLocalError((err as Error).message || 'Could not sign in with that test account.');
+                setLocalError((err as Error).message || 'Could not sign in with that username and password.');
                 setBusy(null);
+                // A refused sign-in is a 401, and every 401 resets the session
+                // state (AuthProvider) — which also dropped what /auth/me said
+                // about this form, so it vanished after one wrong try.
+                void refresh();
               }
             }}
           />
@@ -293,7 +313,9 @@ export function SignInPage() {
 }
 
 /** UAT T1 · the test-account sign-in: a role code and the shared test
-    password. Drawn only while the server says the feature is on. */
+    password. 0167 · the same form signs in a person who has their own
+    password (no Byblos Vista account), by their name or email. Drawn while
+    the server says either is on. */
 function TestAccountForm({
   busy,
   onSignIn,
@@ -301,8 +323,11 @@ function TestAccountForm({
   busy: boolean;
   onSignIn: (username: string, password: string) => void;
 }) {
+  // Elise, 2026-11-30: one wording for both ways in — a person's own
+  // username (their name or email) or a test role code.
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   return (
     <form
       className="signin-test"
@@ -311,11 +336,11 @@ function TestAccountForm({
         if (username.trim() && password) onSignIn(username.trim(), password);
       }}
     >
-      <span className="signin-test-title">Test account</span>
+      <span className="signin-test-title">Sign in with a username</span>
       <input
         className="signin-test-input"
-        aria-label="Test account username (a role code, such as om)"
-        placeholder="Username (a role code)"
+        aria-label="Username"
+        placeholder="Username"
         autoComplete="username"
         autoCapitalize="none"
         spellCheck={false}
@@ -324,15 +349,21 @@ function TestAccountForm({
       />
       <input
         className="signin-test-input"
-        type="password"
-        aria-label="Test account password"
+        type={showPassword ? 'text' : 'password'}
+        aria-label="Password"
         placeholder="Password"
         autoComplete="current-password"
+        autoCapitalize="none"
+        spellCheck={false}
         value={password}
         onChange={(e) => setPassword(e.target.value)}
       />
+      <label className="signin-remember">
+        <input type="checkbox" checked={showPassword} onChange={(e) => setShowPassword(e.target.checked)} />
+        <span>Show password</span>
+      </label>
       <button type="submit" className="signin-test-go" disabled={busy || !username.trim() || !password}>
-        {busy ? 'Signing in…' : 'Sign in with a test account'}
+        {busy ? 'Signing in…' : 'Sign in'}
       </button>
     </form>
   );
@@ -346,6 +377,18 @@ const ROUTE_STOPS: { x: number; y: number; icon: IconName; depth: string }[] = [
   { x: 860, y: 690, icon: 'file', depth: '14px' },
   { x: 1290, y: 280, icon: 'user-cog', depth: '28px' },
 ];
+
+/** Google's "G". Brand-mandated colours — not themed, like the Microsoft mark. */
+function GoogleMark() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
+      <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
+      <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
+      <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
+      <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
+    </svg>
+  );
+}
 
 /** The four-square Microsoft mark. Brand-mandated flat colours — not themed. */
 function MicrosoftMark() {

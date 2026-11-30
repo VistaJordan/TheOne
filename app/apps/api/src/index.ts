@@ -6,6 +6,7 @@ import { buildApp } from './app.js';
 import { config, describeAuth } from './config.js';
 import { startAutomationScheduler } from './services/automations.js';
 import { runClickUpSync } from './services/clickup.js';
+import { recheckClickUpPayments } from './services/clickupInbound.js';
 import { runClickUpMonitor } from './services/clickupMonitor.js';
 import { sweepLateQuotes } from './services/lateQuote.js';
 
@@ -23,7 +24,8 @@ async function main(): Promise<void> {
     void runClickUpSync('timer')
       .catch((e: unknown) => app.log.warn({ err: e }, 'ClickUp sync failed'))
       .then(() => runClickUpMonitor('timer'))
-      .catch((e: unknown) => app.log.warn({ err: e }, 'ClickUp monitor failed'));
+      .catch((e: unknown) => app.log.warn({ err: e }, 'ClickUp monitor failed'))
+      .then(() => recheckClickUpPayments()); // 0174, never throws
   }, 60_000);
 
   // 0171 · Email intake: the local stand-in for Vercel's minute cron (each

@@ -38,6 +38,13 @@ const PUBLIC_PATHS = new Set([
   // UAT T1: the test-account sign-in. 404 unless TEST_ACCOUNTS_ENABLED=true
   // and TEST_ACCOUNTS_PASSWORD is set; services/testAccounts.ts guards it.
   '/api/auth/test-login',
+  // 0167: the password form (test accounts or a person's own password);
+  // services/passwordAccounts.ts guards it.
+  '/api/auth/password-login',
+  // Sign in with Google (2026-11-30): the round trip, like /auth/login and
+  // /auth/callback; auth/google.ts checks state, nonce and signature.
+  '/api/auth/google/login',
+  '/api/auth/google/callback',
   // Rule 7.3.2: the email tool has no session; routes/webhooks.ts checks its
   // shared secret instead. Nothing else under /api/webhooks is public.
   '/api/webhooks/email-escalation',
@@ -61,6 +68,12 @@ const PUBLIC_PATHS = new Set([
   // 0171: the once-a-minute cron that reads the email-intake mailboxes
   // (CRON_SECRET).
   '/api/webhooks/email-intake-run',
+  // 0169: ClickUp's webhook (ClickUp → OBI); the route checks ClickUp's
+  // signature with the secret it gave us when OBI registered the webhook.
+  '/api/webhooks/clickup',
+  // 0174: the ClickUp automation's call (34. Cost changed); the route checks
+  // the key in the URL (hashed in clickup_automation_hook) and only reads.
+  '/api/webhooks/clickup-automation',
 ]);
 
 // 0055: a client's read-only tracker link. Exactly a 32-character share token

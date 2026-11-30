@@ -80,6 +80,7 @@ import {
   updateAutomation,
 } from '../services/automations.js';
 import { filterSetSchema } from './views.js';
+import { assertRealSuperAdmin, setUserPassword } from '../services/passwordAccounts.js';
 
 type AdminSection =
   | 'users'
@@ -278,6 +279,20 @@ export default async function adminRoutes(app: FastifyInstance): Promise<void> {
       req.body,
     );
     return setUserClients(id, client_ids, actorId, isActingSuperAdmin(req));
+  });
+
+  // 0167 · a password for a person with no Byblos Vista account. The REAL
+  // user must be a super admin and not viewing as anyone; the service refuses
+  // super admins, test accounts and service rows. null removes the password.
+  app.put('/admin/users/:id/password', async (req) => {
+    if (!req.auth) throw unauthorized();
+    const actorId = assertRealSuperAdmin(req.auth);
+    const { id } = parse(idParams, req.params);
+    const { password, email } = parse(
+      z.object({ password: z.string().max(256).nullable(), email: z.string().max(254).nullable().optional() }).strict(),
+      req.body,
+    );
+    return setUserPassword(id, password, actorId, email);
   });
 
   // 0143 · how much a person may send to a client on their own (an ATL

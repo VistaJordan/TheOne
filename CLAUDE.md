@@ -80,6 +80,38 @@ Two mutually exclusive modes, chosen by env (`app/.env`, template in `.env.examp
   (default `om_probation`, OM Under Probation), logged `user_auto_enrolled`, and
   a super admin promotes them from Admin › Users. Any other address is
   **invite-only**: creating the row in Admin › Users *is* the invitation.
+- **Password sign-in for one person** (migration 0167, Elise 2026-11-30;
+`services/passwordAccounts.ts`, `lib/passwordHash.ts`, shared
+`passwordAccounts.ts`, `components/PasswordDialogs.tsx`,
+`tests/password-sign-in.test.ts`). For someone with no Byblos Vista account
+(Peter Hope): a super admin signed in as themselves (`assertRealSuperAdmin`,
+never while viewing as) clicks **Set password** in Admin › Users (`PUT
+/admin/users/:id/password {password|null, email?}`; the email box sets their
+sign-in address, unique), refused on test accounts and service rows — a super
+admin MAY have one (Peter is one, Elise's call, so the attempt limit and the
+strength rule guard the admin console there); only a scrypt hash is stored (`principal.password_hash`). The sign-in
+page's **Sign in with a username** form (drawn when `/auth/me` says
+`password_sign_in` or `test_accounts`) posts `/auth/password-login`: a role
+code while test accounts are on is the T1 test sign-in, anything else is the
+name or email of a passworded person (5 failures a minute per IP and per name,
+one refusal sentence, logged `password_sign_in` / `_failed`, an invited row
+turns active). **Change password** in the account menu (`POST /auth/password`,
+current one required) ends their other sessions; setting or removing one ends
+all. Audit `user_password_set|removed`, `password_changed`; the password is
+never written anywhere.
+- **Sign in with Google** (Elise 2026-11-30, no migration; `auth/google.ts`,
+  `services/googleSignIn.ts`, `tests/google-sign-in.test.ts`): on beside
+  either mode when `GOOGLE_AUTH_CLIENT_ID` + `GOOGLE_AUTH_CLIENT_SECRET` are
+  set (Vercel, Sensitive; the OAuth client is in the OBI-Locations Google
+  Cloud project, Internal audience). Same round trip as Microsoft's (PKCE,
+  state prefixed `g.` so neither callback takes the other's, nonce, JWKS with
+  issuer and audience pinned); `googleClaimsProblem` then wants a verified
+  address whose `hd` and domain are both on `GOOGLE_AUTH_ALLOWED_DOMAINS`
+  (default `seamlessfm.com`). Invite-only: the address must already be a
+  person in Admin › Users (`lower(email)`), never created; disabled refused,
+  invited turns active; logged `signed_in` `method: 'google'`. Redirect URI =
+  `GOOGLE_AUTH_REDIRECT_URI` else `WEB_ORIGIN` + `/api/auth/google/callback`
+  (registered for obi-one-vista, obi-sandy and localhost:5173).
 - **Super admins** (`principal.is_super_admin`) gate the whole admin console.
   The four are Elise, Jordan Brown, Jeff S, Jack — created by migration 0004
   *and* by `seed.ts` (see "keep in step" below).
@@ -2293,6 +2325,37 @@ can still be read. Logic that READS the log (status clocks, Late Quote, created 
 phases visited, completed on, ClickUp's cursor, cool-downs) is not cut. A new screen
 that lists activity_log or notices must ask the same cut-off.
 
+**ClickUp → OBI and the YODA link** (migration 0169, Elise 2026-11-30;
+`packages/shared/src/clickupInbound.ts` pure, `services/clickupInbound.ts`,
+`lib/clickupSignature.ts`, `pages/admin/ClickUpInboundPanel.tsx`,
+`tests/clickup-inbound.test.ts`). Payments are made in Yoda for now, not
+requested in OBI. **YODA link**: the Finances card's first row (before the
+Client NTE), read only — `https://alphafixers.azurewebsites.net/quote?customTaskId=<custom id>`,
+the ClickUp task's own "WO-48863" id (`WorkOrderDetail.yoda_link`,
+`yodaLinkFor`: `clickup_link.clickup_custom_id`, set from the create response
+or the space copy, else `clickup_recent_task.custom_id`, else a task whose
+custom id is our WO #; `fillCustomIds` back-fills old links, 10 GETs a run).
+**ClickUp → OBI** is a second switch (`clickup_inbound`, `default_on: false`,
+0169 inserts it off). ClickUp calls `POST /api/webhooks/clickup` (allowlisted),
+signed X-Signature = HMAC-SHA256 of the raw body with the secret ClickUp gave
+when OBI registered the webhook (`clickup_webhook`, one row; **Register
+webhook** on the panel, super admins, never while viewing as, logged
+`clickup_webhook_registered`; events `taskUpdated`, `taskCommentPosted`). A
+delivery is a signal: `taskUpdated` whose history names `34. Cost` → the task is
+read and Cost takes ClickUp's figure (`setCostFromClickUp`, `via: 'clickup'`,
+signed "ClickUp sync"; `clickup_link.pushed` is set to it so the outbound sync
+never sends an older figure back) — ClickUp wins while the switch is on;
+`taskCommentPosted` → the task's newest comments are read and every "PPR: …"
+comment by Yoda's bot (`CLICKUP_PAYMENT_POSTER_IDS`, Ion 81917863) posted since
+the switch went on is filed by `fileClickUpPayment` as a PAID payment request
+(`source 'clickup'`, unique `clickup_comment_id`, recipient / method / purpose
+numbered J, J1… / amount / the comment's date only — never the phone or bank
+numbers; logged `payment_from_clickup`, in Payment history). It never touches
+Cost (ClickUp's cost carries it), and deleting one takes nothing off Cost.
+Every delivery is kept 30 days in `clickup_inbound_event` (the panel lists the
+last 15). **Nothing in ClickUp is changed**: the only write added is creating
+the webhook; the test pins the service's imports and the new API calls.
+
 **Emptying the Trash** (Elise, 2026-11-30, no migration; `restoreTasks` /
 `purgeTasks` in `services/adminMeta.ts`, `AdminTrashPage` in
 `AdminSections.tsx`, `tests/trash-purge.test.ts`). Admin › Trash ticks rows (or
@@ -2397,10 +2460,10 @@ rule, IMPERSONATION_READ_ONLY and its allow / deny lists, was replaced on
 2026-10-20 by migration 0088: viewing as can write and the audit row names
 the real person — see "Viewing as writes" below.) **DEMO_MODE guards**
 (`config.ts`, `services/auth.ts`, `routes/auth.ts`, migration 0082): the API
-refuses to boot while `DEMO_MODE=true` if any of the 16 credentials in
+refuses to boot while `DEMO_MODE=true` if any of the 17 credentials in
 `DEMO_MODE_SECRET_VARS` is set (`demoModeConflict`, pure; `SALES_TAX_API_KEY`
-is the fourteenth, `GOOGLE_MAPS_API_KEY` (0132) the fifteenth,
-`GMAIL_OAUTH_CLIENT_SECRET` (0171) the sixteenth). `CRON_SECRET` is left out on purpose: it authenticates
+is the fourteenth, `GOOGLE_MAPS_API_KEY` (0132) the fifteenth, `GOOGLE_AUTH_CLIENT_SECRET` (Sign in with Google) the sixteenth,
+`GMAIL_OAUTH_CLIENT_SECRET` (0171) the seventeenth). `CRON_SECRET` is left out on purpose: it authenticates
 Vercel's cron to us, reaches nothing outside, and is inert in the demo, where
 every cron route answers 403 before it reads it. The list is not exhaustive
 by construction: `DATABASE_URL` (`user:pass@host`, no credential suffix) is
@@ -2893,7 +2956,7 @@ accounts per role:** env `TEST_ACCOUNTS_ENABLED=true` AND a non-blank
 `TEST_ACCOUNTS_PASSWORD` (never in the repo; `testAccountsFromEnv` in
 `config.ts`, `config.testAccounts`) switch on `POST /api/auth/test-login
 {username, password}` (public in `authGuard`) and `/auth/me`'s
-`test_accounts: true`, which draws a small **Test account** form under Sign in
+`test_accounts: true`, which draws a small **Sign in with a username** form under Sign in
 with Microsoft (`TestAccountForm` in `SignInPage.tsx`); either unset = no form
 and a 404. Works in entra and bypass alike, independent of DEMO_MODE
 (`TEST_ACCOUNTS_PASSWORD` sits in config-guards' `PUBLIC_OR_INTERNAL` with its
@@ -4528,8 +4591,10 @@ Curtis, Sales Teresa). The import window's error lists show 20 lines, then
 **Pinned work orders:** **Pin** / **Unpin** in the work-order header
 (`components/wo/PinWoButton.tsx`) keeps the work order as a tab along the
 bottom of every screen (`components/PinnedWoBar.tsx`, a row of the shell under
-the page, like a spreadsheet's sheet tabs): a click opens it on Overview, ×
-unpins, a tab drags to another place. The list is the real person's user_pref
+the page, like a spreadsheet's sheet tabs, no heading): a click opens it on
+Overview, × unpins, a tab drags to another place. The Work Orders list pins
+a selection too: **Pin** / **Unpin** in the bulk bar beside Edit
+(`BulkPinButton`, the ticked rows on the page). The list is the real person's user_pref
 `wo.pins` (`lib/woPins.ts`, `{wo, label}`, at most 30), so it follows them to
 any machine. **Copy the reason:** `lib/copyReason.ts` (started in `main.tsx`)
 draws one floating **Copy** chip over the message under the pointer — any

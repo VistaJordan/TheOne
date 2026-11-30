@@ -453,6 +453,9 @@ export interface WorkOrderDetail {
   /** 2026-11-30 · who raised it (a person or a system actor) and how, read
       from its `created` activity row. */
   created_by?: import('./createdBy').WoCreatedBy | null;
+  /** 0169 · Yoda's quote page for this work order's ClickUp task
+      (`?customTaskId=WO-…`); null until the work order has a ClickUp task. */
+  yoda_link?: string | null;
 }
 
 // ── Money (S2) ───────────────────────────────────────────────────────────────
@@ -1294,6 +1297,8 @@ export interface PaymentRequest {
       yet"). Still `requested`, still in the Approvals › Payments lane, still
       approvable or rejectable; Release clears it. Null = not held. */
   hold: { by: ActivityActor | null; at: string; note: string | null } | null;
+  /** 0169 · 'clickup' = filed from a payment Yoda posted on the ClickUp task. */
+  source?: 'obi' | 'clickup';
 }
 
 /** One row of GET /api/payments — the request plus the work order it sits on. */
@@ -1397,7 +1402,9 @@ export type PaymentHistoryAction =
   | 'payment_delete_rejected'
   | 'payment_deleted'
   | 'payment_held'
-  | 'payment_released';
+  | 'payment_released'
+  /** 0169 · a payment Yoda posted on the ClickUp task, filed as paid. */
+  | 'payment_from_clickup';
 
 export interface PaymentHistoryEvent {
   id: string;
@@ -2411,6 +2418,7 @@ export * from './paymentApproval';
 export * from './dataQuality';
 // UAT follow-up T1: test sign-in accounts, one per role.
 export * from './testAccounts';
+export * from './passwordAccounts';
 export * from './quoteDefaults';
 // 0145 (2026-11-16): quote templates — saved quote content to start a quote from.
 export * from './quoteTemplates';
@@ -2419,3 +2427,4 @@ export * from './notices';
 export * from './onCall';
 export * from './tour';
 export * from './woImport';
+export * from './clickupInbound';

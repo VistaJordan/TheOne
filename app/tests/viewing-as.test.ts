@@ -216,7 +216,8 @@ describe('Keep me signed in (0088)', () => {
     const routes = apiSrc('routes', 'auth.ts');
     expect(routes).toMatch(/storeAuthTransaction\(\{ state, codeVerifier: verifier, nonce, redirectTo, remember \}\)/);
     expect(routes).toMatch(/remember: tx\.remember,/);
-    expect(routes.match(/setSessionCookie\(reply, id, expiresAt, remember\)/g)).toHaveLength(3);
+    // Microsoft, dev bypass, test accounts, 0167's password form, and Google.
+    expect(routes.match(/setSessionCookie\(reply, id, expiresAt, remember\)/g)).toHaveLength(5);
   });
 
   it('only a remembered cookie carries an expiry; a renewed session re-sends it', () => {
@@ -232,7 +233,7 @@ describe('Keep me signed in (0088)', () => {
     expect(page).toContain('Keep me signed in');
     expect(page).toContain('startMicrosoftSignIn(landingFrom(params), remember)');
     expect(page).toContain('devSignIn(id, remember)');
-    expect(page).toContain('testSignIn(username, password, remember)');
+    expect(page).toContain('passwordSignIn(username, password, remember)');
   });
 });
 

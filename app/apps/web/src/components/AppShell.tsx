@@ -12,6 +12,7 @@ import { ActorSwitcher } from './ActorSwitcher';
 import { AfterHoursButton } from './AfterHoursToggle';
 import { GlobalSearch } from './GlobalSearch';
 import { PinnedWoBar } from './PinnedWoBar';
+import { ChangePasswordDialog } from './PasswordDialogs';
 import { AssistantButton } from './assistant/AssistantPanel';
 import { useAuth } from '../auth/AuthProvider';
 import { useAppLiveUpdates } from '../hooks/useAppLiveUpdates';
@@ -176,7 +177,7 @@ export function AppShell({ children, total, breadcrumb, active = 'Work Orders', 
   const { pathname } = useLocation();
   // S5 — identity comes from the session, not from a client-side pin. `actingAs`
   // is who the app behaves as; `user` is the human who actually signed in.
-  const { user, actingAs, isImpersonating, signOut, can } = useAuth();
+  const { user, actingAs, isImpersonating, signOut, can, hasPassword } = useAuth();
   // lib/versionTwo.ts · the Dashboard is open to super admins in this version.
   const superAdminView = Boolean(actingAs?.is_super_admin);
 
@@ -322,6 +323,8 @@ export function AppShell({ children, total, breadcrumb, active = 'Work Orders', 
 
   // ── Menus ────────────────────────────────────────────────────────────────
   const [menu, setMenu] = useState<MenuKey>(null);
+  // 0167 · a person who signs in with a password changes it here.
+  const [changingPassword, setChangingPassword] = useState(false);
   useEffect(() => {
     if (!menu) return;
     const onDown = (e: MouseEvent) => {
@@ -452,6 +455,20 @@ export function AppShell({ children, total, breadcrumb, active = 'Work Orders', 
                       {isImpersonating && <em className="tnav-account-imp"> · viewing as</em>}
                     </span>
                   </div>
+                  {hasPassword && !isImpersonating && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="tnav-menu-item"
+                      onClick={() => {
+                        setMenu(null);
+                        setChangingPassword(true);
+                      }}
+                    >
+                      <Icon name="lock" size={14} />
+                      Change password
+                    </button>
+                  )}
                   <button
                     type="button"
                     role="menuitem"
@@ -570,6 +587,7 @@ export function AppShell({ children, total, breadcrumb, active = 'Work Orders', 
       </div>
       {/* 2026-11-30 · the person's pinned work orders, as tabs along the bottom. */}
       <PinnedWoBar />
+      {changingPassword && <ChangePasswordDialog onClose={() => setChangingPassword(false)} />}
       {/* 0172 · the guided tour, when it is due (or asked for). */}
       <GuidedTour />
     </div>

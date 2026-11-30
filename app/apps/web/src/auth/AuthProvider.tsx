@@ -40,6 +40,12 @@ interface AuthState {
   authMode: AuthMode;
   /** UAT T1 · the test-account form is switched on on this server. */
   testAccounts: boolean;
+  /** 0167 · the password form has someone to sign in. */
+  passwordSignIn: boolean;
+  /** Sign in with Google is set up on the server. */
+  googleSignIn: boolean;
+  /** 0167 · the signed-in person signs in with a password. */
+  hasPassword: boolean;
   /** The human who signed in. Only the "Viewing as" switcher keys off this. */
   user: SessionUser | null;
   /** Who the app behaves as — differs from `user` only while impersonating. */
@@ -103,6 +109,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       authenticated: me.authenticated,
       authMode: me.auth_mode,
       testAccounts: Boolean(me.test_accounts),
+      passwordSignIn: Boolean(me.password_sign_in),
+      googleSignIn: Boolean(me.google_sign_in),
+      hasPassword: Boolean(me.has_password),
       user: me.user,
       actingAs,
       isImpersonating: Boolean(me.is_impersonating),

@@ -1562,6 +1562,12 @@ export interface MeResponse {
   auth_mode: AuthMode;
   /** UAT T1 · the test-account form is switched on (TEST_ACCOUNTS_ENABLED + a password). */
   test_accounts?: boolean;
+  /** 0167 · somebody signs in with their own password → draw the password form. */
+  password_sign_in?: boolean;
+  /** Sign in with Google is set up (GOOGLE_AUTH_CLIENT_ID/_SECRET). */
+  google_sign_in?: boolean;
+  /** 0167 · the signed-in person has a password (Change password in their menu). */
+  has_password?: boolean;
   user: SessionUser | null;
   acting_as: SessionUser | null;
   is_impersonating?: boolean;
@@ -1620,6 +1626,8 @@ export interface AdminUserItem extends Omit<SessionUser, 'clients'> {
   has_signed_in: boolean;
   /** A super admin has adjusted this person beyond their role (0015). */
   has_overrides: boolean;
+  /** 0167 · signs in with a password set in Admin › Users. */
+  has_password: boolean;
   /** 0072 · the clients assigned to this person (`principal_client`). */
   clients: UserClient[];
   /** 0143 · their own quote sending limit; null = the role's default. */
@@ -1661,6 +1669,11 @@ export function startMicrosoftSignIn(redirectTo = '/', remember = false): void {
   window.location.href = `/api/auth/login?redirect_to=${encodeURIComponent(redirectTo)}${remember ? '&remember=1' : ''}`;
 }
 
+/** Sign in with Google (2026-11-30): a full-page round trip, like Microsoft's. */
+export function startGoogleSignIn(redirectTo = '/', remember = false): void {
+  window.location.href = `/api/auth/google/login?redirect_to=${encodeURIComponent(redirectTo)}${remember ? '&remember=1' : ''}`;
+}
+
 export function listDevCandidates(): Promise<{ items: SessionUser[] }> {
   return request<{ items: SessionUser[] }>('/auth/dev-candidates');
 }
@@ -1677,6 +1690,32 @@ export function testSignIn(username: string, password: string, remember = false)
   return request<{ user: SessionUser }>('/auth/test-login', {
     method: 'POST',
     body: JSON.stringify({ username, password, remember }),
+  });
+}
+
+/** 0167 · the sign-in page's password form: a test account (role code) or a
+    person's own password (their name or email). */
+export function passwordSignIn(username: string, password: string, remember = false): Promise<{ user: SessionUser }> {
+  return request<{ user: SessionUser }>('/auth/password-login', {
+    method: 'POST',
+    body: JSON.stringify({ username, password, remember }),
+  });
+}
+
+/** 0167 · change one's own password (current one required). */
+export function changeOwnPassword(current: string, next: string): Promise<{ ok: true }> {
+  return request('/auth/password', { method: 'POST', body: JSON.stringify({ current, next }) });
+}
+
+/** 0167 · Admin › Users · set (or, with null, remove) a person's password. Super admins only. */
+export function setUserPassword(
+  id: string,
+  password: string | null,
+  email?: string | null,
+): Promise<{ has_password: boolean; email: string | null }> {
+  return request(`/admin/users/${encodeURIComponent(id)}/password`, {
+    method: 'PUT',
+    body: JSON.stringify(email === undefined ? { password } : { password, email }),
   });
 }
 
@@ -2589,6 +2628,25 @@ export function syncEcotrakNow(): Promise<{ overview: EcotrakOverview }> {
 
 /** 0114 · the one write to Ecotrak: adds our two webhooks to our own
     integration settings there. Super admins only. */
+export function getClickUpInbound(): Promise<import('@theone/shared').ClickUpInboundState> {
+  return request('/admin/integrations/clickup/inbound');
+}
+
+/** 0169 · the one write to ClickUp this adds: OBI's webhook on the workspace. */
+export function registerClickUpWebhook(): Promise<import('@theone/shared').RegisterClickUpOutcome> {
+  return request('/admin/integrations/clickup/webhook', { method: 'POST', body: '{}' });
+}
+
+/** 0174 · removes OBI's workspace webhook on ClickUp (the every-change one). */
+export function removeClickUpWebhook(): Promise<{ removed: boolean }> {
+  return request('/admin/integrations/clickup/webhook', { method: 'DELETE' });
+}
+
+/** 0174 · makes (or replaces) the link the ClickUp automation calls; shown once. */
+export function makeClickUpAutomationLink(): Promise<import('@theone/shared').ClickUpAutomationLink> {
+  return request('/admin/integrations/clickup/automation-link', { method: 'POST', body: '{}' });
+}
+
 export function registerEcotrakWebhooks(): Promise<{
   outcomes: Array<{ action: string; result: 'registered' | 'already_ours' | 'already_on_ecotrak' | 'failed'; detail?: string }>;
   overview: EcotrakOverview;
