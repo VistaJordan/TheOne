@@ -2026,6 +2026,18 @@ export function restoreFromTrash(id: string): Promise<{ item: { wo_number: strin
   return request(`/admin/trash/${id}/restore`, { method: 'POST' });
 }
 
+/** 2026-11-30 · Trash: restore several at once. */
+export function restoreManyFromTrash(ids: string[]): Promise<{ restored: string[]; failed: { id: string; error: string }[] }> {
+  return request('/admin/trash/restore', { method: 'POST', body: JSON.stringify({ ids }) });
+}
+
+/** 2026-11-30 · Trash: delete for good, with everything on them (super admins only). */
+export function purgeFromTrash(
+  ids: string[],
+): Promise<{ deleted: string[]; failed: { id: string; wo_number: string | null; error: string }[]; files_removed: number }> {
+  return request('/admin/trash/delete', { method: 'POST', body: JSON.stringify({ ids }) });
+}
+
 // ── S6 — the work-order list: fields, saved views, bulk, import/export ───────
 // The list stopped being a fixed table. Which columns it shows, what it filters
 // on, how it groups and sorts are now the user's choices, so the FIELD

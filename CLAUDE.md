@@ -2293,6 +2293,27 @@ can still be read. Logic that READS the log (status clocks, Late Quote, created 
 phases visited, completed on, ClickUp's cursor, cool-downs) is not cut. A new screen
 that lists activity_log or notices must ask the same cut-off.
 
+**Emptying the Trash** (Elise, 2026-11-30, no migration; `restoreTasks` /
+`purgeTasks` in `services/adminMeta.ts`, `AdminTrashPage` in
+`AdminSections.tsx`, `tests/trash-purge.test.ts`). Admin › Trash ticks rows (or
+**Select all**) and **Restore**s them (`POST /admin/trash/restore {ids}`, the
+same `mayRestoreFromTrash` gate as one Restore) or **Delete permanently**
+(`POST /admin/trash/delete {ids}`, super admins only — the viewed person while
+viewing as — 403 `TRASH_PURGE_FORBIDDEN`; a confirm first). This replaces
+"nothing is removed permanently". Each work order is one transaction:
+`DELETE FROM task` takes everything that references it ON DELETE CASCADE —
+money records included (payment requests, invoices, vendor bills; Elise's
+call) — the SET NULL tables keep their rows unlinked, the legacy `payable` stub
+(NO ACTION) is deleted first and `parent_task_id` cleared. The audit trail
+stays (activity_log has no FK) and gains a `deleted_permanently` row with the
+work order's snapshot and counts of what went. After the commit the stored
+files (attachments, sign-off sheets) are removed from Blob storage, best
+effort (`deleteStoredFiles`). Not touched: the ClickUp task, the SharePoint
+folder; an Ecotrak work order that Ecotrak sends again is created again (its
+`cmms_wo_link` went with it). A new table referencing `task` with NO ACTION
+must be handled in `purgeTasks`, or the delete of a work order holding such a
+row fails (and is reported per work order).
+
 **Address suggestions from Google Maps** (migration 0140, Elise 2026-11-15;
 `packages/shared/src/addressSuggest.ts` pure, `lib/googlePlaces.ts`,
 `services/addressSuggest.ts`, `routes/address.ts`,

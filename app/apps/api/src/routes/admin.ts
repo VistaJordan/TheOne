@@ -12,6 +12,7 @@
 //   Workflow     GET       /admin/workflow · POST/PATCH/DELETE /admin/workflow/statuses[/:id]
 //                          POST/PATCH/DELETE /admin/workflow/groups[/:code]
 //   Trash        GET       /admin/trash · POST /admin/trash/:id/restore
+//                POST      /admin/trash/restore {ids} · /admin/trash/delete {ids} (super admins)
 //   Settings     GET       /admin/settings
 //
 // The gate is applied per-route rather than at registration so each 403 can say
@@ -47,7 +48,7 @@ import { createRole, deleteRole, listRoles, updateRole } from '../services/roles
 import { allowFor, requirePerm } from '../services/permissions.js';
 import { getFieldCatalogue } from '../services/woFields.js';
 import { listDashboardPermInfo } from '../services/dashboards.js';
-import { listFieldDefs, listWorkflow, listTrash, restoreTask, getSettings } from '../services/adminMeta.js';
+import { listFieldDefs, listWorkflow, listTrash, restoreTask, restoreTasks, purgeTasks, getSettings } from '../services/adminMeta.js';
 import { createFieldDef, updateFieldDef, reorderFieldDefs, FIELD_DEF_TYPES } from '../services/fieldDefs.js';
 import {
   createStatus,
@@ -551,6 +552,32 @@ export default async function adminRoutes(app: FastifyInstance): Promise<void> {
     const actorId = subject.id;
     const { id } = parse(idParams, req.params);
     return { item: await restoreTask(id, actorId) };
+  });
+
+  // 2026-11-30 (Elise) · Trash: tick several (or all) and Restore, or Delete
+  // permanently. Restore asks the same as one Restore; deleting cannot be
+  // undone, so it is super admins only (as the viewed person while viewing
+  // as, like every admin gate).
+  const trashIdsSchema = z.object({ ids: z.array(z.string().uuid()).min(1).max(5000) });
+
+  app.post('/admin/trash/restore', async (req) => {
+    if (!req.auth) throw unauthorized();
+    const subject = permissionSubject(req);
+    if (!mayRestoreFromTrash(subject.perms, subject.isSuperAdmin)) {
+      throw new ApiError('FORBIDDEN', TRASH_RESTORE_REFUSED, { code: 'TRASH_RESTORE_FORBIDDEN', required_permission: 'work_orders:delete' });
+    }
+    const { ids } = parse(trashIdsSchema, req.body);
+    return restoreTasks([...new Set(ids)], subject.id);
+  });
+
+  app.post('/admin/trash/delete', async (req) => {
+    if (!req.auth) throw unauthorized();
+    const subject = permissionSubject(req);
+    if (!subject.isSuperAdmin) {
+      throw new ApiError('FORBIDDEN', 'Only a super admin can delete work orders permanently', { code: 'TRASH_PURGE_FORBIDDEN' });
+    }
+    const { ids } = parse(trashIdsSchema, req.body);
+    return purgeTasks([...new Set(ids)], subject.id);
   });
 
   // ── Audit log ──────────────────────────────────────────────────────────────

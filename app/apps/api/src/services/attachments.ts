@@ -63,6 +63,23 @@ function requireStorage(): string {
   return t;
 }
 
+/** Trash › Delete permanently (2026-11-30): remove these stored files, best
+    effort. A file that is already gone, or storage that is off or unreachable,
+    is skipped; returns how many were removed. */
+export async function deleteStoredFiles(keys: string[]): Promise<number> {
+  if (keys.length === 0 || !storageReady()) return 0;
+  let removed = 0;
+  for (const key of keys) {
+    try {
+      await del(key, { token: requireStorage() });
+      removed += 1;
+    } catch {
+      /* already gone or unreachable: the record is gone either way */
+    }
+  }
+  return removed;
+}
+
 // ── Permissions ──────────────────────────────────────────────────────────────
 //
 // Seeing a file is seeing the work order; adding one is the same act as

@@ -261,6 +261,8 @@ export const ACTION_LABELS: Record<string, string> = {
   routed: 'Routed',
   deleted: 'Moved to Trash',
   restored: 'Restored',
+  // 2026-11-30 · Trash › Delete permanently (super admins).
+  deleted_permanently: 'Deleted permanently',
   comment_added: 'Message posted',
   // 0055 · the work order went out in a client update (email).
   client_update_sent: 'Client update sent',

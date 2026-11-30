@@ -2233,3 +2233,10 @@ button.cum-tile:hover { border-color: var(--ink-3); }
 .topbar-tour:hover { background: var(--topbar-hover); color: var(--topbar-ink); }
 .topbar-tour:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (max-width: 1100px) { .topbar-tour span { display: none; } }
+
+/* 2026-11-30 · Admin › Trash: select several, Restore or Delete permanently. */
+.trash-bar { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; }
+.trash-count { font-size: 13px; color: var(--ink-2); }
+.trash-gap { flex: 1; }
+.trash-check { width: 36px; }
+tr.is-picked td { background: var(--side-active-bg); }
