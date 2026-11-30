@@ -2244,6 +2244,34 @@ work order and marks it dirty. Audit: `clickup_monitor_settings_updated`,
 `clickup_task_resent`. Gate `admin/integrations` view / edit. Ecotrak gets the
 same later.
 
+**Fill from ClickUp** (Elise, 2026-11-30, no migration;
+`lib/clickupFill.ts` pure, `services/clickupFill.ts`,
+`pages/admin/ClickUpFillPage.tsx` at `/admin/integrations/clickup-fill`, linked
+from the ClickUp panel; `tests/clickup-fill.test.ts`). A ONE-TIME pull for the
+work orders already in OBI (the CSV import missed fields). `POST
+/admin/integrations/clickup/fill {page, apply, sources?}` (`admin/integrations`
+edit) reads `FILL_PAGES_PER_STEP` (3) pages of every task in the space; the
+browser asks for the next page until none is left and waits out a ClickUp
+slow-down (`CLICKUP_RATE_LIMITED`). A task is the work order linked to it, else
+WO # = Task Custom ID, else Client WO # = task name. Each mapped field (the
+sync's map, custom fields + Assignees + due date) is read back by `fromCuValue`
+(drop-down orderindex → option, people → our names via `peopleMap().nameById`,
+dates → Chicago day / wall time, the FM spelling → the client record). **Only a
+field that is empty AND that no person ever changed in OBI is filled** (Elise:
+a value in OBI stays, and a field someone emptied stays empty —
+`touchedByPeople`: any `field_updated` row by a human with no `via` or `via:
+'bulk'`); Cost, Total Invoiced, Profit, the visit mirrors and computed keys
+never (`FILL_NEVER_KEYS`). Each value is checked like the editor
+(`checkWriteValue`; one that does not fit is left out and shown). **Check**
+writes nothing and lists per field the empty values ClickUp can fill, examples,
+what is left out and the ClickUp fields with values no OBI field reads; **Fill**
+writes the ticked fields per work order under the row lock (re-checked empty),
+mirrors kept, logged `via: 'clickup'` signed by the person, no automations,
+plus one `clickup_fields_filled` admin row per step. Every matched work order
+is linked to its task (task id, custom id — the YODA link) and the filled
+values go into `pushed` / `baseline`, so the sync sends nothing back. Read only
+on ClickUp (the test pins no write call is imported).
+
 **Work orders by email** (migration 0171, Elise 2026-11-30;
 `packages/shared/src/emailIntake.ts` pure, `lib/gmailApi.ts`, `lib/emailPdf.ts`,
 `services/emailIntake.ts`, `pages/admin/EmailIntakePanel.tsx`,

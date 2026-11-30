@@ -2673,6 +2673,11 @@ export function retryClickUpTask(taskId: string): Promise<ClickUpOverview> {
   return request(`/admin/integrations/clickup/retry/${encodeURIComponent(taskId)}`, { method: 'POST', body: '{}' });
 }
 
+/** Fill from ClickUp: one step (a few pages of tasks); apply = fill the empty fields. */
+export function clickUpFillStep(body: { page: number; apply: boolean; sources?: string[] }): Promise<import('@theone/shared').ClickUpFillStep> {
+  return request('/admin/integrations/clickup/fill', { method: 'POST', body: JSON.stringify(body) });
+}
+
 // 0164 · the ClickUp sync monitor.
 export interface ClickUpMonitorFilter {
   state?: string;

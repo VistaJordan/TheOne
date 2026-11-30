@@ -522,3 +522,45 @@ export interface EcotrakOverview {
   };
   can: { edit: boolean };
 }
+
+// ── Fill from ClickUp (Elise, 2026-11-30) ────────────────────────────────
+// A one-time read of every task in the ClickUp space that fills the EMPTY
+// fields of the matching work orders (the ones the CSV import missed). Read
+// only on ClickUp's side; driven page by page from the browser.
+
+/** One OBI field that ClickUp can fill, summed over the pages read so far. */
+export interface ClickUpFillField {
+  /** Our key: 'fields.<bag key>'. */
+  source: string;
+  label: string;
+  /** The ClickUp field it is read from. */
+  cu_name: string;
+  /** Work orders whose field is empty here and holds a value in ClickUp. */
+  fill: number;
+  /** Values that do not fit the field (an option it lacks, a person with no account…). */
+  left_out: number;
+  /** A few examples, for the check. */
+  samples: Array<{ wo_number: string; value: string }>;
+  left_out_samples: Array<{ wo_number: string; value: string; reason: string }>;
+}
+
+/** A ClickUp field with values on the tasks and no OBI field reading it. */
+export interface ClickUpFillUnmapped {
+  cu_name: string;
+  tasks_with_value: number;
+}
+
+export interface ClickUpFillStep {
+  /** The page to ask for next; null = every task has been read. */
+  next_page: number | null;
+  tasks_read: number;
+  /** Tasks matched to a work order here. */
+  matched: number;
+  fields: ClickUpFillField[];
+  unmapped: ClickUpFillUnmapped[];
+  /** Apply only: work orders that got at least one value, and values written. */
+  work_orders_filled: number;
+  values_filled: number;
+  /** Apply only: work orders now linked to their ClickUp task (the YODA link). */
+  linked: number;
+}

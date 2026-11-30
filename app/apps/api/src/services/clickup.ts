@@ -268,7 +268,7 @@ export async function resolveMap(cfg: ConfigRow): Promise<Resolved[]> {
 /** Our display name (lower-case) → ClickUp user id. By email first; then by
     full name, because the team's ClickUp emails are often the short form
     (matt@ where we hold matt.hammond@). A name two members share is not used. */
-export async function peopleMap(members: CuMember[]): Promise<{ idByName: Map<string, number>; unmatched: string[] }> {
+export async function peopleMap(members: CuMember[]): Promise<{ idByName: Map<string, number>; nameById: Map<number, string>; unmatched: string[] }> {
   const byEmail = new Map(members.filter((m) => m.email).map((m) => [m.email!.toLowerCase(), m.id]));
   const byPerson = new Map<string, number | null>();
   for (const m of members) {
@@ -280,13 +280,22 @@ export async function peopleMap(members: CuMember[]): Promise<{ idByName: Map<st
     `SELECT display_name, email FROM principal WHERE kind = 'human' AND status <> 'disabled' ORDER BY display_name`,
   );
   const idByName = new Map<string, number>();
+  // The other way (Fill from ClickUp): a ClickUp member → our display name;
+  // a member two of our people answer to is not used.
+  const nameById = new Map<number, string>();
+  const shared = new Set<number>();
   const unmatched: string[] = [];
   for (const p of r.rows) {
     const id = (p.email ? byEmail.get(p.email.toLowerCase()) : undefined) ?? byPerson.get(personKey(p.display_name)) ?? undefined;
     if (id === undefined) unmatched.push(p.display_name);
-    else idByName.set(p.display_name.toLowerCase(), id);
+    else {
+      idByName.set(p.display_name.toLowerCase(), id);
+      if (nameById.has(id) && nameById.get(id) !== p.display_name) shared.add(id);
+      else nameById.set(id, p.display_name);
+    }
   }
-  return { idByName, unmatched };
+  for (const id of shared) nameById.delete(id);
+  return { idByName, nameById, unmatched };
 }
 
 // ── Admin › Integrations: the panel ──────────────────────────────────────────

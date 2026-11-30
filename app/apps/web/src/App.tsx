@@ -35,6 +35,7 @@ import { AdminPortfolioPage } from './pages/admin/AdminPortfolioPage';
 import { AdminVendorsPage } from './pages/admin/AdminVendorsPage';
 import { AdminIntegrationsPage } from './pages/admin/AdminIntegrationsPage';
 import { ClickUpMonitorPage } from './pages/admin/ClickUpMonitorPage';
+import { ClickUpFillPage } from './pages/admin/ClickUpFillPage';
 // L5 (UAT Wave D): its own chunk — only someone who opens Documentation downloads it.
 const AdminDocsPage = lazy(() => import('./pages/admin/AdminDocsPage').then((m) => ({ default: m.AdminDocsPage })));
 import { RequestPaymentPage } from './pages/RequestPaymentPage';
@@ -326,6 +327,7 @@ export function App() {
               {/* 0074 · every connector with its on / off switch. */}
               <Route path="/admin/integrations" element={<RequireAuth><AdminIntegrationsPage /></RequireAuth>} />
               <Route path="/admin/integrations/clickup-monitor" element={<RequireAuth><ClickUpMonitorPage /></RequireAuth>} />
+              <Route path="/admin/integrations/clickup-fill" element={<RequireAuth><ClickUpFillPage /></RequireAuth>} />
               {/* 0138 · AI usage moved to a Dashboard tab (super admins) the same day. */}
               <Route path="/admin/ai" element={<Navigate to="/dashboard?tab=ai" replace />} />
               {/* 0075 — the living BRD, SOP and work-order lifecycle. */}

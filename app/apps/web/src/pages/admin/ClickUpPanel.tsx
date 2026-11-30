@@ -149,6 +149,11 @@ export function ClickUpPanel({ canEdit }: { canEdit: boolean }) {
             <Link to="/admin/integrations/clickup-monitor" className="cu-ext">
               Sync monitor: is every value in ClickUp?
             </Link>
+            {canEdit && (
+              <Link to="/admin/integrations/clickup-fill" className="cu-ext" title="For work orders already in OBI: fill the empty fields from ClickUp, once">
+                Fill from ClickUp
+              </Link>
+            )}
             <span className="cu-run">
               Last run {when(d.last_run_at)}
               {d.last_run_note ? ` · ${d.last_run_note}` : ''}

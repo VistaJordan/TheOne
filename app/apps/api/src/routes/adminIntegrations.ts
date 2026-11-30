@@ -14,6 +14,7 @@ import { z } from 'zod';
 import { ApiError, parse } from '../errors.js';
 import { listIntegrations, setIntegration } from '../services/integrations.js';
 import { clickUpInboundState, registerClickUpWebhook } from '../services/clickupInbound.js';
+import { clickUpFillStep } from '../services/clickupFill.js';
 import { requirePerm } from '../services/permissions.js';
 import { INTEGRATIONS_PERM_KEY } from '@theone/shared';
 import { ecotrakOverview, registerEcotrakWebhooksNow, syncEcotrakNow } from '../services/ecotrakAdmin.js';
@@ -71,6 +72,9 @@ const clickUpMapBody = z
   })
   .strict();
 const taskParams = z.object({ taskId: z.string().uuid() });
+const clickUpFillBody = z
+  .object({ page: z.number().int().min(0).max(10_000), apply: z.boolean(), sources: z.array(z.string().min(1).max(200)).max(500).optional() })
+  .strict();
 
 const keyParams = z.object({ key: z.string().min(1).max(40) });
 const body = z.object({ enabled: z.boolean() }).strict();
@@ -115,6 +119,8 @@ export default async function adminIntegrationRoutes(app: FastifyInstance): Prom
   app.post('/admin/integrations/clickup/refresh', async (req) => refreshClickUp(realUser(req)));
   app.put('/admin/integrations/clickup/map', async (req) => saveClickUpMap(realUser(req), parse(clickUpMapBody, req.body).rows));
   app.post('/admin/integrations/clickup/sync', async (req) => syncClickUpNow(realUser(req)));
+  // Fill from ClickUp (2026-11-30): one step of the read; apply = fill.
+  app.post('/admin/integrations/clickup/fill', async (req) => clickUpFillStep(realUser(req), parse(clickUpFillBody, req.body)));
   app.put('/admin/integrations/clickup/dedupe', async (req) => setClickUpDedupe(realUser(req), parse(clickUpDedupeBody, req.body).days));
   // 0169 · ClickUp → OBI: the webhook's state and Register webhook (the
   // person signed in, a super admin, never while viewing as someone else).
