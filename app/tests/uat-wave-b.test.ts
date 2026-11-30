@@ -25,6 +25,7 @@ import {
   dispatcherTier,
   grantsExceeding,
   isDispatcherRole,
+  mayAssignAnyRole,
   mayEditRoleDefinitions,
   moneyHiddenPermKeys,
   permAllows,
@@ -288,6 +289,16 @@ describe('#18 · self-edit and grants beyond one’s own', () => {
     expect(mayEditRoleDefinitions({ isSuperAdmin: false, role: 'am' })).toBe(true);
   });
 
+  it('role assignment: the Account Manager (and super admins) may hand out any role', () => {
+    expect(mayAssignAnyRole({ isSuperAdmin: false, role: 'am' })).toBe(true);
+    expect(mayAssignAnyRole({ isSuperAdmin: true, role: 'om' })).toBe(true);
+    expect(mayAssignAnyRole({ isSuperAdmin: false, role: 'admin' })).toBe(false);
+    expect(mayAssignAnyRole({ isSuperAdmin: false, role: 'hr' })).toBe(false);
+    expect(mayAssignAnyRole({ isSuperAdmin: false, role: null })).toBe(false);
+    expect(src('apps/api/src/routes/admin.ts').match(/const anyRole = mayAssignAnyRole\(writer\(req\)\);/g)?.length).toBe(2);
+    expect(src('packages/db/migrations/0178_am_assigns_roles.sql')).toMatch(/'admin\/users'[\s\S]*WHERE code = 'am'/);
+  });
+
   const users = src('apps/api/src/services/users.ts');
   const admin = src('apps/api/src/routes/admin.ts');
 
@@ -297,6 +308,8 @@ describe('#18 · self-edit and grants beyond one’s own', () => {
       return users.slice(s, users.indexOf('\nexport ', s + 1));
     };
     expect(fn('inviteUser')).toMatch(/assertGrantWithinOwn\(actorPerms, actorIsSuperAdmin, await getRolePermissionsByCode\(input\.role\)\)/);
+    expect(fn('inviteUser')).toMatch(/if \(!actorAssignsAnyRole\) \{\s*assertGrantWithinOwn/);
+    expect(fn('updateUser')).toMatch(/input\.role !== current\.role && !actorAssignsAnyRole\)/);
     expect(fn('updateUser')).toMatch(/assertNoSelfRightsChange\(id, actorId, input, current\)/);
     expect(fn('updateUser')).toMatch(/assertNoSelfRightsChange\(id, actorId, input, locked\.rows\[0\]\)/);
     expect(fn('updateUser')).toMatch(/assertGrantWithinOwn\(actorPerms, actorIsSuperAdmin, await getRolePermissionsByCode\(input\.role\)\)/);

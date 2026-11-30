@@ -123,6 +123,18 @@ export function mayEditRoleDefinitions(p: { isSuperAdmin: boolean; role: string 
   return p.isSuperAdmin || (typeof p.role === 'string' && (ROLE_EDITOR_ROLE_CODES as readonly string[]).includes(p.role));
 }
 
+/** Elise, 2026-11-30 · people in these roles give anyone any role in Admin ›
+    Users (invite or change), whatever that role grants — the "no grant
+    beyond your own" check (GRANT_EXCEEDS_OWN) is not asked of them for a
+    role assignment. Still refused: their own role (SELF_EDIT), a super
+    admin's account and the super-admin flag (SUPER_ADMIN_ONLY), per-person
+    overrides (super admins only), and role definitions keep their own check. */
+export const ROLE_ASSIGNER_ROLE_CODES = ['am'] as const;
+
+export function mayAssignAnyRole(p: { isSuperAdmin: boolean; role: string | null | undefined }): boolean {
+  return p.isSuperAdmin || (typeof p.role === 'string' && (ROLE_ASSIGNER_ROLE_CODES as readonly string[]).includes(p.role));
+}
+
 /**
  * Every `path:action` that `granted` lets through and the actor does not hold
  * themselves — empty means the grant is within the actor's own rights. Only a

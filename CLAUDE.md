@@ -2773,7 +2773,12 @@ the role already granted). Role DEFINITIONS (POST / PATCH / DELETE
 `/admin/roles`) also need `mayEditRoleDefinitions`: a super admin or the
 Admin role, or since 2026-11-30 (Elise) the Account Manager role
 (`ROLE_EDITOR_ROLE_CODES` = admin, am; 403 `ROLE_EDIT_RESTRICTED`; the Roles page reads it and says
-"Only a super admin or someone in the Admin or Account Manager role can change roles."). The
+"Only a super admin or someone in the Admin or Account Manager role can change roles."). **The AM gives anyone any role** (migration 0178, Elise 2026-11-30;
+`ROLE_ASSIGNER_ROLE_CODES` / `mayAssignAnyRole` in shared `access.ts`): 0178
+opens `admin/users` view / edit to role `am`, and inviting or changing a
+person's role skips `assertGrantWithinOwn` for them (the Users page draws no
+role locked); their own role (SELF_EDIT), a super admin's account and the flag
+(SUPER_ADMIN_ONLY) and Adjust stay refused. The
 dashboards Share dialog calls `updateRole` without an editor (it writes only
 the sharer's own board). As specified, `hr` can therefore invite people only
 into roles within its own grants and cannot edit role definitions — see the

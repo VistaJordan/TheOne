@@ -156,10 +156,14 @@ export async function inviteUser(
   actorIsSuperAdmin: boolean,
   /** #18 · the inviter's own tree: the role handed out may not grant more. */
   actorPerms: PermissionSet,
+  /** `mayAssignAnyRole` (the AM, 2026-11-30): any role may be handed out. */
+  actorAssignsAnyRole: boolean,
 ): Promise<AdminUser> {
   assertMaySetSuperAdmin(input, actorIsSuperAdmin);
   await assertRole(input.role);
-  assertGrantWithinOwn(actorPerms, actorIsSuperAdmin, await getRolePermissionsByCode(input.role));
+  if (!actorAssignsAnyRole) {
+    assertGrantWithinOwn(actorPerms, actorIsSuperAdmin, await getRolePermissionsByCode(input.role));
+  }
   const email = input.email.trim().toLowerCase();
 
   const clash = await query<{ id: string; status: string }>(
@@ -278,6 +282,8 @@ export async function updateUser(
   actorIsSuperAdmin: boolean,
   /** #18 · the editor's own tree: a role handed out may not grant more. */
   actorPerms: PermissionSet,
+  /** `mayAssignAnyRole` (the AM, 2026-11-30): any role may be handed out. */
+  actorAssignsAnyRole: boolean,
 ): Promise<AdminUser> {
   assertMaySetSuperAdmin(input, actorIsSuperAdmin);
   if (input.role) await assertRole(input.role);
@@ -295,7 +301,7 @@ export async function updateUser(
   // A value equal to the one on file is not a change (the row editor sends
   // the whole row back) and passes.
   assertNoSelfRightsChange(id, actorId, input, current);
-  if (input.role !== undefined && input.role !== current.role) {
+  if (input.role !== undefined && input.role !== current.role && !actorAssignsAnyRole) {
     assertGrantWithinOwn(actorPerms, actorIsSuperAdmin, await getRolePermissionsByCode(input.role));
   }
 
@@ -388,7 +394,7 @@ export async function disableUser(
 ): Promise<AdminUser> {
   // The flag rides through: disabling a super admin needs a super admin (W4-1),
   // and disabling oneself is a SELF_EDIT (#18).
-  return updateUser(id, { status: 'disabled' }, actorId, actorIsSuperAdmin, actorPerms);
+  return updateUser(id, { status: 'disabled' }, actorId, actorIsSuperAdmin, actorPerms, false);
 }
 
 // ── Per-user overrides (0015) ────────────────────────────────────────────────

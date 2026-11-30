@@ -25,6 +25,7 @@ import {
   ROLE_EDIT_RESTRICTED_CODE,
   WO_CREATE_MODES,
   adminPermKey,
+  mayAssignAnyRole,
   mayEditRoleDefinitions,
   permAllows,
   type PermAction,
@@ -227,7 +228,8 @@ export default async function adminRoutes(app: FastifyInstance): Promise<void> {
     const body = parse(inviteSchema, req.body);
     const realSuper = isActingSuperAdmin(req);
     assertMaySetSuperAdmin(body, realSuper);
-    const user = await inviteUser(body, actorId, realSuper, writer(req).perms);
+    const anyRole = mayAssignAnyRole(writer(req));
+    const user = await inviteUser(body, actorId, realSuper, writer(req).perms, anyRole);
     return reply.status(201).send({ user });
   });
 
@@ -237,7 +239,8 @@ export default async function adminRoutes(app: FastifyInstance): Promise<void> {
     const body = parse(updateUserSchema, req.body);
     const realSuper = isActingSuperAdmin(req);
     assertMaySetSuperAdmin(body, realSuper);
-    return { user: await updateUser(id, body, actorId, realSuper, writer(req).perms) };
+    const anyRole = mayAssignAnyRole(writer(req));
+    return { user: await updateUser(id, body, actorId, realSuper, writer(req).perms, anyRole) };
   });
 
   app.post('/admin/users/:id/disable', async (req) => {

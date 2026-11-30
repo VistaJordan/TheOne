@@ -17,6 +17,7 @@ import {
   buildPermissionTree,
   grantsExceeding,
   isTestAccountEmail,
+  mayAssignAnyRole,
   mayEditRoleDefinitions,
   roleQuoteSendLimit,
   type PermissionSet,
@@ -115,6 +116,8 @@ export function AdminUsersPage() {
   const editorIsSuperAdmin = Boolean(actingAs?.is_super_admin);
   const editorPerms: PermissionSet = actingAs?.perms ?? { role: {}, overrides: {} };
   const canGrantSuper = editorIsSuperAdmin;
+  // The AM gives anyone any role (2026-11-30): no role is drawn locked for them.
+  const editorAssignsAnyRole = mayAssignAnyRole({ isSuperAdmin: editorIsSuperAdmin, role: actingAs?.role });
 
   const usersQuery = useQuery({ queryKey: ['admin-users'], queryFn: listAdminUsers, enabled: allowed, retry: 0 });
   // Roles feed the role <select> on every row and in the invite form.
@@ -169,6 +172,7 @@ export function AdminUsersPage() {
         selfId={actingAs?.id}
         editorIsSuperAdmin={editorIsSuperAdmin}
         editorPerms={editorPerms}
+        editorAssignsAnyRole={editorAssignsAnyRole}
         loading={usersQuery.isLoading}
         error={usersQuery.isError}
         busy={patchUser.isPending || !canEdit}
@@ -275,7 +279,7 @@ export function AdminRolesPage() {
 // ── Users table ──────────────────────────────────────────────────────────────
 
 function UsersTable({
-  items, roles, selfId, editorIsSuperAdmin, editorPerms, loading, error, busy, canAdjust, adjusting, onAdjust,
+  items, roles, selfId, editorIsSuperAdmin, editorPerms, editorAssignsAnyRole, loading, error, busy, canAdjust, adjusting, onAdjust,
   canAssignClients, clientsFor, onClients, tree, onChange,
 }: {
   items: AdminUserItem[];
@@ -287,6 +291,8 @@ function UsersTable({
   editorIsSuperAdmin: boolean;
   /** #18 · the editor's own tree: a role granting more than it is drawn locked. */
   editorPerms: PermissionSet;
+  /** `mayAssignAnyRole`: every role may be handed out, whatever it grants. */
+  editorAssignsAnyRole: boolean;
   loading: boolean;
   error: boolean;
   busy: boolean;
@@ -391,7 +397,7 @@ function UsersTable({
                       {roles.map((r) => {
                         // #18 · a role that grants more than the editor holds
                         // cannot be handed out (403 GRANT_EXCEEDS_OWN).
-                        const over = r.code !== u.role && grantsExceeding(editorPerms, editorIsSuperAdmin, r.permissions).length > 0;
+                        const over = r.code !== u.role && !editorAssignsAnyRole && grantsExceeding(editorPerms, editorIsSuperAdmin, r.permissions).length > 0;
                         return (
                           <option key={r.code} value={r.code} disabled={over}>
                             {r.label}{over ? ' — grants more than you hold' : ''}
