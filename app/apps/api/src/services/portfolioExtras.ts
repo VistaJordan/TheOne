@@ -47,6 +47,7 @@ import { requirePerm } from './permissions.js';
 import { assertSiteAccess, createAsset, getAsset, listSites, siteAccessSql, updateAsset } from './portfolio.js';
 import { Params } from './woFields.js';
 import { woScopeSql } from './woScope.js';
+import { HISTORY_START_SQL } from '../lib/historyStart.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const OPEN_WO = `t.deleted_at IS NULL AND t.status_group::text NOT IN ('done', 'closed')`;
@@ -407,7 +408,7 @@ export async function clientHistory(id: string, actor: ActingPrincipal): Promise
   const res = await query<{ id: string; action: string; a_id: string | null; a_name: string | null; a_kind: 'human' | 'service' | null; before: Record<string, unknown> | null; after: Record<string, unknown> | null; created_at: Date }>(
     `SELECT a.id::text AS id, a.action, p.id::text AS a_id, ${ACTOR_NAME_SQL} AS a_name, p.kind AS a_kind, a.before, a.after, a.created_at
        FROM activity_log a LEFT JOIN principal p ON p.id = a.actor_principal_id
-      WHERE a.entity_type = 'client' AND a.entity_id = $1::text
+      WHERE a.entity_type = 'client' AND a.entity_id = $1::text AND a.created_at >= ${HISTORY_START_SQL}
       ORDER BY a.created_at DESC, a.id DESC LIMIT 200`,
     [id],
   );

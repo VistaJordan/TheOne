@@ -89,6 +89,7 @@ async function assertPopRequestComplete(jsonKey: string, value: unknown, taskId:
 // activity log records the FIELD change only — the mirror is derived, and two
 // rows for one edit would read as two edits.
 import { MIRROR_BY_JSON_KEY } from './woMirrors.js';
+import { HISTORY_START_SQL } from '../lib/historyStart.js';
 
 /** Coerce an inline-editor value to what the bag should hold for this field's
     type. `null` means "clear the key". Throws on a value that would corrupt a
@@ -520,6 +521,7 @@ export async function getFieldHistory(
        FROM activity_log a
        JOIN principal p ON p.id = a.actor_principal_id
       WHERE a.entity_type = 'task' AND a.entity_id = $1::text AND a.field IN (${holes})
+        AND a.created_at >= ${HISTORY_START_SQL}
       ORDER BY a.created_at DESC, a.id DESC
       LIMIT $${fieldKeys.length + 2}`,
     [taskId, ...fieldKeys, limit],

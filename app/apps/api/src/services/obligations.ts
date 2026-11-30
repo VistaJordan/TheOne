@@ -71,6 +71,7 @@ import { forbidden, notFound, badRequest } from '../errors.js';
 import type { ActingPrincipal } from './activity.js';
 import { Params } from './woFields.js';
 import { outOfScope, woScopeSql } from './woScope.js';
+import { HISTORY_START_SQL } from '../lib/historyStart.js';
 
 const ISO = (col: string) => `to_char((${col} AT TIME ZONE 'UTC'), 'YYYY-MM-DD"T"HH24:MI:SS"Z"')`;
 
@@ -1304,7 +1305,7 @@ export async function listNotifications(
             o.rule_key, o.task_id::text AS wo_id, ${ISO('o.due_at')} AS due_at
        FROM notification n
        JOIN obligation o ON o.id = n.obligation_id
-      WHERE n.principal_id = $1
+      WHERE n.principal_id = $1 AND n.created_at >= ${HISTORY_START_SQL}
       ORDER BY n.created_at DESC, n.id DESC
       LIMIT $2`,
     [principalId, Math.min(Math.max(limit, 1), 200)],

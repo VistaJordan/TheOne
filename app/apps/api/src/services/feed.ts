@@ -14,6 +14,7 @@
 import { query } from '../db.js';
 import { ACTOR_NAME_SQL } from '../lib/actorName.js';
 import type { FeedItem, FeedResponse, FeedActor } from '@theone/shared';
+import { HISTORY_START_SQL } from '../lib/historyStart.js';
 
 // Same ISO-8601 UTC rendering the S1 activity endpoint uses, so every timestamp
 // the API emits is byte-identical in shape regardless of the driver's date parsing.
@@ -113,7 +114,7 @@ const FEED_SQL = `
       JOIN principal p ON p.id = a.actor_principal_id
      WHERE a.entity_type = 'task'
        AND a.entity_id = $1::text
-       AND a.action IN ('status_changed', 'created')
+       AND a.action IN ('status_changed', 'created') AND a.created_at >= ${HISTORY_START_SQL}
   ) f
   ORDER BY f.created_ts DESC, f.sort_key DESC
 `;

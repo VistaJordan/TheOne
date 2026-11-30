@@ -21,6 +21,7 @@ import { unauthorized, type Capabilities, type SessionPrincipal } from './auth.j
 import { Params } from './woFields.js';
 import { outOfScope, woScopeSql } from './woScope.js';
 import type { ActivityEntry, FeedActor, PermissionSet } from '@theone/shared';
+import { HISTORY_START_SQL } from '../lib/historyStart.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -195,6 +196,7 @@ export async function getActivityForTask(taskId: string, limit: number): Promise
        FROM activity_log a
        JOIN principal p ON p.id = a.actor_principal_id
       WHERE a.entity_type = 'task' AND a.entity_id = $1::text
+        AND a.created_at >= ${HISTORY_START_SQL}
       ORDER BY a.created_at DESC, a.id DESC
       LIMIT $2`,
     [taskId, limit],

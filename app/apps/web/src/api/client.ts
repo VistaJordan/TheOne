@@ -1595,12 +1595,16 @@ export interface AuditLogFilters {
   action?: string;
   field?: string;
   q?: string;
+  /** 0173 · include the rows before the fresh start (super admins only). */
+  all_history?: boolean;
 }
 
 export interface AuditLogPage {
   items: AuditLogEntry[];
   total: number;
   facets: { actors: { id: string; name: string }[]; actions: string[] };
+  /** 0173 · ISO moment the screens start from; null = no fresh start. */
+  history_start: string | null;
 }
 
 export function listAuditLog(

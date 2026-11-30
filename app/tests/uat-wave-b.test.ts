@@ -471,7 +471,7 @@ describe('M28 · audit rows and dashboard cards', () => {
   it('wiring: Admin › Audit, its export and the /activity feed', () => {
     const log = src('apps/api/src/services/auditLog.ts');
     expect(log).toMatch(/items: rows\.rows\.map\(mapRow\)\.map\(\(e\) => redactActivityValues\(allow, e\)\)/);
-    expect(src('apps/api/src/routes/admin.ts')).toMatch(/listAuditLog\(parse\(auditQuerySchema, req\.query\), allowFor\(permissionSubject\(req\)\)\)/);
+    expect(src('apps/api/src/routes/admin.ts')).toMatch(/listAuditLog\(auditFilters\(req\), allowFor\(permissionSubject\(req\)\)\)/);
     expect(src('apps/api/src/routes/admin.ts')).toMatch(/exportAuditCsv\(filters, allowFor\(permissionSubject\(req\)\)\)/);
     expect(src('apps/api/src/routes/activity.ts')).toMatch(/filter\(\(e\) => activityValuesVisible\(allow, e\.field\)\)/);
   });
