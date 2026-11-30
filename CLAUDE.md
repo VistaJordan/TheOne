@@ -216,7 +216,7 @@ Audit trail, Admin › Audit and its CSV print "requested by A · approved by B"
 **Pending acceptance / Incoming Work Orders** (migration 0036, rules
 7.1.1–7.1.4) is the third kind riding the same table: an `approval_task` of
 type `wo_acceptance`, section `intake` (permission path `approvals/intake`,
-view / approve; 0036 grants it to TL / ATL / AM / Admin). It has its **own
+view / approve; 0036 grants it to TL / ATL / AM / Admin, 0175 to OP Admin). It has its **own
 sidebar page, Incoming Work Orders** (`/incoming`): the same `ApprovalsPage`
 in `mode="intake"`, which shows only intake rows, while `/approvals` never
 shows them (intake is a different job from approving). Since the drafts of

@@ -270,7 +270,7 @@ export const WORK_ORDERS_PART: DocPart = {
           what: 'Every work order the Ecotrak ingest or the CSV import created without an assignee (the Add work order form and the drafts never raise one). Rows read "New work order · From Ecotrak | CSV import · <trade> · accept and assign, or reject" and "Fill before assigning: … · open the work order" while intake fields are missing. Accept opens "Accept this work order?" with Assign to (optgroups Dispatchers / Everyone else), Who\'s available? beside it, and a Note; Accept and assign decides the task and writes the Assignee as the manager\'s own edit ("Assigned to <name>"); Reject ("Reject this work order") needs the reason and moves it to Cancelled / Postponed; Claim takes the row. Every decision posts an internal comment. The header chip reads "Awaiting acceptance · from <source> · since <date> · N intake fields to fill" with Accept or reject for approvers.',
           value: 'Rule 7.1 in one lane: decide fast, assign to the least loaded dispatcher, and never hand over an incomplete work order.',
           rules: ['The assignee must be an active person on file by display name; a reject with no "Cancelled / Postponed" status on file is a 409; filling the Assignee by hand or cancelling closes the task by itself; a row that already has an assignee at creation never enters the queue.'],
-          permissions: ['approvals/intake view / approve'],
+          permissions: ['approvals/intake view / approve (TL, ATL, AM, Admin since 0036; OP Admin since 0175)'],
           audit: ['approval_task_created', 'approval_task_approved', 'approval_task_rejected', 'approval_task_cancelled', 'comment_added', 'field_updated (Assignee)'],
           brd: ['7.1.1', '7.1.2', '7.1.3', '7.1.4'],
           since: '0036',
