@@ -37,23 +37,6 @@
   overflow-y: auto;
 }
 
-/* The card's vertical rail keeps the spot the canvas rail held before the
-   chrome was pinned: the page's right edge, full height. The offsets undo the
-   canvas padding (22/24/40) down to the canvas-wrap rail geometry in app.css
-   (top/bottom 8, right 3) — they stay inside the padding, so no overflow. */
-.wo-list > .oknob {
-  top: -14px;
-  bottom: -32px;
-  right: -21px;
-  width: 18px;
-}
-
-/* …so the manager's own y rail inside the card would be a second, competing
-   knob. The card keeps its x rail for wide column sets. */
-.wo-list > .table-wrap > .oknob.is-y {
-  display: none;
-}
-
 /* ── Saved-view strip ───────────────────────────────────────────────────── */
 .viewbar {
   display: flex;
@@ -768,11 +751,6 @@
   font-weight: 600;
 }
 
-/* The O-knob rail floats over the right edge of the scroller (lib/oknob.ts),
-   so a content-width panel has to leave it a lane of its own. */
-.pop-options .opt-list {
-  padding-right: 18px;
-}
 
 /* ── Columns menu ───────────────────────────────────────────────────────── */
 .col-list {

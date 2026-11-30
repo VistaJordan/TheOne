@@ -2,7 +2,7 @@
 // page and Incoming Work Orders. See assistantGuide.ts for the rules of this
 // text (labels are the ones on screen; "needs" is what the API checks).
 
-export const GUIDE_WORK_ORDERS = `### Work Orders list (sidebar: Work Orders)
+export const GUIDE_WORK_ORDERS = `### Work Orders list (top bar: Work Orders)
 
 Needs \`work_orders\` view. A person limited to their own work orders sees a "Yours only" or "Yours + <Comp>" chip, and another person's work order answers "is not assigned to you".
 
@@ -28,7 +28,7 @@ Needs \`work_orders\` view. A person limited to their own work orders sees a "Yo
 - Import a CSV: click **Import**, **Choose file**, map each column under **Match the columns**, choose **Create and update** or **Only create**, click **Preview**, then **Import N row(s)**. Needs \`work_orders\` create. A row whose WO # already exists updates that work order; a WO # that is in the trash is skipped ("In trash"). Three refusals stop the whole file, the Preview included (never for a super admin), and the dialog lists the rows refused: a row that is a work order outside the person's own work orders ("Some rows in this file are work orders that are not assigned to you"); a **Status (by name)** cell without \`work_orders/status\` edit ("You cannot set work-order status — remove the status column, or clear it on these rows"); a **Home list (by name)** cell on a new row without it ("You cannot route work orders to a home list — remove the home list column, or clear it on these rows").
 
 **Add a work order** (needs \`work_orders\` create)
-1. Open **Incoming Work Orders** in the sidebar (the To accept queue or the **Drafts** tab) and click **Add work order**. The button is not on the Work Orders list.
+1. Open **Incoming Work Orders** in the top bar (the To accept queue or the **Drafts** tab) and click **Add work order**. The button is not on the Work Orders list.
 2. Optionally pick **Start from a template…**.
 3. Type the **WO #** (required; a number already in use, even in the trash, is refused).
 4. Optionally pick a **Site** and an **Asset**; the site fills in the client, store and address.
@@ -90,7 +90,7 @@ Technicians (the **Tech Hub** tab, the **Technicians** card): **Find a technicia
 
 Checklist (no tab button; opened from a link to the work order's checklist): type a step in the add box, or paste several one per line, click **Add**; tick steps as they are done.
 
-### Incoming Work Orders (sidebar: Incoming Work Orders)
+### Incoming Work Orders (top bar: Incoming Work Orders)
 
 Two tabs: **To accept** (needs \`approvals/intake\` view), with the **Unassigned** list under its queue, and **Drafts** (needs \`intake\` view).
 

@@ -8,7 +8,6 @@ import { AppShell } from '../components/AppShell';
 import { useAuth } from '../auth/AuthProvider';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { WorkOrdersTable } from '../components/WorkOrdersTable';
-import { OKnobScrollbar } from '../components/OKnobScrollbar';
 import { Icon } from '../components/Icon';
 import {
   createSavedView,
@@ -418,8 +417,7 @@ export function WorkOrdersPage() {
 
   const viewBusy = saveNew.isPending || saveExisting.isPending || removeView.isPending;
 
-  // The scrolling card. Its vertical rail renders at the page edge — where the
-  // canvas rail used to sit before the chrome was pinned — not inside the card.
+  // The scrolling card.
   const cardRef = useRef<HTMLDivElement>(null);
 
   return (
@@ -685,9 +683,6 @@ export function WorkOrdersPage() {
             setOffset(0);
           }}
         />
-        {/* The card's vertical O-knob, parked on the page's right edge (the
-            spot the canvas rail held before the chrome was pinned). */}
-        <OKnobScrollbar scrollRef={cardRef} />
       </div>
 
       {showImport && <ImportDialog fields={fields} onClose={() => setShowImport(false)} />}

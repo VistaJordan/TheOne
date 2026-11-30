@@ -81,14 +81,14 @@ export const PLATFORM_PART: DocPart = {
     {
       key: 'shell',
       title: 'Application shell and navigation',
-      where: 'Every page: the sidebar, the top bar, the breadcrumb.',
+      where: 'Every page: the top bar (header and the row of pages); a detail page\'s trail at the top of the page.',
       purpose: 'One consistent frame around every module so people always know where they are and how to get anywhere in two clicks.',
-      value: 'Less training, fewer wrong turns; the sidebar hides what a role cannot use, so each person sees a smaller, clearer application.',
+      value: 'Less training, fewer wrong turns; the top bar hides what a role cannot use, so each person sees a smaller, clearer application.',
       features: [
         {
-          name: 'Sidebar',
-          what: 'Dashboard, Pulse, Work Orders, Vendors, Sites, Assets, Clients, Quotes, Prices, Payments, Incoming Work Orders, Planned Maintenance, Maintenance, Approvals, Receivables, Contracts, Purchasing, Client Updates and the Admin group. An item shows only when the role holds its section (a list of sections means any of them); Admin lists the console sections the person may open; a role with no Work orders section lands on the Dashboard.',
-          value: 'Each role gets a sidebar that is exactly its job; a salesperson sees Dashboard alone.',
+          name: 'Top bar',
+          what: 'Since 2026-11-30 the pages are a row of tabs under the header, in the old sidebar order: Work Orders, Vendors, Sites, Assets, Clients, Quotes, Prices, Payments, Incoming Work Orders, Planned Maintenance, Maintenance, Approvals, Receivables, Contracts, Purchasing, Client Updates; the row fills up to the end of the search box and the rest is under More, with Dashboard and Pulse always there; Admin is its own tab after More. Notifications is the bell in the header; name, role and Sign out are in the initials menu; an open work order shows as a tab with its number at the end of the row. Every page has the full width of the screen. An item shows only when the role holds its section (a list of sections means any of them); Admin lists the console sections the person may open; a role with no Work orders section lands on the Dashboard.',
+          value: 'Each role gets a bar that is exactly its job; a salesperson sees Dashboard alone.',
           controls: [
             { label: 'Work Orders badge', does: 'On the Work Orders page, the count of the CURRENT filtered list (it changes with every tab and filter); empty elsewhere.' },
             { label: 'Approvals badge', does: 'What waits on the viewer: decisions to make plus decisions to acknowledge.' },

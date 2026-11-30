@@ -112,7 +112,7 @@ export const COMMUNICATION_PART: DocPart = {
     {
       key: 'client-updates',
       title: 'Client Updates',
-      where: 'Sidebar › Client Updates; /share/client-updates/<token> for the client.',
+      where: 'Top bar › Client Updates; /share/client-updates/<token> for the client.',
       purpose: 'A tracker per client: a saved question (filter, columns, charts, sections) shown live, shared by read-only link, by email or on a schedule, with a client-note column typed straight into the row.',
       value: 'Replaces the per-client tracking spreadsheets; the client sees only shared columns; every send is logged and counts as a chase.',
       features: [

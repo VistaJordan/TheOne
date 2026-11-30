@@ -4392,8 +4392,22 @@ curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:5174/api/work-orders   #
   token in `src/theme/tokens.css`. Never hardcode a colour outside that file
   except brand-mandated ones (Microsoft mark) and the sign-in route bubbles.
 - **Icons** are a `<symbol>` sprite in `components/Icon.tsx` used via `<use>`.
-  The six sidebar icons are drawn inline in `components/NavIcon.tsx` instead
-  because hover animations cannot reach inside a `<use>` clone.
+- **The top bar replaced the sidebar** (Elise, 2026-11-30; `AppShell.tsx`,
+  `.topbar` / `.tnav-*` in `styles/app.css`). Row one: logo, search, After
+  hours, Viewing as, assistant, theme, the Notifications bell (its unread
+  count) and the initials button (name, role, Sign out). Row two: the pages as
+  tabs in the old sidebar order (`NAV`, gated by `NAV_PERM` exactly as
+  before); a hidden measuring strip sizes each tab and the row takes as many
+  as fit before the search box's right edge, the rest (and Dashboard / Pulse,
+  `MORE_ONLY`) under **More**; **Admin** is its own tab after More. A work
+  order adds a tab with its number (`record` prop, × back to the list); other
+  detail routes draw their `breadcrumb` at the top of the page
+  (`.canvas-crumbs`). Every page has the full width. Gone with it: the
+  sidebar, its collapse (Ctrl+B), `NavIcon`, the wave backdrop
+  (`CanvasBackdrop`) and the O-knob scrollbar (`lib/oknob.ts`,
+  `OKnobScrollbar`): scrollbars are the browser's own, thin, in
+  `--border-strong` (the `data-oknob-own` attributes left in the tree do
+  nothing).
 - **The logo is OBI** (the rebrand from "The One"): `components/ObiLogo.tsx`, an
   `<svg>` whose viewBox frames the hologram art in `public/brand/OBI-hologram-*-transparent.svg`
   (light by day, dark at night; paths in `lib/brand.ts`), sized by CSS — `.signin-logo`
