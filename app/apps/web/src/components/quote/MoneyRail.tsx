@@ -80,7 +80,7 @@ export function MoneyRail({
               className={`ntemeter-fill${over ? ' is-over' : warn ? ' is-warn' : ''}`}
               style={{ width: `${Math.min(Math.max(pct, 0), 100)}%` }}
             />
-            <div className="ntemeter-thresh" title={`${NTE_WARN_PCT}% warning threshold`} />
+            <div className="ntemeter-thresh" title="Warning threshold" />
           </div>
           <div className="ntemeter-scale">
             {/* No percentage beside the quote (Elise, 2026-11-23): the bar and
@@ -94,7 +94,7 @@ export function MoneyRail({
               <span>
                 {over
                   ? `${usd0(Math.abs(headroom ?? 0))} over the client NTE`
-                  : `Past the ${NTE_WARN_PCT}% mark — ${usd0(headroom ?? 0)} of headroom`}
+                  : `Close to the client NTE — ${usd0(headroom ?? 0)} of headroom`}
               </span>
             </div>
           )}
