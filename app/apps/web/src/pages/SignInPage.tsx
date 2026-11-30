@@ -233,6 +233,10 @@ export function SignInPage() {
               } catch (err) {
                 setLocalError((err as Error).message || 'Could not sign in with that username and password.');
                 setBusy(null);
+                // A refused sign-in is a 401, and every 401 resets the session
+                // state (AuthProvider) — which also dropped what /auth/me said
+                // about this form, so it vanished after one wrong try.
+                void refresh();
               }
             }}
           />
@@ -309,6 +313,7 @@ function TestAccountForm({
   // username (their name or email) or a test role code.
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   return (
     <form
       className="signin-test"
@@ -330,13 +335,19 @@ function TestAccountForm({
       />
       <input
         className="signin-test-input"
-        type="password"
+        type={showPassword ? 'text' : 'password'}
         aria-label="Password"
         placeholder="Password"
         autoComplete="current-password"
+        autoCapitalize="none"
+        spellCheck={false}
         value={password}
         onChange={(e) => setPassword(e.target.value)}
       />
+      <label className="signin-remember">
+        <input type="checkbox" checked={showPassword} onChange={(e) => setShowPassword(e.target.checked)} />
+        <span>Show password</span>
+      </label>
       <button type="submit" className="signin-test-go" disabled={busy || !username.trim() || !password}>
         {busy ? 'Signing in…' : 'Sign in'}
       </button>

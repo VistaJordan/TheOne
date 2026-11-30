@@ -64,3 +64,13 @@ describe('0167 — wiring', () => {
     expect(sql).not.toMatch(/INSERT/i);
   });
 });
+
+describe('0167 — the sign-in form, after Elise tried it', () => {
+  it('offers Show password and stays after a refused try', () => {
+    const page = src('apps/web/src/pages/SignInPage.tsx');
+    expect(page).toContain('Show password');
+    expect(page).toMatch(/type=\{showPassword \? 'text' : 'password'\}/);
+    expect(page).toMatch(/setBusy\(null\);[\s\S]{0,300}void refresh\(\);/);
+    expect(src('apps/web/src/components/PasswordDialogs.tsx')).toContain('Show passwords');
+  });
+});

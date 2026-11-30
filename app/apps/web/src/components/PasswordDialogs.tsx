@@ -13,6 +13,8 @@ export function ChangePasswordDialog({ onClose }: { onClose: () => void }) {
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
   const [again, setAgain] = useState('');
+  const [show, setShow] = useState(false);
+  const kind = show ? 'text' : 'password';
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [done, setDone] = useState(false);
@@ -57,14 +59,18 @@ export function ChangePasswordDialog({ onClose }: { onClose: () => void }) {
       ) : (
         <form className="pf-form" onSubmit={(e) => { e.preventDefault(); void save(); }}>
           <F label="Current password" wide>
-            <input type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} autoFocus />
+            <input type={kind} autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} autoFocus />
           </F>
           <F label="New password" wide hint={`At least ${PASSWORD_MIN_LENGTH} characters, with letters and a number or symbol.`}>
-            <input type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} />
+            <input type={kind} autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} />
           </F>
           <F label="New password again" wide>
-            <input type="password" autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} />
+            <input type={kind} autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} />
           </F>
+          <label className="pf-field tmap-check" style={{ alignItems: 'center', gap: 8 }}>
+            <input type="checkbox" checked={show} onChange={(e) => setShow(e.target.checked)} />
+            <span>Show passwords</span>
+          </label>
           <button type="submit" hidden />
         </form>
       )}
