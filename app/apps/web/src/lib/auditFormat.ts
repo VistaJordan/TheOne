@@ -475,6 +475,10 @@ export const ACTION_LABELS: Record<string, string> = {
   after_hours_closed: 'After hours: my jobs',
   on_call_settings_updated: 'On-call sheet settings changed',
   on_call_synced: 'On-call sheet read',
+  // 0172 · the guided tour.
+  tour_settings_updated: 'Guided tour switched on or off',
+  tour_finished: 'Finished the guided tour',
+  tour_skipped: 'Skipped the guided tour',
   // Admin › Integrations (0074): every switch flip; ClickUp's setup (0078).
   integration_turned_on: 'Integration turned on',
   integration_turned_off: 'Integration turned off',

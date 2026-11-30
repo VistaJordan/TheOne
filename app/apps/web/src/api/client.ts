@@ -3582,6 +3582,15 @@ export const saveOnCall = (body: { sheet: string | null; tab: string | null; sta
   request<OnCallOverview>('/admin/on-call', { method: 'PUT', body: JSON.stringify(body) });
 export const syncOnCallNow = (): Promise<OnCallOverview> => post<OnCallOverview>('/admin/on-call/sync', {});
 
+// 0172 · the guided tour: is it due for me, I finished / skipped it, and the
+// switch in Admin › Settings › Guided tour.
+export const getTourState = (): Promise<import('@theone/shared').TourState> => request('/tour');
+export const finishTour = (outcome: 'finished' | 'skipped', step: number | null): Promise<import('@theone/shared').TourState> =>
+  request('/tour/done', { method: 'POST', body: JSON.stringify({ outcome, step }) });
+export const getTourOverview = (): Promise<import('@theone/shared').TourOverview> => request('/admin/tour');
+export const setTourEnabled = (enabled: boolean): Promise<import('@theone/shared').TourOverview> =>
+  request('/admin/tour', { method: 'PUT', body: JSON.stringify({ enabled }) });
+
 export function getNoticeInbox(p: NoticeInboxParams): Promise<NoticeInboxResponse> {
   const qs = new URLSearchParams({ show: p.show });
   if (p.kinds?.length) qs.set('kinds', p.kinds.join(','));

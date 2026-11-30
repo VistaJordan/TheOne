@@ -105,6 +105,8 @@ export type AdminEntity =
   | 'after_hours'
   // 0155: the on-call sheet's settings and each read of it (entity_id 'config' / 'sync').
   | 'on_call'
+  // 0172 · Admin › Settings › Guided tour (the switch).
+  | 'tour'
   // 0145: a saved quote template (private, or shared with everyone).
   | 'quote_template';
 

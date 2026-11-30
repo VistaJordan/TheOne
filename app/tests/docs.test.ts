@@ -32,7 +32,7 @@ const allText = brdText + sopText + JSON.stringify(LIFECYCLE);
 /** The sidebar as AppShell declares it (`label: '…'` inside NAV). */
 function sidebarLabels(): string[] {
   const src = readFileSync(resolve(__dirname, '..', 'apps', 'web', 'src', 'components', 'AppShell.tsx'), 'utf8');
-  const navBlock = src.slice(src.indexOf('const NAV: NavItem[] = ['), src.indexOf('const NAV_PERM'));
+  const navBlock = src.slice(src.indexOf('const NAV: NavItem[] = ['), src.indexOf('/** The pages that always sit under More'));
   return [...navBlock.matchAll(/\{ label: '([^']+)'/g)].map((m) => m[1]);
 }
 

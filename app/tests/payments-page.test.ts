@@ -50,7 +50,7 @@ describe('the wiring (source pins)', () => {
   });
 
   it('the sidebar, the route and the Open Payments link use the page permission', () => {
-    expect(read('apps/web/src/components/AppShell.tsx')).toContain('Payments: PAYMENTS_PAGE_PERM_KEY,');
+    expect(read('apps/web/src/lib/navPerm.ts')).toContain('Payments: PAYMENTS_PAGE_PERM_KEY,');
     expect(read('apps/web/src/App.tsx')).toContain('<RequireCan perm={PAYMENTS_PAGE_PERM_KEY} nav="Payments"><PaymentsPage /></RequireCan>');
     const req = read('apps/web/src/pages/RequestPaymentPage.tsx');
     expect(req).toContain("const canOpenPaymentsPage = useCan()(PAYMENTS_PAGE_PERM_KEY, 'view');");

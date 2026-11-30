@@ -678,6 +678,7 @@ function TabButton({ id, tab, onSelect, children }: TabButtonProps) {
       role="tab"
       aria-selected={tab === id}
       className={`seg-btn${tab === id ? ' is-on' : ''}`}
+      data-tour={`wo-tab-${id}`}
       onClick={() => onSelect(id)}
     >
       {children}

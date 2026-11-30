@@ -138,3 +138,7 @@
   --map-center:#e6eaef;  --map-ring:#5eaef5;  --map-halo:#18202a;
   --map-blacklist:#6b7280;
 }
+
+/* 0172 · the guided tour's dimmed page (components/GuidedTour.tsx). */
+:root[data-theme="night"]{ --tour-scrim: rgba(0,0,0,.62); }
+:root[data-theme="day"]  { --tour-scrim: rgba(24,24,24,.45); }

@@ -2257,6 +2257,29 @@ disconnected`, `email_intake_mailbox_set`, `email_intake_retried` (entity
 `integration`). Turn off the n8n flow the day its source goes on: both read the
 same label.
 
+**Guided tour** (migration 0172, Elise 2026-11-30; `packages/shared/src/tour.ts`
+pure, `services/tour.ts`, `routes/tour.ts`, `components/GuidedTour.tsx`,
+`lib/tourSteps.ts`, `lib/tourStore.ts`, `pages/admin/GuidedTourCard.tsx`,
+`tests/guided-tour.test.ts`). One switch in **Admin › Settings › Guided tour**
+(`tour_setting` row `config` {enabled, since}; `GET|PUT /admin/tour`,
+`admin/settings`; logged `tour_settings_updated`). While on, a person whose role
+is in `TOUR_ROLE_CODES` (the three dispatcher tiers, ATL, TL, AM; never a super
+admin) and who has no `principal_tour` row since `since` (`tourDue`) is walked
+through OBI the next time a page opens: each step opens its page, lights up one
+thing (`data-tour` markers on the top-bar tabs, search, bell, account button,
+the work-order tabs and Pin; `.viewbar`, `.wo-list`, `.wohead`, the status
+menu) and explains it; **Next** / **Back** / **Skip tour**, the arrow keys too.
+The steps are built per person (`buildTourSteps`): only top-bar pages
+`navAllows` (the `NAV_PERM` map moved to `lib/navPerm.ts` for this) and
+work-order tabs the role can see, on the first work order in their list (none
+= no tab steps); a step whose thing is not on screen is drawn centred. Finish
+or skip → `POST /tour/done` (`tour_finished` / `tour_skipped`, entity
+principal). Turning the switch off and on shows it to everyone again; **Take a tour**
+beside the search box (`.topbar-tour`) runs it again. `/tour` reads `req.auth.user`: never
+due and nothing recorded while viewing as. The step texts quote on-screen
+labels — rename a button and change its line in `tourSteps.ts`. The Admin card
+lists each eligible person as Finished / Skipped / Not yet.
+
 **Start fresh** (migration 0173, Elise 2026-11-30; `apps/api/src/lib/historyStart.ts`,
 `tests/history-start.test.ts`). Nothing was deleted: `app_meta` row `history_start` {at}
 is the moment the screens start from, and every reader that SHOWS history or
