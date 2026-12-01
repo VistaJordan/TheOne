@@ -18,9 +18,8 @@ import {
   type PopRequestKey,
 } from '@theone/shared';
 import type { WorkOrderDetailV2 } from '../../api/client';
-import { uploadAttachment } from '../../api/client';
 import { useAuth } from '../../auth/AuthProvider';
-import { prepareFile } from '../../lib/upload';
+import { uploadFile } from '../../lib/upload';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { Icon } from '../Icon';
 import { useCanEditField, useWoFieldSave } from './fieldEdit';
@@ -140,13 +139,7 @@ export function PopRequestBlock({ wo }: { wo: WorkOrderDetailV2 }) {
     setUploading(true);
     setUploadError(null);
     try {
-      const prepared = await prepareFile(file);
-      const res = await uploadAttachment(wo.id, {
-        file_name: prepared.file_name,
-        content_type: prepared.content_type,
-        data: prepared.data,
-        client_visible: false,
-      });
+      const res = await uploadFile(wo.id, file, { client_visible: false });
       setDraft((d) => {
         if (!d) return d;
         const note = `${res.item.file_name} (on the Drive tab)`;

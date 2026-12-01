@@ -7,23 +7,30 @@
  *
  * Two rules the browser and the API both hold to:
  *
- *   an upload is bounded.  The API runs on a serverless host with a hard
- *   request-body ceiling, so the browser shrinks photographs BEFORE sending
- *   (a phone photo is 3–8MB; the same picture at 2000px wide is well under
- *   one) and anything still over the limit is refused with a sentence rather
- *   than a failed request.
+ *   an upload has no size limit (Elise, 2026-12-01).  The browser sends the
+ *   file straight to the private Blob store with a one-time pass the API
+ *   issues for that work order (`AttachmentUploadTicket`), then registers it
+ *   with the API, which checks the pass and the stored file. Photos go up at
+ *   full size; nothing is shrunk. (The serverless request body, about 4.5MB,
+ *   used to cap every upload at 4MB.)
  *
  *   a file is exactly as visible as its work order.  Nothing is served from a
  *   storage URL; every read goes back through the API, which checks the work
  *   order's scope first.
  */
 
-/** The largest file the API will accept, after any shrinking. */
+/** The largest file the API takes as base64 in a request body: what a
+    serverless request can carry. Browser uploads no longer go this way (they
+    go straight to storage, no limit); it bounds the old base64 route and the
+    files the server fetches itself (a Quo text's picture). */
 export const ATTACHMENT_MAX_BYTES = 4 * 1024 * 1024;
 
-/** Longest side of a photo after the browser shrinks it, and its quality. */
-export const PHOTO_MAX_EDGE = 2000;
-export const PHOTO_QUALITY = 0.82;
+/** From client files are what the client sent us, not proof of work: they
+    are filed approved as they land, whoever adds them (Elise, 2026-12-01).
+    The Done gate never reads a client file. */
+export function attachmentLandsApproved(kind: AttachmentKind | null | undefined, fromClient?: boolean): boolean {
+  return fromClient === true || kind === 'client';
+}
 
 /** What may be uploaded. Anything executable is refused: this is a file the
     next person will click on. */
@@ -185,18 +192,39 @@ export interface AttachmentsResponse {
   can_review: boolean;
 }
 
-/** POST body. `data` is base64 (no data: prefix). */
+/** Step 1 of a direct upload: what the browser is about to send. */
+export interface AttachmentUploadStart {
+  file_name: string;
+  content_type: string;
+  byte_size: number;
+}
+
+/** The API's answer: where to put the file, the client token the store
+    accepts for exactly that path, and the ticket that proves to the API
+    (step 3) that it issued the path to this person for this work order. */
+export interface AttachmentUploadTicket {
+  pathname: string;
+  client_token: string;
+  ticket: string;
+}
+
+/** POST body. Either `storage_key` + `ticket` (the file is already in the
+    store, put there by the browser), or `data`, base64 with no data: prefix
+    (up to ATTACHMENT_MAX_BYTES). */
 export interface AttachmentUpload {
   file_name: string;
   content_type: string;
-  data: string;
+  data?: string;
+  storage_key?: string;
+  ticket?: string;
   client_visible?: boolean;
   visit_id?: string | null;
   /** Attached on Add work order: kind "client", approved as it lands. */
   from_client?: boolean;
   /** Elise, 2026-11-19 · dropped on a Drive column (Before, After…): the
       group the reviewer's "What is it?" opens on. The file still waits for
-      approval like any upload; nothing reads the kind of a pending file. */
+      approval like any upload — except "client", which is filed approved
+      (attachmentLandsApproved, 2026-12-01). */
   kind?: AttachmentKind;
 }
 

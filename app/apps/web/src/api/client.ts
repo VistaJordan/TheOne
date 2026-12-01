@@ -83,6 +83,8 @@ import type {
   Attachment,
   AttachmentReview,
   AttachmentUpload,
+  AttachmentUploadStart,
+  AttachmentUploadTicket,
   AttachmentsResponse,
   // 0045 · the bill to the client.
   Invoice,
@@ -2527,6 +2529,14 @@ export function deleteApprovalTier(id: string): Promise<{ ok: true }> {
 
 export function listAttachments(woId: string): Promise<AttachmentsResponse> {
   return request(`/work-orders/${woId}/attachments`);
+}
+
+/** 2026-12-01 · step 1 of a direct upload (lib/upload.ts uploadFile). */
+export function startAttachmentUpload(woId: string, input: AttachmentUploadStart): Promise<AttachmentUploadTicket> {
+  return request(`/work-orders/${woId}/attachments/upload-start`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
 }
 
 export function uploadAttachment(

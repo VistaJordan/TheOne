@@ -129,13 +129,14 @@ describe('an upload reads its row back in its own statement', () => {
 });
 
 describe('files attached on Add work order are the client’s, approved as they land', () => {
-  it('the form sends from_client; the API files them as kind client, approved, for the creator only', () => {
+  // 2026-12-01: any From client file lands approved, whoever adds it (the
+  // creator-within-an-hour window is gone) — tests/upload-direct.test.ts.
+  it('the form sends from_client; the API files them as kind client, approved', () => {
     const dlg = read('apps', 'web', 'src', 'components', 'wo', 'list', 'CreateWorkOrderDialog.tsx');
-    expect(dlg).toContain('data: prepared.data, from_client: true });');
+    expect(dlg).toContain('await uploadFile(res.task_id, files[i], { from_client: true });');
     const svc = read('apps', 'api', 'src', 'services', 'attachments.ts');
     expect(svc).toContain("const reviewStatus = fromClient ? 'approved' : 'pending';");
     expect(svc).toContain("fromClient ? 'client' : (input.kind ?? null),");
-    expect(svc).toContain("AND actor_principal_id = $2");
     expect(read('apps', 'api', 'src', 'routes', 'workOrders.ts')).toContain('from_client: z.boolean().optional(),');
   });
 });

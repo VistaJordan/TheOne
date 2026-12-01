@@ -83,6 +83,7 @@ import {
 import { zipPlace } from '../services/addressFill.js';
 import {
   addAttachment,
+  startAttachmentUpload,
   canReviewAttachments,
   listAttachments,
   readAttachment,
@@ -230,20 +231,35 @@ const templateBodySchema = z
   })
   .strict();
 
-// 0043 · an upload arrives as base64 in JSON: one hop, no multipart parser,
-// and the browser has already shrunk any photograph.
+// 2026-12-01 · a browser upload goes straight to storage (no size limit):
+// upload-start issues the path and token, then this POST registers the stored
+// file by `storage_key` + `ticket`. `data` (base64) is the old route, kept for
+// a tab opened before the change.
+const attachmentStartSchema = z
+  .object({
+    file_name: z.string().trim().min(1).max(200),
+    content_type: z.string().trim().min(1).max(120),
+    byte_size: z.number().int().positive(),
+  })
+  .strict();
+
 const attachmentSchema = z
   .object({
     file_name: z.string().trim().min(1).max(200),
     content_type: z.string().trim().min(1).max(120),
-    data: z.string().min(1),
+    data: z.string().min(1).optional(),
+    storage_key: z.string().min(1).max(500).optional(),
+    ticket: z.string().min(1).max(200).optional(),
     client_visible: z.boolean().optional(),
     visit_id: z.string().uuid().nullable().optional(),
     from_client: z.boolean().optional(),
     // 2026-11-19 · dropped on a Drive column: the group the review opens on.
     kind: z.enum(['before', 'after', 'signoff', 'client', 'other']).optional(),
   })
-  .strict();
+  .strict()
+  .refine((b) => (b.data ? !b.storage_key : !!b.storage_key && !!b.ticket), {
+    message: 'Send the file (data) or the stored file (storage_key and ticket)',
+  });
 
 const attachmentReviewSchema = z
   .object({
@@ -600,6 +616,16 @@ export default async function workOrdersRoutes(app: FastifyInstance): Promise<vo
     if (!taskId) throw notFound('Work order not found');
     const body = parse(attachmentReviewSchema, req.body);
     return { item: await reviewAttachment(taskId, attachmentId, body, p) };
+  });
+
+  app.post('/work-orders/:id/attachments/upload-start', async (req) => {
+    const { p } = acting(req);
+    const { id } = parse(idParamsSchema, req.params);
+    const taskId = await resolveTaskId(id, p);
+    if (!taskId) throw notFound('Work order not found');
+    const body = parse(attachmentStartSchema, req.body);
+    const wo = await query<{ wo_number: string }>('SELECT wo_number FROM task WHERE id = $1', [taskId]);
+    return startAttachmentUpload(taskId, wo.rows[0]?.wo_number ?? id, body, p);
   });
 
   app.post('/work-orders/:id/attachments', async (req, reply) => {
