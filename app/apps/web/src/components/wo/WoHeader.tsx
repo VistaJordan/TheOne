@@ -374,7 +374,7 @@ export function WoHeader({ wo, phase, inStatusDays, obligations, onClockClick, q
           )}
           {meta.billingEntity && seesComp && <span className="chip chip-accent">{meta.billingEntity}</span>}
           {/* 0071 · the work order's folder in SharePoint, once it exists. */}
-          {filesToSharePoint && <SharePointFolderChip kind="work_order" id={wo.id} />}
+          {filesToSharePoint && <SharePointFolderChip kind="work_order" id={wo.id} linkOnly />}
           {ecotrakLabel && movesStatus && (
             <span
               className="chip chip-ecotrak"
