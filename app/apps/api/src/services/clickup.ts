@@ -334,13 +334,16 @@ export async function clickUpOverview(user: Admin): Promise<ClickUpOverview> {
               count(*) FILTER (WHERE dirty AND NOT skipped) AS waiting,
               count(*) FILTER (WHERE skipped) AS skipped,
               count(*) FILTER (WHERE matched_existing) AS matched,
-              count(*) FILTER (WHERE last_error IS NOT NULL) AS failing
+              -- A work order in the Trash is left alone by the sync: what ClickUp
+              -- refused for it is no longer anybody's to fix (2026-12-01).
+              count(*) FILTER (WHERE last_error IS NOT NULL
+                                 AND EXISTS (SELECT 1 FROM task t WHERE t.id = clickup_link.task_id AND t.deleted_at IS NULL)) AS failing
          FROM clickup_link`,
     ),
     query<{ task_id: string; wo_number: string; last_error: string; last_error_at: Date | null; attempts: number }>(
       `SELECT l.task_id, t.wo_number, l.last_error, l.last_error_at, l.attempts
          FROM clickup_link l JOIN task t ON t.id = l.task_id
-        WHERE l.last_error IS NOT NULL
+        WHERE l.last_error IS NOT NULL AND t.deleted_at IS NULL
         ORDER BY l.last_error_at DESC NULLS LAST LIMIT 25`,
     ),
     query<{ name: string }>(`SELECT DISTINCT name FROM status ORDER BY name`),
