@@ -24,7 +24,7 @@ import type {
 } from '../api/client';
 import type { QuoteDocumentType, QuoteDraftBody, QuoteDraftSection } from '@theone/shared';
 import { QUOTE_DEFAULT_DAY, QUOTE_DEFAULT_TRIP_DESCRIPTION, defaultScopeLines, foldQuoteLevelNotes, lineBillsOt, quoteCardRate } from '@theone/shared';
-import { parseLinePct, parseMoney, parsePct } from './quoteTotals';
+import { parseLinePct, parseMoney, parsePct, parseTax } from './quoteTotals';
 
 // ── Vocabulary ────────────────────────────────────────────────────────────────────
 
@@ -120,6 +120,9 @@ export interface DraftQuote {
   total_rule: QuoteTotalRule;
   bill_to: string;
   is_cost_tbd: boolean;
+  /** Our cost as typed in the Money rail (Elise, 2026-12-01). Undefined = not
+      touched here, so nothing is sent and the stored figure stands. */
+  total_cost?: string;
   /** Non-null = the operator used "Edit text" and pinned a manual summary. */
   summary_pinned: string | null;
   /** 0048 · the document fields (bill_to is above). */
@@ -427,6 +430,7 @@ export function fromQuote(quote: Quote): DraftQuote {
     total_rule: quote.total_rule,
     bill_to: quote.bill_to ?? '',
     is_cost_tbd: quote.is_cost_tbd,
+    total_cost: quote.totals.total_cost == null ? '' : String(quote.totals.total_cost),
     summary_pinned: quote.summary.pinned,
     document_type: quote.document_type ?? 'quote',
     ship_to: quote.ship_to ?? '',
@@ -516,6 +520,21 @@ export function carryUnsavedLines(prev: DraftQuote | null, next: DraftQuote): Dr
  * are history the server refuses to rewrite, and from round 2 on the incurred
  * section is locked too (409 SECTION_LOCKED if sent).
  */
+/** The typed Total Cost, sent only when it reads as money (blank = no cost).
+    While TBD it is not sent, so the figure typed before stays on file. */
+export function draftTotalCost(draft: DraftQuote): number | null | undefined {
+  if (draft.total_cost === undefined) return undefined;
+  if (draft.total_cost.trim() === '') return null;
+  const n = parseTax(draft.total_cost);
+  return Number.isNaN(n) ? undefined : n;
+}
+
+function costInput(draft: DraftQuote): { total_cost?: number | null } {
+  if (draft.is_cost_tbd) return {};
+  const n = draftTotalCost(draft);
+  return n === undefined ? {} : { total_cost: n };
+}
+
 export function toUpdateInput(draft: DraftQuote): QuoteUpdateInput {
   const pct = parsePct(draft.sales_tax_pct);
   return {
@@ -523,6 +542,7 @@ export function toUpdateInput(draft: DraftQuote): QuoteUpdateInput {
     total_rule: draft.total_rule,
     bill_to: draft.bill_to.trim() === '' ? null : draft.bill_to.trim(),
     is_cost_tbd: draft.is_cost_tbd,
+    ...costInput(draft),
     summary_pinned: draft.summary_pinned,
     sections: draft.sections
       .filter((s) => !s.locked && s.round === draft.current_round)

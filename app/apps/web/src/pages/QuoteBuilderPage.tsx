@@ -79,6 +79,7 @@ import type { DraftLine, DraftQuote, DraftSection } from '../lib/quoteDraft';
 import {
   blankOption,
   clearLocalDraft,
+  draftTotalCost,
   fromQuote,
   carryUnsavedLines,
   readLocalDraft,
@@ -307,7 +308,12 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
   // 2026-11-04 · only an SFM work order's quote carries tax (quoteTaxApplies).
   const taxApplies = quote?.tax_applies !== false;
   const totals = useMemo(
-    () => (draft ? computeQuoteTotals(draft, draft.is_cost_tbd ? null : totalCost, otMult, taxApplies) : null),
+    () => {
+      if (!draft) return null;
+      const typed = draftTotalCost(draft);
+      const cost = draft.is_cost_tbd ? null : typed === undefined ? totalCost : typed;
+      return computeQuoteTotals(draft, cost, otMult, taxApplies);
+    },
     [draft, totalCost, otMult, taxApplies],
   );
   const problems = useMemo(() => (draft ? quoteProblems(draft) : []), [draft]);
@@ -1693,6 +1699,8 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
             comp={wo?.billing_entity ?? null}
             isCostTbd={draft.is_cost_tbd}
             onCostTbdChange={(is_cost_tbd) => update({ ...draft, is_cost_tbd })}
+            costText={draft.total_cost ?? ''}
+            onCostTextChange={(total_cost) => update({ ...draft, total_cost })}
             rates={quote.rates}
             taxApplies={taxApplies}
           />
