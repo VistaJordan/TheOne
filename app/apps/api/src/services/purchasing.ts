@@ -93,7 +93,7 @@ import { notify } from './notices.js';
 import { requirePerm } from './permissions.js';
 import { logTaskChanges } from './woAudit.js';
 import { Params } from './woFields.js';
-import { woScopeSql } from './woScope.js';
+import { entityOnlyScope, woScopeSql } from './woScope.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -264,9 +264,20 @@ async function taskOf(ref: string | null | undefined, actor: ActingPrincipal): P
   return id;
 }
 
+/** 2026-12-01 · a By-entity person files purchasing only against a work
+    order of their entity (a document with none would be out of their sight). */
+function assertLinkedForEntity(actor: ActingPrincipal, taskId: string | null): void {
+  if (taskId === null && entityOnlyScope(actor) !== null) {
+    throw badRequest('Link it to a work order: you see only the work of your entity.', { field: 'task_ref', code: 'ENTITY_SCOPE' });
+  }
+}
+
 /** "(x.task_id IS NULL OR <the viewer's work-order scope>)". */
 function scopeOr(actor: ActingPrincipal, p: Params, col: string): string | null {
   const scope = woScopeSql(actor, p);
+  // 2026-12-01 · a By-entity person sees only documents on their entity's
+  // work orders: one tied to no work order belongs to no entity.
+  if (scope && entityOnlyScope(actor) !== null) return `(${col} IS NOT NULL AND ${scope})`;
   return scope ? `(${col} IS NULL OR ${scope})` : null;
 }
 
@@ -804,6 +815,7 @@ export async function saveRequest(id: string | null, input: PurchaseRequestInput
   const title = input.title !== undefined ? (clean(input.title, 200) ?? '') : (before?.title ?? '');
   if (!title) throw badRequest('Say what is being bought', { field: 'title' });
   const taskId = input.task_ref !== undefined ? await taskOf(input.task_ref, actor) : (before?.task?.id ?? null);
+  assertLinkedForEntity(actor, taskId);
   const vendor = input.vendor_id !== undefined || input.vendor_name !== undefined ? await vendorRef({ query }, input.vendor_id, input.vendor_name) : { id: before?.vendor?.id ?? null, name: before?.vendor?.name ?? null };
   const neededBy = input.needed_by !== undefined ? day(input.needed_by, 'The date it is needed by') : (before?.needed_by ?? null);
   // 2026-11-09: today or later; a date already on the request may stay.
@@ -1018,6 +1030,7 @@ export async function saveRfq(id: string | null, input: RfqInput, actor: ActingP
   const title = input.title !== undefined ? (clean(input.title, 200) ?? '') : (before?.title ?? from?.title ?? '');
   if (!title) throw badRequest('Give the request for quotation a title', { field: 'title' });
   const taskId = input.task_ref !== undefined ? await taskOf(input.task_ref, actor) : (before?.task?.id ?? from?.task?.id ?? null);
+  assertLinkedForEntity(actor, taskId);
   const due = input.due_on !== undefined ? day(input.due_on, 'The due date') : (before?.due_on ?? null);
   const description = input.description !== undefined ? clean(input.description) : (before?.description ?? from?.reason ?? null);
   const lines = input.lines !== undefined ? cleanLines(input.lines) : !id && from ? from.lines.map((l) => ({ description: l.description, qty: l.qty, unit: l.unit, unit_cost: null })) : null;
@@ -1465,6 +1478,7 @@ export async function saveOrder(id: string | null, input: PurchaseOrderInput, ac
       if (from.status !== 'approved' && from.status !== 'ordered') throw conflict('Only an approved request can be ordered');
     }
     const taskId = input.task_ref !== undefined ? await taskOf(input.task_ref, actor) : (from?.task?.id ?? null);
+    assertLinkedForEntity(actor, taskId);
     // The order, its lines and the request's move to "ordered" commit together.
     const created = await withTransaction(async (tx) => {
       if (from) await assertNoLiveOrder(tx, from.id);
@@ -1504,6 +1518,7 @@ export async function saveOrder(id: string | null, input: PurchaseOrderInput, ac
   }
   const tax = input.tax_rate_id !== undefined ? await taxOf({ query }, input.tax_rate_id) : { name: before.tax_rate_name, pct: before.tax_pct };
   const taskId = input.task_ref !== undefined ? await taskOf(input.task_ref, actor) : (before.task?.id ?? null);
+  assertLinkedForEntity(actor, taskId);
   const lines = input.lines !== undefined ? cleanLines(input.lines) : before.lines.map((l) => ({ description: l.description, qty: l.qty, unit: l.unit, unit_cost: l.unit_cost }));
   // The order's row and its rewritten lines commit together, and only while
   // it is still a draft, in the statement: an issue committed since the read

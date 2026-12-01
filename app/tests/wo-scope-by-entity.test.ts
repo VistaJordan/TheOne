@@ -34,3 +34,33 @@ describe('Which work orders: Everything · Only theirs · By entity', () => {
     expect(src).toContain("parts.length ? `(${parts.join(' OR ')})` : 'FALSE'");
   });
 });
+
+describe('By entity holds the person to their entity everywhere (Elise, 2026-12-01)', () => {
+  const actor = (role: Record<string, Record<string, boolean>>, extra: Record<string, unknown> = {}) =>
+    ({ id: 'a', name: 'Ashley', isSuperAdmin: false, perms: set(role), ...extra }) as never;
+  const sfm = { work_orders: { view: true }, [WO_SCOPE_PERM_KEY]: { view: false, approve: true }, [woScopeEntityPermKey('SFM')]: { view: true } };
+
+  it('names the entities only for a By-entity person', async () => {
+    const { entityOnlyScope, seesWholeScope, assertEntityAllowed } = await import('../apps/api/src/services/woScope');
+    expect(entityOnlyScope(actor(sfm))).toEqual(['SFM']);
+    expect(seesWholeScope(actor(sfm))).toBe(true);
+    expect(entityOnlyScope(actor(sfm, { isSuperAdmin: true }))).toBeNull();
+    expect(entityOnlyScope(actor({ work_orders: { view: true } }))).toBeNull();
+    expect(entityOnlyScope(actor({ work_orders: { view: true }, [WO_SCOPE_PERM_KEY]: { view: false } }))).toBeNull();
+    expect(() => assertEntityAllowed(actor(sfm), 'sfm', 'add work orders')).not.toThrow();
+    expect(() => assertEntityAllowed(actor(sfm), 'BKR', 'add work orders')).toThrow(/only add work orders for SFM/);
+    expect(() => assertEntityAllowed(actor(sfm), null, 'add work orders')).toThrow();
+  });
+
+  it('every inbox, queue and module asks it', () => {
+    const r = (f: string) => readFileSync(f, 'utf8');
+    expect(r('apps/api/src/services/approvals.ts')).toContain('if (seesWholeScope(viewer)) return');
+    expect(r('apps/api/src/routes/notices.ts')).toContain('const all = seesWholeScope(me);');
+    expect(r('apps/api/src/services/prices.ts')).toContain('cards: cards.filter((c) => mine(c.billing_entity))');
+    expect(r('apps/api/src/services/contracts.ts')).toContain('filter((c) => contractVisible(actor, c))');
+    expect(r('apps/api/src/services/plannedMaintenance.ts')).toContain('filter((r) => scheduleVisible(actor, r))');
+    expect(r('apps/api/src/services/purchasing.ts')).toContain('(${col} IS NOT NULL AND ${scope})');
+    expect(r('apps/api/src/services/woCreate.ts')).toContain("assertEntityAllowed(actor, str(bag['21. Comp']), 'add work orders')");
+    expect(r('apps/api/src/services/intake.ts')).toContain("assertEntityAllowed(actor, str(bag['21. Comp']), 'add work orders')");
+  });
+});

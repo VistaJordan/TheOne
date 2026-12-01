@@ -35,6 +35,7 @@ import { ApiError, badRequest, conflict, notFound } from '../errors.js';
 import { requirePerm } from './permissions.js';
 import { logAdminEvent } from './adminAudit.js';
 import type { ActingPrincipal } from './activity.js';
+import { assertEntityAllowed, entityOnlyScope } from './woScope.js';
 import { applyProfitFormula } from './money.js';
 import { stampDateCreated } from './dateCreated.js';
 import { INTAKE_START_STATUS_NAME } from './intake.js';
@@ -163,13 +164,20 @@ export async function listSchedules(actor: ActingPrincipal): Promise<PmSchedules
   // anything due goes out first and the list shows it already raised.
   await raiseDueWorkOrders();
   const res = await query<Row>(`${SELECT} ORDER BY s.active DESC, s.name, s.code`);
-  return { items: res.rows.map(mapRow) };
+  return { items: res.rows.filter((r) => scheduleVisible(actor, r)).map(mapRow) };
 }
 
-async function rowById(id: string): Promise<Row> {
+async function rowById(id: string, actor?: ActingPrincipal): Promise<Row> {
   const res = await query<Row>(`${SELECT} WHERE s.id = $1`, [id]);
-  if (!res.rows[0]) throw notFound('No such schedule');
+  if (!res.rows[0] || (actor && !scheduleVisible(actor, res.rows[0]))) throw notFound('No such schedule');
   return res.rows[0];
+}
+
+/** 2026-12-01 · a By-entity person sees the schedules of their entities only
+    (their work orders carry that Comp). */
+function scheduleVisible(actor: ActingPrincipal, r: { billing_entity: string | null }): boolean {
+  const only = entityOnlyScope(actor);
+  return only === null || only.includes((r.billing_entity ?? '').trim().toUpperCase());
 }
 
 export async function getSchedule(
@@ -177,7 +185,7 @@ export async function getSchedule(
   actor: ActingPrincipal,
 ): Promise<{ schedule: PmSchedule; occurrences: PmOccurrence[] }> {
   requirePmView(actor);
-  const schedule = mapRow(await rowById(id));
+  const schedule = mapRow(await rowById(id, actor));
   const occ = await query<PmOccurrence>(
     `SELECT o.id::text AS id, o.schedule_id::text AS schedule_id,
             to_char(o.due_on, 'YYYY-MM-DD') AS due_on, o.status,
@@ -281,6 +289,7 @@ export async function createSchedule(rawInput: PmScheduleInput, actor: ActingPri
   requirePmEdit(actor, 'create');
   validate(rawInput);
   const input = await canonicalScheduleClient(rawInput);
+  assertEntityAllowed(actor, input.billing_entity, 'add schedules');
   await assertAssignee(clean(input.assignee));
   const res = await query<{ id: string }>(
     `INSERT INTO pm_schedule
@@ -310,8 +319,9 @@ export async function updateSchedule(id: string, rawInput: PmScheduleInput, acto
   requirePmEdit(actor, 'edit');
   validate(rawInput);
   const input = await canonicalScheduleClient(rawInput);
+  assertEntityAllowed(actor, input.billing_entity, 'change schedules');
   await assertAssignee(clean(input.assignee));
-  const before = mapRow(await rowById(id));
+  const before = mapRow(await rowById(id, actor));
   await query(
     `UPDATE pm_schedule
         SET name = $2, client = $3, billing_entity = $4, store = $5, site_name = $6, address = $7,
@@ -336,7 +346,7 @@ export async function updateSchedule(id: string, rawInput: PmScheduleInput, acto
 
 export async function deleteSchedule(id: string, actor: ActingPrincipal): Promise<void> {
   requirePmEdit(actor, 'delete');
-  const before = mapRow(await rowById(id));
+  const before = mapRow(await rowById(id, actor));
   // Its work orders stay (task.pm_schedule_id → NULL); only the plan goes.
   await query(`DELETE FROM pm_schedule WHERE id = $1`, [id]);
   await logAdminEvent({
@@ -516,7 +526,7 @@ export async function raiseDueWorkOrders(onlyId?: string): Promise<{ raised: num
 /** The button: raise the NEXT due date now, lead window or not. */
 export async function raiseNext(id: string, actor: ActingPrincipal): Promise<{ schedule: PmSchedule; task_id: string | null }> {
   requirePmEdit(actor, 'edit');
-  const s = mapRow(await rowById(id));
+  const s = mapRow(await rowById(id, actor));
   if (!s.next_due_on) throw badRequest('This schedule has reached its end date');
   // M10 (Wave D): next_due_on is "the date after the last one claimed", so
   // every press used to raise ANOTHER future date. The button raises the
@@ -544,7 +554,7 @@ export async function raiseNext(id: string, actor: ActingPrincipal): Promise<{ s
 /** Skip the next due date: it is recorded so it is never raised. */
 export async function skipNext(id: string, actor: ActingPrincipal): Promise<PmSchedule> {
   requirePmEdit(actor, 'edit');
-  const s = mapRow(await rowById(id));
+  const s = mapRow(await rowById(id, actor));
   if (!s.next_due_on) throw badRequest('This schedule has reached its end date');
   await query(
     `INSERT INTO pm_occurrence (schedule_id, due_on, status, created_by)
