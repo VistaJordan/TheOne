@@ -236,11 +236,15 @@ describe('the SharePoint Link (0176)', () => {
     expect(clickUpLinkValue(null)).toBeNull();
   });
 
-  it('is no longer retired, is ClickUp’s alone and never pushed back', () => {
+  it('is no longer retired, is ClickUp’s alone and only OBI’s own folder is pushed back', () => {
     expect(RETIRED_FIELD_LABELS).not.toContain('Sharepoint Link');
     expect(CLICKUP_OWNED_FIELD_KEYS).toContain(SHAREPOINT_LINK_FIELD_KEY);
     expect(read('apps/api/src/services/dataRules.ts')).toMatch(/CLICKUP_OWNED_FIELD_KEYS\.includes\(k\)/);
-    expect(read('apps/api/src/services/clickup.ts')).toMatch(/NOT_SENT_AUTO = new Set\(\[[^\]]*'fields\.28\. Sharepoint Link'/);
+    // 2026-12-01 · sent to ClickUp again (the folder OBI made); a link from
+    // ClickUp is a background write and a blank never clears ClickUp's.
+    expect(read('apps/api/src/services/clickup.ts')).not.toMatch(/NOT_SENT_AUTO = new Set\(\[[^\]]*'fields\.28\. Sharepoint Link'/);
+    expect(read('apps/api/src/lib/clickupValues.ts')).toMatch(/CLICKUP_NEVER_CLEARED_SOURCES[^;]*'fields\.28\. Sharepoint Link'/);
+    expect(read('apps/api/src/services/sharepoint.ts')).toMatch(/NOT EXISTS \(SELECT 1 FROM cmms_wo_link e WHERE e\.task_id = t\.id\)/);
     expect(read('packages/db/src/seed.ts')).toContain("key: '28. Sharepoint Link'");
     expect(read('packages/db/migrations/0176_sharepoint_link_from_clickup.sql')).toContain('retired_at = NULL');
   });

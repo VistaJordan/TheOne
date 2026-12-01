@@ -616,6 +616,10 @@ export async function sweepSharePoint(actorId: string | null = null): Promise<Sw
       `SELECT t.id::text AS id FROM task t
         WHERE t.deleted_at IS NULL AND t.created_at >= $1::timestamptz
           AND NOT EXISTS (SELECT 1 FROM sharepoint_folder f WHERE f.kind = 'work_order' AND f.entity_id = t.id::text)
+          -- 2026-12-01 (Elise) · a work order synced from Ecotrak takes its
+          -- SharePoint Link from ClickUp; OBI makes folders only for the work
+          -- orders it creates (Add work order, drafts, Entramos, PM, import).
+          AND NOT EXISTS (SELECT 1 FROM cmms_wo_link e WHERE e.task_id = t.id)
         ORDER BY t.created_at LIMIT $2`,
       [since(s.wo_folders_since), SWEEP_BATCH],
     );
