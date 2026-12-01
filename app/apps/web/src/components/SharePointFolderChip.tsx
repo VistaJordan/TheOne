@@ -19,9 +19,11 @@ import { Icon } from './Icon';
 interface Props {
   kind: 'work_order' | 'client';
   id: string;
+  /** Draw the chip only once the folder exists; nothing otherwise. */
+  linkOnly?: boolean;
 }
 
-export function SharePointFolderChip({ kind, id }: Props) {
+export function SharePointFolderChip({ kind, id, linkOnly = false }: Props) {
   const qc = useQueryClient();
   const key = ['sharepoint-folder', kind, id];
   const q = useQuery({
@@ -61,6 +63,8 @@ export function SharePointFolderChip({ kind, id }: Props) {
       </a>
     );
   }
+
+  if (linkOnly) return null;
 
   const label = folder ? describeSharePointStatus(folder) : null;
   const tone = folder?.status === 'failed' ? ' chip-warn' : folder?.status === 'skipped' ? ' chip-outline' : '';
