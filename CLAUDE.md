@@ -308,9 +308,12 @@ with one tickable child per Comp value (`/admin/permission-fields` returns
 `entities`). 0032 puts OM / OM Under Probation / Senior OM on "Only theirs".
 The resolver is `resolveWoScope` in `packages/shared/src/permissions.ts`;
 `apps/api/src/services/woScope.ts` turns it into one SQL predicate
-(`woScopeSql`: bag `Assignee`, a comma-joined list of display names, matched
-against the acting principal's name, `Assignee Name TXT` as the backstop, OR
-`t.billing_entity IN (...)`). It is appended by `buildListWhere` (list, ids,
+(`woScopeSql`: the acting principal's name in ANY people seat —
+`ASSIGNED_SEAT_KEYS`: Assignee, Support Trainee, TL, ATL, AM, Completion
+Assignee, OP Admin, each a comma-joined list of display names
+(`assignedToSql`; the Assignee seat alone until Elise, 2026-12-01, which left a
+Team Lead on Only theirs with an empty list) — `Assignee Name TXT` as the
+backstop, OR `t.billing_entity IN (...)`; `tests/scope-any-seat.test.ts`). It is appended by `buildListWhere` (list, ids,
 export, group counts), the approvals inbox and badge (own requests always
 stay), the quotes and payments queues, KPIs and metrics; `resolveTaskId(id,
 actor)` in `services/activity.ts` is what every per-work-order route resolves

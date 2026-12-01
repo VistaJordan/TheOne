@@ -8,10 +8,12 @@
 // the dashboard and the per-work-order routes can never disagree about what a
 // dispatcher is allowed to open.
 //
-// "Assigned to them" matches the bag's `Assignee` (a comma-joined list of
-// display names — that is what the field stores, see woFields
-// customDistinctOptions) against the acting principal's display name, with
-// the legacy free-text `Assignee Name TXT` as the backstop the header uses.
+// "Theirs" (Elise, 2026-12-01) is every work order the acting principal is
+// ON: their display name in any people seat — Assignee, Support Trainee, TL,
+// ATL, AM, Completion Assignee, OP Admin (ASSIGNED_SEAT_KEYS, each a
+// comma-joined list of names) — with the legacy free-text `Assignee Name TXT`
+// as the backstop while the Assignee is blank (`assignedToSql`). It was the
+// Assignee seat alone until then.
 //
 // 0072 · "their clients" is the third OR: every work order whose Client is
 // one of the clients assigned to the person in Admin › Users
@@ -75,15 +77,11 @@ function woScopeBaseSql(actor: ActingPrincipal, p: Params, alias: string): strin
   // 2026-11-17 · on call with After hours on: every work order (the site
   // restriction, a different rule, still holds).
   if (scope.all || actor.afterHoursWide) return sites;
-  const name = p.add(actor.name);
-  const parts = [
-    `EXISTS (
-       SELECT 1
-         FROM unnest(string_to_array(
-                COALESCE(NULLIF(${alias}.fields->>'Assignee', ''), ${alias}.fields->>'Assignee Name TXT', ''),
-                ',')) AS asg(n)
-        WHERE lower(btrim(asg.n)) = lower(btrim(${name})))`,
-  ];
+  // Elise, 2026-12-01 · "their work orders" = the ones they are ON, in any of
+  // the people seats (ASSIGNED_SEAT_KEYS: Assignee, Support Trainee, TL, ATL,
+  // AM, Completion Assignee, OP Admin) — not the Assignee seat alone, which
+  // left a Team Lead on Only theirs with an empty list.
+  const parts = [assignedToSql(p.add(actor.name), alias)];
   if (scope.entities.length > 0) {
     parts.push(`${alias}.billing_entity IN (${scope.entities.map((e) => p.add(e)).join(', ')})`);
   }

@@ -35,7 +35,7 @@ export const SOP: SopDocument = {
     { term: 'Visit (CICO)', definition: 'One technician visit with its check-in and check-out stamps: Assessment, Job or Return trip. A check-in moves the work order On Site.' },
     { term: 'Quote clock', definition: 'Quote Due Date: 48 business hours after the assessment check-out, skipping weekends and the holiday table, Chicago time.' },
     { term: 'Yoda', definition: 'The standalone quoting and technician-payment tool OBI replaces. Its rules (option pricing, client decisions, rounds, W9, two-person delete, Cost on pay) live in OBI since 0076; nothing is handed to it any more.' },
-    { term: 'Scope ("Only theirs")', definition: 'A role or person who sees only the work orders assigned to them, widened by billing entities, assigned clients, or narrowed to a list of sites.' },
+    { term: 'Scope ("Only theirs")', definition: 'A role or person who sees only the work orders they are on (in any people field — Assignee, TL, ATL, AM…), widened by billing entities, assigned clients, or narrowed to a list of sites.' },
     { term: 'Super admin', definition: 'One of the four named people who pass every permission check and alone can adjust one person\'s permissions, restrict a person to sites, view as someone else, or make and unmake another super admin.' },
     { term: 'Audit log', definition: 'The append-only record of every change (who, when, before, after). Nothing in it can be edited or deleted.' },
     { term: 'Service principal', definition: 'A named system account (Ecotrak sync, Quo, Planned maintenance, Client updates, Email escalations, Dispatch, Vendor portal, Automations) that signs what the system does by itself.' },
