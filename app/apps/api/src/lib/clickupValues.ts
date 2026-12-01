@@ -120,7 +120,7 @@ export const CLICKUP_NEVER_SENT_TARGETS: ReadonlySet<string> = new Set(['priorit
 export const CLICKUP_NEVER_CLEARED_TARGETS: ReadonlySet<string> = new Set(['due_date', 'start_date']);
 
 /** OBI fields that are never emptied in ClickUp, whatever they are mapped to. */
-export const CLICKUP_NEVER_CLEARED_SOURCES: ReadonlySet<string> = new Set(['fields.Due Date']);
+export const CLICKUP_NEVER_CLEARED_SOURCES: ReadonlySet<string> = new Set(['fields.Due Date', 'fields.28. Sharepoint Link']);
 
 /** `via` stamps of writes no person made: never forwarded to ClickUp. */
 export const CLICKUP_BACKGROUND_VIAS: ReadonlySet<string> = new Set(['ecotrak', 'clickup', 'migration']);

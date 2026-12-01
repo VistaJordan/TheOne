@@ -217,8 +217,12 @@ const NATIVE_AUTO: Record<string, ClickUpTarget> = {
 // The client names that ClickUp spells differently are in
 // CLICKUP_OPTION_ALIASES.
 const CUSTOM_AUTO: Record<string, string> = { 'fields.Client': '22. FM' };
-// 0176 · the SharePoint Link comes FROM ClickUp; OBI never sends it back.
-const NOT_SENT_AUTO = new Set(['fields.22. FM', 'fields.28. Sharepoint Link']);
+// 0176 · the SharePoint Link came FROM ClickUp only. Since 2026-12-01
+// (Elise) the folder OBI makes for a new work order is sent to ClickUp's
+// field too; a link that came from ClickUp is a background write (via
+// 'clickup', rule 4) and never goes back, and a blank never clears ClickUp's
+// (CLICKUP_NEVER_CLEARED_SOURCES).
+const NOT_SENT_AUTO = new Set(['fields.22. FM']);
 
 /** The match by name for a source nobody has chosen for. */
 export function autoMapping(s: Source, cuFields: ClickUpFieldDef[], taken: Set<string>): Mapping {

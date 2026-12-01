@@ -2483,6 +2483,14 @@ or the "SharePoint" service principal, no automations); the sweep back-fills
 folders made earlier. A ClickUp link still wins, but a blank on ClickUp falls
 back to OBI's folder instead of clearing the field. The Drive card is one
 line, label and link side by side (`.splink`), with no "From ClickUp" note.
+**OBI's folder goes to ClickUp; synced work orders take ClickUp's** (Elise,
+2026-12-01, no migration). The outbound sync sends the SharePoint Link again
+(`NOT_SENT_AUTO` lost it): the folder OBI wrote (`via: 'sharepoint'`) reaches
+ClickUp's `28. Sharepoint Link` on the task's create or the next update; a
+link that came from ClickUp is a background write (rule 4) and never goes
+back, and a blank never clears ClickUp's (`CLICKUP_NEVER_CLEARED_SOURCES`).
+The sweep no longer makes folders for Ecotrak-synced work orders
+(`cmms_wo_link`): those, like imported ones, take their link from ClickUp.
 
 **Empty fields filled from ClickUp, once** (Elise 2026-11-30, no migration;
 `services/clickupFill.ts`, `scripts/clickup-fill-once.mts`, `fromCuFieldValue`

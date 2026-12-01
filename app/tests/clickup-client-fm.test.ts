@@ -54,7 +54,7 @@ describe('Client → 22. FM', () => {
   it('maps Client to 22. FM and sends neither our FM nor anything to ClickUp’s Client', () => {
     const src = readFileSync(resolve(__dirname, '../apps/api/src/services/clickup.ts'), 'utf8');
     expect(src).toMatch(/CUSTOM_AUTO[^=]*=\s*\{\s*'fields\.Client':\s*'22\. FM'\s*\}/);
-    // 0176 added the SharePoint Link, which comes FROM ClickUp.
-    expect(src).toMatch(/NOT_SENT_AUTO\s*=\s*new Set\(\['fields\.22\. FM', 'fields\.28\. Sharepoint Link'\]\)/);
+    // 2026-12-01 · the SharePoint Link is sent again (OBI's own folder).
+    expect(src).toMatch(/NOT_SENT_AUTO\s*=\s*new Set\(\['fields\.22\. FM'\]\)/);
   });
 });
