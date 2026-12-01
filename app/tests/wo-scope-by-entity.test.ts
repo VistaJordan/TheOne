@@ -61,6 +61,9 @@ describe('By entity holds the person to their entity everywhere (Elise, 2026-12-
     expect(r('apps/api/src/services/plannedMaintenance.ts')).toContain('filter((r) => scheduleVisible(actor, r))');
     expect(r('apps/api/src/services/purchasing.ts')).toContain('(${col} IS NOT NULL AND ${scope})');
     expect(r('apps/api/src/services/woCreate.ts')).toContain("assertEntityAllowed(actor, str(bag['21. Comp']), 'add work orders')");
+    expect(r('apps/api/src/services/portfolioExtras.ts')).toContain('const inEntity = clientInEntitySql(actor, p);');
+    expect(r('apps/api/src/services/clientTeams.ts')).toContain('teams: teams.filter((t) => entityVisible(actor, t.billing_entity))');
+    expect(r('apps/api/src/services/clientCico.ts')).toContain('rows.rows.filter((r) => entityVisible(actor, r.billing_entity))');
     expect(r('apps/api/src/services/intake.ts')).toContain("assertEntityAllowed(actor, str(bag['21. Comp']), 'add work orders')");
   });
 });

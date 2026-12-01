@@ -58,7 +58,7 @@ export const SALES_OWNER_KEY = 'Sales Owner';
 
 /** The Sales Owner options a fresh database starts with (0105, seed.ts —
     KEEP IN STEP). */
-export const SALES_OWNER_DEFAULT_OPTIONS = ['Rocio', 'Teresa', 'Kevin', 'House'] as const;
+export const SALES_OWNER_DEFAULT_OPTIONS = ['Rocio', 'Teresa', 'House'] as const;
 
 /**
  * The Sales Owner a team puts on a new work order: the dropdown option that

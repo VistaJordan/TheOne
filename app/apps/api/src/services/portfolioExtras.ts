@@ -46,7 +46,7 @@ import { notify } from './notices.js';
 import { requirePerm } from './permissions.js';
 import { assertSiteAccess, createAsset, getAsset, listSites, siteAccessSql, updateAsset } from './portfolio.js';
 import { Params } from './woFields.js';
-import { woScopeSql } from './woScope.js';
+import { assertEntityAllowed, clientInEntitySql, entityVisible, woScopeSql } from './woScope.js';
 import { HISTORY_START_SQL } from '../lib/historyStart.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -176,6 +176,9 @@ export async function listClients(q: ClientListQuery, actor: ActingPrincipal): P
     const like = p.add(`%${search.replace(/[\\%_]/g, '\\$&')}%`);
     where.push(`(c.name ILIKE ${like} OR c.code ILIKE ${like} OR c.contact_name ILIKE ${like} OR c.contact_email ILIKE ${like})`);
   }
+  // 2026-12-01 · a By-entity person sees their entity's clients only.
+  const inEntity = clientInEntitySql(actor, p);
+  if (inEntity) where.push(inEntity);
   if ((q.show ?? 'active') === 'active') where.push('c.is_active');
   if (q.show === 'inactive') where.push('NOT c.is_active');
   const sort = CLIENT_SORTS[q.sort ?? 'name'] ?? CLIENT_SORTS.name;
@@ -192,14 +195,18 @@ export async function listClients(q: ClientListQuery, actor: ActingPrincipal): P
     total: rows.rows.length,
     people: people.rows.map(({ role: _role, ...p }) => p),
     account_managers: people.rows.filter((p) => p.role === CLIENT_TEAM_SEAT_ROLE.am).map(({ role: _role, ...p }) => p),
-    billing_entities: entities.rows.map((r) => r.v),
+    billing_entities: entities.rows.map((r) => r.v).filter((e) => entityVisible(actor, e)),
     can: { create: can(actor, CLIENTS_PERM_KEY, 'create'), edit: can(actor, CLIENTS_PERM_KEY, 'edit'), delete: can(actor, CLIENTS_PERM_KEY, 'delete') },
   };
 }
 
 async function loadClient(id: string, actor: ActingPrincipal): Promise<ClientDetail> {
   const p = new Params();
-  const res = await query<ClientSqlRow>(`${clientSelect(actor, p)} WHERE c.id = ${p.add(id)} AND c.deleted_at IS NULL`, p.values);
+  const inEntity = clientInEntitySql(actor, p);
+  const res = await query<ClientSqlRow>(
+    `${clientSelect(actor, p)} WHERE c.id = ${p.add(id)} AND c.deleted_at IS NULL${inEntity ? ` AND ${inEntity}` : ''}`,
+    p.values,
+  );
   const r = res.rows[0];
   if (!r) throw notFound('Client not found');
 
@@ -278,6 +285,7 @@ export async function createClient(input: ClientInput, actor: ActingPrincipal): 
   requirePerm(actor, CLIENTS_PERM_KEY, 'create', 'You cannot add clients');
   const name = clean(input.name);
   if (!name) throw badRequest('A client needs a name', { field: 'name' });
+  assertEntityAllowed(actor, clean(input.billing_entity), 'add clients');
   // 2026-11-16 (Elise, UAT #12): a client is added complete — every field of
   // the record but its notes (the form also asks for the first account team,
   // saved by its own call). Records made from names on work orders
