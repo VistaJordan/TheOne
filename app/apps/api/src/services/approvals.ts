@@ -155,6 +155,7 @@ interface Row {
   intake_fields: Record<string, unknown> | null;
   /** Rule 2.6.4: the work order's Ecotrak status, for the inbox's tag. */
   wo_ecotrak_status: string | null;
+  wo_ext_name: string | null;
 }
 
 /** The intake keys as one small object off the bag — the list never ships
@@ -186,7 +187,7 @@ const SELECT_SQL = `
          hb.id::text AS hb_id, hb.display_name AS hb_name, hb.kind::text AS hb_kind,
          ${ISO('a.held_at')} AS held_at,
          a.hold_note,
-         t.wo_number, t.title AS wo_title, t.client, t.billing_entity, t.trade,
+         t.wo_number, t.ext_name AS wo_ext_name, t.title AS wo_title, t.client, t.billing_entity, t.trade,
          t.fields->>'Due Date'   AS wo_due,
          t.nte::float8           AS wo_nte,
          t.fields->>'34. Cost'   AS wo_cost,
@@ -254,6 +255,7 @@ function mapListItem(r: Row): ApprovalListItem {
   return {
     ...mapTask(r),
     wo_ecotrak_status: r.wo_ecotrak_status,
+    wo_ext_name: r.wo_ext_name,
     wo_number: r.wo_number,
     wo_title: r.wo_title,
     client: r.client,

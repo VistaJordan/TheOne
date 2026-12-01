@@ -153,6 +153,14 @@
 }
 .ct .payq-who .apq-missing .ic { flex: none; }
 .ct .payq-who .apq-missing a { color: inherit; text-decoration: underline; }
+/* Incoming Work Orders: the client's own WO # under ours. */
+.ct td.col-wo .apq-client-wo {
+  display: block;
+  margin-top: 2px;
+  color: var(--ink-2);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
 @media (max-width: 900px) { .scr { max-width: 100%; } }
 
 /* UAT #6 · the NTE increase request a notice pointed at. */

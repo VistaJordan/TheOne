@@ -1909,6 +1909,9 @@ export interface ApprovalListItem extends ApprovalTask {
       Status` bag key, null when not linked), so the inbox can tag a status
       request Ecotrak would refuse before the manager approves it. */
   wo_ecotrak_status: string | null;
+  /** The client's own number for the work order (`task.ext_name`), drawn
+      under our WO # on Incoming Work Orders. */
+  wo_ext_name: string | null;
   /** Rule 11.1.1, wo_acceptance rows only: the intake fields still empty on
       the work order (labels, in the rule's order). Accepting is refused
       until this is empty; the Incoming page locks the verb and lists them.
