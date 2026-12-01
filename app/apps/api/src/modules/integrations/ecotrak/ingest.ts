@@ -18,7 +18,7 @@ import { resolveTrade } from './tradeMap.js';
 import { planFolder, stateAbbr } from './sharepointPath.js';
 import { raiseAcceptanceTasks, settleAcceptanceFromClient } from '../../../services/approvals.js';
 import { adoptClientsFromRecords } from '../../../services/dataRules.js';
-import { integrationOnNow, requireIntegration } from '../../../services/integrations.js';
+import { integrationOnNow, integrationOnSince, requireIntegration } from '../../../services/integrations.js';
 import { logTaskChanges, type TaskChange } from '../../../services/woAudit.js';
 import { K_NTE } from '../../../services/money.js';
 import { ecotrakSyncActorId } from '../../../services/serviceActors.js';
@@ -94,6 +94,9 @@ export interface IngestResult {
   /** 2026-12-01 · seen on Ecotrak but not accepted there yet (or turned down
    *  before it ever was): no work order is made for it. */
   notAccepted: number;
+  /** 2026-12-01 · accepted on Ecotrak before the switch last went on (or
+   *  while it was off): not brought in. */
+  beforeOn: number;
   /** Incoming items closed because Ecotrak says accepted / rejected. */
   accepted: number;
   declined: number;
@@ -130,6 +133,38 @@ export function ecotrakAcceptance(status: string | null | undefined): 'waiting' 
  */
 export function ecotrakBringsIn(status: string | null | undefined): boolean {
   return ecotrakAcceptance(status) === 'accepted';
+}
+
+/** Ecotrak's "2026-12-01 14:03:22" as an instant. A stamp with no zone is
+ *  read as UTC: every US wall clock is behind UTC, so a wrong guess can only
+ *  make a work order look OLDER, never newer than the switch. */
+export function ecotrakInstant(raw: string | null | undefined): Date | null {
+  const t = (raw ?? '').trim();
+  if (!t) return null;
+  const iso = t.replace(' ', 'T');
+  const d = new Date(/(Z|[+-]\d{2}:?\d{2})$/i.test(iso) ? iso : `${iso}Z`);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+/**
+ * 2026-12-01 (Elise) · "when I turn it on, it should only take the ones after
+ * it's on". Ecotrak does not say WHEN a work order was accepted, so an
+ * accepted one we have never filed is brought in only when the acceptance
+ * provably happened after the switch last went on:
+ *   - we saw it still waiting on Ecotrak since then (`seenWaiting`), or
+ *   - it was raised on Ecotrak after then (so its acceptance was too).
+ * Anything accepted before the switch went on, or while it was off, stays out.
+ * No switch-on time on file = nothing is brought in (fail closed).
+ */
+export function ecotrakAcceptedSinceOn(
+  wo: Pick<EcotrakWorkOrder, 'date_created'>,
+  onSince: Date | null,
+  seenWaiting: boolean,
+): boolean {
+  if (!onSince) return false;
+  if (seenWaiting) return true;
+  const raised = ecotrakInstant(wo.date_created);
+  return raised !== null && raised.getTime() >= onSince.getTime();
 }
 
 /** Work orders whose acceptance was answered on Ecotrak in this run. */
@@ -239,6 +274,7 @@ export async function ingestEcotrak(opts: { sinceDays?: number; trigger?: Ingest
       res.updated + res.skippedHumanMoved > 0 && `${res.updated + res.skippedHumanMoved} updated`,
       res.unchanged > 0 && `${res.unchanged} unchanged`,
       res.notAccepted > 0 && `${res.notAccepted} not accepted on Ecotrak yet, left there`,
+      res.beforeOn > 0 && `${res.beforeOn} accepted before the switch was turned on, not added`,
       res.unmappedStatus.length > 0 && `held back, unknown status: ${res.unmappedStatus.join(', ')}`,
       res.errors.length > 0 && `${res.errors.length} error${res.errors.length === 1 ? '' : 's'}`,
     ].filter(Boolean);
@@ -290,6 +326,8 @@ async function processOrders(
   );
   const statusByName = new Map(statusRows.rows.map((s) => [s.name.toLowerCase(), s]));
   const actorId = await ecotrakSyncActorId();
+  // 2026-12-01 · only work orders accepted after the switch last went on.
+  const onSince = await integrationOnSince('ecotrak');
 
   // Rule 7.1.1 (0036): every work order this run CREATES goes to the
   // manager's Pending Acceptance queue. Raised after each commit (the queue
@@ -300,7 +338,7 @@ async function processOrders(
   for (const wo of orders) {
     try {
       await withTransaction(async (tx) => {
-        await upsertOne(tx, conn, wo, statusByName, res, createdIds, actorId, settle);
+        await upsertOne(tx, conn, wo, statusByName, res, createdIds, actorId, settle, onSince);
       });
     } catch (e) {
       res.errors.push(`WO ${wo.id}: ${(e as Error).message}`);
@@ -418,7 +456,7 @@ export async function refreshEcotrakWorkOrders(externalIds: string[]): Promise<{
 
 function emptyResult(): IngestResult {
   return {
-    fetched: 0, created: 0, updated: 0, skippedHumanMoved: 0, unchanged: 0, notAccepted: 0, accepted: 0, declined: 0,
+    fetched: 0, created: 0, updated: 0, skippedHumanMoved: 0, unchanged: 0, notAccepted: 0, beforeOn: 0, accepted: 0, declined: 0,
     notesAdded: 0, notesUpdated: 0,
     unmappedStatus: [], unmappedTrade: [], errors: [], note: '',
   };
@@ -462,6 +500,7 @@ async function upsertOne(
   createdIds: string[],
   actorId: string,
   settle: Settle,
+  onSince: Date | null,
 ): Promise<void> {
   const externalId = String(wo.id);
   const hash = fingerprint(wo);
@@ -497,11 +536,39 @@ async function upsertOne(
 
   // 2026-12-01 · the trigger is the acceptance on Ecotrak: a work order we
   // have never filed and that is not accepted there yet leaves no trace here
-  // (no raw row, no site, no task). The read that follows the acceptance
-  // creates it.
+  // (no site, no task). The read that follows the acceptance creates it.
   if (!prior && !ecotrakBringsIn(wo.status)) {
+    // Remembered once per switch-on (one raw row, already closed): seeing it
+    // waiting NOW is what later proves its acceptance came after the switch.
+    if (onSince && ecotrakAcceptance(wo.status) === 'waiting') {
+      await tx.query(
+        `INSERT INTO cmms_event_raw
+           (connection_id, external_id, source, payload, external_status, external_updated_at, map_version, processed_at)
+         SELECT $1, $2, 'poll', $3::jsonb, $4, $5, $6, now()
+          WHERE NOT EXISTS (
+            SELECT 1 FROM cmms_event_raw
+             WHERE connection_id = $1 AND external_id = $2 AND received_at >= $7::timestamptz)`,
+        [conn.id, externalId, JSON.stringify(wo), wo.status ?? null, wo.date_updated ?? null, MAP_VERSION, onSince.toISOString()],
+      );
+    }
     res.notAccepted++;
     return;
+  }
+  // …and only an acceptance made after the switch last went on.
+  if (!prior) {
+    const seen = onSince
+      ? await tx.query(
+          `SELECT 1 FROM cmms_event_raw
+            WHERE connection_id = $1 AND external_id = $2 AND received_at >= $3::timestamptz
+              AND upper(external_status) = ANY($4::text[])
+            LIMIT 1`,
+          [conn.id, externalId, onSince.toISOString(), [...WAITING_ON_ECOTRAK]],
+        )
+      : { rows: [] };
+    if (!ecotrakAcceptedSinceOn(wo, onSince, seen.rows.length > 0)) {
+      res.beforeOn++;
+      return;
+    }
   }
 
   // 1. Land the raw payload FIRST, verbatim and immutable.

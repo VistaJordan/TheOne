@@ -31,7 +31,7 @@ import {
   baseFolderPath,
   encodeGraphPath,
 } from '../apps/api/src/modules/integrations/ecotrak/sharepointPath';
-import { ecotrakAcceptance, ecotrakBringsIn, mapPriority } from '../apps/api/src/modules/integrations/ecotrak/ingest';
+import { ecotrakAcceptance, ecotrakAcceptedSinceOn, ecotrakBringsIn, ecotrakInstant, mapPriority } from '../apps/api/src/modules/integrations/ecotrak/ingest';
 
 describe('acceptance answered on Ecotrak (2026-10-13)', () => {
   it('waits while Ecotrak still waits for us', () => {
@@ -62,10 +62,41 @@ describe('a work order comes in when it is accepted on Ecotrak (2026-12-01)', ()
     const src = readFileSync(new URL('../apps/api/src/modules/integrations/ecotrak/ingest.ts', import.meta.url), 'utf8');
     const skip = src.indexOf('if (!prior && !ecotrakBringsIn(wo.status))');
     expect(skip).toBeGreaterThan(-1);
-    // before the raw landing, the site and the task
-    expect(skip).toBeLessThan(src.indexOf('INSERT INTO cmms_event_raw'));
+    // before the site and the task
     expect(skip).toBeLessThan(src.indexOf('await upsertSite(tx, wo)'));
     expect(skip).toBeLessThan(src.indexOf('INSERT INTO task'));
+  });
+});
+
+describe('only work orders accepted after the switch went on (2026-12-01)', () => {
+  const on = new Date('2026-12-01T15:00:00Z');
+  it('takes one we saw still waiting since the switch went on', () => {
+    expect(ecotrakAcceptedSinceOn({ date_created: '2026-11-20 09:00:00' }, on, true)).toBe(true);
+  });
+  it('takes one raised on Ecotrak after the switch went on', () => {
+    expect(ecotrakAcceptedSinceOn({ date_created: '2026-12-01 15:00:01' }, on, false)).toBe(true);
+    expect(ecotrakAcceptedSinceOn({ date_created: '2026-12-02T08:00:00Z' }, on, false)).toBe(true);
+  });
+  it('leaves out one accepted before the switch went on, or while it was off', () => {
+    expect(ecotrakAcceptedSinceOn({ date_created: '2026-12-01 14:59:59' }, on, false)).toBe(false);
+    expect(ecotrakAcceptedSinceOn({ date_created: '2026-11-03 10:00:00' }, on, false)).toBe(false);
+    expect(ecotrakAcceptedSinceOn({ date_created: null }, on, false)).toBe(false);
+    expect(ecotrakAcceptedSinceOn({ date_created: 'not a date' }, on, false)).toBe(false);
+  });
+  it('brings nothing in when the switch-on time is unknown', () => {
+    expect(ecotrakAcceptedSinceOn({ date_created: '2026-12-05 10:00:00' }, null, true)).toBe(false);
+  });
+  it('reads a stamp with no zone as UTC and keeps a stated zone', () => {
+    expect(ecotrakInstant('2026-12-01 15:00:00')?.toISOString()).toBe('2026-12-01T15:00:00.000Z');
+    expect(ecotrakInstant('2026-12-01T09:00:00-06:00')?.toISOString()).toBe('2026-12-01T15:00:00.000Z');
+    expect(ecotrakInstant('')).toBeNull();
+  });
+  it('the ingest asks it before creating, with the switch-on time', () => {
+    const src = readFileSync(new URL('../apps/api/src/modules/integrations/ecotrak/ingest.ts', import.meta.url), 'utf8');
+    expect(src).toContain("await integrationOnSince('ecotrak')");
+    const ask = src.indexOf('if (!ecotrakAcceptedSinceOn(wo, onSince, seen.rows.length > 0))');
+    expect(ask).toBeGreaterThan(-1);
+    expect(ask).toBeLessThan(src.indexOf('INSERT INTO task'));
   });
 });
 

@@ -2038,7 +2038,14 @@ written (no raw row, site or task; `IngestResult.notAccepted`, "N not accepted
 on Ecotrak yet, left there" in the run's note); the read after the acceptance
 (webhook, or the poll's today + yesterday window) creates it. So a new Ecotrak
 work order raises no `wo_acceptance` task and shows under Incoming ›
-Unassigned. A work order already linked is refreshed whatever its status, and
+Unassigned. **Only acceptances after the switch last went on**
+(`ecotrakAcceptedSinceOn`, `integrationOnSince('ecotrak')`): Ecotrak gives no
+acceptance time, so an unlinked accepted work order is created only if a
+`cmms_event_raw` row shows we saw it waiting since `on_since` (one such row is
+written per waiting work order per switch-on) or its `date_created`
+(`ecotrakInstant`, zone-less = UTC, which can only err older) is after it;
+otherwise `IngestResult.beforeOn`. No `on_since` = nothing is brought in.
+A work order already linked is refreshed whatever its status, and
 the paragraph below still settles acceptance tasks raised before this rule.
 
 Acceptance follows Ecotrak (Elise, 2026-10-13, no migration):
