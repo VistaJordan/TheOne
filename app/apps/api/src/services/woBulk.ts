@@ -30,6 +30,7 @@ import { checkWriteValue } from './woFieldValues.js';
 import { assertMoneyNotLocked } from './moneySync.js';
 import { clickUpClientAlias } from '../lib/clickupValues.js';
 import { assertNteNotSynced } from './nteSync.js';
+import { MIRROR_BY_JSON_KEY } from './woMirrors.js';
 import { assertGateHoldsFields, doneGateMissingFor, quoteGateMissingFor } from './statusGates.js';
 import {
   PARTS_REQUIRED_KEY,
@@ -1145,6 +1146,22 @@ export async function importWorkOrders(
     if (bad) {
       results.push({ row: rowNo, wo_number: woNumber, action: 'error', message: bad });
       return;
+    }
+
+    // 2026-12-01 (Elise, PPH-825-064): a field that is also a promoted column
+    // (21. Comp → billing_entity, Client, Trade, City, State, NTE, Received
+    // on, WO Description — woMirrors.ts) fills that column when the file did
+    // not name the column itself. An export carries "21. Comp" only, and an
+    // SFM work order imported with an empty billing_entity got no tax on its
+    // quote, no price card and a "Q-" quote number.
+    for (const [jsonKey, value] of Object.entries(fields)) {
+      const mirror = MIRROR_BY_JSON_KEY[jsonKey];
+      if (!mirror || mirror.column in cols) continue;
+      const v = (value ?? '').toString().trim();
+      if (v === '') continue;
+      const out =
+        mirror.cast === 'numeric' ? cleanNumber(v) : mirror.cast === 'date' ? cleanDate(v.slice(0, 10)) : v;
+      if (out !== null) cols[mirror.column] = out;
     }
 
     // A create needs something to call the work order. An update does not —

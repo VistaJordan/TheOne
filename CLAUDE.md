@@ -4202,6 +4202,11 @@ A quote on a work order whose billing entity (`21. Comp`, mirrored to
 Sales tax rows, the Tax % column and the option's tax sub-line; the print page
 and the text summary already draw tax only when it is above zero. The stored
 `sales_tax_pct` / `tax_pct` are kept, so a Comp changed to SFM taxes again.
+The test reads the `task.billing_entity` COLUMN: the CSV import used to write
+an export's `21. Comp` to the bag only, so imported SFM work orders carried no
+tax (PPH-825-064, 2026-12-01). The import now fills every `MIRROR_BY_JSON_KEY`
+column the file did not name, and migration 0183 filled the empty columns on
+file from their fields (`tests/import-mirror-columns.test.ts`).
 
 **The quote at the top of the builder** (no migration, Elise 2026-10-28). The
 quote builder (its page and the work order's Quotes tab) opens with a **Quote**
