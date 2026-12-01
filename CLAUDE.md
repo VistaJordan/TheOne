@@ -4707,6 +4707,14 @@ Incurred** (`REOPEN_DONE_STATUS_NAMES` / `isReopenableStatusName` in shared
 (`changeStatus` source `'reopen'`, audit `via: 'reopen'`) skips the portal
 step order, which never leads back to Open.
 
+**A tab older than the deploy reloads** (Elise, 2026-12-01, no migration;
+`apps/web/src/lib/staleChunkReload.ts`, started in `main.tsx`,
+`tests/stale-chunk-reload.test.ts`). A lazy chunk the new build no longer
+serves ("Failed to fetch dynamically imported module") raises Vite's
+`vite:preloadError`; the page reloads once to pick up the new build. A second
+failure within 30 s (`RELOAD_GUARD_MS`, sessionStorage) is left to show, so a
+chunk that is really missing never loops the page.
+
 **No browser suggestions in any box** (Elise, 2026-11-17, no migration;
 `apps/web/src/lib/noAutofill.ts`, called from `main.tsx`,
 `tests/no-autofill.test.ts`). The browser's remembered entries ("test",
