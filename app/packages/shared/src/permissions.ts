@@ -471,7 +471,7 @@ export const WO_SCOPE_CHOICES: NonNullable<PermNode['choices']> = [
   {
     code: 'assigned',
     label: 'Only theirs',
-    hint: 'Work orders assigned to them, plus every billing entity ticked underneath',
+    hint: 'Work orders they are on (Assignee, TL, ATL, AM or any other people field), plus every billing entity ticked underneath',
     grant: { view: false },
   },
 ];
@@ -543,7 +543,7 @@ export const DASH_SCOPE_CHOICES: NonNullable<PermNode['choices']> = [
   {
     code: 'assigned',
     label: 'Only theirs',
-    hint: 'Counts only the work orders assigned to them, plus any entity ticked under "Which work orders"',
+    hint: 'Counts only the work orders they are on (any people field), plus any entity ticked under "Which work orders"',
     grant: { view: false },
   },
 ];

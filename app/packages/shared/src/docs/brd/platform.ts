@@ -197,7 +197,7 @@ export const PLATFORM_PART: DocPart = {
         },
         {
           name: 'Which work orders a person sees (scope)',
-          what: 'Work orders › Which work orders: Everything, or Only theirs (assigned to them by display name, the Assignee field or Assignee Name TXT as backstop), widened by ticking billing entities (Entity · SFM, …, stored as work_orders/scope/entity/<Comp>), by the clients listed on the person in Admin › Users, and narrowed by a site restriction (a work order with no site record is then outside every list). Super admins are never scoped.',
+          what: 'Work orders › Which work orders: Everything, or Only theirs (every work order they are on: their display name in any people field — Assignee, Support Trainee, TL, ATL, AM, Completion Assignee, OP Admin — with Assignee Name TXT as the backstop; since 2026-12-01, before which it was the Assignee alone), widened by ticking billing entities (Entity · SFM, …, stored as work_orders/scope/entity/<Comp>), by the clients listed on the person in Admin › Users, and narrowed by a site restriction (a work order with no site record is then outside every list). Super admins are never scoped.',
           value: 'Each dispatcher works their own book; a manager sees the whole entity; the sales team counts only their clients; nothing leaks through a dashboard, an export, a queue or a shared link.',
           rules: [
             'The scope predicate is appended to every list, count, queue, badge, KPI, dashboard card and per-work-order route; a work order outside it answers 403 "is not assigned to you".',
