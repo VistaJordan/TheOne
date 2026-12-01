@@ -325,9 +325,9 @@ async function distinctOptions(): Promise<Record<string, FieldOption[]>> {
  * name because that is what the JSONB bag stores.
  *
  * The AM, TL and ATL seats (Elise, 2026-10-27) offer only the people whose
- * role is that seat's (`seatRoleForField`); a name on a work order that is no
- * active account (a lead typed from the team sheet before they had one) stays
- * reachable, an account in another role does not. Completion Assignee
+ * role is that seat's (`seatRoleForField`) and nothing else — since
+ * 2026-12-01 a name on a work order that is no account is no longer offered
+ * (the work order's own value still shows in its editor). Completion Assignee
  * (2026-10-30) offers only AR users the same way (`ROLE_LIMITED_PERSON_FIELDS`).
  */
 async function customDistinctOptions(): Promise<Record<string, FieldOption[]>> {
@@ -339,7 +339,6 @@ async function customDistinctOptions(): Promise<Record<string, FieldOption[]>> {
       WHERE kind = 'human' AND status <> 'disabled'
       ORDER BY display_name ASC`,
   );
-  const accounts = new Set(people.rows.map((r) => r.v));
   for (const key of distinctCustomKeys) {
     const seatRole = seatRoleForField(key) ?? ROLE_LIMITED_PERSON_FIELDS[key] ?? null;
     const users = seatRole ? { rows: people.rows.filter((r) => r.role === seatRole) } : people;
@@ -352,7 +351,9 @@ async function customDistinctOptions(): Promise<Record<string, FieldOption[]>> {
       [key],
     );
     const names = new Set(users.rows.map((r) => r.v));
-    for (const r of onTasks.rows) if (!seatRole || !accounts.has(r.v)) names.add(r.v);
+    // A role-limited seat offers only that role's active accounts (Elise,
+    // 2026-12-01: a stray "Fady" on work orders hid the real "Fady Curtis").
+    if (!seatRole) for (const r of onTasks.rows) names.add(r.v);
     out[`fields.${key}`] = [...names]
       .sort((a, b) => a.localeCompare(b))
       .map((v) => ({ value: v, label: v }));
