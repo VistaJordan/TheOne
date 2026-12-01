@@ -344,6 +344,7 @@ export function AllFieldsPanel({ wo, detailKey }: AllFieldsPanelProps) {
                 onCancel={() => { setEditing(null); setSaveError(null); }}
                 saving={save.isPending}
                 context={{ client: wo.client, comp: woCompForPicker(wo) }}
+                error={saveError}
               />
             ) : isLongText ? (
               <LongTextValue text={fieldValueToString(raw)} />

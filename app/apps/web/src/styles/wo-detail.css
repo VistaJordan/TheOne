@@ -2444,6 +2444,15 @@ a.chip-folder:hover { border-color: var(--accent); color: var(--accent-text); }
 .combo-opt:disabled { opacity: 0.6; cursor: default; }
 .combo-check { margin-left: auto; }
 
+.combo-err {
+  padding: 8px 9px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--danger);
+  border-bottom: 1px solid var(--border);
+  white-space: normal;
+}
+
 .combo-none {
   padding: 8px 9px;
   font-size: 12px;

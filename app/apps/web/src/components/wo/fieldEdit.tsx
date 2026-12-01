@@ -17,6 +17,7 @@ import {
 import { useAuth } from '../../auth/AuthProvider';
 import { DASH, FIELD, bool, fieldValueToString, money, num, shortDate, shortDateTime } from '../../lib/fields';
 import { Icon } from '../Icon';
+import { MessageLines } from '../MessageLines';
 import { AvailabilityPanel } from './AssigneeAvailability';
 
 /** The seat whose picker also offers "Who's available?" (AssigneeAvailability). */
@@ -222,8 +223,12 @@ export function InlineField({ wo, fieldKey, children, label, className }: Inline
           onCancel={() => { setEditing(false); save.clearError(); }}
           saving={save.isPending}
           context={{ client: wo.client, comp: woCompForPicker(wo) }}
+          error={save.error}
         />
-        {save.error && <span className="ife-err" role="alert">{save.error}</span>}
+        {/* A dropdown draws the refusal inside its open list (it would cover this line). */}
+        {save.error && f.type !== 'select' && (
+          <span className="ife-err" role="alert"><MessageLines text={save.error} /></span>
+        )}
       </span>
     );
   }
@@ -254,6 +259,7 @@ export function FieldEditor({
   onCancel,
   saving,
   context,
+  error,
 }: {
   field: WoFieldDescriptor;
   draft: string;
@@ -265,6 +271,9 @@ export function FieldEditor({
   saving: boolean;
   /** The work order's client, so the Assignee seat can offer "Who's available?". */
   context?: FieldEditContext;
+  /** The last save's refusal. A dropdown shows it inside its open list, where
+      it is seen; the list would otherwise cover a message drawn under it. */
+  error?: string | null;
 }) {
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key === 'Enter' && field.subtype !== 'long_text') {
@@ -288,6 +297,7 @@ export function FieldEditor({
         onPick={onPick}
         onCancel={onCancel}
         availability={context && field.key === ASSIGNEE_FIELD_KEY ? { client: context.client } : undefined}
+        error={error}
       />
     );
   } else if (field.key === ADDRESS_FIELD_KEY) {
@@ -358,6 +368,7 @@ export function ComboSelect({
   onPick,
   onCancel,
   availability,
+  error,
 }: {
   options: { value: string; label: string }[];
   current: string;
@@ -367,6 +378,8 @@ export function ComboSelect({
   /** Set on the Assignee seat: the pop offers "Who's available?", which swaps
       the option list for the load view (AssigneeAvailability) until Back. */
   availability?: { client: string | null };
+  /** A refused pick (e.g. the Ready to Assign gate), drawn at the top of the list. */
+  error?: string | null;
 }) {
   const [q, setQ] = useState('');
   const [active, setActive] = useState(0);
@@ -433,6 +446,11 @@ export function ComboSelect({
         onKeyDown={onKeyDown}
       />
       <span className={`combo-pop${showLoad ? ' is-wide' : ''}`} role={showLoad ? undefined : 'listbox'} ref={popRef}>
+        {error && (
+          <span className="combo-err" role="alert">
+            <MessageLines text={error} />
+          </span>
+        )}
         {availability && (
           <button type="button" className="combo-tool" disabled={saving} onClick={() => setShowLoad((v) => !v)}>
             <Icon name={showLoad ? 'arrow-l' : 'user'} size={12} />
