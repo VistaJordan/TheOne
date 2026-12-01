@@ -17,14 +17,26 @@ import { classifyInbound } from './statusMap.js';
 import { resolveTrade } from './tradeMap.js';
 import { planFolder, stateAbbr } from './sharepointPath.js';
 import { raiseAcceptanceTasks, settleAcceptanceFromClient } from '../../../services/approvals.js';
-import { adoptClientsFromRecords } from '../../../services/dataRules.js';
+import { adoptClientsFromRecords, clientRecordNames } from '../../../services/dataRules.js';
+import {
+  ECOTRAK_COMP,
+  bagBlank,
+  ecotrakCustomerName,
+  ecotrakDescription,
+  ecotrakFillWhenEmpty,
+  ecotrakInstant,
+  ecotrakStore,
+  ecotrakWallTime,
+  resolveEcotrakClient,
+} from './ecotrakFields.js';
 import { integrationOnNow, integrationOnSince, requireIntegration } from '../../../services/integrations.js';
 import { logTaskChanges, type TaskChange } from '../../../services/woAudit.js';
 import { K_NTE } from '../../../services/money.js';
 import { ecotrakSyncActorId } from '../../../services/serviceActors.js';
 import { syncEcotrakNotes } from '../../../services/ecotrakNotes.js';
 
-export const MAP_VERSION = '2026-09-01.1';
+export { ecotrakInstant };
+export const MAP_VERSION = '2026-12-01.1';
 
 /**
  * Ecotrak status -> the internal status NAME on the seeded pipeline.
@@ -97,6 +109,9 @@ export interface IngestResult {
   /** 2026-12-01 · accepted on Ecotrak before the switch last went on (or
    *  while it was off): not brought in. */
   beforeOn: number;
+  /** 2026-12-01 · work orders already here and not assigned whose empty
+   *  fields (Trade, Comp, Due Date, account team…) were filled. */
+  backfilled: number;
   /** Incoming items closed because Ecotrak says accepted / rejected. */
   accepted: number;
   declined: number;
@@ -133,17 +148,6 @@ export function ecotrakAcceptance(status: string | null | undefined): 'waiting' 
  */
 export function ecotrakBringsIn(status: string | null | undefined): boolean {
   return ecotrakAcceptance(status) === 'accepted';
-}
-
-/** Ecotrak's "2026-12-01 14:03:22" as an instant. A stamp with no zone is
- *  read as UTC: every US wall clock is behind UTC, so a wrong guess can only
- *  make a work order look OLDER, never newer than the switch. */
-export function ecotrakInstant(raw: string | null | undefined): Date | null {
-  const t = (raw ?? '').trim();
-  if (!t) return null;
-  const iso = t.replace(' ', 'T');
-  const d = new Date(/(Z|[+-]\d{2}:?\d{2})$/i.test(iso) ? iso : `${iso}Z`);
-  return Number.isNaN(d.getTime()) ? null : d;
 }
 
 /**
@@ -261,6 +265,7 @@ export async function ingestEcotrak(opts: { sinceDays?: number; trigger?: Ingest
 
     await processOrders(client, conn, orders, res);
     await backfillNotes(client, conn, res);
+    await backfillFields(client, conn, res);
   } catch (e) {
     // Never the response body: an auth error can echo the request back.
     res.errors.push((e as Error).message);
@@ -273,6 +278,7 @@ export async function ingestEcotrak(opts: { sinceDays?: number; trigger?: Ingest
       res.declined > 0 && `${res.declined} rejected on Ecotrak`,
       res.updated + res.skippedHumanMoved > 0 && `${res.updated + res.skippedHumanMoved} updated`,
       res.unchanged > 0 && `${res.unchanged} unchanged`,
+      res.backfilled > 0 && `${res.backfilled} unassigned work order${res.backfilled === 1 ? '' : 's'} had empty fields filled`,
       res.notAccepted > 0 && `${res.notAccepted} not accepted on Ecotrak yet, left there`,
       res.beforeOn > 0 && `${res.beforeOn} accepted before the switch was turned on, not added`,
       res.unmappedStatus.length > 0 && `held back, unknown status: ${res.unmappedStatus.join(', ')}`,
@@ -319,6 +325,7 @@ async function processOrders(
   conn: ConnectionRow,
   orders: EcotrakWorkOrder[],
   res: IngestResult,
+  force = false,
 ): Promise<void> {
   // Resolve status ids once — the pipeline is small and static.
   const statusRows = await query<{ id: string; name: string; status_group: string }>(
@@ -338,7 +345,7 @@ async function processOrders(
   for (const wo of orders) {
     try {
       await withTransaction(async (tx) => {
-        await upsertOne(tx, conn, wo, statusByName, res, createdIds, actorId, settle, onSince);
+        await upsertOne(tx, conn, wo, statusByName, res, createdIds, actorId, settle, onSince, force);
       });
     } catch (e) {
       res.errors.push(`WO ${wo.id}: ${(e as Error).message}`);
@@ -412,6 +419,92 @@ async function backfillNotes(client: EcotrakClient, conn: ConnectionRow, res: In
   }
 }
 
+/** Unassigned work orders caught up per run: each is one GET. */
+const FIELDS_BACKFILL_PER_RUN = 20;
+
+/**
+ * 2026-12-01 (Elise) · the Ecotrak work orders already in OBI and not yet
+ * assigned to a dispatcher get the fields the sync did not use to fill
+ * (Trade, Comp, Due Date, the account team, the Store name, the description):
+ * each is read again from Ecotrak and run through the ordinary refresh, which
+ * fills only what is empty. An empty Comp is the mark of one not done yet —
+ * the refresh always fills it — so the pass ends by itself.
+ */
+async function backfillFields(client: EcotrakClient, conn: ConnectionRow, res: IngestResult): Promise<void> {
+  const r = await query<{ task_id: string; external_id: string }>(
+    `SELECT l.task_id::text AS task_id, l.external_id
+       FROM cmms_wo_link l JOIN task t ON t.id = l.task_id
+      WHERE l.connection_id = $1 AND t.deleted_at IS NULL
+        AND t.status_group IN ('open', 'active', 'pending')
+        AND btrim(COALESCE(t.fields->>'Assignee', '')) = ''
+        AND btrim(COALESCE(t.fields->>'21. Comp', '')) = ''
+      ORDER BY l.last_seen_at ASC NULLS FIRST
+      LIMIT $2`,
+    [conn.id, FIELDS_BACKFILL_PER_RUN],
+  );
+  if (r.rows.length === 0) return;
+  const orders: EcotrakWorkOrder[] = [];
+  for (const row of r.rows) {
+    try {
+      const wo = await client.fetchWorkOrder(row.external_id);
+      if (wo) orders.push(wo);
+      else await fillCompOnly(row.task_id);
+    } catch (e) {
+      res.errors.push(`fields for WO ${row.external_id}: ${(e as Error).message}`);
+    }
+  }
+  const before = res.updated + res.skippedHumanMoved;
+  await processOrders(client, conn, orders, res, true);
+  res.backfilled += res.updated + res.skippedHumanMoved - before;
+}
+
+/** A work order Ecotrak no longer answers for: the Comp alone, so the
+ *  backfill does not ask for it again on every run. */
+async function fillCompOnly(taskId: string): Promise<void> {
+  const actorId = await ecotrakSyncActorId();
+  await withTransaction(async (tx) => {
+    const cur = await tx.query<{ comp: string | null }>(
+      `SELECT fields->>'21. Comp' AS comp FROM task WHERE id = $1 FOR NO KEY UPDATE`,
+      [taskId],
+    );
+    if (!cur.rows[0] || !bagBlank(cur.rows[0].comp)) return;
+    await tx.query(
+      `UPDATE task SET fields = COALESCE(fields, '{}'::jsonb) || jsonb_build_object('21. Comp', $2::text),
+              billing_entity = COALESCE(NULLIF(btrim(billing_entity), ''), $2::text)
+        WHERE id = $1`,
+      [taskId, ECOTRAK_COMP],
+    );
+    await logTaskChanges(tx, actorId, taskId, [{ field: 'fields.21. Comp', before: null, after: ECOTRAK_COMP }], 'ecotrak');
+  });
+}
+
+/** The fill-when-empty values, each checked the way the field editor checks
+ *  it: one that does not fit (a trade the list lacks) is left out. */
+async function checkedFill(fill: Record<string, unknown>): Promise<Record<string, unknown>> {
+  // Dynamic: the field service imports the automations engine.
+  const { validateBagValues } = await import('../../../services/woFieldValues.js');
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(fill)) {
+    try {
+      Object.assign(out, await validateBagValues({ [k]: v }));
+    } catch {
+      // left out; a person fills it
+    }
+  }
+  return out;
+}
+
+/** AM, TL, ATL (and whatever else the client's account team gives) for the
+ *  bag's Client + Comp, into the seats that are empty. Never throws. */
+async function fillTeam(bag: Record<string, unknown>): Promise<void> {
+  try {
+    const { fillFromClientTeam } = await import('../../../services/clientTeams.js');
+    await fillFromClientTeam(bag);
+  } catch {
+    // the team is a convenience: the work order comes in without it
+  }
+}
+
 /**
  * 0114 · the webhook's path: read the named work orders back from Ecotrak
  * (never trusting the delivery's own copy) and run them through the same
@@ -456,7 +549,7 @@ export async function refreshEcotrakWorkOrders(externalIds: string[]): Promise<{
 
 function emptyResult(): IngestResult {
   return {
-    fetched: 0, created: 0, updated: 0, skippedHumanMoved: 0, unchanged: 0, notAccepted: 0, beforeOn: 0, accepted: 0, declined: 0,
+    fetched: 0, created: 0, updated: 0, skippedHumanMoved: 0, unchanged: 0, notAccepted: 0, beforeOn: 0, backfilled: 0, accepted: 0, declined: 0,
     notesAdded: 0, notesUpdated: 0,
     unmappedStatus: [], unmappedTrade: [], errors: [], note: '',
   };
@@ -501,6 +594,7 @@ async function upsertOne(
   actorId: string,
   settle: Settle,
   onSince: Date | null,
+  force = false,
 ): Promise<void> {
   const externalId = String(wo.id);
   const hash = fingerprint(wo);
@@ -529,7 +623,7 @@ async function upsertOne(
   // sync's alone, so the next look puts Ecotrak's figure back.
   const prior = existing.rows[0];
   const nteAligned = !prior || prior.ecotrak_nte === null || same(prior.our_nte, prior.ecotrak_nte, true);
-  if (prior?.last_payload_hash === hash && nteAligned) {
+  if (prior?.last_payload_hash === hash && nteAligned && !force) {
     res.unchanged++;
     return;
   }
@@ -571,13 +665,16 @@ async function upsertOne(
     }
   }
 
-  // 1. Land the raw payload FIRST, verbatim and immutable.
-  await tx.query(
-    `INSERT INTO cmms_event_raw
-       (connection_id, external_id, source, payload, external_status, external_updated_at, map_version)
-     VALUES ($1, $2, 'poll', $3::jsonb, $4, $5, $6)`,
-    [conn.id, externalId, JSON.stringify(wo), wo.status ?? null, wo.date_updated ?? null, MAP_VERSION],
-  );
+  // 1. Land the raw payload FIRST, verbatim and immutable (a forced re-read
+  //    of a payload already landed adds no second copy).
+  if (prior?.last_payload_hash !== hash) {
+    await tx.query(
+      `INSERT INTO cmms_event_raw
+         (connection_id, external_id, source, payload, external_status, external_updated_at, map_version)
+       VALUES ($1, $2, 'poll', $3::jsonb, $4, $5, $6)`,
+      [conn.id, externalId, JSON.stringify(wo), wo.status ?? null, wo.date_updated ?? null, MAP_VERSION],
+    );
+  }
 
   // 2. Map. An unknown status is PARKED, never default-mapped.
   const rule = classifyInbound(wo.status);
@@ -608,7 +705,9 @@ async function upsertOne(
     'Client Portal Type': 'Ecotrak',
     'Ecotrak ID': externalId,
     'Ecotrak Status': wo.status,
-    'Store': wo.location?.store_number ?? null,
+    // 2026-12-01 · the location's NAME ("Wendy's Franklin 8752"), as the old
+    // automation wrote it; the store number only when there is no name.
+    'Store': ecotrakStore(wo),
     'Asset': wo.asset_type_name ?? null,
     'Category': wo.category_type ?? null,
     'Requested By': wo.requested_by ?? null,
@@ -631,21 +730,33 @@ async function upsertOne(
   };
   for (const [k, v] of Object.entries(place)) if (v) fields[k] = v;
 
+  // 2026-12-01 · the client under OUR record's name (aliases included), and
+  // the WO Description as Problem / Type / Asset. Both are Ecotrak's own, like
+  // the keys above; a blank there never empties ours.
+  const customer = ecotrakCustomerName(wo);
+  const client = resolveEcotrakClient(customer, await clientRecordNames()) ?? customer;
+  const woDescription = ecotrakDescription(wo);
+  if (client) fields['Client'] = client;
+  if (woDescription) fields['35. WO Description'] = woDescription;
+  // …and what is filled only while EMPTY: Trade, Comp, Received on, Due Date.
+  const fill = await checkedFill(ecotrakFillWhenEmpty(wo, tradeRule?.general ?? null));
+  const receivedDay = ecotrakWallTime(wo.date_created)?.slice(0, 10) ?? (wo.date_created ? wo.date_created.slice(0, 10) : null);
+
   // 0119 · Ecotrak's NTE (the raised one when there is one). It goes into the
   // Client NTE FIELD, which `task.nte` mirrors — never the column alone.
   const ecoNte = num(wo.raised_not_to_exceed ?? wo.not_to_exceed);
 
   const common = [
     titleOf(wo),
-    wo.description ?? null,
+    woDescription ?? wo.description ?? null,
     status.id,
     status.status_group,
-    wo.customer?.customer_name ?? null,
+    client,
     tradeRule?.general ?? null,
     wo.location?.city ?? null,
     stateAbbr(wo.location?.state) ?? wo.location?.state ?? null,
     ecoNte,
-    wo.date_created ? wo.date_created.slice(0, 10) : null,
+    receivedDay,
     JSON.stringify(fields),
     mapPriority(wo.priority_type),
   ];
@@ -654,15 +765,19 @@ async function upsertOne(
     // 3a. Create. wo_number is namespaced so an Ecotrak import can never
     //     collide with a ClickUp-seeded WO-#####.
     // 0119 · the new work order's Client NTE field holds Ecotrak's NTE too.
-    if (ecoNte !== null) common[10] = JSON.stringify({ ...fields, [K_NTE]: ecoNte });
+    // 2026-12-01 · with Trade, Comp, the dates and the client's account team.
+    const newBag: Record<string, unknown> = { ...fields, ...fill };
+    if (ecoNte !== null) newBag[K_NTE] = ecoNte;
+    await fillTeam(newBag);
+    common[10] = JSON.stringify(newBag);
     const created = await tx.query<{ id: string }>(
       `INSERT INTO task
          (wo_number, ext_name, title, description, status_id, status_group,
           client, trade, city, state, nte, date_received, fields, priority,
-          site_id, asset_id)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13::jsonb, $14, $15, $16)
+          site_id, asset_id, billing_entity)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13::jsonb, $14, $15, $16, $17)
        RETURNING id`,
-      [`ECO-${externalId}`, externalId, ...common, siteId, assetId],
+      [`ECO-${externalId}`, externalId, ...common, siteId, assetId, typeof newBag['21. Comp'] === 'string' ? newBag['21. Comp'] : null],
     );
     const taskId = created.rows[0].id;
 
@@ -712,6 +827,22 @@ async function upsertOne(
   );
   const before = nowRow.rows[0];
 
+  // 2026-12-01 · while nobody is assigned, the empty Trade, Comp, dates and
+  // account-team seats are filled; once a dispatcher has it, only Ecotrak's
+  // own keys follow. A Trade a person set is what the column mirrors.
+  const bag0: Record<string, unknown> = before?.fields ?? {};
+  const extra: Record<string, unknown> = {};
+  if (bagBlank(bag0['Assignee'])) {
+    for (const [k, v] of Object.entries(fill)) if (bagBlank(bag0[k])) extra[k] = v;
+    const merged: Record<string, unknown> = { ...bag0, ...fields, ...extra };
+    const asWas = { ...merged };
+    await fillTeam(merged);
+    for (const [k, v] of Object.entries(merged)) if (asWas[k] !== v) extra[k] = v;
+  }
+  const patch: Record<string, unknown> = { ...fields, ...extra };
+  const patchJson = JSON.stringify(patch);
+  const trade = bagBlank(bag0['Trade']) ? ((extra['Trade'] as string | undefined) ?? common[5]) : String(bag0['Trade']);
+
   // Shadow-mode guard: if the external status has not changed since we last saw
   // it, a human may have moved the WO on our side and a stale poll must not
   // drag it back. Descriptive fields still refresh; only status is withheld.
@@ -731,8 +862,8 @@ async function upsertOne(
               fields=${mergedFields('$9')},
               priority=$10, site_id=$11, asset_id=$12
          WHERE id=$1`,
-      [taskId, common[0], common[1], common[4], common[5], common[6],
-       common[7], common[9], common[10], common[11], siteId, assetId],
+      [taskId, common[0], common[1], common[4], trade, common[6],
+       common[7], common[9], patchJson, common[11], siteId, assetId],
     );
     res.skippedHumanMoved++;
   } else {
@@ -742,8 +873,8 @@ async function upsertOne(
               fields=${mergedFields('$11')},
               priority=$12, site_id=$13, asset_id=$14
          WHERE id=$1`,
-      [taskId, common[0], common[1], common[2], common[3], common[4], common[5],
-       common[6], common[7], common[9], common[10], common[11], siteId, assetId],
+      [taskId, common[0], common[1], common[2], common[3], common[4], trade,
+       common[6], common[7], common[9], patchJson, common[11], siteId, assetId],
     );
     res.updated++;
     // Ecotrak's status moved: if that answers the acceptance, the
@@ -751,6 +882,13 @@ async function upsertOne(
     const answer = ecotrakAcceptance(wo.status);
     if (answer === 'accepted') settle.accepted.push(taskId);
     else if (answer === 'declined') settle.rejected.push(taskId);
+  }
+
+  if (typeof extra['21. Comp'] === 'string') {
+    await tx.query(
+      `UPDATE task SET billing_entity = $2 WHERE id = $1 AND btrim(COALESCE(billing_entity, '')) = ''`,
+      [taskId, extra['21. Comp']],
+    );
   }
 
   // 0079 · every change Ecotrak made is an audit row, signed "Ecotrak sync"
@@ -762,7 +900,9 @@ async function upsertOne(
       if (!same(b, a, numeric)) changes.push({ field, before: b ?? null, after: a ?? null });
     };
     col('title', before.title, common[0]);
-    col('description', before.description, common[1]);
+    // description, client and (when filled) trade are logged as their FIELD
+    // below — the column is the field's mirror.
+    if (!('35. WO Description' in patch)) col('description', before.description, common[1]);
     if (!externalUnchanged && before.status_id !== status.id) {
       changes.push({
         field: 'status_id',
@@ -770,8 +910,8 @@ async function upsertOne(
         after: { status_id: status.id, status_name: status.name, ecotrak_status: wo.status },
       });
     }
-    col('client', before.client, common[4]);
-    col('trade', before.trade, common[5]);
+    if (!('Client' in patch)) col('client', before.client, common[4]);
+    if (!('Trade' in patch)) col('trade', before.trade, trade);
     col('city', before.city, common[6]);
     col('state', before.state, common[7]);
     col('date_received', before.date_received, common[9]);
@@ -779,7 +919,7 @@ async function upsertOne(
     col('site_id', before.site_id, siteId);
     col('asset_id', before.asset_id, assetId);
     const bagBefore = before.fields ?? {};
-    for (const [k, v] of Object.entries(fields)) {
+    for (const [k, v] of Object.entries(patch)) {
       if (k === 'Date Created' && bagBefore[k] != null) continue; // kept, never overwritten
       col(`fields.${k}`, bagBefore[k], v);
     }

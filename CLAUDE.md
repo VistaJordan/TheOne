@@ -2048,6 +2048,26 @@ otherwise `IngestResult.beforeOn`. No `on_since` = nothing is brought in.
 A work order already linked is refreshed whatever its status, and
 the paragraph below still settles acceptance tasks raised before this rule.
 
+**What Ecotrak fills** (Elise, 2026-12-01, no migration; `ecotrak/ecotrakFields.ts`
+pure, `tests/ecotrak-fields.test.ts`; mapped from `C:\Ecotrak-Automation`
+`lib/map.js`, the old Ecotrak → ClickUp automation). Ecotrak's own, written on
+create and on every refresh: `Client` (bag + column) under OUR record's name
+(`resolveEcotrakClient`: `ECOTRAK_CLIENT_ALIASES` first, then exact /
+punctuation-free / ClickUp alias; no record = Ecotrak's trimmed name, adopted
+as before), `Store` = the location's NAME (store number only without one),
+`35. WO Description` (+ the description column) = "Problem: / Type: / Asset:".
+Filled only while EMPTY (`ecotrakFillWhenEmpty`, each checked by
+`validateBagValues`; on create always, on a refresh only while `Assignee` is
+blank): `Trade` (the general trade — the sync used to write only the column,
+so the 11.1.1 gate kept asking), `21. Comp` = SFM (+ `billing_entity`),
+`Date-Time Received` and `Due Date` = `current_eta` (Chicago wall time; left
+out when before the received day), then AM / TL / ATL through
+`fillFromClientTeam`. A Trade a person set is what the trade column mirrors.
+`backfillFields` (each ingest run, 20 GETs): linked, live-group, unassigned
+work orders whose Comp is empty are read again and run through the refresh
+with `force` (an empty Comp is the mark; `fillCompOnly` when Ecotrak no longer
+answers). Still not dispatched to the automations.
+
 Acceptance follows Ecotrak (Elise, 2026-10-13, no migration):
 `ecotrakAcceptance(status)` in ingest says waiting (PENDING_SP_ACCEPTANCE /
 UNASSIGNED / REASSIGN), declined (REJECTED / CANCELLED) or accepted
