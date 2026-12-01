@@ -262,7 +262,7 @@ export function BrdDoc({ content, snap }: { content: DocsContent; snap: DocsSnap
                 {r.description && <p>{r.description}</p>}
                 <p className="doc-meta">
                   <span>
-                    <b>Work orders seen</b> {r.wo_scope === 'everything' ? 'Everything' : 'Only theirs'}
+                    <b>Work orders seen</b> {r.wo_scope === 'everything' ? 'Everything' : r.wo_scope === 'by_entity' ? 'By entity' : 'Only theirs'}
                   </span>
                   <span>
                     <b>Status changes</b> {r.status_mode === 'direct' ? 'Change directly' : r.status_mode === 'request' ? 'Must request' : 'Not allowed'}

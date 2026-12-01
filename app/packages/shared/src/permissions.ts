@@ -466,13 +466,24 @@ export function woScopeEntityPermKey(entity: string): string {
   return `${WO_SCOPE_ENTITY_ROOT}/${encodeURIComponent(entity)}`;
 }
 
+/** Elise, 2026-12-01 · a third answer, "By entity": the work orders of the
+    billing entities ticked underneath, and not the ones they are on elsewhere.
+    Stored as `approve` on the same path (view false) so the role editor, the
+    per-person Adjust, the audit diff and inheritance need nothing new; unset
+    `approve` inherits `work_orders` approve, which no role holds. */
 export const WO_SCOPE_CHOICES: NonNullable<PermNode['choices']> = [
-  { code: 'all', label: 'Everything', hint: 'Every work order', grant: { view: true } },
+  { code: 'all', label: 'Everything', hint: 'Every work order', grant: { view: true, approve: false } },
   {
     code: 'assigned',
     label: 'Only theirs',
     hint: 'Work orders they are on (Assignee, TL, ATL, AM or any other people field), plus every billing entity ticked underneath',
-    grant: { view: false },
+    grant: { view: false, approve: false },
+  },
+  {
+    code: 'entity',
+    label: 'By entity',
+    hint: 'Only the work orders of the billing entities ticked underneath (not the ones they are on elsewhere)',
+    grant: { view: false, approve: true },
   },
 ];
 
@@ -481,12 +492,14 @@ export interface WoScope {
   all: boolean;
   /** Billing entities (Comp) whose work orders they see in full, when not `all`. */
   entities: string[];
+  /** The work orders they are on count too ("Only theirs"); false = "By entity". */
+  own: boolean;
 }
 
 /** The row scope a permission set resolves to — the API filters by it and
     the web says so on the list. Super admins see everything. */
 export function resolveWoScope(set: PermissionSet | null | undefined, superAdmin = false): WoScope {
-  if (superAdmin || permAllows(set, WO_SCOPE_PERM_KEY, 'view')) return { all: true, entities: [] };
+  if (superAdmin || permAllows(set, WO_SCOPE_PERM_KEY, 'view')) return { all: true, entities: [], own: true };
   const prefix = `${WO_SCOPE_ENTITY_ROOT}/`;
   const keys = new Set<string>();
   for (const map of [set?.role ?? {}, set?.overrides ?? {}]) {
@@ -496,7 +509,7 @@ export function resolveWoScope(set: PermissionSet | null | undefined, superAdmin
   for (const k of keys) {
     if (permAllows(set, k, 'view')) entities.push(decodeURIComponent(k.slice(prefix.length)));
   }
-  return { all: false, entities: entities.sort() };
+  return { all: false, entities: entities.sort(), own: !permAllows(set, WO_SCOPE_PERM_KEY, 'approve') };
 }
 
 // ── Which dashboards a role opens, and what each one counts (0050) ───────────
@@ -687,8 +700,8 @@ export function buildPermissionTree(
         {
           key: WO_SCOPE_PERM_KEY,
           label: 'Which work orders',
-          actions: ['view'],
-          note: 'Everything, or only the ones assigned to them. Tick a billing entity below to let them see all of its work orders too. The clients assigned to a person in Admin › Users count as theirs as well.',
+          actions: ['view', 'approve'],
+          note: 'Everything; only the ones they are on; or by entity — only the billing entities ticked below. With Only theirs, a ticked entity is added to theirs. The clients assigned to a person in Admin › Users count as theirs as well.',
           choices: WO_SCOPE_CHOICES,
           children: (opts.entities ?? []).map((e) => ({
             key: woScopeEntityPermKey(e),

@@ -263,7 +263,7 @@ export function describeAbilities(user: AbilityBearer, acting: AbilityBearer): s
     if (n.key === WO_SCOPE_PERM_KEY) {
       const scope = resolveWoScope(b.perms, b.isSuperAdmin);
       lines.push(
-        `  Which work orders they see: ${scope.all ? 'all of them' : `only the ones assigned to them${scope.entities.length ? `, plus everything billed by ${scope.entities.join(', ')}` : ''}`}`,
+        `  Which work orders they see: ${scope.all ? 'all of them' : !scope.own ? `only the ones billed by ${scope.entities.join(', ') || 'no entity yet'}` : `only the ones assigned to them${scope.entities.length ? `, plus everything billed by ${scope.entities.join(', ')}` : ''}`}`,
       );
       return;
     }

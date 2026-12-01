@@ -10,7 +10,7 @@ const src = readFileSync(join(__dirname, '..', 'apps/api/src/services/woScope.ts
 
 describe('Only theirs reads every people seat', () => {
   it('the scope predicate is assignedToSql, not an Assignee-only test', () => {
-    expect(src).toContain('const parts = [assignedToSql(p.add(actor.name), alias)];');
+    expect(src).toContain('const parts = scope.own ? [assignedToSql(p.add(actor.name), alias)] : [];');
     expect(src).not.toContain('AS asg(n)');
   });
 

@@ -159,7 +159,7 @@ export function WorkOrdersPage() {
   // 2026-11-17 · on call with After hours on, the API returns every work order.
   const afterHours = useAfterHours();
   const scope = useMemo(
-    () => (afterHours ? { all: true, entities: [] as string[] } : resolveWoScope(actingAs?.perms, actingAs?.is_super_admin)),
+    () => (afterHours ? { all: true, entities: [] as string[], own: true } : resolveWoScope(actingAs?.perms, actingAs?.is_super_admin)),
     [actingAs, afterHours],
   );
   // 0072 · the entities ticked on the role plus the clients assigned to the
@@ -467,7 +467,9 @@ export function WorkOrdersPage() {
                   }
                 >
                   <Icon name="user" size={12} />
-                  {scopeExtras.length > 0 ? `Yours + ${scopeExtras.join(', ')}` : 'Yours only'}
+                  {!scope.own
+                    ? scopeExtras.length > 0 ? `${scopeExtras.join(', ')} only` : 'No entity ticked'
+                    : scopeExtras.length > 0 ? `Yours + ${scopeExtras.join(', ')}` : 'Yours only'}
                 </span>
               )}
               {/* UAT T4: a Margin % sort over too many rows used the quick
