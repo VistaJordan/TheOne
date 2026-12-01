@@ -74,8 +74,8 @@ const QUICK_FILTERS: { key: string; label: string; managersOnly?: boolean }[] = 
   { key: 'fields.AM', label: 'AM', managersOnly: true },
 ];
 
-// Pagination is the footer bar (ListPagination); PAGE_SIZES[0] = 25 is the
-// default page. Grouping groups the PAGE it loaded — "act on everything that
+// Pagination is the footer bar (ListPagination); 200 rows is the default page
+// (Elise, 2026-12-01; the other lists keep 25). Grouping groups the PAGE it loaded — "act on everything that
 // matches" is still a separate, explicit request (`/work-orders/ids`).
 
 /** The pinned view (user_pref, so it follows the account across machines):
@@ -270,7 +270,7 @@ export function WorkOrdersPage() {
   };
 
   // ── Pagination ─────────────────────────────────────────────────────────────
-  const [pageSize, setPageSize] = useState(PAGE_SIZES[0]);
+  const [pageSize, setPageSize] = useState(PAGE_SIZES[PAGE_SIZES.length - 1]);
   const [offset, setOffset] = useState(0);
 
   const woQuery = useQuery({
