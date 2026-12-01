@@ -28,7 +28,7 @@ describe('From client files land approved', () => {
   it('the Drive tab has a From client button that uploads as kind client', () => {
     const card = read('apps/web/src/components/wo/PhotosCard.tsx');
     expect(card).toContain("onChange={(e) => void sendFiles(e.target.files, 'client')}");
-    expect(card).toContain('From client\n');
+    expect(card).toMatch(/From client\r?\n/);
   });
 });
 
