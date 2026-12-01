@@ -5,6 +5,10 @@
 //   npx tsx scripts/clickup-fill-once.mts --prod          dry run, PRODUCTION
 //   npx tsx scripts/clickup-fill-once.mts --prod --yes    fill PRODUCTION
 //   … --limit 20                                          the first 20 work orders only
+//   … --only City,State                                   those fields only: nothing else
+//                                                         (no custom id; the SharePoint / PPR link
+//                                                         only when named: 28. Sharepoint Link,
+//                                                         26. PPR Link; WO Description = 35. WO Description)
 //
 // 1. Every task of the ClickUp space is read, 100 a call (READ ONLY against
 //    ClickUp: GET /team/{id}/task, the copy-of-the-space call).
@@ -32,6 +36,9 @@ const prod = argv.includes('--prod');
 const write = argv.includes('--yes');
 const limitAt = argv.indexOf('--limit');
 const limit = limitAt >= 0 ? Number(argv[limitAt + 1]) : Infinity;
+const onlyAt = argv.indexOf('--only');
+const only = onlyAt >= 0 ? new Set(String(argv[onlyAt + 1] ?? '').split(',').map((k) => k.trim()).filter(Boolean)) : null;
+if (only && only.size === 0) throw new Error('--only needs field keys, e.g. --only City,State');
 
 function parseEnvFile(text: string): Record<string, string> {
   const out: Record<string, string> = {};
@@ -155,7 +162,17 @@ for (const w of wos) {
 console.log(`OBI: ${wos.length} work orders · ${pairs.length} matched to a ClickUp task · ${unmatched} with none.`);
 
 // ── 3. Fill ─────────────────────────────────────────────────────────────────
-const map = await fillMap(pairs[0]?.task ?? { id: '' }, cfg);
+const fullMap = await fillMap(pairs[0]?.task ?? { id: '' }, cfg);
+// --only: the map keeps just those fields, so nothing else can be written.
+const EXTRA_KEYS = new Set(['28. Sharepoint Link', '26. PPR Link']);
+const map = only
+  ? fullMap.filter((m) => only.has(m.source.replace(/^fields\./, '')) || (m.source === 'description' && only.has('35. WO Description')))
+  : fullMap;
+const wantsExtra = (k: string) => !only || only.has(k);
+if (only) {
+  console.log(`Only: ${[...only].join(', ')} — mapped to ClickUp: ${map.map((m) => `${m.source} → ${m.label}`).join('; ') || 'none'}`);
+  if (map.length === 0 && ![...only].some((k) => EXTRA_KEYS.has(k))) throw new Error('none of the --only fields is mapped to ClickUp — stopping');
+}
 const actor = write ? await serviceActorId('ClickUp sync', 'CU') : '00000000-0000-0000-0000-000000000000';
 const perField = new Map<string, number>();
 const report: string[] = ['wo_number,matched_by,filled,not_taken'];
@@ -165,16 +182,16 @@ const started = Date.now();
 for (const { wo, task, how } of pairs.slice(0, limit)) {
   n++;
   const extras: { jsonKey: string; label: string; raw: unknown }[] = [];
-  const sp = (task.custom_fields ?? []).find((f: any) => isClickUpSharePointField(f.name));
+  const sp = wantsExtra(SHAREPOINT_LINK_FIELD_KEY) ? (task.custom_fields ?? []).find((f: any) => isClickUpSharePointField(f.name)) : undefined;
   if (sp) extras.push({ jsonKey: SHAREPOINT_LINK_FIELD_KEY, label: 'SharePoint Link', raw: clickUpLinkValue(sp.value) });
   const custom = task.custom_id?.trim() || null;
-  if (custom && wo.clickup_task_id === task.id && !wo.clickup_custom_id && write) {
+  if (!only && custom && wo.clickup_task_id === task.id && !wo.clickup_custom_id && write) {
     await query(`UPDATE clickup_link SET clickup_custom_id = $2 WHERE task_id = $1 AND clickup_custom_id IS NULL`, [wo.id, custom]);
   }
-  if (custom && !(wo.clickup_task_id === task.id) && !(await pprLinkFor(wo.id))) {
+  if (wantsExtra('26. PPR Link') && custom && !(wo.clickup_task_id === task.id) && !(await pprLinkFor(wo.id))) {
     extras.push({ jsonKey: '26. PPR Link', label: 'PPR Link', raw: pprLink(custom) });
   }
-  const out = await fillEmptyFromClickUp(wo.id, task, actor, map, { dryRun: !write, extras });
+  const out = await fillEmptyFromClickUp(wo.id, task, actor, map, { dryRun: !write, extras, fieldOnly: Boolean(only) });
   if (out.filled.length) touched++;
   for (const k of out.filled) perField.set(k, (perField.get(k) ?? 0) + 1);
   if (out.filled.length || out.skipped.length) {
