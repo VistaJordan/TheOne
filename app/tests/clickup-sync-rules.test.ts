@@ -180,3 +180,11 @@ describe('rule 4 · only what people do in OBI after the switch went on', () => 
     expect(svc).toContain("await baselineWorkOrders('all');");
   });
 });
+
+describe('the ClickUp panel', () => {
+  it('does not list what ClickUp refused for a work order that is in the Trash', () => {
+    const fn = svc.slice(svc.indexOf('export async function clickUpOverview'), svc.indexOf('function needToken'));
+    expect(fn).toContain('WHERE l.last_error IS NOT NULL AND t.deleted_at IS NULL');
+    expect(fn).toContain('t.id = clickup_link.task_id AND t.deleted_at IS NULL)) AS failing');
+  });
+});
