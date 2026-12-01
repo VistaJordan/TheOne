@@ -107,7 +107,7 @@ describe('the write (source pins)', () => {
 
   it('fills only what is empty, re-asked under the row lock', () => {
     expect(fill).toMatch(/FOR NO KEY UPDATE/);
-    expect(fill).toMatch(/take = checked\.filter\(\(c\) => isEmptyOn\(row, c\.jsonKey\)\)/);
+    expect(fill).toMatch(/take = checked\.filter\(\(c\) => emptyHere\(row, c\.jsonKey\)\)/);
   });
 
   it("checks each value as the field editor does, and the Ecotrak NTE rule", () => {
@@ -119,6 +119,8 @@ describe('the write (source pins)', () => {
   it("is signed ClickUp sync via 'clickup' and dispatches no automations", () => {
     expect(fill).toMatch(/logTaskChanges\(tx, actor, taskId, log, 'clickup'\)/);
     expect(fill).not.toMatch(/dispatchAutomations/);
+    // 2026-12-01 · Profit is recomputed only when Cost or Total Invoiced was filled.
+    expect(fill).toMatch(/if \(take\.some\(\(c\) => c\.jsonKey === '34\. Cost' \|\| c\.jsonKey === 'Total Invoiced'\)\) applyProfitFormula\(merged\)/);
   });
 
   it('tells the outbound sync the values are already on ClickUp', () => {
@@ -127,7 +129,7 @@ describe('the write (source pins)', () => {
 
   it('runs once, from the script: nothing calls it on a schedule', () => {
     const script = strip(read('scripts/clickup-fill-once.mts'));
-    expect(script).toMatch(/fillEmptyFromClickUp\(wo\.id, task, actor, map, \{ dryRun: !write, extras \}\)/);
+    expect(script).toMatch(/fillEmptyFromClickUp\(wo\.id, task, actor, map, \{ dryRun: !write, extras, fieldOnly: Boolean\(only\) \}\)/);
     expect(inbound).not.toMatch(/fillEmptyFromClickUp/);
     for (const f of ['apps/api/src/routes/webhooks.ts', 'apps/api/src/index.ts', 'apps/api/src/services/clickup.ts']) {
       expect(strip(read(f))).not.toMatch(/clickupFill/);
