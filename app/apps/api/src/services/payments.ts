@@ -50,6 +50,7 @@
 // 400 can be produced.
 
 import { query, withTransaction } from '../db.js';
+import { lastPaymentMethod, notePaymentTechnician } from './paymentVendors.js';
 import type { Queryable } from '../db.js';
 import type {
   ActivityActor,
@@ -795,22 +796,17 @@ export async function vendorYtd(vendorId: string, billingEntity: string | null):
         AND date_part('year', pr.created_at) = date_part('year', now())`,
     [vendorId, billingEntity],
   );
-  // Elise, 2026-11-03: the form opens on the method this technician was last paid by.
-  const last = await query<{ method: PaymentMethod }>(
-    `SELECT pr.method FROM payment_request pr
-      WHERE pr.vendor_id = $1 AND pr.deleted_at IS NULL AND pr.status <> 'rejected'
-        AND pr.recipient_name IS NULL
-      ORDER BY pr.created_at DESC, pr.id DESC
-      LIMIT 1`,
-    [vendorId],
-  );
+  // Elise, 2026-11-03: the form opens on the method this technician was last
+  // paid by. 0179: that is the technician's own record now (loaded from the
+  // payment team's list, moved by every request and ClickUp payment since).
+  const lastMethod = await lastPaymentMethod(vendorId);
   return {
     vendor_id: vendorId,
     year: new Date().getUTCFullYear(),
     billing_entity: billingEntity,
     total: round2(Number(res.rows[0]?.total ?? 0)),
     w9_threshold: W9_THRESHOLD,
-    last_method: last.rows[0]?.method ?? null,
+    last_method: lastMethod,
   };
 }
 
@@ -1261,6 +1257,9 @@ export async function createPaymentRequest(
     );
     createdId = ins.rows[0].id;
     if (vendorId) await recomputeNeedsW9(tx, vendorId);
+    // 0179: the technician's last method is this one (unless the money goes
+    // to someone else's account), and the requester is one of their dispatchers.
+    if (vendorId) await notePaymentTechnician(tx, vendorId, input.recipient_name?.trim() ? null : input.method, actor);
 
     const row = await tx.query<PaymentRow>(`${SELECT_SQL} WHERE pr.id = $1`, [createdId]);
     const full = mapPayment(row.rows[0], { fullAddress: true });
@@ -1373,6 +1372,10 @@ export async function updatePaymentRequest(
       if (!kept.rows[0]) throw conflict('This payment request was processed while you were editing it — reload it', { code: 'PAYMENT_MOVED' });
     }
     if (row.vendor_id) await recomputeNeedsW9(tx, row.vendor_id);
+    // 0179: a request edited to another method moves the technician's last method.
+    if (row.vendor_id && input.method && input.method !== row.method && !row.recipient_name) {
+      await notePaymentTechnician(tx, row.vendor_id, input.method, null);
+    }
     await logPayment(tx, actor.id, row.task_id, 'payment_updated', null, {
       payment_request_id: id,
       fields: Object.keys(fields),
@@ -2022,6 +2025,7 @@ export async function convertPaymentMethod(id: string, method: PaymentMethod, ac
       [id, method],
     );
     if (row.vendor_id) await recomputeNeedsW9(tx, row.vendor_id);
+    if (row.vendor_id && !row.recipient_name) await notePaymentTechnician(tx, row.vendor_id, method, null); // 0179
     await logPayment(tx, actor.id, row.task_id, 'payment_method_changed', { payment_request_id: id, method: row.method, status: row.status }, {
       payment_request_id: id,
       method,

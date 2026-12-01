@@ -4652,6 +4652,36 @@ the work order has its task: the screenshot goes up as a task attachment
 (`uploadTaskAttachment`), then the comment (`postTaskComment`) naming its
 link. Retries back off 1-2-5-15-60 min, six tries; a skipped link skips it.
 
+**Technicians for payment requests** (migration 0179, Elise 2026-12-01;
+`services/paymentVendors.ts`, `paymentVendorsOnlyTheirs` in shared `vendors.ts`,
+`tests/payment-technicians.test.ts`). The payment team's list ("Technicians
+last payment method", 8,847 rows out of Yoda) is loaded into `vendor` by 0179:
+name, phone (`vendor_phone`), `vendor.yoda_tech_id` (unique), and
+`vendor.last_payment_method` / `last_payment_at`. A technician whose phone was
+already on a vendor took that record; the rest are new `kind = 'tech'` rows;
+nothing was deleted. The file's dispatchers are kept BY NAME in
+`vendor_dispatcher_name` (a name with no account yet still counts the day the
+account exists) and, where the name is an account, also in `vendor_dispatcher`
+(source `import`). **Search:** `GET /payment-vendors` narrows a dispatcher (the
+three OM tiers, never a super admin) to technicians linked to them or filed
+under their display name; a WHOLE phone number finds anyone on file, which is
+how another dispatcher's technician is paid. Managers, AP and OP Admin search
+everything. **A request** (`createPaymentRequest` → `notePaymentTechnician`,
+in the payment's transaction) sets the technician's last method to the
+request's (not when the money goes to an alternate recipient) and adds the
+requester to `vendor_dispatcher` (source `payment`); editing a request's
+method, or AP changing it, moves the last method too. `vendorYtd.last_method`
+(the form's default) reads the vendor column. **ClickUp comments:**
+`parsePprComment` now returns the comment's `phone`; for every PPR comment
+read, `recordClickUpTechnician` finds the technician by phone or adds them
+(`vendor_created`, `source: 'clickup_payment'`, signed "ClickUp sync"), moves
+the last method when the comment is the newest payment known, and adds the
+work order's Assignee names as dispatchers. The phone goes on the vendor
+record only: the filed payment still carries neither phone nor bank numbers
+and no `vendor_id`. A newer file is a new migration. The seed's TRUNCATE of
+principal cascades to vendor, so a local re-seed empties the list (0179 is
+safe to run again by hand).
+
 ## Verify
 
 ```

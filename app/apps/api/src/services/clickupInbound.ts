@@ -523,6 +523,18 @@ async function takePayments(taskId: string, cuTaskId: string): Promise<{ outcome
       actor,
     );
     if (r.created) filed++;
+    // 0179: the technician the comment names is on the vendor list (added
+    // when we did not have them), with this method as their last one and the
+    // work order's dispatchers as theirs. Never stops the payment being filed.
+    try {
+      const { recordClickUpTechnician } = await import('./paymentVendors.js');
+      await recordClickUpTechnician(
+        { taskId, recipient: ppr.recipient, phone: ppr.phone, method: ppr.method, postedAt },
+        actor,
+      );
+    } catch (e) {
+      console.warn('[clickup inbound] technician:', e);
+    }
   }
   const detail = [filed ? `${filed} payment(s) filed` : '', unread.length ? `could not read comment(s) ${unread.join(', ')}` : '']
     .filter(Boolean)

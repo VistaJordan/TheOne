@@ -107,7 +107,7 @@ describe('reading a PPR comment', () => {
   // The shape of Ion's comments on WO-48863 / 48857 / 48824 (numbers made up).
   it('reads the recipient, method, purpose and amount', () => {
     const p = parsePprComment(`PPR: Juan Moreno / (408) 555-0100 / ACH / ( Rout: 111000025, Acct: 000123 ) / 371974764-DoorDash-J / $500\n${THANKS}`);
-    expect(p).toEqual({ recipient: 'Juan Moreno', method: 'ach', purpose: 'J', amount: 500, reference: '371974764-DoorDash-J' });
+    expect(p).toEqual({ recipient: 'Juan Moreno', phone: '(408) 555-0100', method: 'ach', purpose: 'J', amount: 500, reference: '371974764-DoorDash-J' });
   });
 
   it('keeps a name as written, and a client WO # with a dash of its own', () => {
@@ -131,9 +131,9 @@ describe('reading a PPR comment', () => {
     expect(pprMethod('Wire')).toBeNull();
   });
 
-  it('never returns the phone or bank numbers', () => {
+  it('never returns the bank numbers (the phone is read for the technician record only, 0179)', () => {
     const p = parsePprComment('PPR: Juan / (408) 555-0100 / ACH / ( Rout: 111000025, Acct: 999888777 ) / 1-X-J / $5');
-    expect(JSON.stringify(p)).not.toMatch(/555-0100|111000025|999888777/);
+    expect(JSON.stringify(p)).not.toMatch(/111000025|999888777/);
   });
 
   it('files nothing it cannot read whole', () => {

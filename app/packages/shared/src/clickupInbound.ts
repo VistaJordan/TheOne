@@ -74,6 +74,10 @@ export const CLICKUP_INBOUND_EVENTS = ['taskUpdated', 'taskCommentPosted'] as co
 export interface PprPayment {
   /** As written (Yoda sometimes cuts a long name short). */
   recipient: string;
+  /** The technician's phone as the comment wrote it (the part after the
+      name), or null. Kept on the technician's record only (0179), never on
+      the payment. */
+  phone: string | null;
   method: PaymentMethod;
   /** J, M, A or D — the letter at the end of the reference. */
   purpose: 'J' | 'M' | 'A' | 'D';
@@ -133,9 +137,13 @@ export function parsePprComment(text: string | null | undefined): PprPayment | n
     if (method) break;
   }
   if (!recipient || !method) return null;
+  // The phone is the part right after the name, when it reads as one.
+  const second = parts.length > 4 ? parts[1] : '';
+  const phone = /^[\d\s()+.-]+$/.test(second) && second.replace(/\D/g, '').length >= 10 ? second : null;
 
   return {
     recipient,
+    phone,
     method,
     purpose: purposeM[1].toUpperCase() as PprPayment['purpose'],
     amount,
