@@ -12,7 +12,6 @@
  * out and the sheet says how many more Ecotrak holds.
  */
 
-import { ATTACHMENT_MAX_BYTES } from '@theone/shared';
 import { query } from '../db.js';
 import type { EcotrakClient, EcotrakDocument, EcotrakWorkOrder } from '../modules/integrations/ecotrak/client.js';
 import { buildEcotrakWoPdf, sniffFileType, type WoPdfImage } from '../modules/integrations/ecotrak/ecotrakPdf.js';
@@ -20,6 +19,13 @@ import { buildEcotrakWoPdf, sniffFileType, type WoPdfImage } from '../modules/in
 /** Pictures drawn on the sheet, and files filed beside it, at most. */
 export const ECOTRAK_PDF_MAX_PHOTOS = 4;
 export const ECOTRAK_MAX_FILES = 8;
+/** The largest Ecotrak file filed (Elise, 2026-12-01: more than the 4 MB a
+ *  browser upload may carry — the server fetches these itself), and the
+ *  largest picture drawn on the sheet, so the sheet stays under that limit. */
+export const ECOTRAK_FILE_MAX_BYTES = 30 * 1024 * 1024;
+export const ECOTRAK_SHEET_PHOTO_MAX_BYTES = 6 * 1024 * 1024;
+/** Time allowed to fetch one file of that size. */
+const DOWNLOAD_TIMEOUT_MS = 25_000;
 
 const CONTENT_TYPE = { jpg: 'image/jpeg', png: 'image/png', pdf: 'application/pdf' } as const;
 
@@ -69,26 +75,27 @@ export async function fileEcotrakDocuments(
   const own: Array<{ doc: EcotrakDocument; bytes: Uint8Array; type: 'jpg' | 'png' | 'pdf' }> = [];
   let unread = Math.max(0, woDocs.length - ECOTRAK_MAX_FILES);
   for (const doc of woDocs.slice(0, ECOTRAK_MAX_FILES)) {
-    const bytes = await client.downloadDocument(doc, ATTACHMENT_MAX_BYTES);
+    const bytes = await client.downloadDocument(doc, ECOTRAK_FILE_MAX_BYTES, DOWNLOAD_TIMEOUT_MS);
     const type = sniffFileType(bytes);
     if (bytes && type) own.push({ doc, bytes, type });
     else unread++;
   }
   const images: WoPdfImage[] = own
-    .filter((f) => f.type !== 'pdf')
+    .filter((f) => f.type !== 'pdf' && f.bytes.byteLength <= ECOTRAK_SHEET_PHOTO_MAX_BYTES)
     .map((f) => ({ bytes: f.bytes, caption: f.doc.description ?? '' }));
   // The asset's photos fill what room the sheet has left.
   for (const doc of assetDocs) {
     if (images.length >= ECOTRAK_PDF_MAX_PHOTOS) break;
     if ((doc.documentType ?? '') !== 'photo') continue;
-    const bytes = await client.downloadDocument(doc, ATTACHMENT_MAX_BYTES);
+    const bytes = await client.downloadDocument(doc, ECOTRAK_SHEET_PHOTO_MAX_BYTES, DOWNLOAD_TIMEOUT_MS);
     const type = sniffFileType(bytes);
     if (bytes && (type === 'jpg' || type === 'png')) {
       images.push({ bytes, caption: doc.description || doc.typeDescription || 'Asset' });
     }
   }
   const drawn = images.slice(0, ECOTRAK_PDF_MAX_PHOTOS);
-  const otherDocCount = unread + (images.length - drawn.length) + own.filter((f) => f.type === 'pdf').length;
+  const ownOnSheet = own.filter((f) => f.type !== 'pdf' && f.bytes.byteLength <= ECOTRAK_SHEET_PHOTO_MAX_BYTES).length;
+  const otherDocCount = unread + (images.length - drawn.length) + (own.length - ownOnSheet);
 
   const sheet = await buildEcotrakWoPdf(wo, drawn, { otherDocCount });
   await addSystemAttachment(taskId, woNumber, {
@@ -99,6 +106,7 @@ export async function fileEcotrakDocuments(
     actorId,
     via: 'ecotrak',
     approved: true,
+    maxBytes: ECOTRAK_FILE_MAX_BYTES,
   });
   let files = 1;
   let n = 0;
@@ -113,6 +121,7 @@ export async function fileEcotrakDocuments(
         actorId,
         via: 'ecotrak',
         approved: true,
+        maxBytes: ECOTRAK_FILE_MAX_BYTES,
       });
       files++;
     } catch {

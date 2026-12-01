@@ -152,6 +152,12 @@ describe('the Ecotrak files on Drive', () => {
     expect(svc.match(/kind: 'client'/g)?.length).toBe(2);
     expect(svc.match(/approved: true/g)?.length).toBe(2);
   });
+  it('take a file up to 30 MB, past the 4 MB a browser upload carries', () => {
+    expect(svc).toContain('export const ECOTRAK_FILE_MAX_BYTES = 30 * 1024 * 1024;');
+    expect(svc.match(/maxBytes: ECOTRAK_FILE_MAX_BYTES/g)?.length).toBe(2);
+    const att = readFileSync(new URL('../apps/api/src/services/attachments.ts', import.meta.url), 'utf8');
+    expect(att).toContain('if (bytes.length > (input.maxBytes ?? ATTACHMENT_MAX_BYTES))');
+  });
   it('only read from Ecotrak, and never send our token to a link that is not Ecotrak’s', () => {
     expect(client).toContain('/api/workorders/${encodeURIComponent(externalId)}/document');
     expect(client).toContain('/api/assets/${encodeURIComponent(assetId)}/attachments');

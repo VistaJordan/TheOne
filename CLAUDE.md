@@ -2077,7 +2077,9 @@ details + up to `ECOTRAK_PDF_MAX_PHOTOS` 4 pictures from the work order's
 documents then the asset's attachments) is filed by `fileEcotrakDocuments` as
 a `client` attachment approved as it lands ("Ecotrak WO <id>.pdf", then named
 C1…), followed by each of the work order's own photos / PDFs (first
-`ECOTRAK_MAX_FILES` 8, each within `ATTACHMENT_MAX_BYTES`, type read off the
+`ECOTRAK_MAX_FILES` 8, each up to `ECOTRAK_FILE_MAX_BYTES` 30 MB through
+`addSystemAttachment`'s `maxBytes` (the 4 MB limit is a browser upload's; a
+picture over 6 MB is filed but not drawn on the sheet), type read off the
 first bytes). Once per work order: the mark is any attachment uploaded by the
 "Ecotrak sync" principal. Called after the commits for a created work order
 (10 per pass) and by `backfillDocuments` (4 random live-group linked work

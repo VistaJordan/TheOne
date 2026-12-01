@@ -396,6 +396,10 @@ export async function addSystemAttachment(
         not a photo anyone has to look at first), named like an approval
         (SO1, SO2…) and copied to SharePoint like one. */
     approved?: boolean;
+    /** 2026-12-01: a larger limit than ATTACHMENT_MAX_BYTES. That limit is
+        what a browser upload's request body can carry; a file the server
+        fetched itself (an Ecotrak photo) does not pass through one. */
+    maxBytes?: number;
   },
 ): Promise<Attachment> {
   const blobToken = requireStorage();
@@ -411,7 +415,7 @@ export async function addSystemAttachment(
   } else {
     const bytes = input.bytes ?? Buffer.alloc(0);
     if (bytes.length === 0) throw badRequest('That file is empty');
-    if (bytes.length > ATTACHMENT_MAX_BYTES) throw badRequest('That file is too large to file');
+    if (bytes.length > (input.maxBytes ?? ATTACHMENT_MAX_BYTES)) throw badRequest('That file is too large to file');
     const pathname = `work-orders/${safeName(woNumber)}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}-${fileName}`;
     const blob = await put(pathname, bytes, { access: 'private', token: blobToken, contentType, addRandomSuffix: false });
     storageKey = blob.pathname;
