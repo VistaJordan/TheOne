@@ -94,6 +94,7 @@ describe('the ingest', () => {
     const body = src.slice(i, src.indexOf('async function fillCompOnly'));
     expect(body).toContain("btrim(COALESCE(t.fields->>'Assignee', '')) = ''");
     expect(body).toContain("btrim(COALESCE(t.fields->>'21. Comp', '')) = ''");
+    expect(body).toContain("OR (btrim(COALESCE(t.fields->>'Trade', '')) = '' AND btrim(COALESCE(t.trade, '')) <> ''");
     expect(body).toContain("t.status_group IN ('open', 'active', 'pending')");
     expect(body).toContain('await processOrders(client, conn, orders, res, true);');
   });

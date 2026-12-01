@@ -484,7 +484,8 @@ const FIELDS_BACKFILL_PER_RUN = 20;
  * (Trade, Comp, Due Date, the account team, the Store name, the description):
  * each is read again from Ecotrak and run through the ordinary refresh, which
  * fills only what is empty. An empty Comp is the mark of one not done yet —
- * the refresh always fills it — so the pass ends by itself.
+ * the refresh always fills it — so the pass ends by itself; so is an empty
+ * Trade field beside a trade column (a Comp typed by hand hid those).
  */
 async function backfillFields(client: EcotrakClient, conn: ConnectionRow, res: IngestResult): Promise<void> {
   const r = await query<{ task_id: string; external_id: string }>(
@@ -493,7 +494,12 @@ async function backfillFields(client: EcotrakClient, conn: ConnectionRow, res: I
       WHERE l.connection_id = $1 AND t.deleted_at IS NULL
         AND t.status_group IN ('open', 'active', 'pending')
         AND btrim(COALESCE(t.fields->>'Assignee', '')) = ''
-        AND btrim(COALESCE(t.fields->>'21. Comp', '')) = ''
+        AND (btrim(COALESCE(t.fields->>'21. Comp', '')) = ''
+             -- a Comp set by hand before the fill existed, the Trade still
+             -- missing: asked again at most every 30 minutes, since a trade
+             -- the Trade list refuses can never be filled
+             OR (btrim(COALESCE(t.fields->>'Trade', '')) = '' AND btrim(COALESCE(t.trade, '')) <> ''
+                 AND (l.last_seen_at IS NULL OR l.last_seen_at < now() - interval '30 minutes')))
       ORDER BY l.last_seen_at ASC NULLS FIRST
       LIMIT $2`,
     [conn.id, FIELDS_BACKFILL_PER_RUN],
