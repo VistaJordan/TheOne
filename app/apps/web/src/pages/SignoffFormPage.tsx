@@ -20,7 +20,7 @@ import { SignaturePad, type SignaturePadHandle } from '../components/SignaturePa
 import '../styles/signoff-form.css';
 
 const errText = (e: unknown, fallback: string) => (e instanceof ApiRequestError ? e.message : e instanceof Error ? e.message : fallback);
-const SIGNED_AT = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+const SIGNED_AT = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 
 type Brand = 'sfm' | 'bkr';
 const brandOf = (v: SignoffFormView | undefined): Brand => (v && v.layout !== 'sfm' ? 'bkr' : 'sfm');
