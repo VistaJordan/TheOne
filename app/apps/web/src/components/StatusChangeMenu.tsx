@@ -1,5 +1,6 @@
 import { MessageLines } from './MessageLines';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -39,8 +40,11 @@ import { bucketStatuses, useStatusGroups } from '../lib/statusGroups';
 import { StatusCircle } from './StatusCircle';
 import { StatusPill } from './StatusPill';
 
-/** The panel stops ~5 cm (≈190 px at 96 dpi) above the bottom of the viewport. */
-const BOTTOM_GAP_PX = 190;
+/** 2026-12-01 (Elise): the panel floats above the page (a portal on the body,
+    fixed to the trigger) so a list's scroll box no longer cuts it off; it
+    opens upward when there is more room above, and reaches to EDGE_GAP_PX
+    from the edge of the window. */
+const EDGE_GAP_PX = 12;
 const MIN_HEIGHT_PX = 240;
 
 /**
@@ -218,7 +222,8 @@ export function StatusChangeMenu({
   useEffect(() => {
     if (!open) return;
     const onDown = (e: MouseEvent) => {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) setOpen(false);
+      const t = e.target as Node;
+      if (rootRef.current && !rootRef.current.contains(t) && !popRef.current?.contains(t)) setOpen(false);
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setOpen(false);
@@ -231,20 +236,33 @@ export function StatusChangeMenu({
     };
   }, [open]);
 
-  // Size the panel to reach BOTTOM_GAP_PX above the viewport's bottom edge —
-  // measured, because the trigger scrolls with the page.
+  // Place the panel against the trigger, measured, because the trigger
+  // scrolls with the page and with the list it sits in.
   useLayoutEffect(() => {
     if (!open) return;
     const el = popRef.current;
-    if (!el) return;
+    const root = rootRef.current;
+    if (!el || !root) return;
     const fit = () => {
-      const top = el.getBoundingClientRect().top;
-      el.style.maxHeight = `${Math.max(MIN_HEIGHT_PX, window.innerHeight - top - BOTTOM_GAP_PX)}px`;
+      const r = root.getBoundingClientRect();
+      const below = window.innerHeight - r.bottom - EDGE_GAP_PX - 6;
+      const above = r.top - EDGE_GAP_PX - 6;
+      const up = below < MIN_HEIGHT_PX + 120 && above > below;
+      el.style.top = up ? 'auto' : `${r.bottom + 6}px`;
+      el.style.bottom = up ? `${window.innerHeight - r.top + 6}px` : 'auto';
+      el.style.maxHeight = `${Math.max(160, up ? above : below)}px`;
+      const w = el.offsetWidth;
+      const left = align === 'right' ? r.right - w : r.left;
+      el.style.left = `${Math.max(EDGE_GAP_PX, Math.min(left, window.innerWidth - w - EDGE_GAP_PX))}px`;
     };
     fit();
     window.addEventListener('resize', fit);
-    return () => window.removeEventListener('resize', fit);
-  }, [open]);
+    window.addEventListener('scroll', fit, true);
+    return () => {
+      window.removeEventListener('resize', fit);
+      window.removeEventListener('scroll', fit, true);
+    };
+  }, [open, align]);
 
   // No grant at all: the pill is read-only. A verb the viewer cannot use is
   // not drawn here because the pill IS the value — there is nothing to lock.
@@ -298,7 +316,7 @@ export function StatusChangeMenu({
           trailing={<span className="pill-caret" aria-hidden="true">▾</span>}
         />
       )}
-      {open && (
+      {open && createPortal(
         <div
           className={`status-menu-pop${align === 'right' ? ' is-right' : ''}`}
           role="menu"
@@ -404,7 +422,8 @@ export function StatusChangeMenu({
               </div>
             ))}
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
       {approving && (
         <ApprovedMoveDialog

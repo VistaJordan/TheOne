@@ -1316,10 +1316,12 @@ a.bd-row:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; 
 }
 
 .status-menu-pop {
-  position: absolute;
-  top: calc(100% + 6px);
+  /* Portalled to the body and placed by StatusChangeMenu, so no scroll box
+     clips it. */
+  position: fixed;
+  top: 0;
   left: 0;
-  z-index: 100;
+  z-index: 1000;
   min-width: 250px;
   /* Fallback only — the component measures the trigger and sets an inline
      max-height that reaches ~5cm above the viewport's bottom edge. */
@@ -1340,11 +1342,7 @@ a.bd-row:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; 
 .status-menu-scroll {
   min-height: 0;
   overflow-y: auto;
-  scrollbar-width: none;
-}
-
-.status-menu-scroll::-webkit-scrollbar {
-  display: none;
+  scrollbar-width: thin;
 }
 
 .status-menu-search {
@@ -1369,10 +1367,6 @@ a.bd-row:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; 
   outline-offset: -1px;
 }
 
-.status-menu-pop.is-right {
-  left: auto;
-  right: 0;
-}
 
 .status-menu-note {
   padding: 8px 10px;
