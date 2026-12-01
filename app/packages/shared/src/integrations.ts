@@ -32,6 +32,7 @@ export const INTEGRATION_KEYS = [
   'email_intake_openwrench',
   'email_intake_trulieve',
   'email_intake_corrigo',
+  'email_intake_seamgo',
 ] as const;
 export type IntegrationKey = (typeof INTEGRATION_KEYS)[number];
 
@@ -141,6 +142,7 @@ export const INTEGRATIONS: IntegrationDef[] = [
   emailIntake('email_intake_openwrench', 'OpenWrench', 'OpenWrench · contact@seamlessfm.com', 'gmail.png', 'OpenWrench "Awaiting Confirmation" requests labelled Entramos in contact@seamlessfm.com become work orders.'),
   emailIntake('email_intake_trulieve', 'Trulieve', 'Accelix · contact@seamlessfm.com', 'gmail.png', 'Trulieve\'s Accelix "New Assignment for WO" emails labelled Entramos in contact@seamlessfm.com become work orders, with the pdf they carry.'),
   emailIntake('email_intake_corrigo', 'Corrigo', 'CorrigoPro · contact@seamlessfm.com', 'corrigo.png', 'CorrigoPro work order alerts labelled Entramos in contact@seamlessfm.com become work orders.'),
+  emailIntake('email_intake_seamgo', 'SeamGo', 'SeamGo · contact@seamlessfm.com', 'gmail.png', 'SeamGo work order emails (Sun Holdings, Riser Fitness, Portland Leather) labelled Entramos in contact@seamlessfm.com become work orders.'),
   {
     key: 'clickup',
     name: 'ClickUp',

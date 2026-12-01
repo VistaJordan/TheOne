@@ -1,6 +1,6 @@
 // Email intake (migration 0171, Elise 2026-11-30): new work orders sent to
 // us by email become work orders in Incoming Work Orders, unassigned — what
-// the n8n "Entramos" workflows did for ClickUp. Five sources, each with its
+// the n8n "Entramos" workflows did for ClickUp. Six sources, each with its
 // own switch in Admin › Integrations and the rules it had in n8n:
 //
 //   7-Eleven        7-eleven@ mailbox · ServiceNow "has been dispatched"
@@ -10,6 +10,8 @@
 //   Trulieve        contact@ · needs the Entramos label · Accelix "New
 //                   Assignment for WO", its pdf kept
 //   Corrigo         contact@ · needs the Entramos label · CorrigoPro alerts
+//   SeamGo          contact@ · needs the Entramos label · alerts@seamgofm.com
+//                   cards (Sun Holdings, Riser Fitness, Portland Leather)
 //
 // With the Entramos label, the label IS the queue: OBI takes it off as it
 // files the email, and adds Done (a work order was made, or it already
@@ -24,7 +26,7 @@
 
 import type { IntegrationKey } from './integrations';
 
-export const EMAIL_INTAKE_SOURCES = ['seven_eleven', 'servicechannel', 'openwrench', 'trulieve', 'corrigo'] as const;
+export const EMAIL_INTAKE_SOURCES = ['seven_eleven', 'servicechannel', 'openwrench', 'trulieve', 'corrigo', 'seamgo'] as const;
 export type EmailIntakeSource = (typeof EMAIL_INTAKE_SOURCES)[number];
 
 /** A Gmail label the sources read or write. Matched in each mailbox by the
@@ -137,6 +139,20 @@ export const EMAIL_INTAKE: Record<EmailIntakeSource, EmailIntakeSourceDef> = {
     markRead: false,
     needs: null,
     rule: 'Emails from alerts@am.corrigopro.com labelled Entramos (or Test).',
+  },
+  seamgo: {
+    key: 'seamgo',
+    integration: 'email_intake_seamgo',
+    name: 'SeamGo',
+    mailbox: DEFAULT_INTAKE_MAILBOX,
+    query: 'from:alerts@seamgofm.com',
+    queueLabel: 'entramos',
+    doneLabels: ['done'],
+    errorLabels: ['error'],
+    toInbox: true,
+    markRead: false,
+    needs: null,
+    rule: 'Emails from alerts@seamgofm.com labelled Entramos (or Test); the client is read from the work order number (SUN, RFT, PLG).',
   },
 };
 
@@ -1216,12 +1232,169 @@ export function parseCorrigo(email: IntakeEmail): ParsedIntake {
   return out;
 }
 
+// ── SeamGo (alerts@seamgofm.com, Parse Email - SeamGo) ───────────────────────
+
+/** The work order number's prefix → our client record(s), and the Store when
+    it is fixed (else the card's Client row). */
+export const SEAMGO_CLIENTS: Record<string, { clients: string[]; store?: string }> = {
+  SUN: { clients: ['Sun Holdings', 'SunHoldings'] },
+  RFT: { clients: ['Riser Fitness'], store: 'Club Pilates' },
+  PLG: { clients: ['Portland Leather'], store: 'Portland Leather' },
+};
+
+/** Priority → the due date, that many days after the email arrived. */
+export const SEAMGO_PRIORITY_DAYS: Record<string, number> = { P1: 0, P2: 1, P3: 3, P4: 7 };
+
+/** Tabs are kept: Portland Leather's Location row is tab-separated. */
+function htmlToTextSeamGo(html: string): string {
+  return String(html || '')
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<\s*(br|\/p|\/div|\/tr|\/li|\/h\d|\/td|\/th)\s*\/?>/gi, '\n')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#0?39;/g, "'")
+    .replace(/&middot;|&#183;/gi, '·')
+    .replace(/&mdash;|&#8212;/gi, '—')
+    .replace(/\r/g, '')
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n[ \t]+/g, '\n')
+    .replace(/\n{2,}/g, '\n');
+}
+
+export function parseSeamGo(email: IntakeEmail): ParsedIntake {
+  const out = blank(email.receivedMs);
+  const subject = String(email.subject || '');
+  const text = email.html ? htmlToTextSeamGo(email.html) : String(email.text || '').replace(/\r/g, '');
+  // "Label" on one line, its value on the next (the card's table).
+  const row = (label: string) => {
+    const m = text.match(new RegExp('(?:^|\\n)[ \\t]*' + reEsc(label) + '[ \\t]*:?[ \\t]*\\n?[ \\t]*([^\\n]+)', 'i'));
+    return m ? m[1].trim() : '';
+  };
+
+  // The number: the subject's tail ("…: SUN-UJ-UJ-51-161"), else the Work Order row.
+  let woNumber = '';
+  {
+    const m = subject.match(/:\s*([A-Z0-9]+(?:-[A-Z0-9]+)+)\s*$/i);
+    if (m) woNumber = m[1];
+  }
+  if (!woNumber) woNumber = row('Work Order');
+  woNumber = woNumber.trim();
+
+  const prefix = (woNumber.split('-')[0] || '').toUpperCase();
+  const client = SEAMGO_CLIENTS[prefix] ?? null;
+
+  const location = row('Location');
+  const contact = row('Contact');
+  const priority = row('Priority');
+  const category = row('Category');
+
+  // "street, city, ST, zip" (SUN / RFT), "street<TAB>city<TAB>ST<TAB>zip", or
+  // "street city ST zip" (PLG) — there the city is glued to the street and the
+  // last word is taken as the city, as n8n guessed before asking the map.
+  let street = '';
+  let city = '';
+  let state = '';
+  let zip = '';
+  {
+    const tabs = location.split('\t').map((s) => s.trim()).filter(Boolean);
+    const loc = location.replace(/\s+/g, ' ').trim();
+    let am: RegExpMatchArray | null;
+    if (tabs.length >= 4) {
+      street = tabs.slice(0, -3).join(' ');
+      city = tabs[tabs.length - 3];
+      state = tabs[tabs.length - 2].toUpperCase();
+      zip = tabs[tabs.length - 1].replace(/-\d{4}$/, '').padStart(5, '0');
+    } else if ((am = loc.match(/^(.*?),\s*([^,]+?),\s*([A-Za-z]{2})\s*,?\s*(\d{4,5})(?:-\d{4})?$/))) {
+      street = am[1].trim();
+      city = am[2].trim();
+      state = am[3].toUpperCase();
+      zip = am[4].padStart(5, '0');
+    } else if ((am = loc.match(/^(.*?)\s+([A-Za-z]{2})\s+(\d{4,5})(?:-\d{4})?$/))) {
+      state = am[2].toUpperCase();
+      zip = am[3].padStart(5, '0');
+      const words = am[1].trim().split(' ');
+      city = words.length > 1 ? (words.pop() as string) : '';
+      street = words.join(' ');
+    } else street = loc;
+  }
+
+  // The contact's name only (the phone after "·" is dropped).
+  const afm = contact.split(/\s*[·•|]\s*/)[0].replace(/[\d()\-\s]+$/, '').trim();
+
+  let nte: number | null = null;
+  {
+    const n = row('NTE').match(/([\d,]+(?:\.\d{2})?)/);
+    if (n) {
+      const v = Number(n[1].replace(/,/g, ''));
+      if (!isNaN(v)) nte = v;
+    }
+  }
+
+  // After the "Description" heading, up to "View Work Order".
+  let description = '';
+  {
+    const i = text.search(/(?:^|\n)[ \t]*Description[ \t]*\n/i);
+    if (i > -1) {
+      let rest = text.slice(i).replace(/^[\s\S]*?Description[ \t]*\n/i, '');
+      const e = rest.search(/(?:^|\n)[ \t]*View\s+Work\s+Order/i);
+      if (e > -1) rest = rest.slice(0, e);
+      description = rest.split('\n').map((l) => l.trim()).filter(Boolean).join('\n');
+    }
+  }
+
+  const trade = matchTradeList(category, { electrical: 'Electric', door: 'Overhead Door', doors: 'Overhead Door', general: 'Handyman' }) || DEFAULT_TRADE;
+
+  // Due: the arrival day + the priority's days, at noon in the store's time zone.
+  let dueMs: number | null = null;
+  let priorityCode = '';
+  {
+    const pm = priority.match(/\bP\s*([1-4])\b/i);
+    if (pm) priorityCode = 'P' + pm[1];
+    const days = SEAMGO_PRIORITY_DAYS[priorityCode];
+    if (days !== undefined) {
+      const tz = intakeTimeZone(state);
+      const start = wallDay(email.receivedMs, tz);
+      const day = new Date(Date.UTC(start.y, start.mo, start.d + days));
+      dueMs = wallTimeToMs(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate(), 12, 0, tz);
+    }
+  }
+
+  if (!/seamgofm\.com/i.test(email.from)) out.problems.push(`The sender is not seamgofm.com (${email.from}).`);
+  if (!woNumber) out.problems.push('No work order number in the subject or the email.');
+  else if (!client) out.problems.push(`Unknown work order prefix "${prefix}" (known: ${Object.keys(SEAMGO_CLIENTS).join(', ')}).`);
+
+  Object.assign(out, {
+    woNumber,
+    clients: client?.clients ?? [],
+    store: client?.store ?? row('Client'),
+    street,
+    city,
+    state,
+    zip,
+    address: addressLine(street, city, state, zip),
+    afm,
+    nte,
+    trade,
+    description,
+    dueMs,
+    priority,
+  });
+  out.ok = out.problems.length === 0;
+  return out;
+}
+
 export const EMAIL_INTAKE_PARSERS: Record<EmailIntakeSource, (email: IntakeEmail) => ParsedIntake> = {
   seven_eleven: parseSevenEleven,
   servicechannel: parseServiceChannel,
   openwrench: parseOpenWrench,
   trulieve: parseTrulieve,
   corrigo: parseCorrigo,
+  seamgo: parseSeamGo,
 };
 
 /** The email as plain text, for the copy kept on the work order. */

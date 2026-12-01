@@ -59,6 +59,7 @@ describe('integrationOn', () => {
       'email_intake_7eleven',
       'email_intake_corrigo',
       'email_intake_openwrench',
+      'email_intake_seamgo',
       'email_intake_servicechannel',
       'email_intake_trulieve',
     ]);
