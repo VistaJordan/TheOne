@@ -15,6 +15,7 @@ import { query, withTransaction, type Queryable } from '../../../db.js';
 import { EcotrakClient, configFromEnv, type EcotrakWorkOrder } from './client.js';
 import { classifyInbound } from './statusMap.js';
 import { resolveTrade } from './tradeMap.js';
+import { ecotrakGeneralTrade } from './ecotrakFields.js';
 import { planFolder, stateAbbr } from './sharepointPath.js';
 import { raiseAcceptanceTasks, settleAcceptanceFromClient } from '../../../services/approvals.js';
 import { adoptClientsFromRecords, clientRecordNames } from '../../../services/dataRules.js';
@@ -34,6 +35,7 @@ import { logTaskChanges, type TaskChange } from '../../../services/woAudit.js';
 import { K_NTE } from '../../../services/money.js';
 import { ecotrakSyncActorId } from '../../../services/serviceActors.js';
 import { syncEcotrakNotes } from '../../../services/ecotrakNotes.js';
+import { fileEcotrakDocuments } from '../../../services/ecotrakDocuments.js';
 
 export { ecotrakInstant };
 export const MAP_VERSION = '2026-12-01.1';
@@ -112,6 +114,8 @@ export interface IngestResult {
   /** 2026-12-01 · work orders already here and not assigned whose empty
    *  fields (Trade, Comp, Due Date, account team…) were filled. */
   backfilled: number;
+  /** 2026-12-01 · work orders whose Ecotrak sheet and files were put on Drive. */
+  docsFiled: number;
   /** Incoming items closed because Ecotrak says accepted / rejected. */
   accepted: number;
   declined: number;
@@ -181,6 +185,9 @@ interface Settle {
   /** 0119 · NTEs Ecotrak changed: dispatched to the automations after the
    *  commits, so the cost-over-NTE task is raised or cleared. */
   nte: Array<{ taskId: string; change: TaskChange }>;
+  /** 2026-12-01 · work orders this pass created: their Ecotrak sheet and
+   *  files go on Drive after the commits. */
+  created: Array<{ taskId: string; wo: EcotrakWorkOrder }>;
 }
 
 interface ConnectionRow {
@@ -266,6 +273,7 @@ export async function ingestEcotrak(opts: { sinceDays?: number; trigger?: Ingest
     await processOrders(client, conn, orders, res);
     await backfillNotes(client, conn, res);
     await backfillFields(client, conn, res);
+    await backfillDocuments(client, conn, res);
   } catch (e) {
     // Never the response body: an auth error can echo the request back.
     res.errors.push((e as Error).message);
@@ -281,6 +289,7 @@ export async function ingestEcotrak(opts: { sinceDays?: number; trigger?: Ingest
       res.backfilled > 0 && `${res.backfilled} unassigned work order${res.backfilled === 1 ? '' : 's'} had empty fields filled`,
       res.notAccepted > 0 && `${res.notAccepted} not accepted on Ecotrak yet, left there`,
       res.beforeOn > 0 && `${res.beforeOn} accepted before the switch was turned on, not added`,
+      res.docsFiled > 0 && `Ecotrak sheet and files put on ${res.docsFiled} work order${res.docsFiled === 1 ? '' : 's'}`,
       res.unmappedStatus.length > 0 && `held back, unknown status: ${res.unmappedStatus.join(', ')}`,
       res.errors.length > 0 && `${res.errors.length} error${res.errors.length === 1 ? '' : 's'}`,
     ].filter(Boolean);
@@ -341,7 +350,7 @@ async function processOrders(
   // row must never fail the sync), signed by the sync's own service
   // principal so the trail says which system put it there.
   const createdIds: string[] = [];
-  const settle: Settle = { accepted: [], rejected: [], touched: [], nte: [] };
+  const settle: Settle = { accepted: [], rejected: [], touched: [], nte: [], created: [] };
   for (const wo of orders) {
     try {
       await withTransaction(async (tx) => {
@@ -375,6 +384,17 @@ async function processOrders(
     const { dispatchAutomations } = await import('../../../services/automations.js');
     for (const n of settle.nte) {
       await dispatchAutomations({ taskId: n.taskId, kind: 'changed', changes: [n.change] });
+    }
+  }
+  // 2026-12-01 · the Ecotrak sheet (details + photos) and the client's files
+  // on Drive, as the old automation attached them to the ClickUp task. Past
+  // the cap, the backfill files them on a later run.
+  for (const c of settle.created.slice(0, DOCS_PER_PASS)) {
+    try {
+      const r = await fileEcotrakDocuments(client, c.taskId, `ECO-${String(c.wo.id)}`, c.wo, actorId);
+      if (r.outcome === 'filed') res.docsFiled++;
+    } catch (e) {
+      res.errors.push(`files for WO ${String(c.wo.id)}: ${(e as Error).message}`);
     }
   }
   // 0114 · the comments on what changed, client-visible in Messages.
@@ -415,6 +435,42 @@ async function backfillNotes(client: EcotrakClient, conn: ConnectionRow, res: In
       res.notesUpdated += n.updated;
     } catch (e) {
       res.errors.push(`notes for WO ${row.external_id}: ${(e as Error).message}`);
+    }
+  }
+}
+
+/** Work orders whose Ecotrak files are filed per pass / caught up per run:
+ *  each is a handful of GETs and uploads. */
+const DOCS_PER_PASS = 10;
+const DOCS_BACKFILL_PER_RUN = 4;
+
+/**
+ * 2026-12-01 · open Ecotrak work orders the sync has filed nothing on yet get
+ * their sheet and files, a few per run. Picked at random among those left, so
+ * one that keeps failing (storage off, gone from Ecotrak) never holds up the
+ * rest.
+ */
+async function backfillDocuments(client: EcotrakClient, conn: ConnectionRow, res: IngestResult): Promise<void> {
+  const actorId = await ecotrakSyncActorId();
+  const r = await query<{ task_id: string; external_id: string; wo_number: string }>(
+    `SELECT l.task_id::text AS task_id, l.external_id, t.wo_number
+       FROM cmms_wo_link l JOIN task t ON t.id = l.task_id
+      WHERE l.connection_id = $1 AND t.deleted_at IS NULL
+        AND t.status_group IN ('open', 'active', 'pending')
+        AND NOT EXISTS (SELECT 1 FROM attachment a WHERE a.task_id = t.id AND a.uploaded_by = $2)
+      ORDER BY random()
+      LIMIT $3`,
+    [conn.id, actorId, DOCS_BACKFILL_PER_RUN],
+  );
+  for (const row of r.rows) {
+    try {
+      const wo = await client.fetchWorkOrder(row.external_id);
+      if (!wo) continue;
+      const out = await fileEcotrakDocuments(client, row.task_id, row.wo_number, wo, actorId);
+      if (out.outcome === 'no_storage') return;
+      if (out.outcome === 'filed') res.docsFiled++;
+    } catch (e) {
+      res.errors.push(`files for WO ${row.external_id}: ${(e as Error).message}`);
     }
   }
 }
@@ -549,7 +605,7 @@ export async function refreshEcotrakWorkOrders(externalIds: string[]): Promise<{
 
 function emptyResult(): IngestResult {
   return {
-    fetched: 0, created: 0, updated: 0, skippedHumanMoved: 0, unchanged: 0, notAccepted: 0, beforeOn: 0, backfilled: 0, accepted: 0, declined: 0,
+    fetched: 0, created: 0, updated: 0, skippedHumanMoved: 0, unchanged: 0, notAccepted: 0, beforeOn: 0, backfilled: 0, docsFiled: 0, accepted: 0, declined: 0,
     notesAdded: 0, notesUpdated: 0,
     unmappedStatus: [], unmappedTrade: [], errors: [], note: '',
   };
@@ -693,6 +749,10 @@ async function upsertOne(
   if (!tradeRule && wo.trade && !res.unmappedTrade.includes(wo.trade)) {
     res.unmappedTrade.push(wo.trade);
   }
+  // 2026-12-01 (Elise) · a trade the map does not know is Handyman, as the old
+  // automation had it (still listed in `unmappedTrade`, so the map can learn
+  // it); a work order with NO trade on Ecotrak keeps the trade empty.
+  const generalTrade = ecotrakGeneralTrade(wo.trade);
 
   // Site and asset are upserted BEFORE the task so both foreign keys are
   // available whether this is a create or a refresh. Both are keyed on Ecotrak's
@@ -739,7 +799,7 @@ async function upsertOne(
   if (client) fields['Client'] = client;
   if (woDescription) fields['35. WO Description'] = woDescription;
   // …and what is filled only while EMPTY: Trade, Comp, Received on, Due Date.
-  const fill = await checkedFill(ecotrakFillWhenEmpty(wo, tradeRule?.general ?? null));
+  const fill = await checkedFill(ecotrakFillWhenEmpty(wo, generalTrade));
   const receivedDay = ecotrakWallTime(wo.date_created)?.slice(0, 10) ?? (wo.date_created ? wo.date_created.slice(0, 10) : null);
 
   // 0119 · Ecotrak's NTE (the raised one when there is one). It goes into the
@@ -752,7 +812,7 @@ async function upsertOne(
     status.id,
     status.status_group,
     client,
-    tradeRule?.general ?? null,
+    generalTrade,
     wo.location?.city ?? null,
     stateAbbr(wo.location?.state) ?? wo.location?.state ?? null,
     ecoNte,
@@ -809,6 +869,7 @@ async function upsertOne(
     // status that is neither (never the case with the lists above).
     if (ecotrakAcceptance(wo.status) === 'waiting') createdIds.push(taskId);
     settle.touched.push({ taskId, externalId });
+    settle.created.push({ taskId, wo });
     return;
   }
 

@@ -14,6 +14,7 @@ import { looseKey, matchClientRecord } from '@theone/shared';
 import { clickUpClientAlias } from '../../../lib/clickupValues.js';
 import { wallStamp } from '../../../lib/businessDays.js';
 import type { EcotrakWorkOrder } from './client.js';
+import { resolveTrade } from './tradeMap.js';
 
 /** Seamless FM is always the company on an Ecotrak work order. */
 export const ECOTRAK_COMP = 'SFM';
@@ -112,6 +113,16 @@ export function ecotrakFillWhenEmpty(
   const due = ecotrakWallTime(wo.current_eta);
   if (due && (!received || due.slice(0, 10) >= received.slice(0, 10))) out['Due Date'] = due;
   return out;
+}
+
+/** The trade an Ecotrak work order gets when the map does not know its trade. */
+export const ECOTRAK_FALLBACK_TRADE = 'Handyman';
+
+/** One of OBI's general trades for Ecotrak's trade: the map's answer, Handyman
+ *  for a trade the map does not know, and nothing when Ecotrak sends none. */
+export function ecotrakGeneralTrade(raw: string | null | undefined): string | null {
+  if (!raw || raw.trim() === '') return null;
+  return resolveTrade(raw)?.general ?? ECOTRAK_FALLBACK_TRADE;
 }
 
 /** Blank as the gate reads it: nothing, or only spaces. */

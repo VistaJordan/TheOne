@@ -98,3 +98,68 @@ describe('the ingest', () => {
     expect(body).toContain('await processOrders(client, conn, orders, res, true);');
   });
 });
+
+// ── 2026-12-01 · Handyman when the trade is unknown; the sheet and files ────
+
+import { ecotrakGeneralTrade } from '../apps/api/src/modules/integrations/ecotrak/ecotrakFields';
+import { buildEcotrakWoPdf, sanitizeWinAnsi, sniffFileType } from '../apps/api/src/modules/integrations/ecotrak/ecotrakPdf';
+
+describe('an unknown trade is Handyman', () => {
+  it('keeps the map’s answer, falls back to Handyman, and leaves no trade empty', () => {
+    expect(ecotrakGeneralTrade('Refrigeration - Walk-in')).toBe('Refrigeration');
+    expect(ecotrakGeneralTrade('Plumber')).toBe('Plumbing');
+    expect(ecotrakGeneralTrade('Something Ecotrak Invented')).toBe('Handyman');
+    expect(ecotrakGeneralTrade('')).toBeNull();
+    expect(ecotrakGeneralTrade(null)).toBeNull();
+  });
+});
+
+describe('the Ecotrak sheet', () => {
+  // A 1×1 PNG.
+  const png = Uint8Array.from(Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64'));
+  const wo = {
+    id: 8112197, status: 'ACCEPTED', trade: 'Refrigeration', problem_type: 'Will Not Hold Temp.',
+    description: 'Walk-in is warm — “urgent” 🙂', priority_type: 'L2 - Same Day', not_to_exceed: '750',
+    customer: { customer_name: 'MOD Pizza' },
+    location: { name: 'MOD Pizza 123', store_number: '123', address1: '1 Main St', city: 'Austin', state: 'Texas', zip: '78701' },
+    asset: { id: 5, name: 'Walk-in Cooler', model_number: 'X1' },
+    date_created: '2026-11-30T18:00:00Z', current_eta: '2026-12-02T15:00:00.000+0000',
+  };
+  it('builds a PDF with and without pictures, and survives one it cannot draw', async () => {
+    const plain = await buildEcotrakWoPdf(wo);
+    expect(sniffFileType(plain)).toBe('pdf');
+    const withPhotos = await buildEcotrakWoPdf(wo, [{ bytes: png, caption: 'Front' }, { bytes: new Uint8Array(20) }], { otherDocCount: 2 });
+    expect(sniffFileType(withPhotos)).toBe('pdf');
+    expect(withPhotos.length).toBeGreaterThan(plain.length);
+  });
+  it('drops what the standard font cannot print', () => {
+    expect(sanitizeWinAnsi('“hi” — 🙂 café')).toBe('"hi" -  café');
+  });
+  it('tells a picture and a PDF by their first bytes', () => {
+    expect(sniffFileType(png)).toBe('png');
+    expect(sniffFileType(Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0]))).toBe('jpg');
+    expect(sniffFileType(new Uint8Array(20))).toBeNull();
+  });
+});
+
+describe('the Ecotrak files on Drive', () => {
+  const svc = readFileSync(new URL('../apps/api/src/services/ecotrakDocuments.ts', import.meta.url), 'utf8');
+  const client = readFileSync(new URL('../apps/api/src/modules/integrations/ecotrak/client.ts', import.meta.url), 'utf8');
+  const ingest = readFileSync(new URL('../apps/api/src/modules/integrations/ecotrak/ingest.ts', import.meta.url), 'utf8');
+  it('are filed once per work order, as approved From client files', () => {
+    expect(svc).toContain('if (await ecotrakFilesFiled(taskId, actorId)) return');
+    expect(svc.match(/kind: 'client'/g)?.length).toBe(2);
+    expect(svc.match(/approved: true/g)?.length).toBe(2);
+  });
+  it('only read from Ecotrak, and never send our token to a link that is not Ecotrak’s', () => {
+    expect(client).toContain('/api/workorders/${encodeURIComponent(externalId)}/document');
+    expect(client).toContain('/api/assets/${encodeURIComponent(assetId)}/attachments');
+    expect(client).toContain('const ours = url.startsWith(`${this.cfg.baseUrl}/`);');
+    expect(client.match(/method:\s*'POST'/g)?.length ?? 0).toBe(1);
+  });
+  it('follow a new work order, and catch up the open ones', () => {
+    expect(ingest).toContain('settle.created.push({ taskId, wo });');
+    expect(ingest).toContain('await backfillDocuments(client, conn, res);');
+  });
+});

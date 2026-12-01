@@ -2068,6 +2068,24 @@ work orders whose Comp is empty are read again and run through the refresh
 with `force` (an empty Comp is the mark; `fillCompOnly` when Ecotrak no longer
 answers). Still not dispatched to the automations.
 
+**Ecotrak's sheet and files on Drive; Handyman when unknown** (Elise,
+2026-12-01, no migration; `ecotrak/ecotrakPdf.ts`,
+`services/ecotrakDocuments.ts`, three read-only client methods
+`fetchDocuments` / `fetchAssetAttachments` / `downloadDocument`). The old
+automation's WO PDF, ported: `buildEcotrakWoPdf` (pdf-lib, standard fonts,
+details + up to `ECOTRAK_PDF_MAX_PHOTOS` 4 pictures from the work order's
+documents then the asset's attachments) is filed by `fileEcotrakDocuments` as
+a `client` attachment approved as it lands ("Ecotrak WO <id>.pdf", then named
+C1…), followed by each of the work order's own photos / PDFs (first
+`ECOTRAK_MAX_FILES` 8, each within `ATTACHMENT_MAX_BYTES`, type read off the
+first bytes). Once per work order: the mark is any attachment uploaded by the
+"Ecotrak sync" principal. Called after the commits for a created work order
+(10 per pass) and by `backfillDocuments` (4 random live-group linked work
+orders per ingest run with no such attachment). A presigned link never gets
+our bearer token (only a link on Ecotrak's own base URL does). An Ecotrak
+trade the map does not know is **Handyman** (`ecotrakGeneralTrade`; no trade
+on Ecotrak = empty), still listed in `unmappedTrade`.
+
 Acceptance follows Ecotrak (Elise, 2026-10-13, no migration):
 `ecotrakAcceptance(status)` in ingest says waiting (PENDING_SP_ACCEPTANCE /
 UNASSIGNED / REASSIGN), declined (REJECTED / CANCELLED) or accepted
