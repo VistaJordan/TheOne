@@ -38,7 +38,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   ATTACHMENT_ALLOWED_TYPES,
   ATTACHMENT_KINDS,
-  ATTACHMENT_MAX_BYTES,
   ATTACHMENT_KIND_LABEL,
   formatBytes,
   isImageType,
@@ -47,8 +46,8 @@ import {
   type AttachmentReview,
 } from '@theone/shared';
 import type { WorkOrderDetailV2 } from '../../api/client';
-import { attachmentUrl, deleteAttachment, listAttachments, reviewAttachment, uploadAttachment } from '../../api/client';
-import { prepareFile } from '../../lib/upload';
+import { attachmentUrl, deleteAttachment, listAttachments, reviewAttachment } from '../../api/client';
+import { uploadFile } from '../../lib/upload';
 import { numericDate } from '../../lib/fields';
 import { useAuth } from '../../auth/AuthProvider';
 import { Icon } from '../Icon';
@@ -115,6 +114,7 @@ export function PhotosCard({ wo }: PhotosCardProps) {
   const canAttach = can('work_orders/attachments', 'create');
   const photoInput = useRef<HTMLInputElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  const clientInput = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(0);
   // Drag depth, not a boolean: dragenter / dragleave fire for every child.
   const [dragDepth, setDragDepth] = useState(0);
@@ -136,15 +136,9 @@ export function PhotosCard({ wo }: PhotosCardProps) {
     setUploading(list.length);
     try {
       for (const file of Array.from(list)) {
-        const prepared = await prepareFile(file);
-        // Only the fields the route's strict schema accepts.
-        await uploadAttachment(woId, {
-          file_name: prepared.file_name,
-          content_type: prepared.content_type,
-          data: prepared.data,
-          client_visible: false,
-          ...(kind ? { kind } : {}),
-        });
+        // Straight to storage, full size, no limit (2026-12-01). A file
+        // dropped on From client is filed approved as it lands.
+        await uploadFile(woId, file, { client_visible: false, ...(kind ? { kind } : {}) });
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'That file did not upload');
@@ -152,6 +146,7 @@ export function PhotosCard({ wo }: PhotosCardProps) {
       setUploading(0);
       if (photoInput.current) photoInput.current.value = '';
       if (fileInput.current) fileInput.current.value = '';
+      if (clientInput.current) clientInput.current.value = '';
       void qc.invalidateQueries({ queryKey: ['wo-attachments', woId] });
       void qc.invalidateQueries({ queryKey: ['wo-activity', woId] });
     }
@@ -220,7 +215,7 @@ export function PhotosCard({ wo }: PhotosCardProps) {
   const dragging = dragDepth > 0;
   const uploadDisabled = !!uploadsClosed || !q.data || uploading > 0;
   const uploadTitle = (what: string) =>
-    uploadsClosed ?? `${what} (up to ${formatBytes(ATTACHMENT_MAX_BYTES)} each) — or drop files anywhere on this tab`;
+    uploadsClosed ?? `${what} — or drop files anywhere on this tab`;
 
   const viewerItems = viewer ? (viewer.list === 'pending' ? pending : declined) : [];
 
@@ -231,7 +226,9 @@ export function PhotosCard({ wo }: PhotosCardProps) {
           <Icon name={uploadsClosed ? 'alert' : 'upload'} size={14} />
           {uploadsClosed ??
             (dropKind
-              ? `Drop to add as ${ATTACHMENT_KIND_LABEL[dropKind]} — it waits for approval`
+              ? dropKind === 'client'
+                ? `Drop to add as ${ATTACHMENT_KIND_LABEL[dropKind]} — filed straight away, no approval needed`
+                : `Drop to add as ${ATTACHMENT_KIND_LABEL[dropKind]} — it waits for approval`
               : 'Drop on a column to file it there, or anywhere else to choose when approving')}
         </div>
       )}
@@ -260,6 +257,14 @@ export function PhotosCard({ wo }: PhotosCardProps) {
               hidden
               onChange={(e) => void sendFiles(e.target.files)}
             />
+            <input
+              ref={clientInput}
+              type="file"
+              accept={ATTACHMENT_ALLOWED_TYPES.join(',')}
+              multiple
+              hidden
+              onChange={(e) => void sendFiles(e.target.files, 'client')}
+            />
             {uploading > 0 && <span className="card-meta">Uploading {uploading}…</span>}
             <button
               type="button"
@@ -280,6 +285,16 @@ export function PhotosCard({ wo }: PhotosCardProps) {
             >
               <Icon name="upload" size={12} />
               Upload files
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm"
+              disabled={uploadDisabled}
+              title={uploadsClosed ?? 'Photos or files the client sent — filed under From client straight away, no approval needed'}
+              onClick={() => clientInput.current?.click()}
+            >
+              <Icon name="upload" size={12} />
+              From client
             </button>
           </div>
         )}
@@ -495,7 +510,8 @@ function PhotoColumn({
   items: Attachment[];
   empty: string;
   onRemove?: (id: string) => void;
-  /** 2026-11-19 · a file dropped here waits for approval as this group. */
+  /** 2026-11-19 · a file dropped here waits for approval as this group
+      (From client is filed approved, 2026-12-01). */
   dropKind?: AttachmentKind;
   dropping?: 'ready' | 'over' | null;
 }) {

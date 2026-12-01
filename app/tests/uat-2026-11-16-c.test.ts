@@ -55,7 +55,7 @@ describe('#44 · the POP request', () => {
 
   it('the Parts card draws the form over Parts Required', () => {
     expect(src('apps/web/src/components/wo/PartsCard.tsx')).toContain('<PopRequestBlock wo={wo} />');
-    expect(src('apps/web/src/components/wo/PopRequestBlock.tsx')).toContain('uploadAttachment(wo.id');
+    expect(src('apps/web/src/components/wo/PopRequestBlock.tsx')).toContain('uploadFile(wo.id, file');
   });
 });
 

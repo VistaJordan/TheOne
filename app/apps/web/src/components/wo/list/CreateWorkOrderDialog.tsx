@@ -95,13 +95,12 @@ import {
   getWoCreateTemplates,
   listWorkOrders,
   saveWoCreateTemplate,
-  uploadAttachment,
   type WoFieldDescriptor,
 } from '../../../api/client';
 import { useAuth } from '../../../auth/AuthProvider';
 import { useAddressFill } from '../../../lib/addressFill';
 import { AddressInput } from '../../AddressInput';
-import { prepareFile } from '../../../lib/upload';
+import { uploadFile } from '../../../lib/upload';
 import { Icon } from '../../Icon';
 import { AssetStatusChip, ConditionChip, SitePicker, WarrantyChip } from '../../portfolio/PortfolioParts';
 import { AssigneeSelect } from '../AssigneeAvailability';
@@ -576,8 +575,7 @@ export function CreateWorkOrderDialog({ onClose }: CreateWorkOrderDialogProps) {
       for (let i = 0; i < files.length; i++) {
         setUploading(`Uploading ${i + 1} of ${files.length}…`);
         try {
-          const prepared = await prepareFile(files[i]);
-          await uploadAttachment(res.task_id, { file_name: prepared.file_name, content_type: prepared.content_type, data: prepared.data, from_client: true });
+          await uploadFile(res.task_id, files[i], { from_client: true });
         } catch {
           failed.push(files[i].name);
         }

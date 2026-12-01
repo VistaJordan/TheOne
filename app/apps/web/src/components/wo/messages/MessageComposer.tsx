@@ -1,11 +1,11 @@
 import { useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ATTACHMENT_ALLOWED_TYPES, ATTACHMENT_MAX_BYTES, WO_MESSAGE_MAX, formatBytes, mentionsInBody } from '@theone/shared';
+import { ATTACHMENT_ALLOWED_TYPES, WO_MESSAGE_MAX, mentionsInBody } from '@theone/shared';
 import type { ClientSystem, MentionCandidate, WoMessagesResponse } from '../../../api/client';
-import { listAttachments, postWorkOrderMessage, uploadAttachment } from '../../../api/client';
+import { listAttachments, postWorkOrderMessage } from '../../../api/client';
 import { useInvalidateObligations } from '../../../hooks/useObligations';
 import { useAuth } from '../../../auth/AuthProvider';
-import { prepareFile } from '../../../lib/upload';
+import { uploadFile } from '../../../lib/upload';
 import { ConfirmDialog } from '../../ConfirmDialog';
 import { Icon } from '../../Icon';
 import { MentionTextarea, useMentionCandidates } from './MentionTextarea';
@@ -105,16 +105,7 @@ export function MessageComposer({ woId, woNumber, queryKey, clientSystem, client
     setUploading(files.length);
     try {
       for (const file of Array.from(files)) {
-        const prepared = await prepareFile(file);
-        // Only the fields the route accepts: its schema is strict, so the
-        // byte_size prepareFile reports for the browser's own cap would turn
-        // the whole upload into "Validation failed" if it rode along.
-        await uploadAttachment(woId, {
-          file_name: prepared.file_name,
-          content_type: prepared.content_type,
-          data: prepared.data,
-          client_visible: clientVisible,
-        });
+        await uploadFile(woId, file, { client_visible: clientVisible });
       }
       await qc.invalidateQueries({ queryKey: ['wo-attachments', woId] });
       await qc.invalidateQueries({ queryKey: ['wo-activity', woId] });
@@ -275,7 +266,7 @@ export function MessageComposer({ woId, woNumber, queryKey, clientSystem, client
                 ? 'Your role cannot add photos'
                 : !storageReady
                   ? 'File storage is not configured on this server'
-                  : `Add a photo (up to ${formatBytes(ATTACHMENT_MAX_BYTES)})`
+                  : 'Add a photo'
             }
             onClick={() => photoInput.current?.click()}
           >
@@ -291,7 +282,7 @@ export function MessageComposer({ woId, woNumber, queryKey, clientSystem, client
                 ? 'Your role cannot attach files'
                 : !storageReady
                   ? 'File storage is not configured on this server'
-                  : `Attach a file (up to ${formatBytes(ATTACHMENT_MAX_BYTES)})`
+                  : 'Attach a file'
             }
             onClick={() => fileInput.current?.click()}
           >

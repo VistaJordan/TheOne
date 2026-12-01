@@ -704,7 +704,22 @@ against an allow-list of types — and the BROWSER shrinks a photo first
 times what a serverless request body will take; HEIC cannot be decoded on a
 canvas so it goes up as-is or is refused. Images group before/after by
 `client_visible` (internal = the assessment, client-visible = sign-off);
-anything else lists underneath. Logged `attachment_added|removed` under field
+anything else lists underneath. **No size limit since 2026-12-01** (Elise;
+`lib/upload.ts` `uploadFile`, `startAttachmentUpload` in
+`services/attachments.ts`, `tests/upload-direct.test.ts`): the browser no
+longer shrinks or caps anything. `POST /work-orders/:id/attachments/upload-start
+{file_name, content_type, byte_size}` (attachments create) returns a path
+under the work order's folder, a Blob client token for exactly that path and
+type (1 h), and an HMAC ticket (keyed by the Blob token, over task + actor +
+path); the browser `put`s the file itself (`@vercel/blob/client`, lazy-loaded,
+private, multipart past 50 MB), then POSTs …/attachments with `storage_key` +
+`ticket`, and the API checks the ticket, the folder, that the key is not filed
+already, and `head` for size and type. The base64 `data` body still works up to
+`ATTACHMENT_MAX_BYTES` (older tabs; server-fetched files). **From client needs
+no approval** (same day, `attachmentLandsApproved`): any upload of kind
+`client` — the Drive card's **From client** button, a drop on its column, Add
+work order — is filed approved and named C1…, by whoever adds it (the
+creator-within-an-hour window is gone). Logged `attachment_added|removed` under field
 `attachment:<id>`. Permission path `work_orders/attachments` (create /
 delete); reading needs only `work_orders` view. Since 2026-10-22 the Photos card
 sits on its own **Drive** tab (`work_orders/tabs/drive`, unset inherits
