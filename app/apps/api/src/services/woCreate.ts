@@ -522,7 +522,10 @@ export async function createWorkOrder(
        RETURNING id::text AS id`,
       [
         woNumber,
-        null,
+        // Elise, 2026-12-01 (SUN-113-766): the WO # typed here IS the
+        // client's number, so it is the Client WO # too — as the email intake
+        // files it. ClickUp names the task by it.
+        woNumber,
         titleOf(description, woNumber),
         description,
         str(bag['Client']),

@@ -434,7 +434,9 @@ export async function submitIntakeDraft(id: string, actor: ActingPrincipal): Pro
        RETURNING id::text AS id`,
       [
         woNumber,
-        null,
+        // Elise, 2026-12-01: the WO # typed on a draft is the client's number,
+        // so it is the Client WO # too (ClickUp names the task by it).
+        woNumber,
         titleOf(description, woNumber),
         description,
         str(bag['Client']),
