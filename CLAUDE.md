@@ -2534,6 +2534,11 @@ filled Address; **no automations are dispatched** (nothing new happened), and
 `clickup_link.pushed` is told the values are already on ClickUp. There is no
 migration 0177.
 
+**Move to Trash from the work order** (Elise, 2026-12-01, no migration;
+`components/wo/TrashWoButton.tsx`, in `WoHeader` after the copy buttons): the
+list's bulk soft delete with one id, drawn only with `work_orders` delete; a
+confirm, then it unpins the work order and goes back to Work Orders.
+
 **Emptying the Trash** (Elise, 2026-11-30, no migration; `restoreTasks` /
 `purgeTasks` in `services/adminMeta.ts`, `AdminTrashPage` in
 `AdminSections.tsx`, `tests/trash-purge.test.ts`). Admin › Trash ticks rows (or
