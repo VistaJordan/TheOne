@@ -2246,6 +2246,30 @@ again next run. `GOOGLE_MAPS_API_KEY` is the fifteenth `DEMO_MODE_SECRET_VARS`
 entry. This is the first lookup that sends addresses outside OBI; the
 technician map still uses only our own tables.
 
+**The four rules of the ClickUp sync** (migration 0181, Elise 2026-12-01, after
+launch day; written out in `lib/clickupValues.ts`, enforced in
+`services/clickup.ts`, pinned by `tests/clickup-sync-rules.test.ts`). They
+override anything above that says otherwise. **(1) The flag is never sent:**
+`wants()` produces nothing for the priority target, on a create or an update,
+whatever the map says. **(2) A due date is never removed:** an empty Due Date
+(or start date) sends nothing, native or a custom "Due Date" field
+(`CLICKUP_NEVER_CLEARED_SOURCES`); a real date is still sent. **(3) Never a
+duplicate:** `findExisting` looks at every task answering to the work order
+(custom id = WO #, name or Ecotrak ID = Client WO # / WO # / Ecotrak ID),
+held by another work order or not; a free one is linked, and when every match
+belongs to another live (not trashed) work order nothing is created
+(`CreateBlocked`, reason in `clickup_link.create_blocked` and on the panel);
+a task deleted in ClickUp is not created again (it used to be); only **Retry**
+lifts a block. 0181 adds the column and blocks the 86 launch-day duplicates
+deleted in ClickUp. **(4) Only what people do in OBI after the switch went
+on:** a work order linked to a task that already existed starts from
+"everything is already there" (nothing is written at link time; a legacy
+work order keeps its switch-on baseline), and before each update
+`quietSources` reads the audit rows since the last push: a field whose latest
+change is stamped `via` ecotrak / clickup / migration (`backgroundSources`)
+is taken as already in ClickUp, never sent. A task OBI itself creates still
+gets every mapped field except the flag.
+
 **ClickUp sync monitor** (migration 0164, Elise 2026-11-30;
 `lib/clickupCheck.ts` pure, `services/clickupMonitor.ts`,
 `pages/admin/ClickUpMonitorPage.tsx` at `/admin/integrations/clickup-monitor`,

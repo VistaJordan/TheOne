@@ -98,6 +98,54 @@ export function toCuStatus(ours: string, cuStatuses: string[]): string | null {
   return hit ?? null;
 }
 
+// ── The four rules of the sync (Elise, 2026-12-01, after the launch day) ─────
+//
+//  1. The flag is ClickUp's. OBI never sends a priority, on a new task or an
+//     existing one (CLICKUP_NEVER_SENT_TARGETS).
+//  2. A due date is never removed. An empty Due Date (or start date) in OBI
+//     sends nothing: no native clear, no clear of a custom "Due Date" field
+//     (CLICKUP_NEVER_CLEARED_TARGETS / _SOURCES). A real date is still sent.
+//  3. No duplicates. A task is never created while ClickUp holds one with the
+//     same name / custom id / Ecotrak ID, whoever it is linked to, and a task
+//     deleted in ClickUp is not created again (services/clickup.ts).
+//  4. Only what people do in OBI after the switch went on is sent. A work
+//     order linked to a task that already existed starts from "everything is
+//     already there"; a change written by a background sync (Ecotrak, the
+//     ClickUp read-back, a migration) is never sent (backgroundSources).
+
+/** Native targets OBI never writes. */
+export const CLICKUP_NEVER_SENT_TARGETS: ReadonlySet<string> = new Set(['priority']);
+
+/** Native targets OBI sets but never empties. */
+export const CLICKUP_NEVER_CLEARED_TARGETS: ReadonlySet<string> = new Set(['due_date', 'start_date']);
+
+/** OBI fields that are never emptied in ClickUp, whatever they are mapped to. */
+export const CLICKUP_NEVER_CLEARED_SOURCES: ReadonlySet<string> = new Set(['fields.Due Date']);
+
+/** `via` stamps of writes no person made: never forwarded to ClickUp. */
+export const CLICKUP_BACKGROUND_VIAS: ReadonlySet<string> = new Set(['ecotrak', 'clickup', 'migration']);
+
+/** An audit row's field → the sync sources it feeds. */
+export function sourcesOfAuditField(field: string): string[] {
+  if (field === 'status_id' || field === 'status') return ['status'];
+  if (field === 'fields.35. WO Description') return [field, 'description'];
+  if (field === 'fields.Client WO #') return [field, 'ext_name'];
+  return [field];
+}
+
+/** The sources whose LATEST change (rows oldest first) was written by a
+    background sync: their value counts as already in ClickUp. A person's
+    later change to the same field takes it out again. */
+export function backgroundSources(rows: readonly { field: string | null; via: string | null }[]): Set<string> {
+  const last = new Map<string, boolean>();
+  for (const r of rows) {
+    if (!r.field) continue;
+    const background = r.via !== null && CLICKUP_BACKGROUND_VIAS.has(r.via);
+    for (const s of sourcesOfAuditField(r.field)) last.set(s, background);
+  }
+  return new Set([...last].filter(([, b]) => b).map(([s]) => s));
+}
+
 /** 'urgent' | 'high' | 'normal' | 'low' → ClickUp's 1–4; anything else none. */
 export function toCuPriority(v: unknown): number | null {
   const s = String(v ?? '').trim().toLowerCase();
