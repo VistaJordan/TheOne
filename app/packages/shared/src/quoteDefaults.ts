@@ -198,6 +198,50 @@ export interface RateChangeLine {
   section: string;
   current_rate: number;
   requested_rate: number;
+  /** 2026-12-01 · where the line stood when it was asked: every save of the
+      quote rewrites its lines under new ids, so the approval finds the line
+      by these (and its type, description and rate), not by `line_id` alone.
+      Absent on requests raised before. */
+  section_round?: number;
+  section_position?: number;
+  line_position?: number;
+}
+
+/** A line of the quote as it is on file, for finding a requested line. */
+export interface RateChangeCandidate {
+  id: string;
+  line_type: string;
+  description: string;
+  rate: number;
+  section_kind: string;
+  section_round: number;
+  section_position: number;
+  line_position: number;
+}
+
+/**
+ * 2026-12-01 · which line on the quote a rate-change line means, or null when
+ * none (or more than one, and nothing tells them apart). The saved id first;
+ * else the same type and description, narrowed by the section it was in, its
+ * place in the section and the rate it had when asked. Pure.
+ */
+export function findRateChangeLine(asked: RateChangeLine, onFile: readonly RateChangeCandidate[]): RateChangeCandidate | null {
+  const byId = onFile.find((c) => c.id === asked.line_id);
+  if (byId) return byId;
+  const norm = (s: string) => s.trim().replace(/\s+/g, ' ').toLowerCase();
+  let pool = onFile.filter((c) => c.line_type === asked.line_type && norm(c.description) === norm(asked.description));
+  const narrow = (keep: (c: RateChangeCandidate) => boolean) => {
+    const next = pool.filter(keep);
+    if (next.length > 0) pool = next;
+  };
+  if (asked.section_round !== undefined && asked.section_position !== undefined) {
+    narrow((c) => c.section_round === asked.section_round && c.section_position === asked.section_position);
+  } else {
+    narrow((c) => (asked.section === 'Incurred' ? c.section_kind === 'incurred' : c.section_kind !== 'incurred'));
+  }
+  if (asked.line_position !== undefined) narrow((c) => c.line_position === asked.line_position);
+  narrow((c) => Math.round(c.rate * 100) === Math.round(asked.current_rate * 100));
+  return pool.length === 1 ? pool[0] : null;
 }
 
 export interface RateChangeRequestDetail {
