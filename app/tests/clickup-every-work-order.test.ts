@@ -49,12 +49,14 @@ describe('a work order already in ClickUp is never created again (2026-11-30)', 
     expect(find).toContain('[idKey(t.ext_name), wo, idKey(t.fields?.[\'Ecotrak ID\'])]');
     // No 30-day window and no off switch on the lookup itself.
     expect(find).not.toContain('dedupe_days');
-    expect(sync).toContain('const existing = !id ? await findExisting(t) : null;');
+    // 2026-12-01: ClickUp itself is asked first (findLive), then the copy of the space.
+    expect(sync).toContain('const existing = !id ? ((await findLive(t, cfg)) ?? (await findExisting(t))) : null;');
     expect(sync).not.toContain('findLegacyTask');
   });
 
   it('sends only what changed: a field with no baseline (mapped since) counts as already there', () => {
-    expect(sync).toContain('if (link.legacy && link.baseline && !createdNow) {\n    for (const w of live) if (!(w.key in pushed)) pushed[w.key] = wantSig(w);');
+    // 2026-12-01: any link with a baseline, legacy or not.
+    expect(sync).toContain('if (link.baseline && !createdNow) {\n    for (const w of live) if (!(w.key in pushed)) pushed[w.key] = wantSig(w);');
     // A newly mapped field is not swept onto every older work order.
     expect(sync).toContain('WHERE clickup_task_id IS NOT NULL AND NOT dirty AND NOT legacy');
   });

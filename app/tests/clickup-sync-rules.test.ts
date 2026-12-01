@@ -15,6 +15,7 @@ import {
   backgroundSources,
   sourcesOfAuditField,
 } from '../apps/api/src/lib/clickupValues.js';
+import { listIsLast } from '../apps/api/src/lib/clickupApi.js';
 import { wants, type ConfigRow, type Resolved, type TaskRow } from '../apps/api/src/services/clickup.js';
 
 const ROOT = join(__dirname, '..');
@@ -75,7 +76,8 @@ describe('rule 3 · never a duplicate', () => {
     expect(fn).toContain('if (!indexReady) throw new DedupeNotReady');
   });
   it('a blocked work order is not created, and nothing retries it on its own', () => {
-    expect(svc).toContain('if (link.create_blocked) throw new CreateBlocked(link.create_blocked);');
+    expect(svc).toContain('const refusal = await createRefusal(t, link);');
+    expect(svc).toContain('if (refusal) throw new CreateBlocked(refusal);');
     const handler = svc.slice(svc.indexOf('if (e instanceof CreateBlocked)'), svc.indexOf('if (e instanceof ClickUpRateLimited)'));
     expect(handler).toContain('dirty = false, create_blocked = $2');
   });
@@ -98,10 +100,54 @@ describe('rule 3 · never a duplicate', () => {
   });
 });
 
+describe('rule 3 · the three layers found missing on 2026-12-01', () => {
+  const api = read('apps/api/src/lib/clickupApi.ts');
+  it('a short page of ClickUp tasks is not the last page', () => {
+    // Launch day: page 53 came back with 99 tasks and the copy of the space stopped there.
+    expect(listIsLast(99, false)).toBe(false);
+    expect(listIsLast(97, undefined)).toBe(false);
+    expect(listIsLast(100, false)).toBe(false);
+    expect(listIsLast(0, false)).toBe(true);
+    expect(listIsLast(12, true)).toBe(true);
+    expect(api).not.toContain('tasks.length < 100');
+  });
+  it('the copy is read again from the start, its place saved page by page', () => {
+    const sql = read('packages/db/migrations/0182_clickup_full_index.sql');
+    expect(sql).toContain('index_complete = false, index_cursor_ms = 0, index_page = 0');
+    const fn = svc.slice(svc.indexOf('async function refreshIndex'), svc.indexOf('async function findExisting'));
+    expect(fn).toMatch(/page\+\+;\n\s+await query\(`UPDATE clickup_config SET index_page = \$1/);
+    expect(fn).toContain('Date.now() - began < INDEX_TIME_BUDGET_MS');
+  });
+  it('ClickUp itself is asked for the task with our WO # before anything is created', () => {
+    expect(api).toContain('custom_task_ids=true&team_id=');
+    // ClickUp answers an unknown custom id with 401 OAUTH_027, a deleted one with 404: both mean "no task".
+    expect(api).toContain("e.status === 404 || (e.status === 401 && e.code === CUSTOM_ID_UNKNOWN)");
+    expect(api).toContain("export const CUSTOM_ID_UNKNOWN = 'OAUTH_027';");
+    expect(svc).toContain('const existing = !id ? ((await findLive(t, cfg)) ?? (await findExisting(t))) : null;');
+    const live = svc.slice(svc.indexOf('async function findLive'), svc.indexOf('async function createRefusal'));
+    expect(live).toContain('throw new CreateBlocked(');
+    expect(live).toContain('w.deleted_at IS NULL');
+  });
+  it('a work order from before the switch, and an Ecotrak one, are never created on their own', () => {
+    const fn = svc.slice(svc.indexOf('async function createRefusal'), svc.indexOf('async function quietSources'));
+    expect(fn).toContain('if (link.legacy) {');
+    expect(fn).toContain('FROM cmms_wo_link WHERE task_id = $1');
+    expect(fn.indexOf('if (link.retry_create) return null;')).toBeGreaterThan(-1);
+    // Retry is the only thing that sets it, and only for a work order with no task.
+    expect(svc.match(/retry_create = /g)?.length).toBe(1);
+    expect(svc).toContain('retry_create = (l.clickup_task_id IS NULL)');
+  });
+  it('a new work order waits five minutes before OBI makes its task', () => {
+    expect(svc).toContain("process.env.CLICKUP_CREATE_WAIT_SECONDS ?? 300");
+  });
+});
+
 describe('rule 4 · only what people do in OBI after the switch went on', () => {
   it('a task that already existed is linked with everything counted as there: nothing is written to it', () => {
-    const link = svc.slice(svc.indexOf('const existing = !id ? await findExisting(t) : null;'), svc.indexOf('} else if (!id) {'));
+    const link = svc.slice(svc.indexOf('const existing = !id ? ((await findLive(t, cfg))'), svc.indexOf('} else if (!id) {'));
     expect(link).toContain('if (!(link.legacy && link.baseline)) {');
+    // …and a value the baseline could not hold never rides out with an unrelated edit.
+    expect(svc).toContain('if (link.baseline && !createdNow) {');
     expect(link).toContain('for (const w of all) if (w.value !== undefined) pushed[w.key] = wantSig(w);');
     expect(link).toContain('return { errors: [], pushed, id, url };');
     expect(svc).not.toContain('every mapped value then goes to that task');

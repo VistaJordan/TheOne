@@ -2289,6 +2289,25 @@ work order keeps its switch-on baseline), and before each update
 change is stamped `via` ecotrak / clickup / migration (`backgroundSources`)
 is taken as already in ClickUp, never sent. A task OBI itself creates still
 gets every mapped field except the flag.
+**Rule 3's three extra layers** (migration 0182, same day, found by a dry run
+against production): (a) **the copy of the space was incomplete** — ClickUp
+answers pages short of 100 mid-listing, `tasks.length < 100` was read as the
+end, and the copy stopped at page 53 (2026-08-23), 25,000 older tasks unread,
+so 49 imported work orders "had no task"; `listIsLast` (`lib/clickupApi.ts`)
+ends a listing only on `last_page` or an empty page, list calls wait 90 s,
+`refreshIndex` saves its page after every page and stops after 35 s a run, and
+0182 marks the copy incomplete so it is read again from the start (no task is
+created until it is complete). (b) **ClickUp itself is asked first:**
+`findLive` → `getTaskByCustomId` (`GET /task/<WO #>?custom_task_ids=true`; an
+unknown id answers 401 `OAUTH_027`, a deleted one 404 — both "no task", never
+"token refused"). (c) **Who is never created on their own**
+(`createRefusal`): a work order that was in OBI before the switch went on
+(`legacy`), and an Ecotrak one (`cmms_wo_link`; the Ecotrak → ClickUp
+integration makes that task and OBI links to it when it appears). **Retry**
+sets `clickup_link.retry_create`, the one way such a task is made — after
+the duplicate checks. A new work order now waits 5 minutes (was 1) before OBI
+makes its task. A link with a baseline, legacy or not, counts a key the
+baseline lacks as already in ClickUp.
 
 **ClickUp sync monitor** (migration 0164, Elise 2026-11-30;
 `lib/clickupCheck.ts` pure, `services/clickupMonitor.ts`,
