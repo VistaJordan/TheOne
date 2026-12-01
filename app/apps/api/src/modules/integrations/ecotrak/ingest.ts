@@ -784,7 +784,13 @@ async function upsertOne(
   // Site and asset are upserted BEFORE the task so both foreign keys are
   // available whether this is a create or a refresh. Both are keyed on Ecotrak's
   // stable ids, so re-running the poll cannot duplicate them.
-  const siteId = await upsertSite(tx, wo);
+  // 2026-12-01 · the client under OUR record's name (aliases included) — on
+  // the site as well as the work order: a site holding Ecotrak's own name
+  // ("Flynn Restaurant Group") made the client list adopt it as a second
+  // client (0185 merged those back).
+  const customer = ecotrakCustomerName(wo);
+  const client = resolveEcotrakClient(customer, await clientRecordNames()) ?? customer;
+  const siteId = await upsertSite(tx, wo, client);
   const assetId = await upsertAsset(tx, wo, siteId);
 
   const fields: Record<string, unknown> = {
@@ -817,11 +823,9 @@ async function upsertOne(
   };
   for (const [k, v] of Object.entries(place)) if (v) fields[k] = v;
 
-  // 2026-12-01 · the client under OUR record's name (aliases included), and
-  // the WO Description as Problem / Type / Asset. Both are Ecotrak's own, like
-  // the keys above; a blank there never empties ours.
-  const customer = ecotrakCustomerName(wo);
-  const client = resolveEcotrakClient(customer, await clientRecordNames()) ?? customer;
+  // 2026-12-01 · the client (resolved above) and the WO Description as
+  // Problem / Type / Asset. Both are Ecotrak's own, like the keys above; a
+  // blank there never empties ours.
   const woDescription = ecotrakDescription(wo);
   if (client) fields['Client'] = client;
   if (woDescription) fields['35. WO Description'] = woDescription;
@@ -1065,7 +1069,7 @@ async function markProcessed(tx: Queryable, connectionId: string, externalId: st
  * name, both of which are display strings that clients edit. Details refresh on
  * every sighting so a re-addressed store stays current.
  */
-async function upsertSite(tx: Queryable, wo: EcotrakWorkOrder): Promise<string | null> {
+async function upsertSite(tx: Queryable, wo: EcotrakWorkOrder, client: string | null): Promise<string | null> {
   const loc = wo.location;
   const extId = loc?.id != null ? String(loc.id) : null;
   if (!extId) return null;
@@ -1082,7 +1086,7 @@ async function upsertSite(tx: Queryable, wo: EcotrakWorkOrder): Promise<string |
      RETURNING id`,
     [
       extId,
-      wo.customer?.customer_name ?? null,
+      client,
       loc?.name ?? null,
       loc?.store_number ?? null,
       loc?.address1 ?? null,

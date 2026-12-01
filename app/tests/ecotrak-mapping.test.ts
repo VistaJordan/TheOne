@@ -63,7 +63,7 @@ describe('a work order comes in when it is accepted on Ecotrak (2026-12-01)', ()
     const skip = src.indexOf('if (!prior && !ecotrakBringsIn(wo.status))');
     expect(skip).toBeGreaterThan(-1);
     // before the site and the task
-    expect(skip).toBeLessThan(src.indexOf('await upsertSite(tx, wo)'));
+    expect(skip).toBeLessThan(src.indexOf('await upsertSite(tx, wo, client)'));
     expect(skip).toBeLessThan(src.indexOf('INSERT INTO task'));
   });
 });
