@@ -337,8 +337,11 @@ After hours does); Prices, Contracts (plus the cards with no entity, which
 they cannot change) and Planned maintenance list only their entities and
 refuse a write for another (403 `ENTITY_SCOPE`); purchasing hides documents
 tied to no work order and asks for one on save; Add work order offers and
-accepts only their Comps (a draft's Submit too). Clients, sites and vendors
-are not entity-bound and are unchanged.
+accepts only their Comps (a draft's Submit too); Clients lists only the
+clients filed under their entity (an account team or check-in row there, the
+record's billing entity, or a work order of it — `clientInEntitySql`), and a
+client's teams and check-in rows only their entity's. Sites and vendors are
+not entity-bound and are unchanged.
 
 **Visits** (migration 0021, `services/visits.ts`, `components/wo/CicoCard.tsx`)
 replaced the three check-in/out fields with a log: one `wo_visit` row per
@@ -4175,7 +4178,9 @@ Owner` field's options (`salespeople` on `ClientTeamsResponse` /
 `ClientTeamsOverview`; House always among them). 0105 renames ClickUp's "Ro"
 to "Rocio" in place and appends Teresa / Kevin / House when missing (seed.ts
 and `SALES_OWNER_DEFAULT_OPTIONS` carry the same — keep in step); work orders
-already holding "Ro" keep it. **+ Add someone…** turns the dropdown into a
+already holding "Ro" keep it. Migration 0187 (Elise, 2026-12-01) took
+Kevin off the list and off the account teams' Sales (work orders keep the
+value). **+ Add someone…** turns the dropdown into a
 box; saving a team with a name the list lacks appends it to the Sales Owner
 options (`addSalesperson` in `services/clientTeams.ts`, logged
 `field_def_updated` with `via: 'client_team'`), so the list grows from there

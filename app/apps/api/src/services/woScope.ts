@@ -63,6 +63,31 @@ export function entityColumnSql(actor: ActingPrincipal, p: Params, col: string, 
   return keepBlank ? `(${col} IS NULL OR btrim(${col}) = '' OR ${inList})` : `(${col} IS NOT NULL AND ${inList})`;
 }
 
+/**
+ * 2026-12-01 · the clients a By-entity person sees: a client filed under one
+ * of their entities (an account team or a check-in row under that Comp, or
+ * the record's own billing entity) or with a work order of that entity.
+ * `alias` is the client row; null when the person is not limited.
+ */
+export function clientInEntitySql(actor: ActingPrincipal, p: Params, alias = 'c'): string | null {
+  const ents = entityOnlyScope(actor);
+  if (!ents) return null;
+  if (ents.length === 0) return 'FALSE';
+  const list = ents.map((e) => p.add(e)).join(', ');
+  return `(upper(btrim(COALESCE(${alias}.billing_entity, ''))) IN (${list})
+     OR EXISTS (SELECT 1 FROM client_team ct WHERE ct.client_id = ${alias}.id AND upper(btrim(ct.billing_entity)) IN (${list}))
+     OR EXISTS (SELECT 1 FROM client_cico_method cm WHERE cm.client_id = ${alias}.id AND upper(btrim(cm.billing_entity)) IN (${list}))
+     OR EXISTS (SELECT 1 FROM task te WHERE te.deleted_at IS NULL AND lower(btrim(te.client)) = lower(btrim(${alias}.name))
+                AND upper(btrim(COALESCE(te.billing_entity, ''))) IN (${list})))`;
+}
+
+/** Whether one billing entity is inside the person's By-entity list (always
+    true for someone not limited). */
+export function entityVisible(actor: ActingPrincipal, entity: string | null | undefined): boolean {
+  const ents = entityOnlyScope(actor);
+  return ents === null || ents.includes((entity ?? '').trim().toUpperCase());
+}
+
 /** Refuses a write that names an entity outside the person's By-entity list. */
 export function assertEntityAllowed(actor: ActingPrincipal, entity: string | null | undefined, what: string): void {
   const ents = entityOnlyScope(actor);

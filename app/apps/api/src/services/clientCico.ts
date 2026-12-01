@@ -14,6 +14,7 @@ import type { ClientCicoInput, ClientCicoMethod, ClientCicoResponse, ClientPorta
 import { query, withTransaction } from '../db.js';
 import { badRequest, conflict, notFound } from '../errors.js';
 import type { ActingPrincipal } from './activity.js';
+import { assertEntityAllowed, entityVisible } from './woScope.js';
 import { logAdminEvent } from './adminAudit.js';
 import { requirePerm } from './permissions.js';
 import { ensureClientPriceCard } from './prices.js';
@@ -60,8 +61,9 @@ export async function listClientCico(clientId: string, actor: ActingPrincipal): 
     billingEntities(),
   ]);
   return {
-    items: rows.rows.map(mapRow),
-    billing_entities: entities,
+    // 2026-12-01 · a By-entity person sees their entity's rows only.
+    items: rows.rows.filter((r) => entityVisible(actor, r.billing_entity)).map(mapRow),
+    billing_entities: entities.filter((e) => entityVisible(actor, e)),
     can_edit: permAllows(actor.perms, CLIENTS_PERM_KEY, 'edit', actor.isSuperAdmin),
   };
 }
@@ -93,6 +95,7 @@ export async function saveClientCico(
   requirePerm(actor, CLIENTS_PERM_KEY, 'edit', 'You cannot edit clients');
   const name = await clientName(clientId);
   const v = cleanInput(input);
+  assertEntityAllowed(actor, v.billing_entity, 'change check-in methods');
   if (rowId !== null && !UUID_RE.test(rowId)) throw notFound('Check-in method not found');
   const { before, after } = await withTransaction(async (tx) => {
     const clash = await tx.query<{ id: string }>(

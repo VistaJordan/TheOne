@@ -481,7 +481,7 @@ const CURATED_FIELDS: CuratedField[] = [
   { key: 'Client Portal Type',       label: 'Client Portal Type',   type: 'dropdown', options: ['Ecotrak', 'Corrigo', 'ServiceChannel', '7-Eleven'] },
   { key: 'Previous Assignees',       label: 'Previous Assignees',   type: 'users' },
   { key: 'Profit',                   label: 'Profit',               type: 'formula' },
-  { key: 'Sales Owner',              label: 'Sales Owner',          type: 'dropdown', options: ['Rocio', 'Teresa', 'Kevin', 'House'] }, // 0104 · Kevin, House; 0105 · Ro → Rocio (SALES_OWNER_DEFAULT_OPTIONS)
+  { key: 'Sales Owner',              label: 'Sales Owner',          type: 'dropdown', options: ['Rocio', 'Teresa', 'House'] }, // 0104 · House; 0105 · Ro → Rocio; 0187 · Kevin off (SALES_OWNER_DEFAULT_OPTIONS)
   { key: 'State',                    label: 'State',                type: 'dropdown', options: US_STATES },
   { key: 'Store',                    label: 'Store',                type: 'short_text' },
   { key: 'TL',                       label: 'TL',                   type: 'users' },
