@@ -383,12 +383,6 @@ export function WoHeader({ wo, phase, inStatusDays, obligations, onClockClick, q
               Ecotrak · {ecotrakLabel}
             </span>
           )}
-          {meta.priorityLabel && (
-            <span className="chip chip-warn">
-              <Icon name="flag" size={12} />
-              {meta.priorityLabel}
-            </span>
-          )}
           {whoAndWorth}
         </div>
 
