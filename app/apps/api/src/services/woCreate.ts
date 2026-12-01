@@ -73,6 +73,7 @@ import { INTAKE_START_STATUS_NAME } from './intake.js';
 import { dispatchAutomations } from './automations.js';
 import { assertCompletionAssignees, assertDispatchers, assertSupportTrainees, assertOaSeat } from './dataRules.js';
 import { addressWritten, fillFromAddress } from './addressFill.js';
+import { assertEntityAllowed, entityOnlyScope } from './woScope.js';
 
 const PERM_KEY = 'work_orders';
 
@@ -95,7 +96,7 @@ interface FormRow {
 }
 
 /** The form as configured: every field that is not 'off', in admin order. */
-export async function getCreateForm(): Promise<WoCreateForm> {
+export async function getCreateForm(actor?: ActingPrincipal): Promise<WoCreateForm> {
   const res = await query<FormRow>(
     `SELECT f.key, f.label, f.type::text AS type, f.create_mode,
             CASE WHEN jsonb_typeof(f.type_config->'options') = 'array'
@@ -105,6 +106,7 @@ export async function getCreateForm(): Promise<WoCreateForm> {
       ORDER BY f.position NULLS LAST, f.key ASC`,
   );
 
+  const only = actor ? entityOnlyScope(actor) : null;
   const fields: WoCreateField[] = res.rows.map((r) => ({
     key: r.key,
     label: r.label,
@@ -117,6 +119,8 @@ export async function getCreateForm(): Promise<WoCreateForm> {
               : String((o as Record<string, unknown>)?.name ?? (o as Record<string, unknown>)?.label ?? ''),
           )
           .filter((s) => s.length > 0)
+          // 2026-12-01 · a By-entity person is offered only their Comps.
+          .filter((s) => r.key !== '21. Comp' || only === null || only.includes(s.trim().toUpperCase()))
       : [],
     mode: r.create_mode === 'required' ? 'required' : 'optional',
     section: SECTION_BY_KEY.get(r.key) ?? 'more',
@@ -491,6 +495,10 @@ export async function createWorkOrder(
 
   // 0063 · the site record and one of its assets, when the form named them.
   const place = await resolveCreatePlace(input, actor);
+
+  // 2026-12-01 · a By-entity person raises work orders for their entity only
+  // (one for another Comp would vanish from their own list).
+  assertEntityAllowed(actor, str(bag['21. Comp']), 'add work orders');
 
   const start = await query<{ id: string; status_group: string }>(
     `SELECT id::text AS id, status_group::text AS status_group FROM status WHERE lower(name) = lower($1) LIMIT 1`,

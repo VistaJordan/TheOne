@@ -25,6 +25,7 @@ import { ApiError, badRequest, conflict, notFound } from '../errors.js';
 import { allowFor, requirePerm } from './permissions.js';
 import { logAdminEvent, snapshotsDiffer, type Snapshot } from './adminAudit.js';
 import type { ActingPrincipal } from './activity.js';
+import { assertEntityAllowed, entityOnlyScope } from './woScope.js';
 
 
 interface CardRow {
@@ -183,10 +184,14 @@ export async function listPrices(actor: ActingPrincipal): Promise<PricesResponse
     query<{ name: string }>(`SELECT name FROM client WHERE is_active AND deleted_at IS NULL ORDER BY lower(name)`),
     clientsByEntity(),
   ]);
-  const entities = [...comps];
+  let entities = [...comps];
   for (const c of cards) if (!entities.some((e) => priceKey(e) === priceKey(c.billing_entity))) entities.push(c.billing_entity);
+  // 2026-12-01 · a By-entity person sees only their entities' cards.
+  const only = entityOnlyScope(actor);
+  const mine = (e: string) => only === null || only.includes(e.trim().toUpperCase());
+  entities = entities.filter(mine);
   return {
-    cards,
+    cards: cards.filter((c) => mine(c.billing_entity)),
     entities,
     trades,
     clients: clients.rows.map((r) => r.name),
@@ -274,6 +279,7 @@ async function getCard(id: string): Promise<PriceCard> {
 export async function createPriceCard(input: PriceCardInput, actor: ActingPrincipal): Promise<PriceCard> {
   requirePerm(actor, PRICES_PERM_KEY, 'create', 'You cannot add to the price list');
   const v = cleanInput(input);
+  assertEntityAllowed(actor, v.billing_entity, 'add price cards');
   if (v.client !== null) {
     // A client card is for a client filed under that Comp (Elise, 2026-11-02).
     const under = (await clientsByEntity())[v.billing_entity] ?? [];
@@ -312,6 +318,7 @@ export async function updatePriceCard(id: string, input: PriceCardInput, actor: 
     const locked = await tx.query(`SELECT id FROM price_card WHERE id = $1 FOR UPDATE`, [id]);
     if (locked.rows.length === 0) throw notFound('No such price card');
     before = (await loadCards(tx, `WHERE c.id = $1`, [id]))[0];
+    assertEntityAllowed(actor, before.billing_entity, 'change price cards');
     // Entity and client are the card's name, fixed once it exists
     // (Elise, 2026-11-02): a card for another client is a new card.
     if (priceCardRenamed(before, v)) {
@@ -339,6 +346,7 @@ export async function updatePriceCard(id: string, input: PriceCardInput, actor: 
 export async function deletePriceCard(id: string, actor: ActingPrincipal): Promise<void> {
   requirePerm(actor, PRICES_PERM_KEY, 'delete', 'Only an admin can remove a price card');
   const before = await getCard(id);
+  assertEntityAllowed(actor, before.billing_entity, 'remove price cards');
   await query(`DELETE FROM price_card WHERE id = $1`, [id]);
   await logAdminEvent({ actorId: actor.id, entity: 'price_card', entityId: id, action: 'price_card_deleted', before: snapshot(before), after: null });
 }

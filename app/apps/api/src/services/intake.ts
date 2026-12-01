@@ -43,6 +43,7 @@ import { logAdminEvent, snapshotsDiffer, type Snapshot } from './adminAudit.js';
 import { applyProfitFormula } from './money.js';
 import { stampDateCreated } from './dateCreated.js';
 import { requirePerm } from './permissions.js';
+import { assertEntityAllowed } from './woScope.js';
 import { dispatchAutomations } from './automations.js';
 
 const ISO = (col: string) => `to_char((${col} AT TIME ZONE 'UTC'), 'YYYY-MM-DD"T"HH24:MI:SS"Z"')`;
@@ -422,6 +423,8 @@ export async function submitIntakeDraft(id: string, actor: ActingPrincipal): Pro
   // The work order is born on Submit, not when the draft was started.
   stampDateCreated(bag);
 
+  // 2026-12-01 · a By-entity person submits work orders for their entity only.
+  assertEntityAllowed(actor, str(bag['21. Comp']), 'add work orders');
   const description = str(bag['35. WO Description']);
   let taskId = '';
   await withTransaction(async (tx) => {

@@ -328,7 +328,17 @@ only the ticked entities' work orders, NOT the ones the person is on
 elsewhere (`WoScope.own` false; none ticked = nothing; assigned clients still
 count). Stored as `approve: true` on `work_orders/scope` with view false, so
 the Roles screen, Adjust, the audit diff and inheritance needed nothing new;
-the list chip reads "SFM only".
+the list chip reads "SFM only". **By entity holds them to it everywhere**
+(Elise, same day; `entityOnlyScope` / `seesWholeScope` / `assertEntityAllowed`
+in `woScope.ts`, `tests/wo-scope-by-entity.test.ts`): inside their entity
+they see every approval, queue row and notice, not only the work orders they
+sit on (`onTheJobSql`, `assignedOnly` and the notices inbox are lifted, as
+After hours does); Prices, Contracts (plus the cards with no entity, which
+they cannot change) and Planned maintenance list only their entities and
+refuse a write for another (403 `ENTITY_SCOPE`); purchasing hides documents
+tied to no work order and asks for one on save; Add work order offers and
+accepts only their Comps (a draft's Submit too). Clients, sites and vendors
+are not entity-bound and are unchanged.
 
 **Visits** (migration 0021, `services/visits.ts`, `components/wo/CicoCard.tsx`)
 replaced the three check-in/out fields with a log: one `wo_visit` row per

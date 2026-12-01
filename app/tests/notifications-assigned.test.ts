@@ -84,14 +84,14 @@ describe('the inbox and the badge', () => {
   });
   it('the badge counts what the page shows by default (wide while on call, 2026-11-17)', () => {
     expect(svc).toContain('[principalId, withPulse, allWorkOrders, name],');
-    expect(read('apps/api/src/routes/notices.ts')).toContain('me.afterHoursWide === true');
+    expect(read('apps/api/src/routes/notices.ts')).toContain('seesWholeScope(me)');
   });
 });
 
 describe('After hours', () => {
   it('the wide view is decided on the server, from the on-call shift and the logged presses', () => {
     const notices = read('apps/api/src/routes/notices.ts');
-    expect(notices).toContain('const all = me.afterHoursWide === true;');
+    expect(notices).toContain('const all = seesWholeScope(me);');
     const approvals = read('apps/api/src/routes/approvals.ts');
     expect(approvals).toContain('listApprovalTasks(actor, 500, { allWorkOrders: actor.afterHoursWide === true })');
     const svc = read('apps/api/src/services/afterHours.ts');
@@ -104,7 +104,7 @@ describe('After hours', () => {
     const svc = read('apps/api/src/services/approvals.ts');
     expect(svc).toContain("AND (a.type = 'wo_acceptance' OR a.created_by = ${p.add(viewer.id)} OR ${assignedToSql(p.add(viewer.name), 't')})");
     expect(svc).toContain("${opts.allWorkOrders ? '' : onTheJobSql(viewer, p)}");
-    expect(svc).toContain('if (viewer.afterHoursWide) return');
+    expect(svc).toContain('if (seesWholeScope(viewer)) return');
     expect(svc).toContain('const moneyScope = woScopeSql({ ...viewer, assignedOnly: true }, qp);');
   });
 
@@ -113,7 +113,7 @@ describe('After hours', () => {
       expect(read(`apps/api/src/routes/${f}.ts`), f).toContain('withAssignedOnly(');
     }
     const scope = read('apps/api/src/services/woScope.ts');
-    expect(scope).toContain('if (!actor.assignedOnly || actor.afterHoursWide) return base;');
+    expect(scope).toContain('if (!actor.assignedOnly || seesWholeScope(actor)) return base;');
     expect(scope).toContain('if (scope.all || actor.afterHoursWide) return sites;');
   });
 

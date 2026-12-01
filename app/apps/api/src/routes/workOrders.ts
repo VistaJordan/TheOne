@@ -502,7 +502,7 @@ export default async function workOrdersRoutes(app: FastifyInstance): Promise<vo
   app.get('/work-orders/new/form', async (req) => {
     const { p } = acting(req);
     requireWoCreate(p);
-    return getCreateForm();
+    return getCreateForm(p);
   });
 
   // Runs on every keystroke of the WO # box. `taken` blocks Create; `near`

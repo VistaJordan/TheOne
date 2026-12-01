@@ -32,6 +32,48 @@ export function woScopeOf(actor: ActingPrincipal): WoScope {
 }
 
 /**
+ * Elise, 2026-12-01 · a person on "By entity" sees ONLY those entities, for
+ * everything: the work orders, and also the prices, contracts, planned
+ * maintenance and purchasing of those entities; and inside them every
+ * approval, queue row and notice, not just the work orders they sit on.
+ * The ticked entities (upper-cased), or null when the person is not on By
+ * entity (super admins, Everything, Only theirs, After hours on).
+ */
+export function entityOnlyScope(actor: ActingPrincipal): string[] | null {
+  if (actor.isSuperAdmin || actor.afterHoursWide) return null;
+  const scope = woScopeOf(actor);
+  if (scope.all || scope.own) return null;
+  return scope.entities.map((e) => e.trim().toUpperCase());
+}
+
+/** True when the inboxes should not narrow to the work orders the person is
+    ON: After hours, or a By-entity person (the scope already holds them to
+    their entity). */
+export function seesWholeScope(actor: ActingPrincipal): boolean {
+  return actor.afterHoursWide === true || entityOnlyScope(actor) !== null;
+}
+
+/** `col` (a billing entity column) inside the By-entity list, or null when
+    the person is not limited. A row with no entity is kept when `keepBlank`
+    (a contract for every entity applies to theirs too). */
+export function entityColumnSql(actor: ActingPrincipal, p: Params, col: string, keepBlank = false): string | null {
+  const ents = entityOnlyScope(actor);
+  if (!ents) return null;
+  const inList = ents.length ? `upper(btrim(${col})) IN (${ents.map((e) => p.add(e)).join(', ')})` : 'FALSE';
+  return keepBlank ? `(${col} IS NULL OR btrim(${col}) = '' OR ${inList})` : `(${col} IS NOT NULL AND ${inList})`;
+}
+
+/** Refuses a write that names an entity outside the person's By-entity list. */
+export function assertEntityAllowed(actor: ActingPrincipal, entity: string | null | undefined, what: string): void {
+  const ents = entityOnlyScope(actor);
+  if (!ents) return;
+  const e = (entity ?? '').trim().toUpperCase();
+  if (e === '' || !ents.includes(e)) {
+    throw new ApiError('FORBIDDEN', `You can only ${what} for ${ents.length ? ents.join(', ') : 'your entities'}.`, { code: 'ENTITY_SCOPE' });
+  }
+}
+
+/**
  * The predicate over the task alias (`t` by default), or null when the actor
  * sees everything — callers skip the AND in that case so the unrestricted
  * query stays exactly what it was.
@@ -41,7 +83,7 @@ export function woScopeSql(actor: ActingPrincipal, p: Params, alias = 't'): stri
   // Elise 2026-11-16 · the Approvals page's queues ask for the work orders
   // the person is ON (an assigned seat), unless After hours is on.
   // 2026-11-17 · …and the person on call sees past it while After hours is on.
-  if (!actor.assignedOnly || actor.afterHoursWide) return base;
+  if (!actor.assignedOnly || seesWholeScope(actor)) return base;
   const mine = assignedToSql(p.add(actor.name), alias);
   return base ? `(${base} AND ${mine})` : mine;
 }
