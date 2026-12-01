@@ -465,6 +465,8 @@ export interface QuoteUpdateInput {
   total_rule: SharedQuoteTotalRule;
   bill_to: string | null;
   is_cost_tbd: boolean;
+  /** Our cost typed in the Money rail; omitted = unchanged. */
+  total_cost?: number | null;
   /** Legacy quote-wide fields (0146 moved them onto the sections); the
       builder no longer sends them. */
   specs?: string | null;
