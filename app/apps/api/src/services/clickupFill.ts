@@ -167,6 +167,12 @@ export async function fillEmptyFromClickUp(
     dryRun?: boolean;
     /** Values outside the map (the SharePoint Link, the PPR link), same rules. */
     extras?: { jsonKey: string; label: string; raw: unknown }[];
+    /** "Empty" is the FIELD alone, whatever its promoted column holds (City /
+        State: the column was filled by imports while the field stayed
+        empty, Elise 2026-12-01). ClickUp's value goes in only when the
+        column is empty or says the same (case and spacing aside); when they
+        differ nothing is written and the outcome says so. */
+    fieldOnly?: boolean;
   } = {},
 ): Promise<FillOutcome> {
   const outcome: FillOutcome = { filled: [], skipped: [] };
@@ -182,8 +188,9 @@ export async function fillEmptyFromClickUp(
     const cur = await query<MirrorRow>(`SELECT fields, ${MIRROR_COLS.join(', ')} FROM task WHERE id = $1 AND deleted_at IS NULL`, [taskId]);
     if (!cur.rows[0]) return outcome;
     const checked: { jsonKey: string; value: unknown; label: string }[] = [];
+    const emptyHere = (row: MirrorRow, k: string) => (opts.fieldOnly ? blank(row.fields?.[k]) : isEmptyOn(row, k));
     for (const c of candidates) {
-      if (!isEmptyOn(cur.rows[0], c.jsonKey)) continue;
+      if (!emptyHere(cur.rows[0], c.jsonKey)) continue;
       try {
         const f = await resolveField(`fields.${c.jsonKey}`);
         if (!f.custom) continue;
@@ -197,6 +204,15 @@ export async function fillEmptyFromClickUp(
           value = await normalizeFieldValue(f, alias);
         }
         if (value === null || value === undefined) continue;
+        if (opts.fieldOnly) {
+          const col = MIRROR_BY_JSON_KEY[c.jsonKey]?.column;
+          const held = col ? cur.rows[0][col] : null;
+          const same = (a: unknown, b: unknown) => String(a).trim().replace(/\s+/g, ' ').toLowerCase() === String(b).trim().replace(/\s+/g, ' ').toLowerCase();
+          if (!blank(held) && !same(held, value)) {
+            outcome.skipped.push(`${f.label}: differs — ClickUp "${String(value)}", OBI's list column "${String(held)}"`.slice(0, 200));
+            continue;
+          }
+        }
         if (c.jsonKey === '16. Client NTE 🔴') await assertNteNotSynced([taskId], [c.jsonKey]);
         checked.push({ jsonKey: c.jsonKey, value, label: f.label });
       } catch (e) {
@@ -222,7 +238,7 @@ export async function fillEmptyFromClickUp(
       const log: TaskChange[] = [];
       const mirrors = new Map<string, { cast: string; value: unknown }>();
       // Re-asked under the lock: someone may have typed it since.
-      let take = checked.filter((c) => isEmptyOn(row, c.jsonKey));
+      let take = checked.filter((c) => emptyHere(row, c.jsonKey));
       // Received on ≤ Due date: a pair ClickUp has the wrong way round is left out.
       try {
         assertDateOrder({ ...merged, ...Object.fromEntries(take.map((c) => [c.jsonKey, c.value])) }, take.map((c) => c.jsonKey));
@@ -246,7 +262,9 @@ export async function fillEmptyFromClickUp(
           if (mirror) mirrors.set(mirror.column, { cast: mirror.cast, value: mirrorValue(mirror.cast, f.after) });
         }
       }
-      applyProfitFormula(merged);
+      // Profit follows Cost and Total Invoiced only, which the fill never
+      // takes (CLICKUP_FILL_NEVER): recomputed only if one of them was filled.
+      if (take.some((c) => c.jsonKey === '34. Cost' || c.jsonKey === 'Total Invoiced')) applyProfitFormula(merged);
       const sets = ['fields = $1::jsonb'];
       const params: unknown[] = [JSON.stringify(merged)];
       for (const [column, m2] of mirrors) {
