@@ -37,6 +37,7 @@ import { SharePointFolderChip } from '../SharePointFolderChip';
 import { WoCopyButtons } from './WoCopyButtons';
 import { ApprovalReminderButton } from './ApprovalReminderButton';
 import { PinWoButton } from './PinWoButton';
+import { TrashWoButton } from './TrashWoButton';
 
 /** One labelled amount in the worth block. The currency sign is drawn
     separately, smaller and lighter, so label + amount read the way the comp
@@ -336,6 +337,7 @@ export function WoHeader({ wo, phase, inStatusDays, obligations, onClockClick, q
           {actions}
           <PinWoButton woNumber={wo.wo_number} label={wo.client ?? wo.title ?? null} />
           <WoCopyButtons wo={wo} />
+          <TrashWoButton woId={wo.id} woNumber={wo.wo_number} />
           <button
             type="button"
             className="icon-btn wohead-fold"
