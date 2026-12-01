@@ -130,7 +130,7 @@ export function UnassignedSection() {
 
       {target && (
         <AssignDialog
-          woNumber={target.wo_number}
+          woNumber={(target.ext_name ?? '').trim() || target.wo_number}
           client={target.client}
           current={null}
           busy={assign.isPending}
