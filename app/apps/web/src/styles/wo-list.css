@@ -1440,3 +1440,49 @@
 .cwo-missing-tip li { margin: 2px 0; color: var(--danger); }
 .cwo-create.is-incomplete:hover .cwo-missing-tip,
 .cwo-create.is-incomplete:focus-within .cwo-missing-tip { display: block; }
+
+/* ── A field edited from a list (components/wo/list/CellEdit.tsx) ───────────
+   The pencil waits for the row's hover; the editor is a fixed panel on the
+   body, so no cell or scrolling card clips it or its dropdown. */
+.cedit {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  min-width: 0;
+}
+.cedit .cedit-pencil { flex: none; opacity: 0; }
+.ct tbody tr:hover .cedit .cedit-pencil,
+.cedit.is-open .cedit-pencil,
+.cedit .cedit-pencil:focus-visible { opacity: 1; }
+@media (hover: none) { .cedit .cedit-pencil { opacity: 0.6; } }
+.cedit-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.cedit-link:hover, .cedit-link:focus-visible { color: var(--ink); }
+.cedit-panel {
+  position: fixed;
+  z-index: 1500;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+  white-space: normal;
+}
+.cedit-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}

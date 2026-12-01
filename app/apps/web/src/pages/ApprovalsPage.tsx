@@ -37,7 +37,7 @@
    fields still empty, the Accept verb is locked with that list, and the
    line under the title says what to fill and where. */
 
-import { Fragment, useMemo, useState } from 'react';
+import { Fragment, useMemo, useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
@@ -68,7 +68,11 @@ import {
   type ApprovalSectionKey,
   type PurchaseRequest,
   type SnoozeRequestDetail,
+  INTAKE_REQUIRED_FIELDS,
 } from '@theone/shared';
+import { CellEdit } from '../components/wo/list/CellEdit';
+import { useWoCatalogue } from '../components/wo/fieldEdit';
+import { FIELD as WO_FIELD } from '../lib/fields';
 import type {
   ApprovalListItem,
   ApprovalTask,
@@ -1475,6 +1479,7 @@ interface RowProps {
 
 /** The "Waiting for" cell: what the row asks, one strong line and one small. */
 function Ask({ row }: { row: Row }) {
+  const catalogue = useWoCatalogue();
   const chip = <span className="chip chip-sm chip-outline apq-type">{KIND_CHIP[row.section]}</span>;
   const d = row.data;
   switch (d.kind) {
@@ -1520,7 +1525,29 @@ function Ask({ row }: { row: Row }) {
             {row.open && row.missing.length > 0 && (
               <small className="apq-missing">
                 <Icon name="alert-circle" size={12} />
-                Fill before assigning: {row.missing.join(', ')} ·{' '}
+                {/* 2026-12-01: each one is filled right here (the work order's own editor). */}
+                {'Fill before assigning: '}
+                {row.missing.map((label, i) => {
+                  const key = INTAKE_REQUIRED_FIELDS.find((f) => f.label === label)?.key;
+                  return (
+                    <Fragment key={label}>
+                      {i > 0 && ', '}
+                      {key ? (
+                        <CellEdit
+                          woId={row.task_id}
+                          fieldKey={`fields.${key}`}
+                          field={catalogue.get(`fields.${key}`)}
+                          raw={null}
+                          context={{ client: row.client, comp: row.billing_entity }}
+                          trigger={label}
+                        />
+                      ) : (
+                        label
+                      )}
+                    </Fragment>
+                  );
+                })}{' '}
+                ·{' '}
                 <Link to={`/work-orders/${encodeURIComponent(row.wo_number)}`}>open the work order</Link>
               </small>
             )}
@@ -1654,6 +1681,23 @@ function InboxRow(props: RowProps) {
       : null;
 
   /** One cell per chosen column, in the chosen order. */
+  // 2026-12-01 · Incoming: a new work order's values are corrected in the row.
+  const catalogue = useWoCatalogue();
+  const intakeOpen = row.open && row.data.kind === 'task' && row.data.item.type === 'wo_acceptance';
+  const edit = (fieldKey: string, raw: unknown, shown: ReactNode) =>
+    intakeOpen ? (
+      <CellEdit
+        woId={row.task_id}
+        fieldKey={fieldKey}
+        field={catalogue.get(fieldKey)}
+        raw={raw}
+        context={{ client: row.client, comp: row.billing_entity }}
+      >
+        {shown}
+      </CellEdit>
+    ) : (
+      shown
+    );
   const cell = (k: ColumnKey) => {
     switch (k) {
       case 'client':
@@ -1661,7 +1705,7 @@ function InboxRow(props: RowProps) {
           <td key={k} className="col-client">
             {/* The work-order title is one click away on the WO number; here it
                 only pushed the money off to the right. It stays as hover text. */}
-            <strong title={row.wo_title ?? undefined}>{row.client ?? '—'}</strong>
+            {edit('fields.Client', row.client, <strong title={row.wo_title ?? undefined}>{row.client ?? '—'}</strong>)}
           </td>
         );
       case 'ask':
@@ -1671,7 +1715,7 @@ function InboxRow(props: RowProps) {
           </td>
         );
       case 'nte':
-        return <td key={k} className="num">{row.nte == null ? '—' : usd(row.nte)}</td>;
+        return <td key={k} className="num">{edit(`fields.${WO_FIELD.nte}`, row.nte, <span>{row.nte == null ? '—' : usd(row.nte)}</span>)}</td>;
       case 'cost':
         return (
           <td
@@ -1683,7 +1727,7 @@ function InboxRow(props: RowProps) {
           </td>
         );
       case 'due':
-        return <td key={k} className="col-date">{numericDate(row.due) ?? '—'}</td>;
+        return <td key={k} className="col-date">{edit('fields.Due Date', row.due, <span>{numericDate(row.due) ?? '—'}</span>)}</td>;
       case 'owner':
         return (
           <td key={k}>

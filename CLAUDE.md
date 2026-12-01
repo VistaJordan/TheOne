@@ -4736,7 +4736,17 @@ after the last key (`hooks/useSearchAsYouType.ts`); Enter and clicking away
 still apply at once. A new list page with a search box should use the hook.
 **A refused dropdown pick** (e.g. the Ready to Assign gate on Assignee) is
 drawn at the top of the open list (`.combo-err`, `error` on the field editor's
-select), where the list would otherwise cover it.
+select), where the list would otherwise cover it. **Fields edited from the
+lists** (`components/wo/list/CellEdit.tsx`): on the Work Orders table every
+column that is a field (`fields.*`, or a mirror column — client, trade, city,
+state, nte, billing_entity, `editableFieldKey`) shows a pencil on row hover
+that opens the work order's own `FieldEditor` in a fixed panel on the body
+and saves through `PATCH /work-orders/:id/fields`, so permissions, gates and
+refusals are the editor's; no pencil for a field the person may not edit or
+that nobody types (`fieldNeverTyped`). On Incoming, an open new-work-order
+row has the pencil on Client, NTE and WO due date, and each name in "Fill
+before assigning:" opens that field. The panel's clicks are stopped from
+reaching the row's link (a portal's events bubble through React).
 
 ## Verify
 
