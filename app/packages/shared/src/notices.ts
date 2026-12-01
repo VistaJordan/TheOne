@@ -32,6 +32,7 @@ export const NOTICE_TYPES: Record<string, { label: string; group: NoticeGroupId 
   dispatch: { label: 'Dispatch offers', group: 'work_orders' },
   vendor_portal: { label: 'Vendor portal notes', group: 'work_orders' },
   request_decided: { label: 'Request decisions', group: 'approvals' },
+  status_requested: { label: 'Status change requests', group: 'approvals' },
   nte_increase: { label: 'NTE increase requests', group: 'approvals' },
   nte_increase_decided: { label: 'NTE increase decisions', group: 'approvals' },
   work_permit: { label: 'Work permits', group: 'approvals' },
@@ -96,6 +97,17 @@ export function requestDecidedNoticeTitle(
 ): string {
   const by = byName && byName.trim() !== '' ? ` by ${byName.trim()}` : '';
   return `${typeLabel} ${decision} on ${woNumber}${by}`;
+}
+
+/** A status change (or check-in / check-out) request was raised, told to the
+    work order's TL, ATL and AM (Elise, 2026-12-01): they decide it. */
+export const STATUS_REQUESTED_NOTICE_KIND = 'status_requested';
+export const STATUS_REQUESTED_SEAT_KEYS = ['TL', 'ATL', 'AM'] as const;
+
+/** "Jordan requested a status change on WO-123". */
+export function statusRequestedNoticeTitle(woNumber: string, byName: string | null): string {
+  const who = byName && byName.trim() !== '' ? byName.trim() : 'Someone';
+  return `${who} requested a status change on ${woNumber}`;
 }
 
 /** The Pulse rules, in the wording the Pulse page prints for them. */

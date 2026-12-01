@@ -1596,12 +1596,16 @@ export async function requestStatusChange(
     // BRD 2.7: a move the portal's steps refuse is refused up front.
     await assertStatusOrder({ query }, taskId, to.rows[0].name);
   }
-  return createApprovalTask({
+  const raised = await createApprovalTask({
     taskId,
     type: 'status_change',
     actorId: actor.id,
     toStatusId,
   });
+  // 2026-12-01 (Elise): the work order's TL, ATL and AM hear about the ask.
+  const { notifyStatusRequested } = await import('./requestNotices.js');
+  await notifyStatusRequested(raised.item, { id: actor.id, name: actor.name });
+  return raised;
 }
 
 // ── Check-in / check-out requests (Elise, 2026-11-18) ───────────────────────
@@ -1696,12 +1700,15 @@ export async function raiseVisitRequest(
     to_status_name: plan.to.name,
     visit,
   };
-  return createApprovalTask({
+  const raised = await createApprovalTask({
     taskId,
     type: 'status_change',
     actorId: actor.id,
     preset: { title, detail: { ...detail } },
   });
+  const { notifyStatusRequested } = await import('./requestNotices.js');
+  await notifyStatusRequested(raised.item, { id: actor.id, name: actor.name });
+  return raised;
 }
 
 /**

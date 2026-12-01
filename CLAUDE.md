@@ -3877,6 +3877,14 @@ minus the decider; one per person per decision (dedupe key = the task id).
 `wo_acceptance` is skipped (an accept already raises "Assigned to you"). An NTE
 hold approved through its payment (`approvePaymentRequest`) does not go
 through `decide` and raises nothing. Never throws.
+**Requests are announced too** (Elise, 2026-12-01, no migration;
+`notifyStatusRequested` in the same file, `STATUS_REQUESTED_*` in shared
+`notices.ts`, `tests/status-requested-notice.test.ts`): raising or
+re-targeting a status change request (`requestStatusChange`) or a check-in /
+check-out request (`raiseVisitRequest`) raises a `status_requested` notice
+("Jordan requested a status change on WO-12", body = the task title, link to
+the work order) for the active people in the work order's TL, ATL and AM
+seats, minus the requester; dedupe = task id + `updated_at`. Never throws.
 
 **Notifications and approvals follow the people on the job; After hours;
 quotes due** (migration 0144, Elise 2026-11-16; `ASSIGNED_SEAT_KEYS` /
