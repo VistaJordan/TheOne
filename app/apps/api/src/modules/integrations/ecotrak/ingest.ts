@@ -508,7 +508,9 @@ async function backfillFields(client: EcotrakClient, conn: ConnectionRow, res: I
   const orders: EcotrakWorkOrder[] = [];
   for (const row of r.rows) {
     try {
-      const wo = await client.fetchWorkOrder(row.external_id);
+      // A work order Ecotrak no longer shows us (taken back, given to
+      // another provider) is filled from its last payload on file.
+      const wo = (await client.fetchWorkOrder(row.external_id)) ?? (await lastPayload(conn.id, row.external_id));
       if (wo) orders.push(wo);
       else await fillCompOnly(row.task_id);
     } catch (e) {
@@ -518,6 +520,18 @@ async function backfillFields(client: EcotrakClient, conn: ConnectionRow, res: I
   const before = res.updated + res.skippedHumanMoved;
   await processOrders(client, conn, orders, res, true);
   res.backfilled += res.updated + res.skippedHumanMoved - before;
+}
+
+/** The newest payload we processed for a work order, as Ecotrak sent it. */
+async function lastPayload(connectionId: string, externalId: string): Promise<EcotrakWorkOrder | null> {
+  const r = await query<{ payload: EcotrakWorkOrder }>(
+    `SELECT payload FROM cmms_event_raw
+      WHERE connection_id = $1 AND external_id = $2 AND processed_at IS NOT NULL
+      ORDER BY received_at DESC LIMIT 1`,
+    [connectionId, externalId],
+  );
+  const wo = r.rows[0]?.payload;
+  return wo && wo.id != null ? wo : null;
 }
 
 /** A work order Ecotrak no longer answers for: the Comp alone, so the
@@ -729,11 +743,18 @@ async function upsertOne(
 
   // 1. Land the raw payload FIRST, verbatim and immutable (a forced re-read
   //    of a payload already landed adds no second copy).
+  //    2026-12-01 · nor does a payload already landed in the last day: a work
+  //    order parked on a status the map does not know is read every minute,
+  //    and used to leave a copy of itself each time (770 rows for one).
   if (prior?.last_payload_hash !== hash) {
     await tx.query(
       `INSERT INTO cmms_event_raw
          (connection_id, external_id, source, payload, external_status, external_updated_at, map_version)
-       VALUES ($1, $2, 'poll', $3::jsonb, $4, $5, $6)`,
+       SELECT $1, $2, 'poll', $3::jsonb, $4, $5, $6
+        WHERE NOT EXISTS (
+          SELECT 1 FROM cmms_event_raw
+           WHERE connection_id = $1 AND external_id = $2
+             AND received_at > now() - interval '1 day' AND payload = $3::jsonb)`,
       [conn.id, externalId, JSON.stringify(wo), wo.status ?? null, wo.date_updated ?? null, MAP_VERSION],
     );
   }

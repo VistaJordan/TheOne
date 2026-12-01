@@ -85,6 +85,12 @@ describe('the ingest', () => {
     expect(src).toContain("if (bagBlank(bag0['Assignee'])) {");
     expect(src).toContain('if (bagBlank(bag0[k])) extra[k] = v;');
   });
+  it('falls back to the last payload on file when Ecotrak no longer shows the work order', () => {
+    expect(src).toContain('(await client.fetchWorkOrder(row.external_id)) ?? (await lastPayload(conn.id, row.external_id))');
+  });
+  it('lands a payload once a day, not once a minute', () => {
+    expect(src).toContain("AND received_at > now() - interval '1 day' AND payload = $3::jsonb)");
+  });
   it('fills the account team on create and on an unassigned refresh', () => {
     expect(src).toContain('await fillTeam(newBag);');
     expect(src).toContain('await fillTeam(merged);');
