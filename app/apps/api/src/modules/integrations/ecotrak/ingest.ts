@@ -91,6 +91,9 @@ export interface IngestResult {
   skippedHumanMoved: number;
   /** 0079 · seen again with nothing changed on Ecotrak's side: not touched. */
   unchanged: number;
+  /** 2026-12-01 · seen on Ecotrak but not accepted there yet (or turned down
+   *  before it ever was): no work order is made for it. */
+  notAccepted: number;
   /** Incoming items closed because Ecotrak says accepted / rejected. */
   accepted: number;
   declined: number;
@@ -115,6 +118,18 @@ export function ecotrakAcceptance(status: string | null | undefined): 'waiting' 
   if (WAITING_ON_ECOTRAK.has(s)) return 'waiting';
   if (DECLINED_ON_ECOTRAK.has(s)) return 'declined';
   return 'accepted';
+}
+
+/**
+ * 2026-12-01 (Elise) · accepting the work order on Ecotrak is what brings it
+ * into OBI. One we have never filed is created only once Ecotrak says it was
+ * accepted (ACCEPTED or any status that can only follow it); while it still
+ * waits for us there, or was rejected / cancelled before it ever was accepted,
+ * it is left on Ecotrak and looked at again on the next read. A work order
+ * already on file is refreshed whatever Ecotrak says.
+ */
+export function ecotrakBringsIn(status: string | null | undefined): boolean {
+  return ecotrakAcceptance(status) === 'accepted';
 }
 
 /** Work orders whose acceptance was answered on Ecotrak in this run. */
@@ -223,6 +238,7 @@ export async function ingestEcotrak(opts: { sinceDays?: number; trigger?: Ingest
       res.declined > 0 && `${res.declined} rejected on Ecotrak`,
       res.updated + res.skippedHumanMoved > 0 && `${res.updated + res.skippedHumanMoved} updated`,
       res.unchanged > 0 && `${res.unchanged} unchanged`,
+      res.notAccepted > 0 && `${res.notAccepted} not accepted on Ecotrak yet, left there`,
       res.unmappedStatus.length > 0 && `held back, unknown status: ${res.unmappedStatus.join(', ')}`,
       res.errors.length > 0 && `${res.errors.length} error${res.errors.length === 1 ? '' : 's'}`,
     ].filter(Boolean);
@@ -402,7 +418,7 @@ export async function refreshEcotrakWorkOrders(externalIds: string[]): Promise<{
 
 function emptyResult(): IngestResult {
   return {
-    fetched: 0, created: 0, updated: 0, skippedHumanMoved: 0, unchanged: 0, accepted: 0, declined: 0,
+    fetched: 0, created: 0, updated: 0, skippedHumanMoved: 0, unchanged: 0, notAccepted: 0, accepted: 0, declined: 0,
     notesAdded: 0, notesUpdated: 0,
     unmappedStatus: [], unmappedTrade: [], errors: [], note: '',
   };
@@ -476,6 +492,15 @@ async function upsertOne(
   const nteAligned = !prior || prior.ecotrak_nte === null || same(prior.our_nte, prior.ecotrak_nte, true);
   if (prior?.last_payload_hash === hash && nteAligned) {
     res.unchanged++;
+    return;
+  }
+
+  // 2026-12-01 · the trigger is the acceptance on Ecotrak: a work order we
+  // have never filed and that is not accepted there yet leaves no trace here
+  // (no raw row, no site, no task). The read that follows the acceptance
+  // creates it.
+  if (!prior && !ecotrakBringsIn(wo.status)) {
+    res.notAccepted++;
     return;
   }
 
@@ -597,9 +622,9 @@ async function upsertOne(
     );
     await markProcessed(tx, conn.id, externalId);
     res.created++;
-    // only a work order still waiting for us on Ecotrak goes to
-    // Incoming Work Orders; one first seen already accepted (or rejected)
-    // there has had its answer.
+    // 2026-12-01 · a work order is created only once accepted on Ecotrak, so
+    // none is raised for acceptance here any more; `createdIds` stays for a
+    // status that is neither (never the case with the lists above).
     if (ecotrakAcceptance(wo.status) === 'waiting') createdIds.push(taskId);
     settle.touched.push({ taskId, externalId });
     return;

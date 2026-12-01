@@ -96,7 +96,7 @@ export const INTEGRATIONS: IntegrationDef[] = [
     vendor: 'Ecotrak',
     group: 'clients',
     summary:
-      'New work orders and every change made on Ecotrak (status, NTE, description, site, asset…) come into OBI within a minute, or straight away with Sync now. New ones land in Incoming Work Orders, and accepting one on Ecotrak accepts it here. Read only: OBI never changes anything on Ecotrak, so clients see nothing.',
+      'A work order comes into OBI when it is accepted on Ecotrak, within a minute or straight away with Sync now; one still waiting to be accepted there (or rejected) is not added. It arrives with no dispatcher, under Unassigned on Incoming Work Orders. Every later change made on Ecotrak (status, NTE, description, site, asset…) follows. Read only: OBI never changes anything on Ecotrak, so clients see nothing.',
     off_means:
       'OBI does not contact Ecotrak at all, not even to sign in: no new or changed work orders arrive. Work orders already here stay as they are, and the Ecotrak checks on a status change keep reading what is on file.',
     logo: 'ecotrak.png',

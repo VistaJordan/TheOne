@@ -24,7 +24,7 @@ export const LIFECYCLE: LifecycleModel = {
       title: 'Birth and acceptance',
       phases: ['Intake'],
       summary:
-        'A work order arrives from a client system (Ecotrak today), a CSV import, a planned-maintenance schedule, an OP Admin draft or the Add work order form. One created by the Ecotrak sync or the import without an assignee waits on Incoming Work Orders until a manager accepts it and names a dispatcher; the Ready to Assign gate holds it back until the 13 intake fields are filled. Drafts, schedules and the form hand over already assigned.',
+        'A work order arrives from a client system (Ecotrak today), a CSV import, a planned-maintenance schedule, an OP Admin draft or the Add work order form. An Ecotrak work order comes in once it is accepted on Ecotrak and shows under Unassigned on Incoming Work Orders; one created by the import without an assignee waits there until a manager accepts it and names a dispatcher; the Ready to Assign gate holds it back until the 13 intake fields are filled. Drafts, schedules and the form hand over already assigned.',
       who: ['Team Lead', 'Associate Team Lead', 'Account Manager', 'Operations Admin'],
     },
     {

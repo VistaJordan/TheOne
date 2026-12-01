@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 /* Ecotrak mapping — verified against the 232 production work orders read
  * 2026-08-19 (GET only). These tests encode what production ACTUALLY contains,
  * so a vocabulary drift on Ecotrak's side fails here rather than silently
@@ -30,7 +31,7 @@ import {
   baseFolderPath,
   encodeGraphPath,
 } from '../apps/api/src/modules/integrations/ecotrak/sharepointPath';
-import { ecotrakAcceptance, mapPriority } from '../apps/api/src/modules/integrations/ecotrak/ingest';
+import { ecotrakAcceptance, ecotrakBringsIn, mapPriority } from '../apps/api/src/modules/integrations/ecotrak/ingest';
 
 describe('acceptance answered on Ecotrak (2026-10-13)', () => {
   it('waits while Ecotrak still waits for us', () => {
@@ -43,6 +44,28 @@ describe('acceptance answered on Ecotrak (2026-10-13)', () => {
     for (const s of ['ACCEPTED', 'ENROUTE', 'ARRIVED', 'PENDING_PARTS', 'SUBMITTING_PROPOSAL', 'PROPOSAL_SUBMITTED', 'SOFT_COMPLETED', 'COMPLETED']) {
       expect(ecotrakAcceptance(s)).toBe('accepted');
     }
+  });
+});
+
+describe('a work order comes in when it is accepted on Ecotrak (2026-12-01)', () => {
+  it('is not brought in while Ecotrak still waits for us, nor once turned down', () => {
+    for (const s of ['PENDING_SP_ACCEPTANCE', 'UNASSIGNED', 'REASSIGN', 'REJECTED', 'CANCELLED', 'pending_sp_acceptance']) {
+      expect(ecotrakBringsIn(s)).toBe(false);
+    }
+  });
+  it('is brought in on ACCEPTED and on every status that follows it', () => {
+    for (const s of ['ACCEPTED', 'ENROUTE', 'ARRIVED', 'PENDING_PARTS', 'SUBMITTING_PROPOSAL', 'PROPOSAL_SUBMITTED', 'SOFT_COMPLETED', 'COMPLETED']) {
+      expect(ecotrakBringsIn(s)).toBe(true);
+    }
+  });
+  it('the ingest asks before it files anything for a work order it has never seen', () => {
+    const src = readFileSync(new URL('../apps/api/src/modules/integrations/ecotrak/ingest.ts', import.meta.url), 'utf8');
+    const skip = src.indexOf('if (!prior && !ecotrakBringsIn(wo.status))');
+    expect(skip).toBeGreaterThan(-1);
+    // before the raw landing, the site and the task
+    expect(skip).toBeLessThan(src.indexOf('INSERT INTO cmms_event_raw'));
+    expect(skip).toBeLessThan(src.indexOf('await upsertSite(tx, wo)'));
+    expect(skip).toBeLessThan(src.indexOf('INSERT INTO task'));
   });
 });
 

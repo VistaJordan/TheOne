@@ -79,7 +79,7 @@ export const SOP: SopDocument = {
     {
       n: 3,
       title: 'Receiving and Accepting Work Orders',
-      lead: 'Every work order the Ecotrak sync or the CSV import creates without a dispatcher waits on Incoming Work Orders until a manager accepts it and names one, or rejects it.',
+      lead: 'Every work order the CSV import or an intake email creates without a dispatcher (and an Ecotrak one filed before 2026-12-01; since then Ecotrak work orders come in already accepted there and show under Unassigned) waits on Incoming Work Orders until a manager accepts it and names one, or rejects it.',
       who: ['Team Lead', 'Associate Team Lead', 'Account Manager', 'Admin'],
       where: 'Incoming Work Orders › To accept',
       needs: ['approvals/intake view', 'approvals/intake approve'],

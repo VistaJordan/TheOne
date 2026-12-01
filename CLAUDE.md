@@ -2029,6 +2029,18 @@ wiped), logs a `created` row (source ecotrak) or field / status rows `via:
 still does not dispatch automations. The old `POST /integrations/ecotrak/sync`
 now needs admin/integrations edit (it was any signed-in user).
 
+**A work order comes in when it is accepted on Ecotrak** (Elise, 2026-12-01,
+no migration; `ecotrakBringsIn` in `ecotrak/ingest.ts`,
+`tests/ecotrak-mapping.test.ts`). `upsertOne` skips a work order with no
+`cmms_wo_link` whose Ecotrak status is still waiting (PENDING_SP_ACCEPTANCE /
+UNASSIGNED / REASSIGN) or declined (REJECTED / CANCELLED) before anything is
+written (no raw row, site or task; `IngestResult.notAccepted`, "N not accepted
+on Ecotrak yet, left there" in the run's note); the read after the acceptance
+(webhook, or the poll's today + yesterday window) creates it. So a new Ecotrak
+work order raises no `wo_acceptance` task and shows under Incoming ›
+Unassigned. A work order already linked is refreshed whatever its status, and
+the paragraph below still settles acceptance tasks raised before this rule.
+
 Acceptance follows Ecotrak (Elise, 2026-10-13, no migration):
 `ecotrakAcceptance(status)` in ingest says waiting (PENDING_SP_ACCEPTANCE /
 UNASSIGNED / REASSIGN), declined (REJECTED / CANCELLED) or accepted
