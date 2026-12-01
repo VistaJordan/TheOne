@@ -81,7 +81,9 @@ function woScopeBaseSql(actor: ActingPrincipal, p: Params, alias: string): strin
   // the people seats (ASSIGNED_SEAT_KEYS: Assignee, Support Trainee, TL, ATL,
   // AM, Completion Assignee, OP Admin) — not the Assignee seat alone, which
   // left a Team Lead on Only theirs with an empty list.
-  const parts = [assignedToSql(p.add(actor.name), alias)];
+  // Elise, 2026-12-01 · "By entity" (scope.own false): the ticked entities
+  // alone; with none ticked, nothing.
+  const parts = scope.own ? [assignedToSql(p.add(actor.name), alias)] : [];
   if (scope.entities.length > 0) {
     parts.push(`${alias}.billing_entity IN (${scope.entities.map((e) => p.add(e)).join(', ')})`);
   }
@@ -94,7 +96,7 @@ function woScopeBaseSql(actor: ActingPrincipal, p: Params, alias: string): strin
           WHERE pc.principal_id = ${p.add(actor.id)})`,
     );
   }
-  const mine = `(${parts.join(' OR ')})`;
+  const mine = parts.length ? `(${parts.join(' OR ')})` : 'FALSE';
   return sites ? `(${mine} AND ${sites})` : mine;
 }
 

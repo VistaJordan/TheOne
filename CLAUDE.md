@@ -322,7 +322,13 @@ delete refuse a selection that is not wholly inside it. The list header shows
 a "Yours only" / "Yours + SFM" chip for a scoped person. Super admins are
 never scoped. Not scoped on purpose: the admin console counts and Trash
 (admin only), the automations engine (system), and the distinct-value
-dropdowns (they list vocabulary, not rows).
+dropdowns (they list vocabulary, not rows). **By entity** (Elise, 2026-12-01,
+no migration; `tests/wo-scope-by-entity.test.ts`) is the row's third choice:
+only the ticked entities' work orders, NOT the ones the person is on
+elsewhere (`WoScope.own` false; none ticked = nothing; assigned clients still
+count). Stored as `approve: true` on `work_orders/scope` with view false, so
+the Roles screen, Adjust, the audit diff and inheritance needed nothing new;
+the list chip reads "SFM only".
 
 **Visits** (migration 0021, `services/visits.ts`, `components/wo/CicoCard.tsx`)
 replaced the three check-in/out fields with a log: one `wo_visit` row per

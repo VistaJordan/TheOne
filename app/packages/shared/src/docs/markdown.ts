@@ -172,7 +172,7 @@ export function brdMarkdown(snap: DocsSnapshot | null): string {
       out.push('');
       if (r.description) out.push(r.description);
       out.push('');
-      out.push(`Work orders seen: **${r.wo_scope === 'everything' ? 'Everything' : 'Only theirs'}** · Status changes: **${r.status_mode === 'direct' ? 'Change directly' : r.status_mode === 'request' ? 'Must request' : 'Not allowed'}**`);
+      out.push(`Work orders seen: **${r.wo_scope === 'everything' ? 'Everything' : r.wo_scope === 'by_entity' ? 'By entity' : 'Only theirs'}** · Status changes: **${r.status_mode === 'direct' ? 'Change directly' : r.status_mode === 'request' ? 'Must request' : 'Not allowed'}**`);
       out.push('');
       out.push(
         table(

@@ -219,7 +219,7 @@ export interface DocsSnapshotRole {
   user_count: number;
   /** Section-level grants, as drawn on the Roles screen's first level. */
   sections: { key: string; label: string; view: boolean; create: boolean; edit: boolean; delete: boolean; approve: boolean }[];
-  wo_scope: 'everything' | 'only_theirs';
+  wo_scope: 'everything' | 'only_theirs' | 'by_entity';
   status_mode: 'direct' | 'request' | 'none';
 }
 
