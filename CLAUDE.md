@@ -2373,6 +2373,14 @@ automation's call read the task and write the value (`via: 'clickup'`, signed
 back-fills every work order with a ClickUp task (its link, else a task in the
 space copy whose custom id is our WO #), 15 GETs a run, never-read first, one
 ClickUp had no link for re-read a day later (`clickup_sharepoint_read`).
+**The folder OBI makes fills it too** (Elise, 2026-12-01, no migration):
+when `fileWorkOrder` makes (or finds made) the work order's folder,
+`writeFolderLink` (`services/sharepoint.ts`) writes its `web_url` into the
+field while it is EMPTY (row lock, `via: 'sharepoint'`, signed by the actor
+or the "SharePoint" service principal, no automations); the sweep back-fills
+folders made earlier. A ClickUp link still wins, but a blank on ClickUp falls
+back to OBI's folder instead of clearing the field. The Drive card is one
+line, label and link side by side (`.splink`), with no "From ClickUp" note.
 
 **Emptying the Trash** (Elise, 2026-11-30, no migration; `restoreTasks` /
 `purgeTasks` in `services/adminMeta.ts`, `AdminTrashPage` in

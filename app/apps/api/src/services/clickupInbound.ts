@@ -608,7 +608,7 @@ export async function handleClickUpDelivery(payload: unknown): Promise<{ outcome
     whether the value changed. Also records that the task was read. */
 async function takeSharePoint(taskId: string, cuTaskId: string, task: TaskRead): Promise<boolean> {
   const f = (task.custom_fields ?? []).find((c) => isClickUpSharePointField(c.name));
-  const value = f ? clickUpLinkValue(f.value) : null;
+  const cuValue = f ? clickUpLinkValue(f.value) : null;
   const actor = await clickUpSyncActorId();
   const changes = await withTransaction(async (tx) => {
     const t = await tx.query<{ fields: Record<string, unknown> | null }>(
@@ -619,10 +619,21 @@ async function takeSharePoint(taskId: string, cuTaskId: string, task: TaskRead):
     await tx.query(
       `INSERT INTO clickup_sharepoint_read (task_id, cu_task_id, found, read_at) VALUES ($1, $2, $3, now())
        ON CONFLICT (task_id) DO UPDATE SET cu_task_id = EXCLUDED.cu_task_id, found = EXCLUDED.found, read_at = now()`,
-      [taskId, cuTaskId, value !== null],
+      [taskId, cuTaskId, cuValue !== null],
     );
     // A field the task does not carry is not an instruction to clear ours.
     if (!f) return [] as TaskChange[];
+    // 2026-12-01 (Elise) · a blank on ClickUp does not take away the folder
+    // OBI made for the work order: the link falls back to that folder.
+    let value = cuValue;
+    if (value === null) {
+      const own = await tx.query<{ web_url: string | null }>(
+        `SELECT web_url FROM sharepoint_folder
+          WHERE kind = 'work_order' AND entity_id = $1::text AND status = 'created' AND web_url IS NOT NULL`,
+        [taskId],
+      );
+      value = own.rows[0]?.web_url ?? null;
+    }
     const fields = t.rows[0].fields ?? {};
     const raw = fields[SHAREPOINT_LINK_FIELD_KEY];
     const before = typeof raw === 'string' && raw !== '' ? raw : null;

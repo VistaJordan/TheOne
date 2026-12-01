@@ -1188,6 +1188,23 @@ a.chip-folder:hover { border-color: var(--accent); color: var(--accent-text); }
   color: var(--warn);
 }
 
+/* 2026-12-01 · the SharePoint Link at the head of the Drive tab: one line,
+   the label and the link beside it. */
+.splink {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 12px 16px;
+}
+.splink-label { flex: none; font-size: 12.5px; color: var(--ink-2); }
+.splink-value {
+  min-width: 0;
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .kvlist { padding: 4px 16px 12px; margin: 0; }
 
 .kvrow {

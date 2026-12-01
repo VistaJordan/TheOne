@@ -44,13 +44,16 @@ import {
   type SharePointSettings,
   type SharePointTestResult,
 } from '@theone/shared';
-import { query } from '../db.js';
+import { SHAREPOINT_LINK_FIELD_KEY } from '@theone/shared';
+import { query, withTransaction } from '../db.js';
 import { ApiError, conflict } from '../errors.js';
 import { ensureFolderPath, forgetDrives, getItemByPath, graphConfigured, resolveDrive, uploadFile } from '../lib/graphDrive.js';
 import type { ActingPrincipal } from './activity.js';
 import { logAdminEvent } from './adminAudit.js';
 import { integrationOn, integrationOnSince } from './integrations.js';
 import { allowFor, requirePerm } from './permissions.js';
+import { serviceActorId } from './serviceActors.js';
+import { logTaskChanges } from './woAudit.js';
 
 const MAX_ATTEMPTS = 6;
 /** How many rows one sweep may touch — the cron tick must stay short. */
@@ -271,12 +274,42 @@ function errText(e: unknown): string {
   return m.length > 500 ? `${m.slice(0, 497)}…` : m;
 }
 
+/**
+ * 2026-12-01 (Elise) · the folder OBI made is the work order's SharePoint
+ * Link (`28. Sharepoint Link`, the head of the Drive tab). Written only while
+ * the field is empty — a link ClickUp gave stays — under the row lock, as an
+ * audited change `via: 'sharepoint'`. No automations are dispatched (nothing
+ * a rule keys on happened). Never throws.
+ */
+async function writeFolderLink(taskId: string, webUrl: string | null, actorId: string | null): Promise<void> {
+  if (!webUrl) return;
+  try {
+    const actor = actorId ?? (await serviceActorId('SharePoint', 'SP'));
+    await withTransaction(async (tx) => {
+      const t = await tx.query<{ fields: Record<string, unknown> | null }>(
+        `SELECT fields FROM task WHERE id = $1::uuid FOR NO KEY UPDATE`,
+        [taskId],
+      );
+      if (!t.rows[0]) return;
+      const fields = t.rows[0].fields ?? {};
+      const raw = fields[SHAREPOINT_LINK_FIELD_KEY];
+      if (typeof raw === 'string' && raw.trim() !== '') return;
+      const merged = { ...fields, [SHAREPOINT_LINK_FIELD_KEY]: webUrl };
+      await tx.query(`UPDATE task SET fields = $1::jsonb, updated_at = now() WHERE id = $2::uuid`, [JSON.stringify(merged), taskId]);
+      await logTaskChanges(tx, actor, taskId, [{ field: `fields.${SHAREPOINT_LINK_FIELD_KEY}`, before: null, after: webUrl }], 'sharepoint');
+    });
+  } catch (e) {
+    console.error('[sharepoint] writeFolderLink failed', taskId, e);
+  }
+}
+
 /** One attempt at a folder row: make the path, record the outcome. */
 async function attemptFolder(s: SharePointSettings, row: FolderRow, actorId: string | null): Promise<SharePointFolderRef> {
   try {
     const { driveId } = await driveFor(s);
     const item = await ensureFolderPath(driveId, row.path);
     await markFolder(row.id, { status: 'created', error: null, item_id: item.id, web_url: item.webUrl, bump: true });
+    if (row.kind === 'work_order') await writeFolderLink(row.entity_id, item.webUrl, actorId);
     await query(
       `INSERT INTO activity_log (actor_principal_id, entity_type, entity_id, action, field, before, after)
        VALUES ($1, $2, $3, 'sharepoint_folder_created', 'sharepoint:folder', NULL, $4::jsonb)`,
@@ -314,7 +347,10 @@ export async function fileWorkOrder(taskId: string, actorId: string | null, forc
       return mapFolder({ ...row, status: plan.skip ? 'skipped' : 'failed', error: plan.why, attempts: row.attempts + 1 });
     }
     const row = await armFolder('work_order', t.id, t.wo_number, plan.path);
-    if (row.status === 'created') return mapFolder(row);
+    if (row.status === 'created') {
+      await writeFolderLink(t.id, row.web_url, actorId);
+      return mapFolder(row);
+    }
     return await attemptFolder(s, row, actorId);
   } catch (e) {
     console.error('[sharepoint] fileWorkOrder failed', taskId, e);
@@ -616,6 +652,18 @@ export async function sweepSharePoint(actorId: string | null = null): Promise<Sw
     const made = row.kind === 'work_order' ? await fileWorkOrder(row.entity_id, actorId) : await fileClient(row.entity_id, actorId);
     if (made?.status === 'created') out.folders_created++;
   }
+
+  // 2b. 2026-12-01 · folders made before the link was written onto the work
+  //     order: fill the SharePoint Link where it is still empty.
+  const unlinked = await query<{ entity_id: string; web_url: string }>(
+    `SELECT f.entity_id, f.web_url FROM sharepoint_folder f
+       JOIN task t ON t.id::text = f.entity_id
+      WHERE f.kind = 'work_order' AND f.status = 'created' AND f.web_url IS NOT NULL
+        AND COALESCE(btrim(t.fields->>'${SHAREPOINT_LINK_FIELD_KEY}'), '') = ''
+      ORDER BY f.updated_at DESC LIMIT $1`,
+    [SWEEP_BATCH],
+  );
+  for (const r of unlinked.rows) await writeFolderLink(r.entity_id, r.web_url, actorId);
 
   // 3. Files: approved since the switch went on and never copied, then the
   //    failed ones.
