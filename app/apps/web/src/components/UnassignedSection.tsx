@@ -91,7 +91,8 @@ export function UnassignedSection() {
                   const store = r.custom?.[STORE_KEY] ?? null;
                   return (
                     <tr key={r.id} className={`is-link${r.emergency ? ' is-emergency' : ''}${r.escalated ? ' is-escalated' : ''}`} {...linkTo(`/work-orders/${encodeURIComponent(r.wo_number)}`)}>
-                      <td className="mono">{r.wo_number}</td>
+                      {/* The client's own number, as in the queue above; ours when the client gave none. */}
+                      <td className="mono">{(r.ext_name ?? '').trim() || r.wo_number}</td>
                       <td>
                         {r.client || DASH}
                         {store && <span className="intake-dim"> · {store}</span>}

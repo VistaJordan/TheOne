@@ -4737,7 +4737,8 @@ safe to run again by hand).
 every `/approvals` row carries `wo_ext_name` (`task.ext_name`); a new-work-order
 row (`wo_acceptance`) draws it IN PLACE of our WO # in the first column (the
 link still opens the work order by ours); ours shows only when the client gave
-none. **Search as you
+none. The Unassigned section under it does the same (`ext_name` on the list
+row). **Search as you
 type:** the search box of Clients, Sites, Assets and Vendors applies 300 ms
 after the last key (`hooks/useSearchAsYouType.ts`); Enter and clicking away
 still apply at once. A new list page with a search box should use the hook.
