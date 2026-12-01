@@ -39,10 +39,38 @@ import {
 import type { Queryable } from '../db.js';
 import { ApiError } from '../errors.js';
 
+/**
+ * Elise, 2026-12-01 · the quote the ClickUp import brought: work orders the
+ * CSV import created (`created` row, source 'import') whose `Client Quote`
+ * field holds the text sent to the client and that have NO quote on the Quote
+ * tab. For them that text counts as a quote with data, already submitted, so
+ * the quote steps of the status gates pass. Once a quote is started on the
+ * Quote tab, that quote decides again. Nothing is copied or rewritten.
+ */
+export const IMPORTED_CLIENT_QUOTE_KEY = 'Client Quote';
+
+export async function importedClientQuoteTaskIds(q: Queryable, ids: readonly string[]): Promise<Set<string>> {
+  if (ids.length === 0) return new Set();
+  const res = await q.query<{ task_id: string }>(
+    `SELECT t.id::text AS task_id
+       FROM task t
+      WHERE t.id = ANY($1::uuid[])
+        AND btrim(COALESCE(t.fields ->> $2, '')) <> ''
+        AND NOT EXISTS (SELECT 1 FROM quote q WHERE q.task_id = t.id)
+        AND EXISTS (SELECT 1 FROM activity_log a
+                     WHERE a.entity_type = 'task' AND a.entity_id = t.id::text
+                       AND a.action = 'created' AND a.after ->> 'source' = 'import')`,
+    [ids, IMPORTED_CLIENT_QUOTE_KEY],
+  );
+  return new Set(res.rows.map((r) => r.task_id));
+}
+
 /** The ids in `ids` whose quote contains data — a line item or a non-blank
-    scope line in any section. An empty draft does not count (11.2.1). */
+    scope line in any section. An empty draft does not count (11.2.1). An
+    imported Client Quote counts too (importedClientQuoteTaskIds). */
 export async function quoteFilledTaskIds(q: Queryable, ids: readonly string[]): Promise<Set<string>> {
   if (ids.length === 0) return new Set();
+  const imported = await importedClientQuoteTaskIds(q, ids);
   const res = await q.query<{ task_id: string }>(
     `SELECT DISTINCT q.task_id::text AS task_id
        FROM quote q
@@ -54,7 +82,7 @@ export async function quoteFilledTaskIds(q: Queryable, ids: readonly string[]): 
                          WHERE btrim(sl.v) <> ''))`,
     [ids],
   );
-  return new Set(res.rows.map((r) => r.task_id));
+  return new Set([...imported, ...res.rows.map((r) => r.task_id)]);
 }
 
 /** The types of the visits checked in and not yet checked out. */
@@ -98,6 +126,7 @@ export async function quoteGateMissingFor(q: Queryable, ids: readonly string[]):
   const out = new Map<string, QuoteGateCheck[]>();
   if (ids.length === 0) return out;
   const filled = await quoteFilledTaskIds(q, ids);
+  const imported = await importedClientQuoteTaskIds(q, ids);
   const res = await q.query<{ task_id: string; quote_status: string | null; approved_photos: number | string }>(
     `SELECT t.id::text AS task_id,
             (SELECT q.status FROM quote q WHERE q.task_id = t.id LIMIT 1) AS quote_status,
@@ -115,7 +144,7 @@ export async function quoteGateMissingFor(q: Queryable, ids: readonly string[]):
       r.task_id,
       quoteGateMissing({
         quoteFilled: filled.has(r.task_id),
-        quoteSubmitted: quoteSubmitted(r.quote_status),
+        quoteSubmitted: quoteSubmitted(r.quote_status) || imported.has(r.task_id),
         approvedPhotos: Number(r.approved_photos ?? 0),
       }),
     );

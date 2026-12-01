@@ -37,7 +37,7 @@ import { UUID_RE, CREATED_AT_SQL, getActivityForTask, type ActingPrincipal } fro
 import { woScopeSql } from './woScope.js';
 import { computeMoney } from './money.js';
 import { getBindableQuoteTotal } from './quotes.js';
-import { assertOnSiteMove, assertStatusGate } from './statusGates.js';
+import { assertOnSiteMove, assertStatusGate, importedClientQuoteTaskIds } from './statusGates.js';
 import { visitRequestLabel } from '@theone/shared';
 import { assertStatusOrder } from './statusOrder.js';
 import { intakeMissingFor } from './intakeGate.js';
@@ -559,6 +559,7 @@ export async function getWorkOrderDetail(idOrWo: string): Promise<WorkOrderDetai
     acceptance: await pendingAcceptance(r.id),
     created_by: await createdByFor(r.id),
     ppr_link: await pprLinkFor(r.id),
+    imported_client_quote: (await importedClientQuoteTaskIds({ query }, [r.id])).has(r.id),
   };
 }
 
