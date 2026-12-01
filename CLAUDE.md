@@ -2264,12 +2264,12 @@ same later.
 `packages/shared/src/emailIntake.ts` pure, `lib/gmailApi.ts`, `lib/emailPdf.ts`,
 `services/emailIntake.ts`, `pages/admin/EmailIntakePanel.tsx`,
 `tests/email-intake.test.ts`). What the n8n "Entramos" workflows did for
-ClickUp, into Incoming Work Orders. Five sources, each its own integration key
-(`email_intake_7eleven|servicechannel|openwrench|trulieve|corrigo`, group
+ClickUp, into Incoming Work Orders. Six sources, each its own integration key
+(`email_intake_7eleven|servicechannel|openwrench|trulieve|corrigo|seamgo`, group
 "Work orders by email", `default_on: false`) with the n8n rules kept
 (`EMAIL_INTAKE`): 7-Eleven reads 7-eleven@ with no label (only mail after the
 switch went on, `integrationOnSince`; WO Created added and marked read); the
-other four read contact@ mail carrying **Entramos**, take it off, and add
+other five read contact@ mail carrying **Entramos**, take it off, and add
 **Done** (made or already there) or **Error**, plus INBOX. An email labelled
 **Test** is read by every source like one in its queue (its own sender
 search, no date bound) and loses Test once filed (Elise, 2026-11-30, for
@@ -2279,7 +2279,7 @@ one there and in the test together; the client tables
 (`SERVICECHANNEL_CLIENTS`, `OPENWRENCH_CLIENTS`, `CORRIGO_CLIENTS`) list our
 record names, matched by `resolveIntakeClient` (exact, punctuation-free, then
 the ClickUp alias). An email naming a client with no active record is NOT
-filed (Error, reason on the panel). **Mailboxes:** Connect mailbox is Google
+filed (Error, reason on the panel). **SeamGo** (migration 0180, Elise 2026-12-01; `parseSeamGo`, `SEAMGO_CLIENTS`, `SEAMGO_PRIORITY_DAYS`): emails from alerts@seamgofm.com; the client is the WO number's prefix (SUN = Sun Holdings, RFT = Riser Fitness with Store Club Pilates, PLG = Portland Leather), the due date is the arrival day + P1 0 / P2 1 / P3 3 / P4 7 days at noon in the store's zone; a Location with no commas takes its last word as the city (n8n corrected that from Google, OBI does not); 0180 only widens the `email_intake_setting.source` CHECK. **Mailboxes:** Connect mailbox is Google
 OAuth as the mailbox (`GMAIL_OAUTH_CLIENT_ID` / `GMAIL_OAUTH_CLIENT_SECRET`,
 the "OBI" Cloud project, Internal; scope `gmail.modify`; redirect
 `/api/integrations/gmail/callback`, an ordinary signed-in route, registered in

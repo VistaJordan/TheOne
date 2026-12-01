@@ -257,7 +257,8 @@ async function configuredOf(key: IntegrationKey): Promise<Configured> {
     case 'email_intake_servicechannel':
     case 'email_intake_openwrench':
     case 'email_intake_trulieve':
-    case 'email_intake_corrigo': {
+    case 'email_intake_corrigo':
+    case 'email_intake_seamgo': {
       const { emailIntakeConfigured } = await import('./emailIntake.js');
       return emailIntakeConfigured(EMAIL_INTAKE_BY_INTEGRATION[key]!);
     }

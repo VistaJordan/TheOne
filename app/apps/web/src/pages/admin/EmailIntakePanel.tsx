@@ -1,5 +1,5 @@
 /* 0171 · Email intake — the panel under each email source's row in Admin ›
- * Integrations (7-Eleven, ServiceChannel, OpenWrench, Trulieve, Corrigo).
+ * Integrations (7-Eleven, ServiceChannel, OpenWrench, Trulieve, Corrigo, SeamGo).
  *
  * Which mailbox it reads (and Connect mailbox: Google sign-in as that
  * mailbox, which is how OBI is allowed to read and label it), when it last

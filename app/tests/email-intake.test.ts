@@ -16,6 +16,7 @@ import {
   intakeAddressLine,
   parseCorrigo,
   parseOpenWrench,
+  parseSeamGo,
   parseServiceChannel,
   parseSevenEleven,
   parseTrulieve,
@@ -198,6 +199,83 @@ describe('OpenWrench', () => {
   });
 });
 
+describe('SeamGo', () => {
+  const card = (rows: Array<[string, string]>, description: string) =>
+    [
+      '<html><body><table>',
+      ...rows.map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`),
+      '</table>',
+      '<h3>Description</h3>',
+      `<p>${description}</p>`,
+      '<a href="https://app.seamgofm.com/wo/1">View Work Order</a>',
+      '<table><tr><td style="border-top:1px solid #eee">This is an automated notification</td></tr></table>',
+      '</body></html>',
+    ].join('\n');
+  const html = card(
+    [
+      ['Work Order', 'SUN-UJ-UJ-51-161'],
+      ['Client', 'Urban Juicer #51'],
+      ['Location', '1200 Main St, Dallas, TX, 75201'],
+      ['Contact', 'Maria Lopez &middot; (214) 555-0100'],
+      ['Priority', 'P3 - Standard'],
+      ['Category', 'Electrical'],
+      ['NTE', '$750.00'],
+    ],
+    'Two lights are out in the dining room.<br>Please replace the ballasts.',
+  );
+  const base = email({ subject: 'New Work Order Assigned: SUN-UJ-UJ-51-161', from: 'SeamGo <alerts@seamgofm.com>', html });
+
+  it('reads the card the way the n8n workflow did', () => {
+    const p = parseSeamGo(base);
+    expect(p.problems).toEqual([]);
+    expect(p.ok).toBe(true);
+    expect(p.woNumber).toBe('SUN-UJ-UJ-51-161');
+    expect(p.clients).toEqual(['Sun Holdings', 'SunHoldings']);
+    expect(p.store).toBe('Urban Juicer #51');
+    expect([p.street, p.city, p.state, p.zip]).toEqual(['1200 Main St', 'Dallas', 'TX', '75201']);
+    expect(p.address).toBe('1200 Main St, Dallas, TX 75201, USA');
+    expect(p.afm).toBe('Maria Lopez');
+    expect(p.nte).toBe(750);
+    expect(p.trade).toBe('Electric');
+    expect(p.description).toBe('Two lights are out in the dining room.\nPlease replace the ballasts.');
+    // P3 = three days after it arrived (Mon Nov 30), at noon in Texas.
+    expect(p.dueMs).toBe(wallTimeToMs(2026, 11, 3, 12, 0, 'America/Chicago'));
+  });
+
+  it('tells the client by the number\'s prefix, with a fixed Store for Riser Fitness and Portland Leather', () => {
+    const rft = parseSeamGo({ ...base, subject: 'New Work Order Assigned: RFT-CAFR-107', html: html.replace('SUN-UJ-UJ-51-161', 'RFT-CAFR-107') });
+    expect(rft.clients).toEqual(['Riser Fitness']);
+    expect(rft.store).toBe('Club Pilates');
+    const plg = parseSeamGo({ ...base, subject: 'New Work Order Assigned: PLG-12-3', html: html.replace('SUN-UJ-UJ-51-161', 'PLG-12-3') });
+    expect(plg.clients).toEqual(['Portland Leather']);
+    expect(plg.store).toBe('Portland Leather');
+  });
+
+  it('reads Portland Leather\'s tab-separated and glued Location rows', () => {
+    const tabbed = parseSeamGo({ ...base, html: '', text: 'Work Order\nPLG-12-3\nLocation\n123 NW 23rd Ave\tPortland\tOR\t97210-1234\nPriority\nP1' , subject: 'New Work Order Assigned: PLG-12-3' });
+    expect([tabbed.street, tabbed.city, tabbed.state, tabbed.zip]).toEqual(['123 NW 23rd Ave', 'Portland', 'OR', '97210']);
+    // P1 = the day it arrived, noon Pacific.
+    expect(tabbed.dueMs).toBe(wallTimeToMs(2026, 10, 30, 12, 0, 'America/Los_Angeles'));
+    const glued = parseSeamGo({ ...base, html: html.replace('1200 Main St, Dallas, TX, 75201', '123 NW 23rd Ave Portland OR 97210') });
+    expect([glued.street, glued.city, glued.state, glued.zip]).toEqual(['123 NW 23rd Ave', 'Portland', 'OR', '97210']);
+  });
+
+  it('falls back to Handyman, and leaves the due date out without a priority', () => {
+    const p = parseSeamGo({ ...base, html: html.replace('Electrical', 'Other').replace('P3 - Standard', 'Routine') });
+    expect(p.trade).toBe('Handyman');
+    expect(p.dueMs).toBeNull();
+  });
+
+  it('refuses another sender, a missing number and a prefix it does not know', () => {
+    expect(parseSeamGo({ ...base, from: 'someone@example.com' }).problems.join(' ')).toMatch(/sender is not seamgofm\.com/);
+    const unknown = parseSeamGo({ ...base, subject: 'New Work Order Assigned: ABC-1-2', html: html.replace('SUN-UJ-UJ-51-161', 'ABC-1-2') });
+    expect(unknown.ok).toBe(false);
+    expect(unknown.problems.join(' ')).toMatch(/Unknown work order prefix "ABC" \(known: SUN, RFT, PLG\)/);
+    const none = parseSeamGo({ ...base, subject: 'Hello', html: '<p>nothing here</p>' });
+    expect(none.problems.join(' ')).toMatch(/No work order number/);
+  });
+});
+
 describe('Trulieve (Accelix)', () => {
   const html = [
     '<table>',
@@ -356,11 +434,11 @@ describe('the sources and the wiring', () => {
       expect(def.built).toBe(true);
     }
   });
-  it('keeps n8n\'s rules: 7-Eleven needs no label, the four others need Entramos', () => {
+  it('keeps n8n\'s rules: 7-Eleven needs no label, the five others need Entramos', () => {
     expect(EMAIL_INTAKE.seven_eleven.queueLabel).toBeNull();
     expect(EMAIL_INTAKE.seven_eleven.mailbox).toBe('7-eleven@seamlessfm.com');
     expect(EMAIL_INTAKE.seven_eleven.doneLabels).toEqual(['wo_created']);
-    for (const s of ['servicechannel', 'openwrench', 'trulieve', 'corrigo'] as const) {
+    for (const s of ['servicechannel', 'openwrench', 'trulieve', 'corrigo', 'seamgo'] as const) {
       expect(EMAIL_INTAKE[s].queueLabel).toBe('entramos');
       expect(EMAIL_INTAKE[s].mailbox).toBe('contact@seamlessfm.com');
       expect(EMAIL_INTAKE[s].doneLabels).toEqual(['done']);
