@@ -210,6 +210,7 @@ export function OptionCard({
           lines={section.scope_lines}
           editable={canEdit}
           showError={false}
+          required={false}
           onChange={(scope_lines) => onChange({ ...section, scope_lines })}
         />
 

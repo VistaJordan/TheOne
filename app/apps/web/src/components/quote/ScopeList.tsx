@@ -23,9 +23,11 @@ interface ScopeListProps {
   onChange: (lines: string[]) => void;
   /** Painted once the person has tried to submit with no scope line filled. */
   showError?: boolean;
+  /** False on a proposed option: its list is optional (Elise, 2026-12-01). */
+  required?: boolean;
 }
 
-export function ScopeList({ sectionKey, lines, editable, onChange, showError = false }: ScopeListProps) {
+export function ScopeList({ sectionKey, lines, editable, onChange, showError = false, required = true }: ScopeListProps) {
   const reorder = useReorder((from, to) => onChange(moveItem(lines, from, to)));
   const labelId = `scope-lbl-${sectionKey}`;
   const empty = lines.every((l) => l.trim() === '');
@@ -64,8 +66,14 @@ export function ScopeList({ sectionKey, lines, editable, onChange, showError = f
   return (
     <div className="field">
       <span className="lbl" id={labelId}>
-        Required is to… <span className="req" aria-hidden="true">*</span>
-        <span className="sr">required</span> <span className="opt">scope of work</span>
+        Required is to…{' '}
+        {required && (
+          <>
+            <span className="req" aria-hidden="true">*</span>
+            <span className="sr">required</span>{' '}
+          </>
+        )}
+        <span className="opt">scope of work</span>
       </span>
       <ol className="scope" aria-labelledby={labelId}>
         {lines.map((line, i) => (

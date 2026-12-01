@@ -376,7 +376,7 @@ export function quoteProblems(draft: DraftQuote): QuoteProblem[] {
           message: `${label} needs a name`,
         });
       }
-      // Its "Required is to…" list is optional (Elise, 2026-12-01).
+      // Its "Required is toâ€¦" list is optional (Elise, 2026-12-01).
     }
 
     section.lines.forEach((line) => {
