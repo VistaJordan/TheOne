@@ -26,7 +26,7 @@ export const ECOTRAK_COMP = 'SFM';
  * SP_CLIENT_FOLDER_ALIAS. Keyed by `looseKey` of Ecotrak's name.
  */
 export const ECOTRAK_CLIENT_ALIASES: Record<string, string[]> = {
-  flynnrestaurantgroup: ['Flynn'],
+  flynnrestaurantgroup: ['Flynn Group', 'Flynn'],
   pcrkgroup: ['PCRK'],
   greenthumbindustriesgti: ['Green Thumb Industries', 'Green Thumb'],
   wingstoprestaurantsinc: ['Wingstop'],

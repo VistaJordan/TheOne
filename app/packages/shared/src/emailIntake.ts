@@ -520,7 +520,7 @@ export function parseSevenEleven(email: IntakeEmail): ParsedIntake {
 
   Object.assign(out, {
     woNumber,
-    clients: ['7-Eleven', '7-11'],
+    clients: ['7-11', '7-Eleven'],
     store: storeNumber,
     street,
     city,
@@ -556,7 +556,7 @@ interface ScClient {
 export const SERVICECHANNEL_CLIENTS: ScClient[] = [
   { match: /cheesecake/i, clients: ['Cheesecake Factory', 'CHEESECAKE FACTORY'], store: 'Cheesecake Factory', afm: 'notes' },
   { match: /qdoba/i, clients: ['Qdoba', 'QDOBA'], store: 'Qdoba', afm: 'notes' },
-  { match: /savory mb|mobettah/i, clients: ['Mobettahs', "Mobettah's"], store: 'Mobettahs', afm: 'none' },
+  { match: /savory mb|mobettah/i, clients: ["Mobettah's", 'Mobettahs'], store: 'Mobettahs', afm: 'none' },
   { match: /servicechannel\.com/i, clients: ['DoorDash'], store: 'DoorDash', afm: 'notes' },
   { match: /macy/i, clients: ["Macy's", 'MACYS'], store: "Macy's", afm: 'notes' },
   { match: /jrsk/i, clients: ['JRSK', 'jrsk'], store: (cust) => (/dba\s+away/i.test(cust) ? 'Away' : 'JRSK'), afm: 'notes' },

@@ -728,7 +728,7 @@ const S5_TASKS: {
       'Walk-in cooler (back of house) is at +48°F and climbing. Store has moved what it can to the reach-ins.\n\nCalled in as an emergency by the store manager.',
     status: 'emergency',
     list: 'Matt Hammond',
-    client: '7-Eleven',
+    client: '7-11',
     city: 'SAN ANTONIO',
     state: 'TX',
     trade: 'Refrigeration',

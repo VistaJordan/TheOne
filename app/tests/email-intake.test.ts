@@ -69,7 +69,7 @@ describe('7-Eleven (ServiceNow)', () => {
     expect(p.trade).toBe('Plumbing');
     expect(p.priority).toBe('P3 - Moderate');
     expect(p.description).toBe("Plumbing - Toilet\n\nShort description: Toilet clogged\n\nDescription: Toilet clogged in the men's room\nand water on the floor");
-    expect(p.clients[0]).toBe('7-Eleven');
+    expect(p.clients[0]).toBe('7-11');
   });
 
   it('skips what is not a new dispatch (reopened, updated, cancelled…), without calling it an error', () => {
@@ -135,7 +135,7 @@ describe('ServiceChannel (the TN….htm file)', () => {
       subject: base.subject.replace('The Cheesecake Factory', 'Savory MB LLC'),
       htm: htm.replace(/Facility Manager Name: Jane Doe Phone: 555-1212 Regional Facilities Manager: Bob Roe/, ''),
     });
-    expect(none.clients[0]).toBe('Mobettahs');
+    expect(none.clients[0]).toBe("Mobettah's");
     expect(none.afm).toBe('');
   });
 

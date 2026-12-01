@@ -4753,6 +4753,12 @@ first. Stored values are not rewritten.
 clients the ClickUp export named with no record in OBI, added with their SFM
 account team and portal (Wingstop Ecotrak, Pollo Campero Corrigo). Data only;
 the seed truncates neither `client` nor `client_team`, so no seed twin.
+Migration 0184 (Elise 2026-12-01) **merges four duplicate clients**, keeping
+7-11 ← 7-Eleven, Flynn Group ← Flynn, Mobettah's ← Mobettahs, Sun Holdings ←
+SunHoldings: every name-as-text column and bag Client takes the kept spelling,
+teams / check-in rows / people move, the other record is removed, and the moved
+live work orders get the team in empty AM / TL / ATL seats (`via: 'migration'`,
+signed "Client merge"); a pair is merged only when both records are live.
 Migration 0170 adds **Hawkers** the same way (SFM; TL Josh Stone, ATL Fady
 Curtis, Sales Teresa). The import window's error lists show 20 lines, then
 **Show all N** and **Copy all** (`ImportErrorList` in `ImportDialog.tsx`).
