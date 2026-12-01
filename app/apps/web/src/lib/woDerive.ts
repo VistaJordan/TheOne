@@ -346,17 +346,12 @@ export interface HeaderMeta {
   location: string | null;
   trade: string | null;
   billingEntity: string | null;
-  priorityLabel: string | null;
 }
 
 export function deriveHeaderMeta(wo: WorkOrderDetailV2): HeaderMeta {
   const f = wo.fields ?? {};
   const store = str(field(f, FIELD.store));
   const location = [wo.city, wo.state].filter(Boolean).join(', ') || null;
-  const priorityLabel =
-    wo.priority === 'urgent' ? 'Urgent'
-      : wo.priority === 'high' ? 'High priority'
-        : null;
 
   return {
     // Only 12 of the 28 seeded WOs carry a 'Client' dropdown value; '22. FM'
@@ -367,6 +362,5 @@ export function deriveHeaderMeta(wo: WorkOrderDetailV2): HeaderMeta {
     location,
     trade: wo.trade ?? str(field(f, 'Trade')),
     billingEntity: wo.billing_entity ?? str(field(f, FIELD.comp)),
-    priorityLabel,
   };
 }
