@@ -4586,7 +4586,8 @@ Payment actions also refresh the right rail's Cost (`['wo-record']`).
 (`status.position`; seed.ts `STATUS_POSITION` in step). **POP request**
 (#44, shared `popRequest.ts` pure, `components/wo/PopRequestBlock.tsx`):
 the Parts tab draws `Parts Required` as the team's ten numbered lines
-(POP, Link, QTY, Estimated Total Cost, Specs if Applicable, Delivery
+(Part Name — POP until 2026-12-01, still read —, Link, QTY, Estimated
+Total Cost, Specs if Applicable, Delivery
 Address, Store or Tech's name, Phone Number, Full Address, Screenshot
 reference), stored as that numbered text in the one field so the parts gate
 and ClickUp read it as before; an empty form stores null; text that is not
