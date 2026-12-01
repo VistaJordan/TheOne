@@ -4728,8 +4728,9 @@ safe to run again by hand).
 
 **Updates of 2026-12-01** (Elise, no migration). **Client WO # on Incoming:**
 every `/approvals` row carries `wo_ext_name` (`task.ext_name`); a new-work-order
-row (`wo_acceptance`) draws it under our WO # in the first column
-(`.apq-client-wo`), unless it is blank or the same number. **Search as you
+row (`wo_acceptance`) draws it IN PLACE of our WO # in the first column (the
+link still opens the work order by ours); ours shows only when the client gave
+none. **Search as you
 type:** the search box of Clients, Sites, Assets and Vendors applies 300 ms
 after the last key (`hooks/useSearchAsYouType.ts`); Enter and clicking away
 still apply at once. A new list page with a search box should use the hook.

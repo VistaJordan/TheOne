@@ -1627,13 +1627,14 @@ function InboxRow(props: RowProps) {
       ? PURCHASE_REQUESTS_HREF
       : `/work-orders/${encodeURIComponent(row.wo_number)}`;
   const when = numericDate(row.raised_at) ?? '—';
-  // A new work order shows the client's own number under ours (when it has
-  // one that is not simply our WO # again).
+  // A new work order shows the client's own number IN PLACE of ours (Elise,
+  // 2026-12-01); ours only when the client gave none. The link still opens
+  // the work order by our WO #.
   const extName =
     row.data.kind === 'task' && row.data.item.type === 'wo_acceptance'
       ? (row.data.item.wo_ext_name ?? '').trim()
       : '';
-  const clientWo = extName !== '' && extName !== row.wo_number ? extName : null;
+  const clientWo = extName !== '' ? extName : null;
   // Who raised it — a person's name only. A rule-raised task says nothing
   // here: the kind chip already says what it is.
   const raisedBy =
@@ -1830,16 +1831,10 @@ function InboxRow(props: RowProps) {
     >
       <td className="col-wo">
         <Link className="wo-num wo-num-link" to={woHref}>
-          {row.wo_number}
+          {clientWo ?? row.wo_number}
         </Link>
         {row.emergency && <EmergencyBadge compact />}
         {row.escalated && <EscalatedBadge compact />}
-        {/* Incoming Work Orders: the client's own number under ours. */}
-        {clientWo && (
-          <small className="apq-client-wo" title="Client WO #">
-            {clientWo}
-          </small>
-        )}
       </td>
       {props.columns.map(cell)}
       <td className="payq-actions">
