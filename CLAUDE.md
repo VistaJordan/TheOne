@@ -2307,6 +2307,14 @@ work order keeps its switch-on baseline), and before each update
 change is stamped `via` ecotrak / clickup / migration (`backgroundSources`)
 is taken as already in ClickUp, never sent. A task OBI itself creates still
 gets every mapped field except the flag.
+**The task is named by the client's number** (migration 0186, Elise
+2026-12-01; `tests/client-wo-number-on-create.test.ts`): the name is the
+Client WO # (`ext_name`), else our WO #, never the title. Add work order and a
+draft's Submit now store the WO # typed as the Client WO # too (it IS the
+client's number, as the email intake files it); 0186 filled it on the work
+orders made that way before (`created` source manual / intake), each an audit
+row `via: 'client_wo_number'` — not `migration`, so the sync forwards it and
+renames the task (SUN-113-766 had gone up as "Fry Standup Not keeping temp").
 **Rule 3's three extra layers** (migration 0182, same day, found by a dry run
 against production): (a) **the copy of the space was incomplete** — ClickUp
 answers pages short of 100 mid-listing, `tasks.length < 100` was read as the

@@ -199,8 +199,8 @@ interface Mapping {
 
 // In the team's ClickUp the task NAME is the client's WO number
 // ("1084067-00000011"); "WO-41017" there is ClickUp's own custom task id,
-// which only ClickUp can assign. So Client WO # names the task (the title,
-// then our WO #, when it is blank) and the title is not sent by default.
+// which only ClickUp can assign. So Client WO # names the task (our WO #
+// when it is blank, never the title) and the title is not sent by default.
 const NATIVE_AUTO: Record<string, ClickUpTarget> = {
   ext_name: 'name',
   title: 'none',
@@ -714,7 +714,10 @@ export function wants(t: TaskRow, map: Resolved[], cfg: ConfigRow, idByName: Map
     const raw = rawValue(t, m.source);
     switch (m.target) {
       case 'name':
-        put({ key: 'name', target: 'name', value: String(!isBlank(raw) ? raw : !isBlank(t.title) ? t.title : t.wo_number).slice(0, 1000) });
+        // The team finds a task by the client's number: the Client WO #, else
+        // our WO # — never the title (2026-12-01: SUN-113-766 went up as
+        // "Fry Standup Not keeping temp").
+        put({ key: 'name', target: 'name', value: String(!isBlank(raw) ? raw : t.wo_number).slice(0, 1000) });
         break;
       case 'description':
         put({ key: 'description', target: 'description', value: isBlank(raw) ? '' : String(raw) });
