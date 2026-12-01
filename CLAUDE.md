@@ -2382,6 +2382,30 @@ folders made earlier. A ClickUp link still wins, but a blank on ClickUp falls
 back to OBI's folder instead of clearing the field. The Drive card is one
 line, label and link side by side (`.splink`), with no "From ClickUp" note.
 
+**Empty fields filled from ClickUp, once** (Elise 2026-11-30, no migration;
+`services/clickupFill.ts`, `scripts/clickup-fill-once.mts`, `fromCuFieldValue`
+/ `fromCuDate` in `lib/clickupValues.ts`, `tests/clickup-fill.test.ts`). A
+one-time run, never on a schedule: `npx tsx scripts/clickup-fill-once.mts`
+from `app/` (a dry run; `--prod` targets Production, `--yes` writes, `--limit
+N`). It reads every task of the ClickUp space (read only), finds each work
+order's task (the sync's link, else custom id = our WO #, else the one task
+named by our Client WO # that no other work order holds) and hands it to
+`fillEmptyFromClickUp`: every field the sync's map (`resolveMap`) sends to
+ClickUp that is EMPTY in OBI (bag and mirror column) takes ClickUp's value —
+WO Description (the task's text), Client NTE, dates (Chicago wall time),
+dropdowns by option name, Client through the `22. FM` alias, … — plus the
+`extras` the run passes (the SharePoint Link, the PPR link). A value OBI
+holds is never overwritten. Never filled: people fields, `CLICKUP_FILL_NEVER`
+(Cost, Total Invoiced, visit mirrors, computed and history fields, Parts
+Required, Profit), status, priority, the task name; an Ecotrak-synced NTE; a
+Received on / Due date pair the wrong way round. Each value goes through
+`normalizeFieldValue` (the field editor's checks; a misfit is left out and
+noted in the run's CSV report), written under the row lock, logged `via:
+'clickup'` signed "ClickUp sync", mirrors kept, City / State / Zip read off a
+filled Address; **no automations are dispatched** (nothing new happened), and
+`clickup_link.pushed` is told the values are already on ClickUp. There is no
+migration 0177.
+
 **Emptying the Trash** (Elise, 2026-11-30, no migration; `restoreTasks` /
 `purgeTasks` in `services/adminMeta.ts`, `AdminTrashPage` in
 `AdminSections.tsx`, `tests/trash-purge.test.ts`). Admin › Trash ticks rows (or
@@ -4689,6 +4713,17 @@ record only: the filed payment still carries neither phone nor bank numbers
 and no `vendor_id`. A newer file is a new migration. The seed's TRUNCATE of
 principal cascades to vendor, so a local re-seed empties the list (0179 is
 safe to run again by hand).
+
+**Updates of 2026-12-01** (Elise, no migration). **Client WO # on Incoming:**
+every `/approvals` row carries `wo_ext_name` (`task.ext_name`); a new-work-order
+row (`wo_acceptance`) draws it under our WO # in the first column
+(`.apq-client-wo`), unless it is blank or the same number. **Search as you
+type:** the search box of Clients, Sites, Assets and Vendors applies 300 ms
+after the last key (`hooks/useSearchAsYouType.ts`); Enter and clicking away
+still apply at once. A new list page with a search box should use the hook.
+**A refused dropdown pick** (e.g. the Ready to Assign gate on Assignee) is
+drawn at the top of the open list (`.combo-err`, `error` on the field editor's
+select), where the list would otherwise cover it.
 
 ## Verify
 

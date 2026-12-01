@@ -251,3 +251,82 @@ export function sig(v: unknown): string {
   if (v === undefined) return 'null';
   return JSON.stringify(v);
 }
+
+// ── ClickUp → OBI: a task's value in the shape our bag holds ─────────────────
+// (Elise, 2026-11-30): the fill of OBI's EMPTY fields from the ClickUp
+// task (services/clickupFill.ts). The other half of toCuFieldValue: a value
+// as GET /task/{id} answers it, turned into what a person would have typed.
+
+const CHICAGO_WALL = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'America/Chicago',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+});
+
+/** ClickUp's epoch milliseconds as our Chicago wall time: 'YYYY-MM-DD' for a
+    date field, 'YYYY-MM-DDTHH:MM' for a datetime one. */
+export function fromCuDate(v: unknown, withTime: boolean): string | null {
+  if (isBlank(v)) return null;
+  const ms = Number(v);
+  if (!Number.isFinite(ms) || ms <= 0) return null;
+  const p = Object.fromEntries(CHICAGO_WALL.formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
+  const day = `${p.year}-${p.month}-${p.day}`;
+  return withTime ? `${day}T${p.hour === '24' ? '00' : p.hour}:${p.minute}` : day;
+}
+
+export interface CuTaskField {
+  id: string;
+  name?: string;
+  type?: string;
+  value?: unknown;
+  type_config?: { options?: Array<{ id: string; name?: string; label?: string; orderindex?: number | string }> };
+}
+
+/** One ClickUp custom field's value for one of our fields of type `ourType`
+    (text | number | money | date | datetime | select | boolean | users …).
+    Null = nothing to take: blank, an unticked box, people (never filled from
+    ClickUp), or a shape we do not read. */
+export function fromCuFieldValue(f: CuTaskField, ourType: string): unknown {
+  if (ourType === 'users') return null;
+  const v = f.value;
+  const type = f.type ?? '';
+  if (type === 'checkbox') return v === true || String(v).toLowerCase() === 'true' ? true : null;
+  if (v === null || v === undefined || (typeof v === 'string' && v.trim() === '')) return null;
+  const options = f.type_config?.options ?? [];
+  const optName = (o: { name?: string; label?: string } | undefined) => (o ? (o.name ?? o.label ?? '').trim() || null : null);
+  switch (type) {
+    case 'drop_down':
+      return optName(options.find((o) => String(o.id) === String(v)) ?? options.find((o) => o.orderindex !== undefined && Number(o.orderindex) === Number(v)));
+    case 'labels': {
+      if (!Array.isArray(v)) return null;
+      const names = v
+        .map((x) => optName(options.find((o) => String(o.id) === (x && typeof x === 'object' ? String((x as { id?: unknown }).id) : String(x)))))
+        .filter((x): x is string => Boolean(x));
+      return names.length ? names.join(', ') : null;
+    }
+    case 'number':
+    case 'currency':
+    case 'emoji': {
+      const n = Number(v);
+      return Number.isFinite(n) ? n : null;
+    }
+    case 'date':
+      return fromCuDate(v, ourType === 'datetime');
+    case 'location': {
+      const a = v && typeof v === 'object' ? (v as { formatted_address?: unknown }).formatted_address : null;
+      return typeof a === 'string' && a.trim() ? a.trim() : null;
+    }
+    case 'users':
+    case 'tasks':
+    case 'attachment':
+      return null;
+    default:
+      if (typeof v === 'string') return v.trim();
+      if (typeof v === 'number' || typeof v === 'boolean') return v;
+      return null;
+  }
+}

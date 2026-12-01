@@ -167,6 +167,12 @@ export async function checkWriteValue(f: ResolvedField, raw: unknown): Promise<u
   return raw;
 }
 
+/** One value coerced and checked exactly as the field editor stores it
+    (the ClickUp fill, services/clickupFill.ts). Throws the editor's 400. */
+export async function normalizeFieldValue(f: ResolvedField, raw: unknown): Promise<unknown> {
+  return checkFieldValue(f, coerceValue(f, raw));
+}
+
 /**
  * Wave D (M2 / #11 / L3): a whole bag about to be INSERTed (Add work order,
  * an intake draft's Submit) checked the way the field editor checks one
