@@ -52,13 +52,6 @@ const isUrlValue = (s: string) => /^https?:\/\//i.test(s);
 // L3 (Wave D): history fields (Previous Assignees) are the system's — read-only for everyone.
 const API_OWNED = new Set([...VISIT_OWNED_KEYS, ...COMPUTED_KEYS, ...SYSTEM_MONEY_KEYS, ...HISTORY_FIELD_KEYS, ...CLICKUP_OWNED_FIELD_KEYS].map((k) => `fields.${k}`));
 
-/** A field nobody types: not in the catalogue, computed, or the API's own
-    (visit mirrors, Cost, history, ClickUp's). The lists' in-cell editor asks
-    the same question as the tab cards. */
-export function fieldNeverTyped(f: WoFieldDescriptor | undefined, fieldKey: string): boolean {
-  return !f || f.subtype === 'formula' || f.subtype === 'attachment' || API_OWNED.has(fieldKey);
-}
-
 /** Read-only rendering of one value, typed by its descriptor. */
 export function displayValue(f: WoFieldDescriptor, raw: unknown): ReactNode {
   if (f.type === 'boolean') {
