@@ -1205,7 +1205,7 @@ export function ApprovalsPage({ mode = 'inbox' }: { mode?: ApprovalsMode } = {})
           <AcceptDialog
             facts={facts(pending.row)}
             idKey={pending.row.key}
-            woNumber={pending.row.wo_number}
+            woNumber={shownWo(pending.row)}
             client={pending.row.client}
             busy={busy}
             onConfirm={(assignee, text) =>
@@ -1340,7 +1340,7 @@ export function ApprovalsPage({ mode = 'inbox' }: { mode?: ApprovalsMode } = {})
           label="Why is it being rejected?"
           hint={
             pending.row.data.kind === 'task' && pending.row.data.item.type === 'wo_acceptance'
-              ? `Moves ${pending.row.wo_number} to ${ACCEPTANCE_REJECT_STATUS_NAME} and posts the reason as an internal update. Never shown to the client.`
+              ? `Moves ${shownWo(pending.row)} to ${ACCEPTANCE_REJECT_STATUS_NAME} and posts the reason as an internal update. Never shown to the client.`
               : pending.row.data.kind === 'purchase'
               ? 'Sent to whoever raised the request, with the decision.'
               : `Posted as an internal update on ${pending.row.wo_number} — feedback for whoever is running the job, never for the client.`
@@ -1372,9 +1372,19 @@ function approveAsksNote(row: Row): boolean {
   return statusApprovalNeedsNote((row.data.item.detail as Partial<StatusChangeDetail>).to_status_name);
 }
 
+/** The number a row is known by on screen: a new work order's is the client's
+    own (Elise, 2026-12-01), ours when the client gave none; every other row
+    keeps our WO #. Links still use `row.wo_number`. */
+function shownWo(row: Row): string {
+  if (row.data.kind === 'task' && row.data.item.type === 'wo_acceptance') {
+    return (row.data.item.wo_ext_name ?? '').trim() || row.wo_number;
+  }
+  return row.wo_number;
+}
+
 /** The key/value block at the top of a decision dialog, per row kind. */
 function facts(row: Row): { k: string; v: string }[] {
-  const wo = `${row.wo_number}${row.client ? ` · ${row.client}` : ''}`;
+  const wo = `${shownWo(row)}${row.client ? ` · ${row.client}` : ''}`;
   switch (row.data.kind) {
     case 'task': {
       const numbers = nteNumbers(row.data.item);
@@ -1654,14 +1664,6 @@ function InboxRow(props: RowProps) {
       ? PURCHASE_REQUESTS_HREF
       : `/work-orders/${encodeURIComponent(row.wo_number)}`;
   const when = numericDate(row.raised_at) ?? '—';
-  // A new work order shows the client's own number IN PLACE of ours (Elise,
-  // 2026-12-01); ours only when the client gave none. The link still opens
-  // the work order by our WO #.
-  const extName =
-    row.data.kind === 'task' && row.data.item.type === 'wo_acceptance'
-      ? (row.data.item.wo_ext_name ?? '').trim()
-      : '';
-  const clientWo = extName !== '' ? extName : null;
   // Who raised it — a person's name only. A rule-raised task says nothing
   // here: the kind chip already says what it is.
   const raisedBy =
@@ -1875,7 +1877,7 @@ function InboxRow(props: RowProps) {
     >
       <td className="col-wo">
         <Link className="wo-num wo-num-link" to={woHref}>
-          {clientWo ?? row.wo_number}
+          {shownWo(row)}
         </Link>
         {row.emergency && <EmergencyBadge compact />}
         {row.escalated && <EscalatedBadge compact />}
