@@ -354,8 +354,8 @@ export function WorkOrderDetailPage() {
           inStatusDays={inStatusDays}
           obligations={obligations}
           onClockClick={revealObligations}
-          quoteFilled={quoteQuery.data ? quoteSectionsHaveData(quoteQuery.data.quote?.sections) : null}
-          quoteStatus={quoteQuery.data ? (quoteQuery.data.quote?.status ?? null) : undefined}
+          quoteFilled={wo.imported_client_quote ? true : quoteQuery.data ? quoteSectionsHaveData(quoteQuery.data.quote?.sections) : null}
+          quoteStatus={wo.imported_client_quote ? 'sent' : quoteQuery.data ? (quoteQuery.data.quote?.status ?? null) : undefined}
           actions={<ReopenButton woId={wo.id} woNumber={wo.wo_number} record={recordQuery.data} onNote={setRecordNote} />}
           folded={tab !== 'overview'}
         />

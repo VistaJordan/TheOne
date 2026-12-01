@@ -500,7 +500,15 @@ Needs quote / Needs quote submitted / Needs photo (Not ready for several)
 from `quoteStatus` + `approvedPhotos` hints the header reads off the quote
 query and the `['wo-attachments', id]` cache. Only entry is gated: M3 still
 holds the quote's DATA in Quote Ready, not its status or the picture.
-`tests/status-gates.test.ts`.
+`tests/status-gates.test.ts`. **The imported Client Quote counts** (Elise,
+2026-12-01, no migration; `importedClientQuoteTaskIds` in
+`services/statusGates.ts`, `tests/imported-client-quote.test.ts`): a work
+order the CSV import created (`created` row, source `import`) whose `Client
+Quote` field is filled and that has NO quote on the Quote tab passes the quote
+steps — data (Quote Ready, Done) and submitted (Quote Ready); the photo and
+the other steps are still asked. Starting a quote on the Quote tab hands the
+question back to that quote. `WorkOrderDetail.imported_client_quote` feeds
+the status menu's hints. Nothing is copied or rewritten.
 
 **Job is Done gate** (rules 11.3.1–11.3.3, no migration) is the third gate
 in the same two files: **Done / Incurred** needs a visit that checked in AND
