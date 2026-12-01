@@ -6,6 +6,7 @@
  * which is why a client that has work orders or sites cannot be renamed here.
  * A client named on a new work order appears in this list by itself. */
 
+import { useSearchAsYouType } from '../hooks/useSearchAsYouType';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -42,6 +43,8 @@ export function ClientsPage() {
   };
   const q = useQuery({ queryKey: ['clients', params], queryFn: () => listClients(params), placeholderData: keepPreviousData });
   const [searchText, setSearchText] = useState(sp.get('search') ?? '');
+  // The list follows the box as it is typed: no Enter needed.
+  useSearchAsYouType(searchText, sp.get('search') ?? '', (search) => set({ search }));
   const [adding, setAdding] = useState(false);
   const sort = sp.get('sort') ?? 'name';
   const dir = sp.get('dir') === 'desc' ? 'desc' : 'asc';

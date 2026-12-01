@@ -17,6 +17,7 @@
    The dropdowns and the advanced filter (`filter`, rules joined by AND / OR)
    narrow the list and the board alike. */
 
+import { useSearchAsYouType } from '../hooks/useSearchAsYouType';
 import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -142,6 +143,8 @@ export function VendorsPage() {
   });
 
   const [searchText, setSearchText] = useState(sp.get('search') ?? '');
+  // The list follows the box as it is typed: no Enter needed.
+  useSearchAsYouType(searchText, sp.get('search') ?? '', (search) => set({ search }));
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [allMatching, setAllMatching] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);

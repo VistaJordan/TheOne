@@ -3,6 +3,7 @@
  * condition filters are the two worth bookmarking: "warranty ends soon" is
  * what to chase before it lapses, "critical" is what to replace. */
 
+import { useSearchAsYouType } from '../hooks/useSearchAsYouType';
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
@@ -52,6 +53,8 @@ export function AssetsPage() {
   });
   const m = meta.data;
   const [searchText, setSearchText] = useState(sp.get('search') ?? '');
+  // The list follows the box as it is typed: no Enter needed.
+  useSearchAsYouType(searchText, sp.get('search') ?? '', (search) => set({ search }));
   const [adding, setAdding] = useState(false);
 
   const sort = sp.get('sort') ?? 'name';

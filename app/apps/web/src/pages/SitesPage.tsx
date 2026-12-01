@@ -5,6 +5,7 @@
  * ways: the Ecotrak sync, by hand here, or made from the work orders that
  * only carry their site as text ("Create sites from work orders"). */
 
+import { useSearchAsYouType } from '../hooks/useSearchAsYouType';
 import { Suspense, lazy, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -59,6 +60,8 @@ export function SitesPage() {
   });
   const m = meta.data;
   const [searchText, setSearchText] = useState(sp.get('search') ?? '');
+  // The list follows the box as it is typed: no Enter needed.
+  useSearchAsYouType(searchText, sp.get('search') ?? '', (search) => set({ search }));
   const [adding, setAdding] = useState(false);
   const [fromWo, setFromWo] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
