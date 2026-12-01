@@ -139,7 +139,7 @@ describe('the parts request on ClickUp', () => {
   it('the comment carries the ten lines', () => {
     const text = popRequestCommentText({ woNumber: 'WO-9', index: 0, total: 1, isNew: true, request: pop('Home Depot'), by: 'Elise' });
     expect(text.split('\n')[0]).toBe('Parts requested on WO-9 · POP request (by Elise)');
-    expect(text).toMatch(/^1- POP: Home Depot$/m);
+    expect(text).toMatch(/^1- Part Name: Home Depot$/m);
     expect(text).toMatch(/^3- QTY: 2$/m);
     expect(text).toMatch(/^10- Screenshot reference: —$/m);
   });

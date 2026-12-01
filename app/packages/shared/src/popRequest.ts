@@ -2,7 +2,7 @@
 // The work order's `Parts Required` field (rule 11.2.2's list, which Waiting
 // for Parts and Please Order Parts need filled) is written in this shape:
 //
-//   1- POP: Home Depot #4512
+//   1- Part Name: Home Depot #4512
 //   2- Link: https://…
 //   3- QTY: 2
 //   …
@@ -36,7 +36,9 @@ export interface PopRequestLine {
 }
 
 export const POP_REQUEST_LINES: readonly PopRequestLine[] = [
-  { key: 'pop', label: 'POP', required: true },
+  // Elise, 2026-12-01: the first line reads Part Name (was POP); text saved
+  // as "1- POP: …" still reads back into it (parsePopRequest).
+  { key: 'pop', label: 'Part Name', required: true },
   { key: 'link', label: 'Link', required: true },
   { key: 'qty', label: 'QTY', required: true },
   { key: 'estimated_total_cost', label: 'Estimated Total Cost', required: true },
@@ -59,7 +61,7 @@ export function popRequestMissing(r: PopRequest): string[] {
 export function isPopRequestText(text: unknown): boolean {
   if (text === null || text === undefined) return false;
   return parsePopRequests(text).some((r) => POP_REQUEST_LINES.some((l) => r.values[l.key].trim() !== '')) ||
-    /^\s*\d{1,2}\s*-\s*POP\s*:/im.test(String(text));
+    /^\s*\d{1,2}\s*-\s*(?:POP|Part Name)\s*:/im.test(String(text));
 }
 
 /** Elise, 2026-11-17: QTY is a whole number, the phone a US number. */
@@ -136,6 +138,7 @@ export function parsePopRequest(text: unknown): PopRequest {
   if (text === null || text === undefined) return out;
   const byLabel = new Map(POP_REQUEST_LINES.map((l) => [norm(l.label), l.key]));
   // A few spellings the team uses for the same line.
+  byLabel.set('pop', 'pop'); // the line's name until 2026-12-01
   byLabel.set('specs', 'specs');
   byLabel.set('quantity', 'qty');
   byLabel.set('estimatedcost', 'estimated_total_cost');
