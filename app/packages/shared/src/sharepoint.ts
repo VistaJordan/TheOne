@@ -151,9 +151,14 @@ export function sharePointWoNumber(woNumber: string, extName: string | null | un
   // 2026-12-02 (Elise) · the team names a folder by the CLIENT's WO number
   // ("WO#Flynn-27241-012, Bonita Springs, FL" for our WO-45518), so the
   // client WO # wins whenever there is one.
-  if (ext !== '') return ext.replace(/^WO\s*[#:\-–]?\s*/i, '') || ext;
-  return n.replace(/^WO\s*[#:\-–]?\s*/i, '') || n;
+  if (ext !== '') return ext.replace(WO_PREFIX, '') || ext;
+  return n.replace(WO_PREFIX, '') || n;
 }
+
+/** A leading "WO" with a separator or straight before a digit ("WO-39403",
+    "WO#39403", "wo 39403", "WO39403") — never the start of a number that
+    merely begins with WO, like 7-Eleven's "WOT1960828". */
+const WO_PREFIX = /^WO(?:\s*[#:\-–]\s*|\s+|(?=\d))/i;
 
 /** `{name}` placeholders, each value made safe for a single folder name. */
 export function fillSharePointTemplate(template: string, vars: Record<string, string | number | null | undefined>): string {
