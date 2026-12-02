@@ -3279,3 +3279,7 @@ button.photo-img.is-pdf:focus-visible { outline: 2px solid var(--accent); outlin
 /* 2026-11-19 · a kept tab panel: no box of its own while shown, gone while hidden. */
 .wo-tabkeep { display: contents; }
 .wo-tabkeep[hidden] { display: none; }
+
+/* 2026-12-02 · the tech-buys box sits on the line of its label. */
+.parts-tick { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+.parts-tick input { margin: 0; }
