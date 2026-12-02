@@ -217,10 +217,11 @@ async function runSource(source: EmailIntakeSource, started: number, trigger: st
     await finishRun(source, false, note);
     return { source, ran: true, note, read: 0, created: 0 };
   }
-  // Test (Elise, 2026-11-30): an email labelled Test is read like one in the
-  // queue, whatever the source, and loses Test once filed.
-  const testId = labelId('test');
-  const queueIds = [queueId, testId].filter((x): x is string => Boolean(x));
+  // Only the queue label brings an email in (Elise, 2026-12-02: "work orders
+  // from the emails labelled Entramos only"). The Test label of 2026-11-30 is
+  // no longer read: a Corrigo message notice labelled by hand created
+  // R009-000267 with no description or NTE.
+  const queueIds = queueId ? [queueId] : [];
   const doneIds = [...idsOf(def.doneLabels), ...(def.toInbox ? ['INBOX'] : [])];
   const errorIds = [...idsOf(def.errorLabels), ...(def.toInbox ? ['INBOX'] : [])];
 
@@ -238,15 +239,7 @@ async function runSource(source: EmailIntakeSource, started: number, trigger: st
     }
   }
   const ids = await listGmailMessageIds(token, q, queueId ? [queueId] : [], LIST_MAX);
-  // Emails labelled Test: read with the source's own search (sender, subject)
-  // but no date bound, whatever other label they carry.
   const queued = new Set(queueId ? ids : []);
-  if (testId) {
-    for (const id of await listGmailMessageIds(token, def.query, [testId], LIST_MAX)) {
-      queued.add(id);
-      if (!ids.includes(id)) ids.push(id);
-    }
-  }
 
   // What is on file already: done = only (re)label it; a failure still in the
   // queue = try again once ERROR_RETRY_MINUTES have passed; never twice for a

@@ -12,6 +12,7 @@ import {
   EMAIL_INTAKE_LABELS,
   EMAIL_INTAKE_SOURCES,
   INTEGRATION_BY_KEY,
+  corrigoIsWorkOrderSubject,
   corrigoTrade,
   intakeAddressLine,
   parseCorrigo,
@@ -359,6 +360,16 @@ describe('Corrigo (CorrigoPro)', () => {
     expect(p.problems.join(' ')).toMatch(/No Corrigo client named/);
   });
 
+  it('files only a work order email: a message about a work order is skipped (Elise, 2026-12-02)', () => {
+    expect(corrigoIsWorkOrderSubject('The new Regular - 48 Hours work order #R009-000267 received from Pollo Campero')).toBe(true);
+    expect(corrigoIsWorkOrderSubject(' The new Regular - 48 Hours work order #R009-000267 received from\n Pollo Campero')).toBe(true);
+    expect(corrigoIsWorkOrderSubject('The Regular work order #062910429 received from WKS Restaurant Group')).toBe(true);
+    expect(corrigoIsWorkOrderSubject('DO NOT REPLY - A new message from Pollo Campero concerning the work order #R009-000267')).toBe(false);
+    const msg = parseCorrigo({ ...base, subject: 'DO NOT REPLY - A new message from WKS Restaurant Group concerning the work order #WKS123-456' });
+    expect(msg.ok).toBe(false);
+    expect(msg.skip).toMatch(/Not a new work order/);
+  });
+
   it('picks the trade: named, then power, then plumbing words, else Handyman', () => {
     expect(corrigoTrade('HVAC unit down')).toBe('HVAC');
     expect(corrigoTrade('HVAC PM visit')).toBe('HVAC PM');
@@ -397,7 +408,7 @@ describe('the work order a parsed email gives', () => {
   it('fills the fields as Chicago wall times, Comp SFM, nothing blank', () => {
     const p = parseCorrigo(
       email({
-        subject: 'work order #W1 WKS Restaurant Group',
+        subject: 'The new work order #W1 received from WKS Restaurant Group',
         text: 'Site Address: 1 Main St, Austin, TX 78701, US\nOn-Site By: 12/01/26 2:00 PM',
         html: '<div>Problem</div><div>Leak</div><div>Details</div>',
       }),
@@ -445,12 +456,13 @@ describe('the sources and the wiring', () => {
       expect(EMAIL_INTAKE[s].errorLabels).toEqual(['error']);
     }
   });
-  it('also reads an email labelled Test, for every source, and takes Test off once filed', () => {
-    expect(EMAIL_INTAKE_LABELS.test.names).toEqual(['Test']);
+  it('reads only emails labelled Entramos: the Test label brings nothing in (Elise, 2026-12-02)', () => {
+    expect(Object.keys(EMAIL_INTAKE_LABELS)).not.toContain('test');
     const svc = read('apps/api/src/services/emailIntake.ts');
-    expect(svc).toContain("const testId = labelId('test');");
-    expect(svc).toContain('listGmailMessageIds(token, def.query, [testId], LIST_MAX)');
-    expect(svc).toContain('const remove = [...queueIds,');
+    expect(svc).not.toContain("labelId('test')");
+    expect(svc).toContain('const queueIds = queueId ? [queueId] : [];');
+    expect(svc).toContain('listGmailMessageIds(token, q, queueId ? [queueId] : [], LIST_MAX)');
+    for (const s of ['servicechannel', 'openwrench', 'trulieve', 'corrigo', 'seamgo'] as const) expect(EMAIL_INTAKE[s].rule).not.toMatch(/Test/);
   });
   it('is read by a minute cron the auth guard lets through, behind CRON_SECRET', () => {
     expect(read('vercel.json')).toContain('"/api/webhooks/email-intake-run"');

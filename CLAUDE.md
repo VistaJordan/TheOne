@@ -2426,10 +2426,16 @@ ClickUp, into Incoming Work Orders. Six sources, each its own integration key
 (`EMAIL_INTAKE`): 7-Eleven reads 7-eleven@ with no label (only mail after the
 switch went on, `integrationOnSince`; WO Created added and marked read); the
 other five read contact@ mail carrying **Entramos**, take it off, and add
-**Done** (made or already there) or **Error**, plus INBOX. An email labelled
-**Test** is read by every source like one in its queue (its own sender
-search, no date bound) and loses Test once filed (Elise, 2026-11-30, for
-testing). Labels are found by
+**Done** (made or already there) or **Error**, plus INBOX. **Only Entramos
+brings an email in** (Elise, 2026-12-02): the Test label of 2026-11-30 is no
+longer read (a Corrigo "new message … concerning the work order" notice
+carrying it or Entramos created R009-000267 with no description or NTE, and
+the real work order email was then skipped as a duplicate), and Corrigo files
+only a subject reading "work order #… received from …"
+(`corrigoIsWorkOrderSubject`; a message or update about a work order is
+`skipped`, Entramos taken off, no Done / Error). The searches are the n8n
+flows' own (sender, the subject filters of OpenWrench, Trulieve and 7-Eleven,
+Entramos). Labels are found by
 n8n's ids, else by name. The parsers are ports of the n8n code nodes — change
 one there and in the test together; the client tables
 (`SERVICECHANNEL_CLIENTS`, `OPENWRENCH_CLIENTS`, `CORRIGO_CLIENTS`) list our
