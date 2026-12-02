@@ -33,6 +33,14 @@ export const bareName = (s: string): string => matchName(s).replace(/^\d+ /, '')
 /** A person's name for matching our display name to a ClickUp username. */
 export const personKey = (s: string | null | undefined): string => (s ?? '').toLowerCase().replace(/[^a-z]/g, '');
 
+/** People whose ClickUp account is under another name and email: our sign-in
+    email → their ClickUp email. Asked before the email and name matches.
+    Elise, 2026-12-02: Josh (TL) is Antonio Cavalli in ClickUp. */
+export const CLICKUP_PERSON_ALIASES: Readonly<Record<string, string>> = {
+  'josh@byblosvista.com': 'antonio@byblosvista.com',
+  'josh@seamlessfm.com': 'antonio@byblosvista.com',
+};
+
 export const WRITABLE_CU_TYPES = new Set(CLICKUP_WRITABLE_TYPES);
 
 /** Empty in every sense the bag has: null, '', whitespace. */
