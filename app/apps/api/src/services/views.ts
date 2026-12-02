@@ -123,9 +123,16 @@ export interface ViewInput {
   entity?: string;
 }
 
+/** List columns the table draws itself; no field stands behind them. */
+const PRESENTATION_COLUMNS = new Set(['clock']);
+
 /** Reject a view whose vocabulary the list cannot honour. See the header note. */
 async function validate(input: ViewInput): Promise<void> {
   for (const key of input.columns ?? []) {
+    // The Clock chip (lib/woView.ts, the default arrangement) is drawn by the
+    // table, not read from a field: saving a view that shows it must not fail
+    // with `Unknown field "clock"` (the export drops it the same way).
+    if (PRESENTATION_COLUMNS.has(key)) continue;
     await resolveField(key);
   }
   for (const rule of input.filters?.rules ?? []) {
