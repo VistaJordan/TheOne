@@ -675,6 +675,7 @@ export function WorkOrdersPage() {
           onSortChange={(sort) => setView({ ...view, sort })}
           groupBy={view.group_by}
           groupCounts={woQuery.data?.groups}
+          foldKey={activeViewId ?? 'all'}
           wrapRef={cardRef}
         />
         <ListPagination
