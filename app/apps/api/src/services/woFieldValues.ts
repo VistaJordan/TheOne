@@ -313,6 +313,8 @@ export async function updateWorkOrderFields(
       st.rows[0]?.name ?? null,
       patch,
       (k) => patch.find((p) => p.jsonKey === k)?.resolved.label ?? k,
+      undefined,
+      locked.rows[0].fields ?? {},
     );
     // THE locked read: before / after and the merged bag come from this row,
     // never from an earlier read, so a key another connection wrote in the

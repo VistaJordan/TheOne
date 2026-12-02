@@ -36,7 +36,8 @@ import {
   PARTS_REQUIRED_KEY,
   STATUS_GATE_ERROR_CODE,
   describeStatusGate,
-  partsRequiredFilled,
+  partsGateMet,
+  TECH_BUYS_PARTS_KEY,
   statusGateFor,
   type DoneGateCheck,
   type WorkOrderListItem,
@@ -273,7 +274,11 @@ export async function bulkUpdate(
             ? (quoteMissing?.get(r.id)?.length ?? 1) > 0
             : gate === 'done'
               ? (doneMissing.get(r.id)?.length ?? 0) > 0
-              : !partsRequiredFilled(partsPatch ? partsPatch.value : r.fields?.[PARTS_REQUIRED_KEY]),
+              : !partsGateMet(
+                  target.name,
+                  partsPatch ? partsPatch.value : r.fields?.[PARTS_REQUIRED_KEY],
+                  customPatch.find((c) => c.key === TECH_BUYS_PARTS_KEY)?.value ?? r.fields?.[TECH_BUYS_PARTS_KEY],
+                ),
         );
       if (blocked.length > 0) {
         const names = blocked.map((r) => r.wo_number);
@@ -356,6 +361,7 @@ export async function bulkUpdate(
         customPatch.map((c) => ({ jsonKey: c.key, value: c.value })),
         (k) => k,
         r.wo_number,
+        r.fields,
       );
     }
   }
@@ -391,7 +397,7 @@ export async function bulkUpdate(
           `SELECT s.name FROM task t JOIN status s ON s.id = t.status_id WHERE t.id = $1`,
           [row.id],
         );
-        assertGateHoldsFields(st.rows[0]?.name ?? null, customPatch.map((c) => ({ jsonKey: c.key, value: c.value })), (k) => k, row.wo_number);
+        assertGateHoldsFields(st.rows[0]?.name ?? null, customPatch.map((c) => ({ jsonKey: c.key, value: c.value })), (k) => k, row.wo_number, rowFields);
       }
       const sets: string[] = [];
       const params: unknown[] = [];

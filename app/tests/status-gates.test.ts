@@ -150,8 +150,11 @@ describe('quoteGateMissing — what Quote Ready finds missing', () => {
 
 describe('the sentence and the tag', () => {
   it('is short, and for parts names the field to fill', () => {
-    expect(describeStatusGate('parts', 'Waiting for Parts')).toBe(`Missing step:\n- Must fill ${PARTS_REQUIRED_KEY}`);
-    expect(describeStatusGate('parts', 'Please Order Parts')).toContain(PARTS_REQUIRED_KEY);
+    // 2026-12-02 · the sentence says where: the Parts tab (and the tech-buys tick).
+    expect(describeStatusGate('parts', 'Waiting for Parts')).toBe(
+      'Missing step:\n- Fill the parts request on the Parts tab, or tick "Technician buys the materials" there',
+    );
+    expect(describeStatusGate('parts', 'Please Order Parts')).toBe('Missing step:\n- Fill the parts request on the Parts tab');
   });
 
   it('keeps the tags short', () => {

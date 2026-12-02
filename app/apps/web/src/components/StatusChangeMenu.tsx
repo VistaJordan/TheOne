@@ -15,7 +15,7 @@ import {
   quoteGateMissing,
   quoteSubmitted,
   ecotrakTransitionRefused,
-  partsRequiredFilled,
+  partsGateMet,
   REOPEN_REQUIRED_MESSAGE,
   isCancelStatusName,
   requestableStatuses,
@@ -97,6 +97,8 @@ export interface GateHints {
   quoteStatus?: string | null;
   approvedPhotos?: number | null;
   partsValue?: unknown;
+  /** 2026-12-02 · the "Technician buys the materials" tick. */
+  techBuys?: unknown;
   visitComplete?: boolean | null;
   costValue?: unknown;
   /** Rule 11.3.4: the BFI checkbox and the kinds of the approved files
@@ -109,7 +111,7 @@ export interface GateHints {
 
 /** What the hints say the gate would find missing, or null when the pick
     may go ahead as far as the caller knows. An unknown hint never tags. */
-function hintedBlock(gate: StatusGate, h: GateHints): { missing: GateCheck[] } | null {
+function hintedBlock(gate: StatusGate, h: GateHints, target: string): { missing: GateCheck[] } | null {
   if (gate === 'quote') {
     const missing = quoteGateMissing({
       quoteFilled: h.quoteFilled !== false,
@@ -118,7 +120,7 @@ function hintedBlock(gate: StatusGate, h: GateHints): { missing: GateCheck[] } |
     });
     return missing.length > 0 ? { missing } : null;
   }
-  if (gate === 'parts') return 'partsValue' in h && !partsRequiredFilled(h.partsValue) ? { missing: [] } : null;
+  if (gate === 'parts') return 'partsValue' in h && !partsGateMet(target, h.partsValue, h.techBuys) ? { missing: [] } : null;
   const missing = doneGateMissing({
     visitComplete: h.visitComplete ?? true,
     costValue: 'costValue' in h ? h.costValue : 0,
@@ -357,7 +359,7 @@ export function StatusChangeMenu({
                   // Rules 11.2.1 / 11.2.2: tag the pick when the caller's
                   // hints say the gate would refuse it.
                   const gate = active ? null : statusGateFor(s.name, current.name);
-                  const gateHit = gate && gateHints ? hintedBlock(gate, gateHints) : null;
+                  const gateHit = gate && gateHints ? hintedBlock(gate, gateHints, s.name) : null;
                   const gateNote = gate && gateHit ? describeStatusGate(gate, s.name, gateHit.missing) : null;
                   const direct = !active && mode === 'request' && movesDirectly(s.name);
                   // 2026-10-29: out of a Cancel… status only through Reopen.
