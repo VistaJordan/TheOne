@@ -5,7 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { pickClientTeam, portalTypeFromCico, portalTypeOption } from '@theone/shared';
+import { pickClientPortalType, pickClientTeam, portalTypeFromCico, portalTypeOption } from '@theone/shared';
 
 const OPTIONS = ['Ecotrak', 'Corrigo', 'ServiceChannel', '7-Eleven'];
 const root = join(__dirname, '..');
@@ -48,5 +48,37 @@ describe('migration and seed keep in step', () => {
     const seed = readFileSync(join(root, 'packages/db/src/seed.ts'), 'utf8');
     expect(mig).toContain("'7-Eleven'");
     expect(seed).toMatch(/key: 'Client Portal Type'.*'7-Eleven'/);
+  });
+});
+
+describe("the client record's Portal type comes first (0193, Elise 2026-12-02)", () => {
+  const entries = [
+    { client: 'Lids', billing_entity: '', portal_type: 'Email' },
+    { client: 'PH', billing_entity: 'SFM', portal_type: 'ServiceChannel' },
+    { client: 'Both', billing_entity: '', portal_type: 'Corrigo' },
+    { client: 'Both', billing_entity: 'SFM', portal_type: 'Ecotrak' },
+  ];
+  it('fills Email for Lids, whatever the Comp, with no check-in row', () => {
+    expect(pickClientPortalType(entries, 'Lids', 'SFM')).toBe('Email');
+    expect(pickClientPortalType(entries, ' lids ', null)).toBe('Email');
+    expect(pickClientPortalType(entries, 'Lids', 'BKR')).toBe('Email');
+  });
+  it('the record wins over the check-in row; a client with only a row keeps it', () => {
+    expect(pickClientPortalType(entries, 'Both', 'SFM')).toBe('Corrigo');
+    expect(pickClientPortalType(entries, 'PH', 'SFM')).toBe('ServiceChannel');
+    expect(pickClientPortalType(entries, 'PH', 'BKR')).toBeNull();
+    expect(pickClientPortalType(entries, '', 'SFM')).toBeNull();
+  });
+  it('Email is an option, in the migration and the seed', () => {
+    expect(portalTypeOption('email', ['Ecotrak', 'Email'])).toBe('Email');
+    const mig = readFileSync(join(root, 'packages/db/migrations/0193_portal_type_email.sql'), 'utf8');
+    expect(mig).toContain("to_jsonb('Email'::text)");
+    expect(readFileSync(join(root, 'packages/db/src/seed.ts'), 'utf8')).toMatch(/key: 'Client Portal Type'.*'Email'/);
+  });
+  it('every fill reads the record first: create, edit, email intake and the form', () => {
+    const svc = readFileSync(join(root, 'apps/api/src/services/clientCico.ts'), 'utf8');
+    expect(svc).toMatch(/SELECT name AS client, portal_type FROM client/);
+    expect((svc.match(/await portalEntries()/g) ?? []).length).toBe(3);
+    expect(readFileSync(join(root, 'apps/web/src/components/wo/list/CreateWorkOrderDialog.tsx'), 'utf8')).toContain('pickClientPortalType(configured.client_portal_types');
   });
 });
