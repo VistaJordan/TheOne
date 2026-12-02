@@ -183,6 +183,45 @@ export async function getItemByPath(driveId: string, path: string): Promise<Driv
   return res.json;
 }
 
+/**
+ * The item a SharePoint link points to, with its library-relative path, or
+ * null when it is not an item of this library. A plain address
+ * (".../Shared Documents/General/…") is read by its path; a sharing link
+ * (".../:f:/s/…") through Graph's /shares. Read only.
+ */
+export async function itemFromLink(drive: ResolvedDrive, link: string): Promise<(DriveItem & { path: string }) | null> {
+  const clean = link.trim().split(/[?#]/)[0];
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(clean);
+  } catch {
+    decoded = clean;
+  }
+  const base = (() => {
+    try {
+      return decodeURIComponent(drive.driveWebUrl).replace(/\/+$/, '');
+    } catch {
+      return drive.driveWebUrl.replace(/\/+$/, '');
+    }
+  })();
+  if (decoded.toLowerCase().startsWith(`${base.toLowerCase()}/`)) {
+    const path = decoded.slice(base.length + 1).replace(/\/+$/, '');
+    const it = await getItemByPath(drive.driveId, path);
+    return it ? { ...it, path } : null;
+  }
+  const id = `u!${Buffer.from(link.trim()).toString('base64').replace(/=+$/, '').replace(/\//g, '_').replace(/\+/g, '-')}`;
+  const res = await call<DriveItem & { parentReference?: { driveId?: string; path?: string } }>(
+    'GET',
+    `${GRAPH}/shares/${id}/driveItem?$select=id,name,webUrl,folder,file,parentReference`,
+  );
+  if (res.status === 404 || res.status === 403 || res.status === 400) return null;
+  if (res.status !== 200) throw fail('Reading the SharePoint link', res.status, res.json);
+  const pr = res.json.parentReference;
+  if (!pr?.path || (pr.driveId && pr.driveId !== drive.driveId)) return null;
+  const parent = decodeURIComponent(pr.path.replace(/^.*?root:\/?/, ''));
+  return { ...res.json, path: parent === '' ? res.json.name : `${parent}/${res.json.name}` };
+}
+
 /** The names of the folders directly under a path ([] when the path is not
     there yet). Read only; follows Graph's paging. */
 export async function listFolderNames(driveId: string, path: string): Promise<string[]> {

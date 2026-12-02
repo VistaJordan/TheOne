@@ -125,11 +125,13 @@ export default async function webhookRoutes(app: FastifyInstance): Promise<void>
     const { runClickUpMonitor } = await import('../services/clickupMonitor.js');
     const monitor = await runClickUpMonitor('cron').catch((e: unknown) => ({ note: `failed: ${(e as Error).message}` }));
     // 0174 · Yoda's PPR comment may land just after the cost change.
-    const { recheckClickUpPayments, fillSharePointLinks } = await import('../services/clickupInbound.js');
+    const { recheckClickUpPayments, fillSharePointLinks, fillEcotrakSharePointLinks } = await import('../services/clickupInbound.js');
     const payments = await recheckClickUpPayments();
     // 0176 · the SharePoint Link, read from ClickUp a few work orders a run.
     const sharepoint = await fillSharePointLinks();
-    return { ok: true, ...sync, monitor: monitor.note, payments, sharepoint };
+    // 2026-12-02 · Ecotrak work orders: ClickUp's folder link, a minute on.
+    const ecotrakFolders = await fillEcotrakSharePointLinks();
+    return { ok: true, ...sync, monitor: monitor.note, payments, sharepoint, ecotrak_folders: ecotrakFolders };
   };
   app.get('/webhooks/clickup-sync', async (req) => clickUpRun(req));
   app.post('/webhooks/clickup-sync', async (req) => clickUpRun(req));

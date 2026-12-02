@@ -58,7 +58,7 @@ import {
 import { SHAREPOINT_LINK_FIELD_KEY } from '@theone/shared';
 import { query, withTransaction } from '../db.js';
 import { ApiError, conflict } from '../errors.js';
-import { ensureFolderPath, forgetDrives, getItemByPath, graphConfigured, listFolderNames, resolveDrive, uploadFile } from '../lib/graphDrive.js';
+import { ensureFolderPath, forgetDrives, getItemByPath, graphConfigured, itemFromLink, listFolderNames, resolveDrive, uploadFile, type ResolvedDrive } from '../lib/graphDrive.js';
 import type { ActingPrincipal } from './activity.js';
 import { logAdminEvent } from './adminAudit.js';
 import { integrationOn, integrationOnSince } from './integrations.js';
@@ -209,13 +209,19 @@ interface TaskPlace {
   created_at: string;
   deleted_at: string | null;
   fm: string | null;
+  /** The SharePoint Link the work order already holds (ClickUp's, or ours). */
+  link: string | null;
+  /** Synced from Ecotrak: its folder is the one ClickUp makes (2026-12-02). */
+  ecotrak: boolean;
 }
 
 async function loadTask(taskId: string): Promise<TaskPlace | null> {
   const res = await query<TaskPlace>(
     `SELECT id::text AS id, wo_number, ext_name, client, city, state, billing_entity,
             date_received::text AS date_received, created_at::text AS created_at, deleted_at::text AS deleted_at,
-            NULLIF(btrim(fields->>'22. FM'), '') AS fm
+            NULLIF(btrim(fields->>'22. FM'), '') AS fm,
+            NULLIF(btrim(fields->>'${SHAREPOINT_LINK_FIELD_KEY}'), '') AS link,
+            EXISTS (SELECT 1 FROM cmms_wo_link e WHERE e.task_id = task.id) AS ecotrak
        FROM task WHERE id = $1::uuid`,
     [taskId],
   );
@@ -345,11 +351,44 @@ async function resolveClientSegment(driveId: string, plan: Extract<Plan, { ok: t
 
 // ── Making folders ───────────────────────────────────────────────────────────
 
-async function driveFor(s: SharePointSettings): Promise<{ driveId: string }> {
+async function driveFor(s: SharePointSettings): Promise<{ driveId: string; drive: ResolvedDrive }> {
   if (!graphConfigured()) throw new Error('SharePoint credentials are not set on the server');
   if (!s.site_url) throw new Error('No SharePoint site URL is on file');
   const d = await resolveDrive(s.site_url, s.library);
-  return { driveId: d.driveId };
+  return { driveId: d.driveId, drive: d };
+}
+
+/** Sentence on an Ecotrak work order's row while ClickUp's folder is awaited. */
+export const WAITING_FOR_CLICKUP_FOLDER = 'Waiting for the SharePoint link ClickUp makes for Ecotrak work orders';
+
+/**
+ * 2026-12-02 (Elise) · a work order that already holds a SharePoint Link (the
+ * folder ClickUp's automation made, or an imported one) is filed THERE: the
+ * folder the link points to is recorded as its folder, nothing is made. Null
+ * when the link is not a folder of the library. Never throws.
+ */
+async function adoptLinkedFolder(s: SharePointSettings, t: TaskPlace, actorId: string | null): Promise<FolderRow | null> {
+  if (!t.link) return null;
+  try {
+    const { drive } = await driveFor(s);
+    const it = await itemFromLink(drive, t.link);
+    if (!it?.folder) return null;
+    const row = await armFolder('work_order', t.id, t.wo_number, it.path);
+    await query(
+      `UPDATE sharepoint_folder SET path = $2, status = 'created', error = NULL, item_id = $3, web_url = $4, updated_at = now()
+        WHERE id = $1`,
+      [row.id, it.path, it.id, it.webUrl],
+    );
+    await query(
+      `INSERT INTO activity_log (actor_principal_id, entity_type, entity_id, action, field, before, after)
+       VALUES ($1, 'task', $2, 'sharepoint_folder_linked', 'sharepoint:folder', NULL, $3::jsonb)`,
+      [actorId ?? (await serviceActorId('SharePoint', 'SP')), t.id, JSON.stringify({ name: t.wo_number, path: it.path, web_url: it.webUrl, from: 'sharepoint_link' })],
+    );
+    return await folderFor('work_order', t.id);
+  } catch (e) {
+    console.error('[sharepoint] adopting the linked folder failed', t.id, e);
+    return null;
+  }
 }
 
 function errText(e: unknown): string {
@@ -432,6 +471,18 @@ export async function fileWorkOrder(taskId: string, actorId: string | null, forc
     if (!force && !s.wo_folders) return null;
     const t = await loadTask(taskId);
     if (!t) return null;
+    // 2026-12-02 (Elise) · a work order with a link is filed in that folder;
+    // an Ecotrak one never gets a folder from OBI — ClickUp's automation
+    // makes it, and its link is read from ClickUp a minute later
+    // (fillEcotrakSharePointLinks), which files the work order then.
+    const adopted = await adoptLinkedFolder(s, t, actorId);
+    if (adopted) return mapFolder(adopted);
+    if (t.ecotrak) {
+      const row = await armFolder('work_order', t.id, t.wo_number, '');
+      if (row.status === 'created') return mapFolder(row);
+      await markFolder(row.id, { status: 'pending', error: WAITING_FOR_CLICKUP_FOLDER });
+      return mapFolder({ ...row, status: 'pending', error: WAITING_FOR_CLICKUP_FOLDER });
+    }
     const plan = await planTask(s, t);
     if (!plan.ok) {
       const row = await armFolder('work_order', t.id, t.wo_number, '');
@@ -471,6 +522,28 @@ export async function fileClient(clientId: string, actorId: string | null, force
   } catch (e) {
     console.error('[sharepoint] fileClient failed', clientId, e);
     return null;
+  }
+}
+
+/**
+ * 2026-12-02 (Elise) · ClickUp's link has just reached an Ecotrak work order:
+ * file it in that folder and copy the approved files that were waiting.
+ * Never throws.
+ */
+export async function fileFromClickUpLink(taskId: string): Promise<void> {
+  try {
+    if (!integrationOn('sharepoint')) return;
+    const made = await fileWorkOrder(taskId, null, true);
+    if (made?.status !== 'created') return;
+    const waiting = await query<{ id: string }>(
+      `SELECT a.id::text AS id FROM attachment a
+        WHERE a.task_id = $1::uuid AND a.review_status = 'approved' AND a.storage_key IS NOT NULL
+          AND NOT EXISTS (SELECT 1 FROM sharepoint_file f WHERE f.attachment_id = a.id AND f.status = 'copied')`,
+      [taskId],
+    );
+    for (const r of waiting.rows) await fileAttachment(r.id, null);
+  } catch (e) {
+    console.error('[sharepoint] fileFromClickUpLink failed', taskId, e);
   }
 }
 
@@ -633,6 +706,11 @@ async function attemptFile(s: SharePointSettings, row: FileRow, a: AttachmentByt
     let folder = await folderFor('work_order', a.task_id);
     if (!folder || folder.status !== 'created') {
       const made = await fileWorkOrder(a.task_id, actorId, true);
+      if (made?.status === 'pending' && made.error === WAITING_FOR_CLICKUP_FOLDER) {
+        // Ecotrak: copied when ClickUp's link arrives (fileFromClickUpLink).
+        await mark('pending', WAITING_FOR_CLICKUP_FOLDER);
+        return;
+      }
       if (!made || made.status !== 'created') {
         await mark('failed', made?.error ? `Folder: ${made.error}` : 'The work-order folder could not be made');
         return;

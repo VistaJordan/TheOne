@@ -653,6 +653,65 @@ async function takeSharePoint(taskId: string, cuTaskId: string, task: TaskRead):
 }
 
 const SHAREPOINT_READS_PER_RUN = 15;
+
+/**
+ * 2026-12-02 (Elise) · Ecotrak work orders take the folder ClickUp's
+ * automation makes: while SharePoint is on (whatever "ClickUp → OBI" says),
+ * each Ecotrak work order created since it went on and still without a link
+ * has its ClickUp task read for the SharePoint Link once it is a minute old,
+ * again every 2 minutes for a day, then daily. When the link lands, the work
+ * order is filed in that folder and its approved files are copied
+ * (fileFromClickUpLink). Read only against ClickUp. Never throws.
+ */
+export async function fillEcotrakSharePointLinks(): Promise<{ read: number; updated: number }> {
+  let read = 0;
+  let updated = 0;
+  try {
+    if (!clickUpToken() || !(await integrationOnNow('sharepoint'))) return { read, updated };
+    const since = await integrationOnSince('sharepoint');
+    if (!since) return { read, updated };
+    const r = await query<{ task_id: string; cu_task_id: string | null }>(
+      `SELECT t.id AS task_id,
+              COALESCE(l.clickup_task_id,
+                       (SELECT r2.cu_task_id FROM clickup_recent_task r2
+                         WHERE upper(r2.custom_id) = upper(t.wo_number) LIMIT 1)) AS cu_task_id
+         FROM task t
+         LEFT JOIN clickup_link l ON l.task_id = t.id
+         LEFT JOIN clickup_sharepoint_read s ON s.task_id = t.id
+        WHERE t.deleted_at IS NULL
+          AND EXISTS (SELECT 1 FROM cmms_wo_link e WHERE e.task_id = t.id)
+          AND t.created_at >= $2::timestamptz
+          AND t.created_at < now() - interval '1 minute'
+          AND COALESCE(btrim(t.fields->>'${SHAREPOINT_LINK_FIELD_KEY}'), '') = ''
+          AND (s.task_id IS NULL
+               OR s.read_at < now() - CASE WHEN t.created_at > now() - interval '1 day'
+                                           THEN interval '2 minutes' ELSE interval '1 day' END)
+        ORDER BY s.task_id IS NOT NULL, t.created_at DESC
+        LIMIT $1`,
+      [SHAREPOINT_READS_PER_RUN, since.toISOString()],
+    );
+    const started = Date.now();
+    for (const w of r.rows) {
+      if (!w.cu_task_id || Date.now() - started > SHAREPOINT_RUN_MS) continue;
+      let task: TaskRead;
+      try {
+        task = await getTask<TaskRead>(w.cu_task_id);
+      } catch (e) {
+        if (e instanceof ClickUpError && e.status === 404) continue;
+        break;
+      }
+      read++;
+      if (await takeSharePoint(w.task_id, w.cu_task_id, task)) {
+        updated++;
+        const { fileFromClickUpLink } = await import('./sharepoint.js');
+        await fileFromClickUpLink(w.task_id);
+      }
+    }
+  } catch (e) {
+    console.warn('[clickup inbound] ecotrak sharepoint links:', e instanceof Error ? e.message : e);
+  }
+  return { read, updated };
+}
 const SHAREPOINT_RUN_MS = 20_000;
 
 /**

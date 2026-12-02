@@ -65,3 +65,31 @@ describe('the filing asks before it makes a client folder', () => {
     expect(m).toMatch(/\('7-11', '7-Eleven'\)/);
   });
 });
+
+describe('Ecotrak work orders take the folder ClickUp makes (2026-12-02)', () => {
+  const sp = readFileSync('apps/api/src/services/sharepoint.ts', 'utf8');
+  const inbound = readFileSync('apps/api/src/services/clickupInbound.ts', 'utf8');
+  const hooks = readFileSync('apps/api/src/routes/webhooks.ts', 'utf8');
+  it('a work order holding a link is filed in that folder, before anything is made', () => {
+    expect(sp).toMatch(/const adopted = await adoptLinkedFolder\(s, t, actorId\);\s*if \(adopted\) return mapFolder\(adopted\);\s*if \(t\.ecotrak\) \{/);
+  });
+  it('an Ecotrak work order with no link waits: no folder, no plan', () => {
+    const i = sp.indexOf('if (t.ecotrak) {');
+    const block = sp.slice(i, sp.indexOf('const plan = await planTask(s, t);', i));
+    expect(block).toMatch(/status: 'pending', error: WAITING_FOR_CLICKUP_FOLDER/);
+    expect(block).not.toMatch(/ensureFolderPath|attemptFolder/);
+  });
+  it('a file approved meanwhile waits too, then is copied when the link lands', () => {
+    expect(sp).toMatch(/made\?\.status === 'pending' && made\.error === WAITING_FOR_CLICKUP_FOLDER[\s\S]*?mark\('pending', WAITING_FOR_CLICKUP_FOLDER\)/);
+    expect(inbound).toMatch(/if \(await takeSharePoint\(w\.task_id, w\.cu_task_id, task\)\) \{[\s\S]*?fileFromClickUpLink\(w\.task_id\)/);
+  });
+  it('ClickUp is read a minute on, for Ecotrak work orders since SharePoint went on, whatever ClickUp → OBI says', () => {
+    const i = inbound.indexOf('export async function fillEcotrakSharePointLinks');
+    const fn = inbound.slice(i).split(/\r?\n\}\r?\n/)[0];
+    expect(fn).toMatch(/integrationOnNow\('sharepoint'\)/);
+    expect(fn).not.toMatch(/clickup_inbound/);
+    expect(fn).toMatch(/t\.created_at < now\(\) - interval '1 minute'/);
+    expect(fn).toMatch(/EXISTS \(SELECT 1 FROM cmms_wo_link e WHERE e\.task_id = t\.id\)/);
+    expect(hooks).toMatch(/await fillEcotrakSharePointLinks\(\)/);
+  });
+});
