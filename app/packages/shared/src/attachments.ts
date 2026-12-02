@@ -48,10 +48,51 @@ export const ATTACHMENT_ALLOWED_TYPES: readonly string[] = [
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   'application/vnd.ms-excel',
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  // 2026-12-02 (Elise) · videos: camera footage, a clip from the technician.
+  // Uploads go straight to storage with no size limit, so length is no issue.
+  'video/mp4',
+  'video/quicktime',
+  'video/webm',
+  'video/x-msvideo',
+  'video/x-matroska',
+  'video/mpeg',
+  'video/3gpp',
+  'video/x-m4v',
+  'video/x-ms-wmv',
+  'video/h264',
+  'video/x-dav',
 ];
+
+/** The video type each file ending is uploaded as. Browsers name the same
+    file differently (video/avi, video/msvideo, nothing at all for a DVR's
+    .dav), so a video is typed by its ending. */
+export const VIDEO_TYPE_BY_EXTENSION: Readonly<Record<string, string>> = {
+  mp4: 'video/mp4',
+  mov: 'video/quicktime',
+  webm: 'video/webm',
+  avi: 'video/x-msvideo',
+  mkv: 'video/x-matroska',
+  mpg: 'video/mpeg',
+  mpeg: 'video/mpeg',
+  '3gp': 'video/3gpp',
+  m4v: 'video/x-m4v',
+  wmv: 'video/x-ms-wmv',
+  h264: 'video/h264',
+  '264': 'video/h264',
+  dav: 'video/x-dav',
+};
 
 export function isImageType(contentType: string | null | undefined): boolean {
   return (contentType ?? '').startsWith('image/');
+}
+
+export function isVideoType(contentType: string | null | undefined): boolean {
+  return (contentType ?? '').toLowerCase().startsWith('video/');
+}
+
+/** Whether a browser can play it in the page (the rest open or download). */
+export function isPlayableVideoType(contentType: string | null | undefined): boolean {
+  return ['video/mp4', 'video/webm', 'video/quicktime', 'video/x-m4v'].includes((contentType ?? '').toLowerCase());
 }
 
 // ── Review (0061, rules 1.3.1–1.3.4) ─────────────────────────────────────────

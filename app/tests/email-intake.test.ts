@@ -25,7 +25,7 @@ import {
   wallTimeToMs,
   type IntakeEmail,
 } from '@theone/shared';
-import { allowedOrigin, intakeBag, resolveIntakeClient } from '../apps/api/src/services/emailIntake.js';
+import { allowedOrigin, intakeBag, intakeFilledChanges, resolveIntakeClient } from '../apps/api/src/services/emailIntake.js';
 
 const ROOT = join(__dirname, '..');
 const read = (p: string) => readFileSync(join(ROOT, p), 'utf8');
@@ -481,5 +481,20 @@ describe('the sources and the wiring', () => {
     expect(allowedOrigin('https://evil.example', 'obi-one-vista.vercel.app')).toBe(false);
     expect(allowedOrigin('https://obi-one-vista.vercel.app/x', 'obi-one-vista.vercel.app')).toBe(false);
     expect(allowedOrigin('not a url', null)).toBe(false);
+  });
+});
+
+describe('what the email intake filled is logged field by field (2026-12-02)', () => {
+  it('one change per filled field, the system stamps and blanks left out', () => {
+    expect(
+      intakeFilledChanges({ Client: 'WKS', '16. Client NTE 🔴': 0, Store: '  ', TL: null, 'Date Created': '2026-12-02T08:00', Profit: 0 }),
+    ).toEqual([
+      { field: 'fields.Client', before: null, after: 'WKS' },
+      { field: 'fields.16. Client NTE 🔴', before: null, after: 0 },
+    ]);
+  });
+  it('the create writes them in its own transaction, stamped via email', () => {
+    const src = readFileSync(new URL('../apps/api/src/services/emailIntake.ts', import.meta.url), 'utf8');
+    expect(src).toMatch(/logTaskChanges\(tx, actorId, taskId, intakeFilledChanges\(bag\), 'email'\)/);
   });
 });

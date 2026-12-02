@@ -4986,6 +4986,36 @@ row has the pencil on Client, NTE and WO due date, and each name in "Fill
 before assigning:" opens that field. The panel's clicks are stopped from
 reaching the row's link (a portal's events bubble through React).
 
+**Updates of 2026-12-02** (migration 0191, Elise; `tests/updates-2026-12-02.test.ts`).
+**A check-out needs a note:** `wo_visit.checkout_note` (0191), required with
+every NEW check-out (`requireNote` in `services/visits.ts`, 400
+`VISIT_NOTE_REQUIRED`; `createVisit`, `updateVisit`, and a request carries it
+as `VisitRequestDetail.note`, written by `applyVisitRequest`). A visit already
+out may have its note corrected, never emptied; visits checked out before keep
+none. The CICO card asks for it under the row when a Check out option is
+picked (`cv-outnote`) and in the edit form, and prints it on the visit.
+**Copy vague has no exact location:** `vagueStreet` (shared `woCopy.ts`) drops
+the building number and any suite / unit ("7898 Bradley Long Dr, Ste 4" →
+"Bradley Long Dr"); a numbered street keeps its name. **Last Update keeps its
+lines:** 0191 makes `20. Last Update` a long text (seed.ts in step), the Work
+Orders list draws that column `pre-line` (`.cell-text.is-lines`), and so do the
+Client Updates cells, the share page and the email (`<br>`). **Videos upload:**
+`ATTACHMENT_ALLOWED_TYPES` gained the video types; `VIDEO_TYPE_BY_EXTENSION`
+types a video by its ending (browsers disagree, a DVR's .dav has no type),
+`UPLOAD_ACCEPT` (`lib/upload.ts`) is the pickers' accept list, and the review
+viewer plays mp4 / mov / webm (`isPlayableVideoType`); other formats open or
+download. A video is reviewed like any upload; it is never proof of work (the
+gates read `image/*` only). From client files already need no approval
+(2026-12-01): the Drive tab's **From client** button or column.
+
+**What the email intake filled is in the Logs** (Elise, 2026-12-02, no migration;
+`intakeFilledChanges` in `services/emailIntake.ts`, `tests/email-intake.test.ts`). In the
+create's own transaction, after the `created` row, the email intake logs one `field_updated`
+row per field its bag holds (the email's values, City / State / Zip read off the address, the
+account team, the portal type; not Date Created or Profit), `via: 'email'`, signed "Email
+intake" — so Logs and each field's history read "Email intake set Client to … via the email
+intake" and the usual field redaction applies. Work orders created before are not back-filled.
+
 ## Verify
 
 ```

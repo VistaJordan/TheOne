@@ -392,7 +392,7 @@ const CURATED_FIELDS: CuratedField[] = [
   { key: 'Penalty Description',      label: 'Manager Description',  type: 'long_text' },
   { key: '16. Client NTE 🔴',        label: 'Client NTE',           type: 'currency' },
   { key: '17. Address',              label: 'Address',              type: 'location' },
-  { key: '20. Last Update',          label: 'Last Update',          type: 'short_text' },
+  { key: '20. Last Update',          label: 'Last Update',          type: 'long_text' }, // 0191: several lines
   { key: '21. Comp',                 label: 'Comp',                 type: 'dropdown', options: ['SFM', 'BKR'] }, // 0134: AF, TPM and EDS closed; 0137: RF
   // The visit log's vocabulary (0021): a visit's type is picked when the visit
   // is logged, and this field MIRRORS the latest visit — empty means no visit

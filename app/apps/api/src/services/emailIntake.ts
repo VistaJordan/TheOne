@@ -432,6 +432,16 @@ async function existingWo(woNumber: string): Promise<{ id: string; wo_number: st
   return { id: r.rows[0]?.id ?? '', wo_number: check.existing.wo_number };
 }
 
+/** The fields a new work order's bag holds, as audit changes: everything the
+    email, the address, the account team and the portal type filled. The
+    system's own stamps (Date Created, Profit) are not somebody's fill. */
+const NOT_A_FILL = new Set(['Date Created', 'Profit']);
+export function intakeFilledChanges(bag: Record<string, unknown>): { field: string; before: null; after: unknown }[] {
+  return Object.entries(bag)
+    .filter(([k, v]) => !NOT_A_FILL.has(k) && v !== null && v !== undefined && !(typeof v === 'string' && v.trim() === ''))
+    .map(([k, v]) => ({ field: `fields.${k}`, before: null, after: v }));
+}
+
 /** Exported for the local check script and tests; the run calls it per email. */
 export async function fileWorkOrder(
   source: EmailIntakeSource,
@@ -554,6 +564,10 @@ export async function fileWorkOrder(
           }),
         ],
       );
+      // What the email filled, one row per field (Elise, 2026-12-02), so the
+      // Logs tab and each field's history show it like any later edit.
+      const { logTaskChanges } = await import('./woAudit.js');
+      await logTaskChanges(tx, actorId, taskId, intakeFilledChanges(bag), 'email');
     });
   } catch (e) {
     // Another path took the number in between: it is a duplicate, not a fault.

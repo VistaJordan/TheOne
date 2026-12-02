@@ -35,6 +35,7 @@ export function viaLabel(after: unknown): string | null {
   if (via === 'ecotrak') return 'Ecotrak';
   if (via === 'clickup') return 'ClickUp';
   if (via === 'sharepoint') return 'SharePoint';
+  if (via === 'email') return 'the email intake';
   if (via === 'payment') return 'an accepted payment request';
   if (via === 'quote') return 'the quote, on invoicing';
   if (via === 'reopen') return 'Reopen';
@@ -137,6 +138,7 @@ const VISIT_KEY_LABELS: Record<string, string> = {
   checked_out_at: 'check-out time',
   return_trip_needed: 'return trip needed',
   checkout_outcome: 'how it ended',
+  checkout_note: 'check-out note',
 };
 
 function visitValueText(key: string, v: unknown): string {

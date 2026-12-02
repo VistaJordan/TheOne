@@ -36,7 +36,6 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  ATTACHMENT_ALLOWED_TYPES,
   ATTACHMENT_KINDS,
   ATTACHMENT_KIND_LABEL,
   formatBytes,
@@ -47,7 +46,7 @@ import {
 } from '@theone/shared';
 import type { WorkOrderDetailV2 } from '../../api/client';
 import { attachmentUrl, deleteAttachment, listAttachments, reviewAttachment } from '../../api/client';
-import { uploadFile } from '../../lib/upload';
+import { UPLOAD_ACCEPT, uploadFile } from '../../lib/upload';
 import { numericDate } from '../../lib/fields';
 import { useAuth } from '../../auth/AuthProvider';
 import { Icon } from '../Icon';
@@ -252,7 +251,7 @@ export function PhotosCard({ wo }: PhotosCardProps) {
             <input
               ref={fileInput}
               type="file"
-              accept={ATTACHMENT_ALLOWED_TYPES.join(',')}
+              accept={UPLOAD_ACCEPT}
               multiple
               hidden
               onChange={(e) => void sendFiles(e.target.files)}
@@ -260,7 +259,7 @@ export function PhotosCard({ wo }: PhotosCardProps) {
             <input
               ref={clientInput}
               type="file"
-              accept={ATTACHMENT_ALLOWED_TYPES.join(',')}
+              accept={UPLOAD_ACCEPT}
               multiple
               hidden
               onChange={(e) => void sendFiles(e.target.files, 'client')}
@@ -280,7 +279,7 @@ export function PhotosCard({ wo }: PhotosCardProps) {
               type="button"
               className="btn btn-sm"
               disabled={uploadDisabled}
-              title={uploadTitle('Upload photos or files')}
+              title={uploadTitle('Upload photos, videos or files')}
               onClick={() => fileInput.current?.click()}
             >
               <Icon name="upload" size={12} />
@@ -370,7 +369,7 @@ export function PhotosCard({ wo }: PhotosCardProps) {
           dropKind="client"
           dropping={dragging && !uploadsClosed ? dropKind === 'client' ? 'over' : 'ready' : null}
           items={fromClient}
-          empty="Pictures the client shares show here once approved as From client"
+          empty="Pictures and files the client shares show here — no approval needed"
           onRemove={onRemove}
         />
       </div>

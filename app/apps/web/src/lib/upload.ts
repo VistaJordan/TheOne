@@ -12,6 +12,7 @@
  * bundle.
  */
 
+import { ATTACHMENT_ALLOWED_TYPES, VIDEO_TYPE_BY_EXTENSION } from '@theone/shared';
 import type { Attachment, AttachmentUpload } from '@theone/shared';
 import { startAttachmentUpload, uploadAttachment } from '../api/client';
 
@@ -37,10 +38,18 @@ const TYPE_BY_EXTENSION: Record<string, string> = {
 };
 
 export function fileContentType(file: File): string {
-  if (file.type) return file.type;
   const ext = /\.([a-z0-9]+)$/i.exec(file.name)?.[1]?.toLowerCase() ?? '';
+  // 2026-12-02 · a video goes by its ending: browsers name the same file
+  // several ways (video/avi, video/msvideo) or not at all (a DVR's .dav).
+  const video = VIDEO_TYPE_BY_EXTENSION[ext];
+  if (video && (!file.type || !ATTACHMENT_ALLOWED_TYPES.includes(file.type))) return video;
+  if (file.type) return file.type;
   return TYPE_BY_EXTENSION[ext] ?? 'application/octet-stream';
 }
+
+/** The file picker's `accept`: the types, plus the video endings a browser
+    may not match to a type. */
+export const UPLOAD_ACCEPT = [...ATTACHMENT_ALLOWED_TYPES, ...Object.keys(VIDEO_TYPE_BY_EXTENSION).map((e) => `.${e}`)].join(',');
 
 /** What a caller says about the file besides the file itself. */
 export type UploadExtras = Omit<AttachmentUpload, 'file_name' | 'content_type' | 'data' | 'storage_key' | 'ticket'>;

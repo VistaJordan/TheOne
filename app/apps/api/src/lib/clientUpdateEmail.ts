@@ -143,7 +143,7 @@ function tableHtml(headers: string[], sections: EmailSection[]): string {
             `<tr>${r
               .map(
                 (c) =>
-                  `<td style="padding:6px 8px;border-bottom:1px solid ${RULE};font-size:12.5px;color:${INK};vertical-align:top${keepWhole(c) ? ';white-space:nowrap' : ''}">${escapeHtml(c)}</td>`,
+                  `<td style="padding:6px 8px;border-bottom:1px solid ${RULE};font-size:12.5px;color:${INK};vertical-align:top${keepWhole(c) ? ';white-space:nowrap' : ''}">${escapeHtml(c).replace(/\r?\n/g, '<br>')}</td>`,
               )
               .join('')}</tr>`,
         )

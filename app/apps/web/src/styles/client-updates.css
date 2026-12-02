@@ -189,6 +189,7 @@ span.cu-th { cursor: default; }
   -webkit-box-orient: vertical;
   overflow: hidden;
   max-width: 420px;
+  white-space: pre-line; /* 2026-12-02: a note's line breaks show */
 }
 .cu-group td {
   background: var(--thead-bg);

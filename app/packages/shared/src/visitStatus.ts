@@ -146,6 +146,19 @@ export const VISIT_OUTCOME_REQUIRED_CODE = 'VISIT_OUTCOME_REQUIRED';
 export const VISIT_OUTCOME_REQUIRED_TEXT =
   'Pick how the visit ended: Check out - Completed, Quote, Return or Parts';
 
+/** Elise, 2026-12-02 · a check-out says what happened on site: a note is
+    required with every new check-out (the row's select, a typed check-out
+    time, a request). Corrections to a visit already out are not asked. */
+export const VISIT_NOTE_REQUIRED_CODE = 'VISIT_NOTE_REQUIRED';
+export const VISIT_NOTE_REQUIRED_TEXT = 'Add a note to check out: what was done on this visit';
+export const VISIT_NOTE_MAX = 2000;
+
+export function checkOutNoteOf(v: unknown): string | null {
+  if (typeof v !== 'string') return null;
+  const t = v.trim();
+  return t === '' ? null : t;
+}
+
 export type VisitRequestAction = 'check_in' | 'check_out';
 
 /** `detail.visit` on a status_change task raised by a check-in / check-out. */
@@ -160,6 +173,8 @@ export interface VisitRequestDetail {
   /** check_out only. */
   checked_out_at: string | null;
   outcome: CheckOutOutcome | null;
+  /** 2026-12-02 · the check-out note, written on the visit once approved. */
+  note?: string | null;
 }
 
 /** How a request reads in a title, a chip, the inbox. */
@@ -173,6 +188,8 @@ export interface VisitPendingRequest {
   approval_task_id: string;
   action: VisitRequestAction;
   outcome: CheckOutOutcome | null;
+  /** 2026-12-02 · the check-out note asked with it. */
+  note?: string | null;
   /** The stamp asked for (check-in for check_in, check-out for check_out). */
   at: string | null;
   to_status_name: string | null;
