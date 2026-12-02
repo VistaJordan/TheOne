@@ -4978,6 +4978,14 @@ download. A video is reviewed like any upload; it is never proof of work (the
 gates read `image/*` only). From client files already need no approval
 (2026-12-01): the Drive tab's **From client** button or column.
 
+**What the email intake filled is in the Logs** (Elise, 2026-12-02, no migration;
+`intakeFilledChanges` in `services/emailIntake.ts`, `tests/email-intake.test.ts`). In the
+create's own transaction, after the `created` row, the email intake logs one `field_updated`
+row per field its bag holds (the email's values, City / State / Zip read off the address, the
+account team, the portal type; not Date Created or Profit), `via: 'email'`, signed "Email
+intake" — so Logs and each field's history read "Email intake set Client to … via the email
+intake" and the usual field redaction applies. Work orders created before are not back-filled.
+
 ## Verify
 
 ```
