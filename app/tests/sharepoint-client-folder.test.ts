@@ -66,6 +66,23 @@ describe('the filing asks before it makes a client folder', () => {
   });
 });
 
+describe('only work orders created after the switch went on (2026-12-02)', () => {
+  const sp = readFileSync('apps/api/src/services/sharepoint.ts', 'utf8');
+  it('an unforced filing of an older work order does nothing', () => {
+    expect(sp).toMatch(/if \(!force\) \{\s*const start = await woStart\(s\);\s*if \(!start \|\| !\(await createdSince\(t\.id, start\)\)\) return null;/);
+  });
+  it('a file on an older work order is not copied, folder or not', () => {
+    expect(sp).toMatch(/if \(!start \|\| !\(await createdSince\(a\.task_id, start\)\)\) return;/);
+    expect(sp).not.toMatch(/workOrderIsSharePoints/);
+    const i = sp.indexOf('// 3. Files:');
+    expect(sp.slice(i, sp.indexOf('const failed', i))).not.toMatch(/sharepoint_folder/);
+  });
+  it('the link back-fill reads only work orders created since', () => {
+    const i = sp.indexOf('const unlinked');
+    expect(sp.slice(i, i + 700)).toMatch(/t\.created_at >= COALESCE\(\$2::timestamptz, 'infinity'::timestamptz\)/);
+  });
+});
+
 describe('Ecotrak work orders take the folder ClickUp makes (2026-12-02)', () => {
   const sp = readFileSync('apps/api/src/services/sharepoint.ts', 'utf8');
   const inbound = readFileSync('apps/api/src/services/clickupInbound.ts', 'utf8');

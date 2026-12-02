@@ -471,6 +471,14 @@ export async function fileWorkOrder(taskId: string, actorId: string | null, forc
     if (!force && !s.wo_folders) return null;
     const t = await loadTask(taskId);
     if (!t) return null;
+    // 2026-12-02 (Elise: "it should only work on the work orders created
+    // after it's on") · unforced, nothing created before the later of the
+    // Integrations switch and the work-order switch is filed or retried. Only
+    // a person's "Create folder now" (force) reaches an older one.
+    if (!force) {
+      const start = await woStart(s);
+      if (!start || !(await createdSince(t.id, start))) return null;
+    }
     // 2026-12-02 (Elise) · a work order with a link is filed in that folder;
     // an Ecotrak one never gets a folder from OBI — ClickUp's automation
     // makes it, and its link is read from ClickUp a minute later
@@ -583,27 +591,32 @@ export async function skipWorkOrderFolders(taskIds: string[], reason: string): P
   }
 }
 
-/**
- * 2026-11-30 (Elise: "everything done before it was on should not affect
- * it") · the moment from which work orders are SharePoint's: the later of the
- * copy-files switch and the Integrations switch. A file is copied only for a
- * work order created since then, or one that already has its folder (made by
- * "Create folder now"). Null = no start known (nothing is copied).
- */
-async function filesStart(s: SharePointSettings): Promise<string | null> {
-  if (!s.copy_files_since) return null;
+/** The later of a setting's own stamp and the Integrations switch's. Null = none. */
+async function laterOfOn(stamp: string | null): Promise<string | null> {
+  if (!stamp) return null;
   const onSince = await integrationOnSince('sharepoint');
-  return onSince && onSince.getTime() > new Date(s.copy_files_since).getTime()
-    ? onSince.toISOString()
-    : s.copy_files_since;
+  return onSince && onSince.getTime() > new Date(stamp).getTime() ? onSince.toISOString() : stamp;
 }
 
-async function workOrderIsSharePoints(taskId: string, start: string): Promise<boolean> {
+/**
+ * 2026-11-30 / 2026-12-02 (Elise: "it should only work on the work orders
+ * created after it's on") · the moment from which work orders are
+ * SharePoint's. A file is copied only for a work order created since then —
+ * an older one is left alone even when it has a folder (those wait for the
+ * one-time copy run). Null = no start known (nothing is copied).
+ */
+async function filesStart(s: SharePointSettings): Promise<string | null> {
+  return laterOfOn(s.copy_files_since);
+}
+
+/** Same for folders: the work-order switch and the Integrations switch. */
+async function woStart(s: SharePointSettings): Promise<string | null> {
+  return laterOfOn(s.wo_folders_since);
+}
+
+async function createdSince(taskId: string, start: string): Promise<boolean> {
   const res = await query<{ ok: boolean }>(
-    `SELECT (t.created_at >= $2::timestamptz
-             OR EXISTS (SELECT 1 FROM sharepoint_folder f
-                         WHERE f.kind = 'work_order' AND f.entity_id = t.id::text AND f.status = 'created')) AS ok
-       FROM task t WHERE t.id = $1::uuid`,
+    `SELECT (t.created_at >= $2::timestamptz) AS ok FROM task t WHERE t.id = $1::uuid`,
     [taskId, start],
   );
   return res.rows[0]?.ok === true;
@@ -666,7 +679,7 @@ export async function fileAttachment(attachmentId: string, actorId: string | nul
     if (a.review_status !== 'approved') return;
     if (!force) {
       const start = await filesStart(s);
-      if (!start || !(await workOrderIsSharePoints(a.task_id, start))) return;
+      if (!start || !(await createdSince(a.task_id, start))) return;
     }
     const row = (
       await query<FileRow>(
@@ -830,13 +843,15 @@ export async function sweepSharePoint(actorId: string | null = null): Promise<Sw
 
   // 2b. 2026-12-01 · folders made before the link was written onto the work
   //     order: fill the SharePoint Link where it is still empty.
+  //     Only work orders created since the switch went on (2026-12-02).
   const unlinked = await query<{ entity_id: string; web_url: string }>(
     `SELECT f.entity_id, f.web_url FROM sharepoint_folder f
        JOIN task t ON t.id::text = f.entity_id
       WHERE f.kind = 'work_order' AND f.status = 'created' AND f.web_url IS NOT NULL
         AND COALESCE(btrim(t.fields->>'${SHAREPOINT_LINK_FIELD_KEY}'), '') = ''
+        AND t.created_at >= COALESCE($2::timestamptz, 'infinity'::timestamptz)
       ORDER BY f.updated_at DESC LIMIT $1`,
-    [SWEEP_BATCH],
+    [SWEEP_BATCH, onSince ? onSince.toISOString() : null],
   );
   for (const r of unlinked.rows) await writeFolderLink(r.entity_id, r.web_url, actorId);
 
@@ -848,10 +863,8 @@ export async function sweepSharePoint(actorId: string | null = null): Promise<Sw
         JOIN task t ON t.id = a.task_id
         WHERE a.task_id IS NOT NULL AND a.review_status = 'approved' AND a.storage_key IS NOT NULL
           AND COALESCE(a.reviewed_at, a.created_at) >= $1::timestamptz
-          -- 2026-11-30 · only work orders created since, or already filed.
-          AND (t.created_at >= $1::timestamptz
-               OR EXISTS (SELECT 1 FROM sharepoint_folder sf
-                           WHERE sf.kind = 'work_order' AND sf.entity_id = t.id::text AND sf.status = 'created'))
+          -- 2026-12-02 · only work orders created since the switch went on.
+          AND t.created_at >= $1::timestamptz
           AND NOT EXISTS (SELECT 1 FROM sharepoint_file f WHERE f.attachment_id = a.id)
         ORDER BY a.created_at LIMIT $2`,
       [since(s.copy_files_since), SWEEP_BATCH],
