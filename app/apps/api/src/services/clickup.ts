@@ -615,6 +615,11 @@ const CALL_BUDGET = 80; // of ClickUp's 100 a minute
 // 2026-12-01: five minutes, not one — an email flow or a person may be making
 // the same task in ClickUp, and a late task is cheaper than a second one.
 const CREATE_WAIT_SECONDS = Math.max(0, Number(process.env.CLICKUP_CREATE_WAIT_SECONDS ?? 300) || 0);
+/** 2026-12-02 (Elise): a new task is created with NO assignee; the assignee goes
+    in a second call this long after, as a change. ClickUp's own "assignee
+    added" automations (move the task to the dispatcher's List, Previous
+    Assignees, the follower) do not fire for a task born assigned. */
+export const ASSIGN_AFTER_CREATE_SECONDS = Math.max(0, Number(process.env.CLICKUP_ASSIGN_AFTER_CREATE_SECONDS ?? 60) || 0);
 const TIME_BUDGET_MS = 45_000;
 const BACKOFF_MIN = [1, 2, 5, 15, 60];
 /** Ecotrak acceptance · how long an accepted Ecotrak work order waits before ClickUp is
@@ -966,7 +971,13 @@ async function quietSources(taskId: string, since: Date | string): Promise<Set<s
 const valueRefused = (e: unknown): e is ClickUpError =>
   e instanceof ClickUpError && e.status >= 400 && e.status < 500 && ![401, 403, 404, 429].includes(e.status);
 
-async function pushOne(link: LinkRow, t: TaskRow, map: Resolved[], cfg: ConfigRow, idByName: Map<string, number>): Promise<{ errors: string[]; pushed: Record<string, unknown>; id: string; url: string | null }> {
+async function pushOne(
+  link: LinkRow,
+  t: TaskRow,
+  map: Resolved[],
+  cfg: ConfigRow,
+  idByName: Map<string, number>,
+): Promise<{ errors: string[]; pushed: Record<string, unknown>; id: string; url: string | null; assignLater?: boolean }> {
   const all = wants(t, map, cfg, idByName, await placesFor(t, map, cfg));
   const pushed: Record<string, unknown> = { ...link.pushed };
   const remembered = (pushed.__errors ?? {}) as Record<string, { sig: string; msg: string }>;
@@ -1033,7 +1044,7 @@ async function pushOne(link: LinkRow, t: TaskRow, map: Resolved[], cfg: ConfigRo
         // default and say so.
         if (statusOk.size === 0 || statusOk.has(String(w.value).toLowerCase())) body.status = String(w.value);
         else fail(w, `Status "${String(w.value)}" is not in the ClickUp List`);
-      } else if (w.target === 'assignees') body.assignees = w.value as number[];
+      } else if (w.target === 'assignees') continue; // sent later, as a change (ASSIGN_AFTER_CREATE_SECONDS)
       else if (w.target === 'due_date') Object.assign(body, { due_date: w.value as number, due_date_time: Boolean(w.time) });
       else if (w.target === 'start_date') Object.assign(body, { start_date: w.value as number, start_date_time: Boolean(w.time) });
       else if (w.target === 'custom' && w.field && w.field.type !== 'users') {
@@ -1057,6 +1068,7 @@ async function pushOne(link: LinkRow, t: TaskRow, map: Resolved[], cfg: ConfigRo
     // Record what went in with the create; the rest falls to the update pass.
     for (const w of live) {
       if (errors[w.key]) continue;
+      if (w.target === 'assignees') continue; // not sent with the create: the update pass sends it later
       const sent =
         w.value === null ||
         w.target === 'name' ||
@@ -1091,7 +1103,9 @@ async function pushOne(link: LinkRow, t: TaskRow, map: Resolved[], cfg: ConfigRo
   }
 
   // ── Update: only what differs from the last push ──
-  const due = live.filter((w) => !errors[w.key] && pushed[w.key] !== wantSig(w));
+  // A task created just now gets its assignee on a later run, as a change.
+  const assignLater = createdNow && live.some((w) => w.target === 'assignees' && Array.isArray(w.value) && w.value.length > 0);
+  const due = live.filter((w) => !errors[w.key] && pushed[w.key] !== wantSig(w) && !(createdNow && w.target === 'assignees'));
   const native = due.filter((w) => w.target !== 'custom');
   if (native.length) {
     const body: CuTaskBody = {};
@@ -1160,7 +1174,7 @@ async function pushOne(link: LinkRow, t: TaskRow, map: Resolved[], cfg: ConfigRo
     }
   }
   pushed.__errors = errors;
-  return { errors: [...Object.values(errors).map((x) => x.msg), ...warnings], pushed, id, url };
+  return { errors: [...Object.values(errors).map((x) => x.msg), ...warnings], pushed, id, url, assignLater };
 }
 
 /** 0080 / 0165 · the switch went on. Whatever happened while it was off is
@@ -1368,6 +1382,13 @@ async function runOnce(reason: string): Promise<{ pushed: number; note: string }
               WHERE task_id = $1`,
             [t.id, r.id, r.url, JSON.stringify(r.pushed), r.errors.length ? r.errors.join(' · ') : null],
           );
+          // Created just now: the assignee goes on a later run, as a change.
+          if (r.assignLater) {
+            await query(
+              `UPDATE clickup_link SET dirty = true, next_try_at = now() + make_interval(secs => $2::int) WHERE task_id = $1`,
+              [t.id, ASSIGN_AFTER_CREATE_SECONDS],
+            );
+          }
           done++;
         } catch (e) {
           if (e instanceof TaskGone) {
