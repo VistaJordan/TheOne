@@ -1,0 +1,95 @@
+// Reopened in ClickUp (Elise, 2026-12-02): a task leaving a finished status
+// for a live one is followed by OBI. Pure rules + source pins; no database.
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { clickUpReopenMove, isClickUpFinishedStatus, CLICKUP_FINISHED_STATUS_NAMES } from '../packages/shared/src/clickupInbound.js';
+import { obiStatusNameFor } from '../apps/api/src/services/clickupReopen.js';
+
+const ROOT = join(__dirname, '..');
+const read = (p: string) => readFileSync(join(ROOT, p), 'utf8');
+const status = (before: string, after: string) => ({ field: 'status', before: { status: before }, after: { status: after } });
+
+const OBI = [
+  'Open', 'Assessment Sched', 'On Site (Assessment)', 'Job Sched', 'On Site (Job)', 'PM Sched', 'Return Trip Needed',
+  'Waiting for Quote', 'Quote Ready', 'Waiting for Parts', 'Please Order Parts', 'Waiting for Advice', 'Waiting for Approval',
+  'Approved', 'Ready to Invoice', 'Done / Incurred', 'Invoiced', 'Invoiced Not Paid', 'Cancelled / Postponed',
+];
+
+describe('which ClickUp statuses are finished', () => {
+  it('the seven of the Done and Closed groups, however they are written', () => {
+    expect(CLICKUP_FINISHED_STATUS_NAMES).toHaveLength(7);
+    for (const s of ['!! READY TO INVOICE', 'DONE/INCURRED', 'Paid', 'done not invoiced', 'INVOICED', '!! CANCELED/POSTPONED', 'Canceled', 'cancelled']) {
+      expect(isClickUpFinishedStatus(s), s).toBe(true);
+    }
+  });
+  it('live statuses are not, nor "invoiced not paid"', () => {
+    for (const s of ['open', 'return trip needed', '<< invoiced not paid >>', 'job scheduled', '', null]) {
+      expect(isClickUpFinishedStatus(s), String(s)).toBe(false);
+    }
+  });
+});
+
+describe('only a move out of a finished status is watched', () => {
+  it('finished → live is the move', () => {
+    expect(clickUpReopenMove([status('done/incurred', 'open')])).toEqual({ from: 'done/incurred', to: 'open' });
+    expect(clickUpReopenMove([status('!! canceled/postponed', 'return trip needed')])).toEqual({ from: '!! canceled/postponed', to: 'return trip needed' });
+  });
+  it('live → live, live → finished and finished → finished are not', () => {
+    expect(clickUpReopenMove([status('open', 'job scheduled')])).toBeNull();
+    expect(clickUpReopenMove([status('job ongoing', 'done/incurred')])).toBeNull();
+    expect(clickUpReopenMove([status('done/incurred', 'invoiced')])).toBeNull();
+  });
+  it('other changes, or none, are not', () => {
+    expect(clickUpReopenMove(undefined)).toBeNull();
+    expect(clickUpReopenMove([{ field: 'custom_field', custom_field: { name: '34. Cost' } }])).toBeNull();
+    expect(clickUpReopenMove([{ field: 'status' }])).toBeNull();
+  });
+  it('the last status change of a delivery decides', () => {
+    expect(clickUpReopenMove([status('done/incurred', 'open'), status('open', 'done/incurred')])).toBeNull();
+  });
+});
+
+describe("ClickUp's status → OBI's", () => {
+  it('through the alias table, else by name', () => {
+    expect(obiStatusNameFor('open', OBI)).toBe('Open');
+    expect(obiStatusNameFor('RETURN TRIP NEEDED', OBI)).toBe('Return Trip Needed');
+    expect(obiStatusNameFor('job ongoing', OBI)).toBe('On Site (Job)');
+    expect(obiStatusNameFor('assessment scheduled', OBI)).toBe('Assessment Sched');
+    expect(obiStatusNameFor('!! waiting for approval', OBI)).toBe('Waiting for Approval');
+    expect(obiStatusNameFor('<< invoiced not paid >>', OBI)).toBe('Invoiced Not Paid');
+  });
+  it('emergency is Open; a status OBI lacks is nothing', () => {
+    expect(obiStatusNameFor('emergency', OBI)).toBe('Open');
+    expect(obiStatusNameFor('some new status', OBI)).toBeNull();
+    expect(obiStatusNameFor('', OBI)).toBeNull();
+  });
+});
+
+describe('what keeps the rest as it was', () => {
+  const svc = read('apps/api/src/services/clickupReopen.ts');
+  const inbound = read('apps/api/src/services/clickupInbound.ts');
+  it('the reopen file never calls ClickUp', () => {
+    expect(svc).not.toMatch(/clickupApi/);
+    expect(svc).not.toMatch(/\bfetch\(/);
+  });
+  it('every write is stamped via clickup, which the outbound sync never forwards', () => {
+    const calls = svc.match(/logTaskChanges\([^)]*\)/g) ?? [];
+    expect(calls.length).toBeGreaterThanOrEqual(3);
+    for (const c of calls) expect(c).toMatch(/'clickup'\)$/);
+    expect(read('apps/api/src/lib/clickupValues.ts')).toMatch(/CLICKUP_BACKGROUND_VIAS[^\n]*'clickup'/);
+  });
+  it('a work order made here is linked to its task in the same transaction', () => {
+    expect(svc).toMatch(/INSERT INTO clickup_link \(task_id, clickup_task_id, clickup_url, clickup_custom_id, matched_existing, dirty\)/);
+  });
+  it('runs only behind the ClickUp → OBI switch, and only for a reopen move', () => {
+    const at = inbound.indexOf('clickUpReopenMove(items)');
+    expect(at).toBeGreaterThan(inbound.indexOf("integrationOnNow('clickup_inbound')"));
+    expect(inbound).toMatch(/if \(!costChanged && !linkChanged && !reopen\) \{\s*outcome = 'ignored';/);
+    expect(inbound).toMatch(/if \(reopen\) \{/);
+  });
+  it('the automation entry point is untouched by it', () => {
+    const auto = inbound.slice(inbound.indexOf('export async function handleClickUpAutomation'), inbound.indexOf('export async function recheckClickUpPayments'));
+    expect(auto).not.toMatch(/Reopen/i);
+  });
+});

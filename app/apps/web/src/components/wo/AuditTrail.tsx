@@ -181,6 +181,7 @@ function describe(e: ActivityEntry, byKey: Map<string, WoFieldDescriptor>): Reac
           created this work order
           {e.after?.source === 'import' && <span className="audit-via">via import</span>}
           {e.after?.source === 'intake' && <span className="audit-via">via the intake</span>}
+          {e.after?.source === 'clickup' && <span className="audit-via">from ClickUp, where it was reopened</span>}
           {e.after?.source === 'email' && <span className="audit-via">from an email{typeof e.after?.email_source === 'string' ? ` (${e.after.email_source})` : ''}</span>}
         </>
       );
