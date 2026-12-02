@@ -478,6 +478,23 @@ export default async function workOrdersRoutes(app: FastifyInstance): Promise<vo
   // A ClickUp export of a few hundred rows (long descriptions, quote texts)
   // passes Fastify's 1 MB default; allow what Vercel lets through (4.5 MB),
   // as the vendor import does. The dialog warns before sending more.
+  // Import from ClickUp (Elise, 2026-12-02): the work order's number as
+  // ClickUp has it -> the task, its mapped fields, linked. The role check
+  // (OP Admin, ATL, TL, AM, Admin, super admins) is the service's.
+  app.post('/work-orders/import-clickup', async (req, reply) => {
+    const { p } = requireView(req);
+    const body = parse(
+      z.object({
+        name: z.string().trim().max(120).nullable().optional(),
+        clickup_task_id: z.string().trim().min(1).max(40).regex(/^[A-Za-z0-9_-]+$/).nullable().optional(),
+      }).strict().refine((b) => Boolean(b.name || b.clickup_task_id), { message: 'Type the work order number' }),
+      req.body,
+    );
+    const { importFromClickUp } = await import('../services/clickupImport.js');
+    const out = await importFromClickUp(body, p);
+    return reply.status('candidates' in out ? 200 : 201).send(out);
+  });
+
   app.post('/work-orders/import', { bodyLimit: Math.floor(4.4 * 1024 * 1024) }, async (req) => {
     const { p, allow } = acting(req);
     requirePerm(p, 'work_orders', 'create', 'You cannot import work orders');

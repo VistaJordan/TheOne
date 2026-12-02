@@ -60,6 +60,7 @@ import { AppShell } from '../components/AppShell';
 import { Icon } from '../components/Icon';
 import { IncomingTabs } from '../components/IncomingTabs';
 import { AddWorkOrderButton } from '../components/wo/list/AddWorkOrderButton';
+import { ImportFromClickUpButton } from '../components/wo/list/ImportFromClickUpButton';
 import { useAddressFill } from '../lib/addressFill';
 import { AddressInput } from '../components/AddressInput';
 import { AssigneeSelect } from '../components/wo/AssigneeAvailability';
@@ -220,6 +221,7 @@ function DraftsList() {
         <div className="intake-head-actions">
           {/* "Add work order" (the form, no draft) lives on Incoming since 2026-10-22. */}
           <AddWorkOrderButton />
+          <ImportFromClickUpButton />
           <button type="button" className="btn" onClick={() => start.mutate()} disabled={start.isPending}>
             <Icon name="pencil" size={14} />
             New draft

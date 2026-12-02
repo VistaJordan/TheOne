@@ -9,6 +9,8 @@ import type { WoNotificationsResponse } from '@theone/shared';
 import type { QuoteHistoryResponse } from '@theone/shared';
 // UAT #48: reminders to managers.
 import type { ApprovalReminderResult, PendingApprovalKind, PendingApprovalsResponse } from '@theone/shared';
+// 2026-12-02: import a work order from ClickUp.
+import type { ClickUpImportCandidate, ClickUpImportResult } from '@theone/shared';
 // 0140: address suggestions from Google Maps.
 import type { AddressPlaceResponse, AddressSuggestResponse, GoogleUsageOverview } from '@theone/shared';
 import type { QuoteTemplateInput, QuoteTemplatePatch, QuoteTemplatesResponse } from '@theone/shared';
@@ -324,6 +326,11 @@ export function sendApprovalReminder(
     method: 'POST',
     body: JSON.stringify(body),
   });
+}
+
+/** Import from ClickUp (2026-12-02): 201 the work order, or 200 the tasks to pick from. */
+export function importFromClickUp(body: { name?: string; clickup_task_id?: string }): Promise<ClickUpImportResult | { candidates: ClickUpImportCandidate[] }> {
+  return request(`/work-orders/import-clickup`, { method: 'POST', body: JSON.stringify(body) });
 }
 
 /** POST /api/work-orders/:id/messages/quo — 201 { item }. */
