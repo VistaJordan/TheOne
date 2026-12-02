@@ -2424,7 +2424,33 @@ export async function sendQuote(taskId: string, actor: ActingPrincipal): Promise
     'sent_by = $3, sent_at = now()',
     [actor.id],
   );
+  await setClientQuoteFromSend(taskId, summaryText, actor);
   return withStatusMove(taskId, sent, 'sent', actor);
+}
+
+/** The work order's Client Quote field (All fields; ClickUp's "Client Quote"). */
+export const CLIENT_QUOTE_FIELD_KEY = 'Client Quote';
+
+/**
+ * 2026-12-02 (Elise): sending the quote to the client writes the text the
+ * client got (the summary, pinned or generated) into the Client Quote field,
+ * as the sender's edit — so it is audited, and the ClickUp sync sends it to
+ * ClickUp's Client Quote like any change made in OBI. Each send overwrites it
+ * (a later round's send carries that round's text). After the commit; never
+ * undoes the send.
+ */
+async function setClientQuoteFromSend(taskId: string, text: string, actor: ActingPrincipal): Promise<void> {
+  const value = text.trim();
+  if (!value) return;
+  try {
+    const { updateWorkOrderFields } = await import('./woFieldValues.js');
+    await updateWorkOrderFields(taskId, { [`fields.${CLIENT_QUOTE_FIELD_KEY}`]: value }, actor.id);
+  } catch (err) {
+    console.error('[quotes] could not write the Client Quote field after the send', {
+      task_id: taskId,
+      message: err instanceof Error ? err.message : String(err),
+    });
+  }
 }
 
 /**

@@ -4325,6 +4325,13 @@ locked sections and earlier rounds stay) and **Save this quote**
 `mayManageQuoteTemplate` = owner, approver for a shared one, super admin.
 Audit `quote_template_created|updated|deleted` (entity `quote_template`).
 
+**Send to client fills Client Quote** (Elise, 2026-12-02, no migration;
+`setClientQuoteFromSend` in `services/quotes.ts`, `tests/client-quote-on-send.test.ts`):
+after `sendQuote` commits, the text the client got (`summary.pinned ?? summary.auto`)
+is written into the `Client Quote` field through `updateWorkOrderFields` as the
+sender, so All fields shows it and the ClickUp sync sends it to ClickUp's Client
+Quote (matched by name). Each send overwrites it; a failure never undoes the send.
+
 **Only SFM quotes carry tax** (Elise, 2026-11-04, no migration; `quoteTaxApplies` /
 `QUOTE_TAX_ENTITY` in `packages/shared/src/quoteTax.ts`, `tests/quote-tax-sfm.test.ts`).
 A quote on a work order whose billing entity (`21. Comp`, mirrored to
