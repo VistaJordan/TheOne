@@ -81,6 +81,7 @@ import {
   idKey,
   matchName,
   personKey,
+  CLICKUP_PERSON_ALIASES,
   sig,
   statusSent,
   toCuDate,
@@ -295,7 +296,12 @@ export async function peopleMap(members: CuMember[]): Promise<{ idByName: Map<st
   const idByName = new Map<string, number>();
   const unmatched: string[] = [];
   for (const p of r.rows) {
-    const id = (p.email ? byEmail.get(p.email.toLowerCase()) : undefined) ?? byPerson.get(personKey(p.display_name)) ?? undefined;
+    const alias = p.email ? CLICKUP_PERSON_ALIASES[p.email.toLowerCase()] : undefined;
+    const id =
+      (alias ? byEmail.get(alias) : undefined) ??
+      (p.email ? byEmail.get(p.email.toLowerCase()) : undefined) ??
+      byPerson.get(personKey(p.display_name)) ??
+      undefined;
     if (id === undefined) unmatched.push(p.display_name);
     else idByName.set(p.display_name.toLowerCase(), id);
   }
