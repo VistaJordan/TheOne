@@ -2424,8 +2424,25 @@ export async function sendQuote(taskId: string, actor: ActingPrincipal): Promise
     'sent_by = $3, sent_at = now()',
     [actor.id],
   );
-  await setClientQuoteFromSend(taskId, summaryText, actor);
+  await setClientQuoteFromSend(taskId, clientQuoteFieldText(pre.summary.pinned, pre.summary.auto), actor);
   return withStatusMove(taskId, sent, 'sent', actor);
+}
+
+/**
+ * 2026-12-02 (Elise): the Client Quote field holds the quote alone — not the
+ * summary's header block (client / store / place, the Ref line, the WO
+ * description), which is everything before the first blank line of the
+ * generated summary. A pinned summary loses that block only when it starts
+ * with the very same header; otherwise it is kept whole.
+ */
+export function clientQuoteFieldText(pinned: string | null, auto: string): string {
+  // A work order with no client, place, ref or title has no header: the
+  // summary then starts with its blank line, and nothing is cut.
+  const cut = auto.startsWith('\n') ? -1 : auto.indexOf('\n\n');
+  const header = cut >= 0 ? auto.slice(0, cut) : '';
+  const text = pinned ?? auto;
+  if (header && text.startsWith(header + '\n\n')) return text.slice(header.length + 2).trim();
+  return text.trim();
 }
 
 /** The work order's Client Quote field (All fields; ClickUp's "Client Quote"). */
