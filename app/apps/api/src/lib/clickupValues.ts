@@ -248,7 +248,11 @@ export function clickUpClientAlias(
     const alias = aliases[matchName(rec.name)];
     return rec.is_active && alias !== undefined && squash(alias) === want;
   });
-  return hit ? hit.name : null;
+  if (hit) return hit.name;
+  // 2026-12-02 · the record's own name, spaces and punctuation dropped
+  // ("Biscuitville" on ClickUp = our "Biscuit Ville"), when only one answers.
+  const same = records.filter((rec) => rec.is_active && squash(rec.name) === want);
+  return want && same.length === 1 ? same[0].name : null;
 }
 
 /** `findOption`, after the alias table for that field. */

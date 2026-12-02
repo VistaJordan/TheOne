@@ -23,6 +23,14 @@ describe('the import finds a client under its ClickUp spelling', () => {
     expect(clickUpClientAlias('InnovativeRenalCare', records)).toBe('IRC');
   });
 
+  it('finds our record spelled with spaces ClickUp leaves out, when only one answers (2026-12-02)', () => {
+    const more = [...records, { name: 'Biscuit Ville', is_active: true }, { name: 'Mo Bettahs', is_active: true }, { name: 'MoBettahs', is_active: true }];
+    expect(clickUpClientAlias('Biscuitville', more)).toBe('Biscuit Ville');
+    expect(clickUpClientAlias('BISCUIT-VILLE', more)).toBe('Biscuit Ville');
+    // Two records answer: no guess.
+    expect(clickUpClientAlias('mobettahs', more)).toBeNull();
+  });
+
   it('never lands on an inactive client, nor guesses a name the table lacks', () => {
     expect(clickUpClientAlias('Powerhouse', records)).toBeNull();
     expect(clickUpClientAlias('Wingstop', records)).toBeNull();
