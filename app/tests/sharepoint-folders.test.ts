@@ -84,6 +84,9 @@ describe('names', () => {
     expect(sharePointWoNumber('wo 39403', null)).toBe('39403');
     expect(sharePointWoNumber('PM-ACME-2026-10-06', null)).toBe('PM-ACME-2026-10-06');
     expect(sharePointWoNumber('ECO-1', '')).toBe('ECO-1');
+    // 2026-12-02 · the client's WO number names the folder whenever it is known.
+    expect(sharePointWoNumber('WO-45518', 'Flynn-27241-012')).toBe('Flynn-27241-012');
+    expect(sharePointWoNumber('WO-39403', 'WO-39403')).toBe('39403');
   });
 });
 

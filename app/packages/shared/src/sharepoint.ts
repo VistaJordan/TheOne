@@ -141,15 +141,17 @@ export function sharePointStateAbbr(name: string | null | undefined): string | n
 }
 
 /**
- * The number that follows "WO#" in the folder name. A work order the Ecotrak
- * sync raised is numbered ECO-<id> with the Ecotrak id in ext_name, and the
- * live tree files it as WO#<id>; a hand-typed WO-39403 becomes WO#39403.
- * Anything else is used as written.
+ * The number that follows "WO#" in the folder name: the client's WO number
+ * (ext_name) when there is one — an Ecotrak ECO-<id> files as WO#<id>, our
+ * WO-45518 as WO#Flynn-27241-012 — else ours, a WO-39403 becoming WO#39403.
  */
 export function sharePointWoNumber(woNumber: string, extName: string | null | undefined): string {
   const n = String(woNumber ?? '').trim();
   const ext = String(extName ?? '').trim();
-  if (/^ECO-/i.test(n) && ext !== '') return ext;
+  // 2026-12-02 (Elise) · the team names a folder by the CLIENT's WO number
+  // ("WO#Flynn-27241-012, Bonita Springs, FL" for our WO-45518), so the
+  // client WO # wins whenever there is one.
+  if (ext !== '') return ext.replace(/^WO\s*[#:\-–]?\s*/i, '') || ext;
   return n.replace(/^WO\s*[#:\-–]?\s*/i, '') || n;
 }
 
