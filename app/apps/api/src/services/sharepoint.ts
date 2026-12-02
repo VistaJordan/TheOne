@@ -21,6 +21,10 @@
 //     name against Clients; an unknown name fails with a clear reason rather
 //     than spawning a near-duplicate tree beside the real one (the lesson
 //     the Ecotrak sync learned).
+//   - 2026-12-02 (Elise) · never a second folder for a client: the client's
+//     folder is the record's SharePoint folder name, else one found under the
+//     entity folder by name (remembered on the record), and a near-miss stops
+//     the filing until a person names the folder (resolveClientFolder).
 //   - Nothing here deletes or renames in SharePoint. A deleted work order
 //     keeps its folder; a renamed client keeps its old folder.
 //
@@ -31,7 +35,14 @@ import { get as blobGet } from '@vercel/blob';
 import {
   SHAREPOINT_DEFAULTS,
   cleanSharePointSettings,
+  closeClientFolderMessage,
+  matchClientFolder,
+  matchWoFolder,
+  missingClientFolderMessage,
   sharePointClientPath,
+  sharePointEntityPath,
+  sharePointSafeName,
+  sharePointWoFolderName,
   sharePointWoNumber,
   sharePointWoPath,
   sharePointYearOf,
@@ -47,7 +58,7 @@ import {
 import { SHAREPOINT_LINK_FIELD_KEY } from '@theone/shared';
 import { query, withTransaction } from '../db.js';
 import { ApiError, conflict } from '../errors.js';
-import { ensureFolderPath, forgetDrives, getItemByPath, graphConfigured, resolveDrive, uploadFile } from '../lib/graphDrive.js';
+import { ensureFolderPath, forgetDrives, getItemByPath, graphConfigured, listFolderNames, resolveDrive, uploadFile } from '../lib/graphDrive.js';
 import type { ActingPrincipal } from './activity.js';
 import { logAdminEvent } from './adminAudit.js';
 import { integrationOn, integrationOnSince } from './integrations.js';
@@ -215,12 +226,14 @@ interface ClientPlace {
   id: string;
   name: string;
   billing_entity: string | null;
+  /** 2026-12-02 · its folder's name in SharePoint, when known. */
+  sharepoint_folder: string | null;
 }
 
 /** The client on file whose name matches, spelled as the record spells it. */
 async function clientByName(name: string): Promise<ClientPlace | null> {
   const res = await query<ClientPlace>(
-    `SELECT id::text AS id, name, billing_entity FROM client
+    `SELECT id::text AS id, name, billing_entity, NULLIF(btrim(sharepoint_folder), '') AS sharepoint_folder FROM client
       WHERE deleted_at IS NULL AND lower(btrim(name)) = lower(btrim($1)) LIMIT 1`,
     [name],
   );
@@ -228,11 +241,22 @@ async function clientByName(name: string): Promise<ClientPlace | null> {
 }
 
 async function loadClient(clientId: string): Promise<ClientPlace | null> {
-  const res = await query<ClientPlace>(`SELECT id::text AS id, name, billing_entity FROM client WHERE id = $1::uuid AND deleted_at IS NULL`, [clientId]);
+  const res = await query<ClientPlace>(
+    `SELECT id::text AS id, name, billing_entity, NULLIF(btrim(sharepoint_folder), '') AS sharepoint_folder
+       FROM client WHERE id = $1::uuid AND deleted_at IS NULL`,
+    [clientId],
+  );
   return res.rows[0] ?? null;
 }
 
-type Plan = { ok: true; path: string; clientPath: string; name: string } | { ok: false; why: string; skip: boolean; name: string };
+/** Where it goes. `entityPath` + the client's folder + `leaf` (the work
+    order's folder name; '' for a client) is `path`. `client` is the record,
+    whose `sharepoint_folder` (when set) names the client's folder; when it is
+    not set, the folder is looked for under `entityPath` before one is made
+    (`resolveClientFolder`). */
+type Plan =
+  | { ok: true; path: string; clientPath: string; name: string; entityPath: string; client: ClientPlace; leaf: string; woNumber: string | null }
+  | { ok: false; why: string; skip: boolean; name: string };
 
 /** Where a work order's folder goes, or why it cannot go anywhere. */
 async function planTask(s: SharePointSettings, t: TaskPlace): Promise<Plan> {
@@ -244,20 +268,79 @@ async function planTask(s: SharePointSettings, t: TaskPlace): Promise<Plan> {
   const client = await clientByName(clientName);
   if (!client) return { ok: false, why: `No client named "${clientName}" is on file — add it under Clients`, skip: false, name };
   const year = sharePointYearOf(t.date_received, t.created_at);
-  const place = { year, entity, client: client.name };
+  const place = { year, entity, client: client.sharepoint_folder ?? client.name };
+  const wo = { ...place, number: sharePointWoNumber(t.wo_number, t.ext_name), city: t.city, state: t.state };
   return {
     ok: true,
     name,
     clientPath: sharePointClientPath(s, place),
-    path: sharePointWoPath(s, { ...place, number: sharePointWoNumber(t.wo_number, t.ext_name), city: t.city, state: t.state }),
+    path: sharePointWoPath(s, wo),
+    entityPath: sharePointEntityPath(s, year, entity),
+    client,
+    leaf: sharePointWoFolderName(s, wo),
+    woNumber: wo.number,
   };
 }
 
 function planClient(s: SharePointSettings, c: ClientPlace, now = new Date()): Plan {
   const entity = (c.billing_entity ?? '').trim();
   if (entity === '') return { ok: false, why: 'The client has no billing entity — set one on its record', skip: true, name: c.name };
-  const path = sharePointClientPath(s, { year: now.getUTCFullYear(), entity, client: c.name });
-  return { ok: true, name: c.name, path, clientPath: path };
+  const year = now.getUTCFullYear();
+  const path = sharePointClientPath(s, { year, entity, client: c.sharepoint_folder ?? c.name });
+  return { ok: true, name: c.name, path, clientPath: path, entityPath: sharePointEntityPath(s, year, entity), client: c, leaf: '', woNumber: null };
+}
+
+/**
+ * 2026-12-02 (Elise) · never a second folder for a client. With no
+ * SharePoint folder on the client record, the folders under the entity folder
+ * are read (`matchClientFolder`): the same name is used, and remembered on the
+ * client so the next work order goes straight there; a close one stops the
+ * filing with a sentence for a person to settle on the client record, and so
+ * does none — a client folder is made only under the name a person wrote on
+ * the record. Returns the full path.
+ */
+async function resolveClientFolder(driveId: string, plan: Extract<Plan, { ok: true }>, actorId: string | null): Promise<string> {
+  const clientFolder = await resolveClientSegment(driveId, plan, actorId);
+  const clientPath = [plan.entityPath, sharePointSafeName(clientFolder)].filter((p) => p !== '').join('/');
+  if (plan.leaf === '') return clientPath;
+  // The work order's own folder, when the client folder already holds one
+  // under its number spelled another way ("WO#8133555, Hurricane,WV"): use it.
+  if (plan.woNumber) {
+    const existing = matchWoFolder(plan.woNumber, await listFolderNames(driveId, clientPath));
+    if (existing) return `${clientPath}/${existing}`;
+  }
+  return `${clientPath}/${plan.leaf}`;
+}
+
+/** The client's folder name under the entity folder (see resolveClientFolder). */
+async function resolveClientSegment(driveId: string, plan: Extract<Plan, { ok: true }>, actorId: string | null): Promise<string> {
+  if (plan.client.sharepoint_folder) return plan.client.sharepoint_folder;
+  const folders = await listFolderNames(driveId, plan.entityPath);
+  const m = matchClientFolder(plan.client.name, folders);
+  if (m.kind === 'close') throw new Error(closeClientFolderMessage(plan.client.name, m.folders, plan.entityPath));
+  if (m.kind === 'same') {
+    try {
+      const upd = await query(
+        `UPDATE client SET sharepoint_folder = $2, updated_at = now()
+          WHERE id = $1::uuid AND NULLIF(btrim(sharepoint_folder), '') IS NULL`,
+        [plan.client.id, m.folder],
+      );
+      if ((upd.rowCount ?? 0) > 0) {
+        await logAdminEvent({
+          actorId: actorId ?? (await serviceActorId('SharePoint', 'SP')),
+          entity: 'client',
+          entityId: plan.client.id,
+          action: 'client_updated',
+          before: { name: plan.client.name, sharepoint_folder: null },
+          after: { name: plan.client.name, sharepoint_folder: m.folder, via: 'sharepoint', found_under: plan.entityPath },
+        });
+      }
+    } catch (e) {
+      console.error('[sharepoint] remembering the client folder failed', plan.client.id, e);
+    }
+    return m.folder;
+  }
+  throw new Error(missingClientFolderMessage(plan.client.name, plan.entityPath));
 }
 
 // ── Making folders ───────────────────────────────────────────────────────────
@@ -304,9 +387,19 @@ async function writeFolderLink(taskId: string, webUrl: string | null, actorId: s
 }
 
 /** One attempt at a folder row: make the path, record the outcome. */
-async function attemptFolder(s: SharePointSettings, row: FolderRow, actorId: string | null): Promise<SharePointFolderRef> {
+async function attemptFolder(
+  s: SharePointSettings,
+  row: FolderRow,
+  actorId: string | null,
+  plan: Extract<Plan, { ok: true }>,
+): Promise<SharePointFolderRef> {
   try {
     const { driveId } = await driveFor(s);
+    const path = await resolveClientFolder(driveId, plan, actorId);
+    if (path !== row.path) {
+      await query(`UPDATE sharepoint_folder SET path = $2, updated_at = now() WHERE id = $1`, [row.id, path]);
+      row = { ...row, path };
+    }
     const item = await ensureFolderPath(driveId, row.path);
     await markFolder(row.id, { status: 'created', error: null, item_id: item.id, web_url: item.webUrl, bump: true });
     if (row.kind === 'work_order') await writeFolderLink(row.entity_id, item.webUrl, actorId);
@@ -351,7 +444,7 @@ export async function fileWorkOrder(taskId: string, actorId: string | null, forc
       await writeFolderLink(t.id, row.web_url, actorId);
       return mapFolder(row);
     }
-    return await attemptFolder(s, row, actorId);
+    return await attemptFolder(s, row, actorId, plan);
   } catch (e) {
     console.error('[sharepoint] fileWorkOrder failed', taskId, e);
     return null;
@@ -374,7 +467,7 @@ export async function fileClient(clientId: string, actorId: string | null, force
     }
     const row = await armFolder('client', c.id, c.name, plan.path);
     if (row.status === 'created') return mapFolder(row);
-    return await attemptFolder(s, row, actorId);
+    return await attemptFolder(s, row, actorId, plan);
   } catch (e) {
     console.error('[sharepoint] fileClient failed', clientId, e);
     return null;

@@ -16,6 +16,7 @@ import {
   CLIENT_TEAM_SEAT_ROLE,
   formatUsPhone,
   usPhoneProblem,
+  sharePointSafeName,
 } from '@theone/shared';
 import type {
   AdminPortfolioResponse,
@@ -105,6 +106,7 @@ type ClientSqlRow = {
   address: string | null;
   payment_terms: string | null;
   notes: string | null;
+  sharepoint_folder: string | null;
   updated_at: Date;
 };
 
@@ -124,7 +126,7 @@ function clientSelect(a: ActingPrincipal, p: Params): string {
              WHERE x.deleted_at IS NULL AND s.deleted_at IS NULL AND ${same.replace('%s', 's.client')} ${mine}) AS assets,
            (SELECT count(*)::int FROM task t WHERE t.deleted_at IS NULL AND ${same.replace('%s', 't.client')} ${scope}) AS work_orders,
            (SELECT count(*)::int FROM task t WHERE ${OPEN_WO} AND ${same.replace('%s', 't.client')} ${scope}) AS open_work_orders,
-           c.created_at, c.billing_email, c.address, c.payment_terms, c.notes, c.updated_at
+           c.created_at, c.billing_email, c.address, c.payment_terms, c.notes, c.sharepoint_folder, c.updated_at
       FROM client c
       LEFT JOIN principal m ON m.id = c.account_manager`;
 }
@@ -236,6 +238,7 @@ async function loadClient(id: string, actor: ActingPrincipal): Promise<ClientDet
     address: r.address,
     payment_terms: r.payment_terms,
     notes: r.notes,
+    sharepoint_folder: r.sharepoint_folder,
     site_list: sites.items,
     recent_work_orders: recent,
     contracts: contracts.rows.map((c) => ({ id: c.id, name: c.name, status: c.active ? (c.ends_on ? `until ${c.ends_on}` : 'active') : 'inactive' })),
@@ -263,6 +266,14 @@ function clientPhone(raw: string | null | undefined): string | null {
   const problem = usPhoneProblem(t);
   if (problem) throw badRequest(`Contact phone: ${problem}`, { code: 'VALIDATION', field: 'contact_phone' });
   return formatUsPhone(t);
+}
+
+/** 2026-12-02 (Elise) · the client's SharePoint folder name, made a legal
+ *  folder name (SharePoint refuses " * : < > ? / \ |). Blank = null. */
+function spFolderInput(input: ClientInput): { sharepoint_folder?: string | null } {
+  if (input.sharepoint_folder === undefined) return {};
+  const t = clean(input.sharepoint_folder ?? null);
+  return { sharepoint_folder: t === null ? null : sharePointSafeName(t) || null };
 }
 
 function checkManager(input: ClientInput): void {
@@ -295,7 +306,7 @@ export async function createClient(input: ClientInput, actor: ActingPrincipal): 
     throw badRequest(`Fill in every field to add the client: ${missing.join(', ')}`, { code: 'VALIDATION', field: CLIENT_REQUIRED_ON_CREATE.find(([, l]) => l === missing[0])?.[0], missing });
   }
   checkManager(input);
-  input = { ...input, contact_phone: clientPhone(input.contact_phone) };
+  input = { ...input, contact_phone: clientPhone(input.contact_phone), ...spFolderInput(input) };
   const dup = await query<{ id: string }>(`SELECT id::text AS id FROM client WHERE deleted_at IS NULL AND lower(btrim(name)) = lower($1)`, [name]);
   if (dup.rows[0]) throw conflict(`${name} is already on file`, { field: 'name', existing_id: dup.rows[0].id });
   const cols = ['name', 'created_by'];
@@ -304,6 +315,7 @@ export async function createClient(input: ClientInput, actor: ActingPrincipal): 
     const v = clean(input[c] as string | null);
     if (v !== null) { cols.push(c); vals.push(v); }
   }
+  if (input.sharepoint_folder) { cols.push('sharepoint_folder'); vals.push(input.sharepoint_folder); }
   if (input.account_manager) { cols.push('account_manager'); vals.push(input.account_manager); }
   const ins = await query<{ id: string }>(
     `INSERT INTO client (${cols.join(', ')}) VALUES (${cols.map((_, i) => `$${i + 1}`).join(', ')}) RETURNING id::text AS id`,
@@ -326,7 +338,7 @@ export async function createClient(input: ClientInput, actor: ActingPrincipal): 
 
 const CLIENT_DIFF: (keyof ClientDetail)[] = [
   'name', 'code', 'billing_entity', 'contact_name', 'contact_email', 'contact_phone', 'billing_email', 'address',
-  'portal_type', 'payment_terms', 'notes', 'is_active',
+  'portal_type', 'payment_terms', 'notes', 'sharepoint_folder', 'is_active',
 ];
 
 export async function updateClient(id: string, input: ClientInput, actor: ActingPrincipal): Promise<ClientDetail> {
@@ -368,6 +380,7 @@ export async function updateClient(id: string, input: ClientInput, actor: Acting
     }
   }
   for (const c of CLIENT_TEXT) if (input[c] !== undefined) set(c, clean(input[c] as string | null));
+  if (input.sharepoint_folder !== undefined) set('sharepoint_folder', spFolderInput(input).sharepoint_folder ?? null);
   if (input.account_manager !== undefined) set('account_manager', input.account_manager);
   if (input.is_active !== undefined) set('is_active', input.is_active);
   if (sets.length > 0) {

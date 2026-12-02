@@ -2565,6 +2565,23 @@ back, and a blank never clears ClickUp's (`CLICKUP_NEVER_CLEARED_SOURCES`).
 The sweep no longer makes folders for Ecotrak-synced work orders
 (`cmms_wo_link`): those, like imported ones, take their link from ClickUp.
 
+**Never a second folder for a client** (migration 0192, Elise 2026-12-02;
+`matchClientFolder` / `matchWoFolder` in shared `sharepoint.ts`,
+`resolveClientFolder` in `services/sharepoint.ts`, `listFolderNames` in
+`lib/graphDrive.ts`, `tests/sharepoint-client-folder.test.ts`). The library
+already holds a folder per client under `{year} - {Comp}`, often spelled
+otherwise than the record ("Flynn" for Flynn Group, "7-Eleven" for 7-11). A
+client record has a **SharePoint folder** (`client.sharepoint_folder`, Clients ›
+Edit; 0192 filled the thirteen the work orders' links proved). Before a folder
+is made, OBI reads the folders under the entity folder: the record's folder
+when set; else a folder of the same name (case and punctuation ignored), which
+is then written on the record (`client_updated`, `via: 'sharepoint'`); a close
+one (one name inside the other, two letters apart) or none at all stops the
+filing with a sentence naming what to set — **OBI never makes a client folder
+under a name nobody wrote on the record**. Inside the client folder an existing
+`WO#<number>…` folder, however the rest is spelled, is used instead of a new
+one. seed.ts needs nothing (the column is nullable, client is not truncated).
+
 **Empty fields filled from ClickUp, once** (Elise 2026-11-30, no migration;
 `services/clickupFill.ts`, `scripts/clickup-fill-once.mts`, `fromCuFieldValue`
 / `fromCuDate` in `lib/clickupValues.ts`, `tests/clickup-fill.test.ts`). A

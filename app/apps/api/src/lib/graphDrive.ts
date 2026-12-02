@@ -183,6 +183,25 @@ export async function getItemByPath(driveId: string, path: string): Promise<Driv
   return res.json;
 }
 
+/** The names of the folders directly under a path ([] when the path is not
+    there yet). Read only; follows Graph's paging. */
+export async function listFolderNames(driveId: string, path: string): Promise<string[]> {
+  const enc = encodeGraphPath(path);
+  let url: string | null =
+    (enc === '' ? `${GRAPH}/drives/${driveId}/root/children` : `${GRAPH}/drives/${driveId}/root:/${enc}:/children`) +
+    '?$select=name,folder&$top=999';
+  const out: string[] = [];
+  for (let page = 0; url && page < 20; page++) {
+    const res: { status: number; json: { value?: { name: string; folder?: unknown }[]; '@odata.nextLink'?: string } & GraphError } =
+      await call('GET', url);
+    if (res.status === 404) return [];
+    if (res.status !== 200) throw fail(`Listing "${path}"`, res.status, res.json);
+    for (const it of res.json.value ?? []) if (it.folder) out.push(it.name);
+    url = res.json['@odata.nextLink'] ?? null;
+  }
+  return out;
+}
+
 /** One folder under a parent path (the library root when the parent is ""),
     returned whether it was just made or was already there. */
 async function createFolder(driveId: string, parentPath: string, name: string): Promise<DriveItem> {
