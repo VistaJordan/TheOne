@@ -2353,6 +2353,15 @@ client's number, as the email intake files it); 0186 filled it on the work
 orders made that way before (`created` source manual / intake), each an audit
 row `via: 'client_wo_number'` — not `migration`, so the sync forwards it and
 renames the task (SUN-113-766 had gone up as "Fry Standup Not keeping temp").
+**The assignee goes a minute after the create** (Elise, 2026-12-02, no
+migration; `ASSIGN_AFTER_CREATE_SECONDS` in `services/clickup.ts`, env
+`CLICKUP_ASSIGN_AFTER_CREATE_SECONDS`, `tests/clickup-assign-after-create.test.ts`):
+a task OBI creates carries no assignee; the runner requeues the link
+(`next_try_at` 60 s on) and the update pass sends the assignee as a change.
+A task born assigned never fired ClickUp's "assignee added" automations
+(move to the dispatcher's List, Previous Assignees, the follower): OBI's
+tasks of 1–2 December sat in Incoming WOs, and were re-assigned by hand on
+2026-12-02.
 **Rule 3's three extra layers** (migration 0182, same day, found by a dry run
 against production): (a) **the copy of the space was incomplete** — ClickUp
 answers pages short of 100 mid-listing, `tasks.length < 100` was read as the
