@@ -31,6 +31,7 @@ import {
   commentDeliveryKind,
   type RegisterClickUpOutcome,
   clickUpMoney,
+  clickUpReopenMove,
   isClickUpCostField,
   parsePprComment,
   pprLink,
@@ -59,6 +60,7 @@ import { logTaskChanges, type TaskChange } from './woAudit.js';
 import { getConfig } from './clickup.js';
 import { integrationOnNow, integrationOnSince } from './integrations.js';
 import { serviceActorId } from './serviceActors.js';
+import type { ReopenTask } from './clickupReopen.js';
 
 export const CLICKUP_WEBHOOK_PATH = '/api/webhooks/clickup';
 
@@ -406,6 +408,8 @@ interface TaskRead {
   id: string;
   custom_id?: string | null;
   custom_fields?: Array<{ id: string; name: string; type?: string; value?: unknown }>;
+  /** Read only by the reopen path (clickupReopen.ts). */
+  status?: { status?: string | null } | null;
 }
 
 type Outcome =
@@ -418,6 +422,11 @@ type Outcome =
   | 'sharepoint_updated'
   | 'payments_filed'
   | 'no_new_payment'
+  // 2026-12-02 · a task reopened in ClickUp (clickupReopen.ts).
+  | 'status_updated'
+  | 'status_same'
+  | 'work_order_created'
+  | 'reopen_skipped'
   | 'failed';
 
 /** Which OBI work order this ClickUp task is: the sync's link, else a work
@@ -564,16 +573,31 @@ export async function handleClickUpDelivery(payload: unknown): Promise<{ outcome
       const costChanged = items.some((h) => h.field === 'custom_field' && isClickUpCostField(h.custom_field?.name));
       // 0176 · the SharePoint Link changed on the task.
       const linkChanged = items.some((h) => h.field === 'custom_field' && isClickUpSharePointField(h.custom_field?.name));
-      if (!costChanged && !linkChanged) {
+      // 2026-12-02 · the task left a finished status for a live one: OBI
+      // follows (the status, or the work order made when OBI lacks it).
+      const reopen = clickUpReopenMove(items);
+      if (!costChanged && !linkChanged && !reopen) {
         outcome = 'ignored';
       } else {
         const task = await getTask<TaskRead>(cuTaskId);
         taskId = await workOrderFor(cuTaskId, task);
         if (taskId) await rememberCustomId(cuTaskId, task).catch(() => undefined);
-        if (!taskId) outcome = 'not_ours';
+        let reopened: Outcome | null = null;
+        let madeNow = false;
+        if (reopen) {
+          const { takeReopenedTask } = await import('./clickupReopen.js');
+          const r = await takeReopenedTask(cuTaskId, task as ReopenTask, reopen, taskId, await clickUpSyncActorId());
+          taskId = r.taskId ?? taskId;
+          reopened = r.outcome;
+          detail = r.detail;
+          madeNow = r.created;
+        }
+        if (!taskId) outcome = reopened ?? 'not_ours';
         else {
-          outcome = costChanged ? await takeCost(taskId, task) : 'ignored';
-          if (linkChanged && (await takeSharePoint(taskId, cuTaskId, task)) && outcome !== 'cost_updated') outcome = 'sharepoint_updated';
+          // A work order just made takes its Cost and SharePoint Link too.
+          outcome = costChanged || madeNow ? await takeCost(taskId, task) : 'ignored';
+          if ((linkChanged || madeNow) && (await takeSharePoint(taskId, cuTaskId, task)) && outcome !== 'cost_updated') outcome = 'sharepoint_updated';
+          if (reopened && (reopened !== 'status_same' || outcome === 'ignored' || outcome === 'cost_same')) outcome = reopened;
         }
       }
     } else if (event === 'taskCommentPosted' && commentDeliveryKind(d.history_items) === 'other') {

@@ -161,6 +161,9 @@ export function clickUpMoney(v: unknown): number | null {
 /** One entry of a ClickUp delivery's history_items (the parts OBI reads). */
 export interface ClickUpHistoryItem {
   field?: string;
+  /** A status change carries the status before and after ({status: "open"}). */
+  before?: unknown;
+  after?: unknown;
   custom_field?: { id?: string; name?: string } | null;
   user?: { id?: string | number } | null;
   comment?: { comment_text?: string; user?: { id?: string | number } | null } | null;
@@ -182,6 +185,63 @@ export function commentDeliveryKind(items: ClickUpHistoryItem[] | undefined): 'p
     if (CLICKUP_PAYMENT_POSTER_IDS.includes(String(who)) && /^\s*PPR\s*:/im.test(text)) return 'payment';
   }
   return known ? 'other' : 'unknown';
+}
+
+// ── Reopened in ClickUp (Elise, 2026-12-02) ──────────────────────────────────
+//
+// A task that leaves one of ClickUp's finished statuses for any other status
+// (Open, Return Trip Needed…) is work coming back. While "ClickUp → OBI" is
+// on, OBI follows: the work order takes the new status, or — when OBI does not
+// have it — is created from the task. Only this move is watched: a status
+// change between two live statuses, or into a finished one, is not ours.
+
+/** ClickUp's finished statuses (its Done and Closed groups), as the space
+    names them. Compared through `clickUpStatusKey`. */
+export const CLICKUP_FINISHED_STATUS_NAMES: readonly string[] = [
+  '!! ready to invoice',
+  'done/incurred',
+  'paid',
+  'done not invoiced',
+  'invoiced',
+  '!! canceled/postponed',
+  'canceled',
+];
+
+/** A status name without case, punctuation or spacing; British "cancelled"
+    reads as "canceled". */
+export function clickUpStatusKey(name: string | null | undefined): string {
+  return (name ?? '').toLowerCase().replace(/[^a-z0-9]/g, '').replace(/cancelled/g, 'canceled');
+}
+
+const FINISHED_KEYS = new Set(CLICKUP_FINISHED_STATUS_NAMES.map(clickUpStatusKey));
+
+export function isClickUpFinishedStatus(name: string | null | undefined): boolean {
+  const k = clickUpStatusKey(name);
+  return k !== '' && FINISHED_KEYS.has(k);
+}
+
+/** The status name inside a history item's before / after. */
+function historyStatusName(v: unknown): string | null {
+  if (typeof v === 'string') return v.trim() || null;
+  if (v && typeof v === 'object') {
+    const s = (v as { status?: unknown }).status;
+    if (typeof s === 'string') return s.trim() || null;
+  }
+  return null;
+}
+
+/** Does this delivery say the task left a finished status for a live one?
+    The last such status change wins; anything else is null. */
+export function clickUpReopenMove(items: ClickUpHistoryItem[] | undefined): { from: string; to: string } | null {
+  let move: { from: string; to: string } | null = null;
+  for (const h of items ?? []) {
+    if (h.field !== 'status') continue;
+    const from = historyStatusName(h.before);
+    const to = historyStatusName(h.after);
+    if (!from || !to) continue;
+    move = isClickUpFinishedStatus(from) && !isClickUpFinishedStatus(to) ? { from, to } : null;
+  }
+  return move;
 }
 
 /** "34. Cost" and "34.Cost" are the same field. */

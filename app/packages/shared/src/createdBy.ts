@@ -28,6 +28,8 @@ export const CREATED_SOURCE_LABEL: Record<string, string> = {
   ecotrak: 'Ecotrak',
   planned_maintenance: 'Planned maintenance',
   automation: 'Automation',
+  email: 'Email intake',
+  clickup: 'Reopened in ClickUp',
 };
 
 export function createdSourceLabel(source: string | null | undefined): string | null {

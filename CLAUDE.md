@@ -2602,6 +2602,8 @@ files that waited (`WAITING_FOR_CLICKUP_FOLDER` on their rows).
 
 **Import from ClickUp** (Elise, 2026-12-02, no migration; shared `clickupImport.ts`, `services/clickupImport.ts`, `POST /work-orders/import-clickup`, `components/wo/list/ImportFromClickUpButton.tsx`, `tests/clickup-import.test.ts`). Beside Add work order on Incoming Work Orders (both tabs), for `CLICKUP_IMPORT_ROLES` (oa, atl, tl, am, admin) and super admins (`mayImportFromClickUp`, 403 otherwise; code, not a Roles row): type the work order as ClickUp has it (task name = Client WO #, or the WO-… custom id) and **Sync**. READ ONLY against ClickUp: `getTaskByCustomId`, then the space copy by name / custom key; several tasks = the dialog lists them to pick. Refused (409 `CLICKUP_ALREADY_IN_OBI`) when a link holds the task or a work order (Trash too) has its number, name or Ecotrak ID. WO # = custom id, else name; Client WO # = name; status = ClickUp's through `CLICKUP_STATUS_ALIASES`, else Open; `created` source `clickup` by the person. Fields: `fillEmptyFromClickUp` (the one-time fill's rules, misfits listed back), the SharePoint Link (folder row skipped when it came), then AM / TL / ATL, portal type, Date Created as Add work order fills them, the create rules, and ClickUp's assignee as Assignee when an active dispatcher (`updateWorkOrderFields` as the importer). The `clickup_link` row is written with the task, held 10 minutes (`next_try_at`), then given `pushed` = `baseline` = its values, so the sync sends nothing back and never creates a second task.
 
+**Import from ClickUp** (Elise, 2026-12-02, no migration; shared `clickupImport.ts`, `services/clickupImport.ts`, `POST /work-orders/import-clickup`, `components/wo/list/ImportFromClickUpButton.tsx`, `tests/clickup-import.test.ts`). Beside Add work order on Incoming Work Orders (both tabs), for `CLICKUP_IMPORT_ROLES` (oa, atl, tl, am, admin) and super admins (`mayImportFromClickUp`, 403 otherwise; code, not a Roles row): type the work order as ClickUp has it (task name = Client WO #, or the WO-… custom id) and **Sync**. READ ONLY against ClickUp: `getTaskByCustomId`, then the space copy by name / custom key; several tasks = the dialog lists them to pick. Refused (409 `CLICKUP_ALREADY_IN_OBI`) when a link holds the task or a work order (Trash too) has its number, name or Ecotrak ID. WO # = custom id, else name; Client WO # = name; status = ClickUp's through `CLICKUP_STATUS_ALIASES`, else Open; `created` source `clickup` by the person. Fields: `fillEmptyFromClickUp` (the one-time fill's rules, misfits listed back), the SharePoint Link (folder row skipped when it came), then AM / TL / ATL, portal type, Date Created as Add work order fills them, the create rules, and ClickUp's assignee as Assignee when an active dispatcher (`updateWorkOrderFields` as the importer). The `clickup_link` row is written with the task, held 10 minutes (`next_try_at`), then given `pushed` = `baseline` = its values, so the sync sends nothing back and never creates a second task.
+
 **Empty fields filled from ClickUp, once** (Elise 2026-11-30, no migration;
 `services/clickupFill.ts`, `scripts/clickup-fill-once.mts`, `fromCuFieldValue`
 / `fromCuDate` in `lib/clickupValues.ts`, `tests/clickup-fill.test.ts`). A
@@ -5029,6 +5031,34 @@ row per field its bag holds (the email's values, City / State / Zip read off the
 account team, the portal type; not Date Created or Profit), `via: 'email'`, signed "Email
 intake" — so Logs and each field's history read "Email intake set Client to … via the email
 intake" and the usual field redaction applies. Work orders created before are not back-filled.
+
+**Reopened in ClickUp** (Elise, 2026-12-02, no migration; `clickUpReopenMove` /
+`CLICKUP_FINISHED_STATUS_NAMES` in shared `clickupInbound.ts`,
+`services/clickupReopen.ts`, `tests/clickup-reopen.test.ts`). While "ClickUp → OBI"
+is on, a Space-webhook `taskUpdated` whose status history says the task LEFT a
+finished ClickUp status (!! ready to invoice, done/incurred, paid, done not
+invoiced, invoiced, !! canceled/postponed, canceled) for any other is followed;
+no other status change is read. `takeReopenedTask` uses the status ClickUp shows
+NOW (finished again = nothing), mapped by `obiStatusNameFor` (the sync's alias
+table, else the name; emergency = Open; no OBI status = nothing done). The work
+order is the sync's link, else custom id = WO #, else WO # / Client WO # equal
+to the task's custom id or name (several = nothing; in Trash = nothing). **In
+OBI:** the status is written directly (`via: 'clickup'`, signed "ClickUp sync",
+cancel stamps cleared) — no gates, step order or request mode, as for a synced
+status; a person's own OBI status move in the last `REOPEN_ECHO_MINUTES` (3)
+makes ClickUp's an echo, ignored; then the rules and the clocks. **Not in OBI:**
+created — WO # = the custom id (else the name), Client WO # = the name, the
+status, every field the sync's map sends read back (`bagFromTask`: the fill's
+candidates, each checked like the field editor, a misfit left out and noted on
+the `created` row), ClickUp's assignees by email (`assigneeNamesFor`), the
+account team and portal type, one `field_updated` row per field, `created` with
+`source: 'clickup'`, and its `clickup_link` in the same transaction (pushed =
+baseline = everything, so the outbound sync makes no second task and sends
+nothing); then Cost and the SharePoint Link through the inbound's own writers,
+a `skipped` SharePoint folder row, the create rules. No acceptance task. The
+file never calls ClickUp. Outcomes on the panel: `status_updated`,
+`status_same`, `work_order_created`, `reopen_skipped` (with the reason). The
+ClickUp automation entry point does not carry a status history and is unchanged.
 
 ## Verify
 
