@@ -3923,6 +3923,13 @@ the form payload; only while empty or still the fill's own value), on create
 Comp (`refillPortalTypeOnEdit`: empty or still the old client's value, never
 one the same save set; logged with the team fills, `via: 'client_team'`).
 Nothing back-filled; bulk edit, the import and the Ecotrak ingest do not fill.
+**The client record's Portal type comes first** (migration 0193, Elise
+2026-12-02; `pickClientPortalType` in shared `clientCico.ts`,
+`tests/client-portal-type.test.ts`): Clients › Edit's Portal type, when it
+names a dropdown option, fills the field whatever the Comp, ahead of the
+check-in row (entries with `billing_entity` '' in `portalEntries`); every fill
+above uses it, the email intake too. 0193 appends **Email** to the dropdown
+(seed.ts in step). Lids (Email, no check-in row) filled nothing before.
 
 **Client follows the Comp; the team follows an edit; FM off the form; a
 closed form is a draft; Pulse and Dashboard parked for Version 2** (migration

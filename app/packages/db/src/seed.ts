@@ -479,7 +479,7 @@ const CURATED_FIELDS: CuratedField[] = [
   // Which client CMMS the work order came from (rule 2.6.1's Client_Portal_Type,
   // 0033). Extra portals are added from Admin › Custom fields; an integration
   // that pulls a work order stamps its own name here.
-  { key: 'Client Portal Type',       label: 'Client Portal Type',   type: 'dropdown', options: ['Ecotrak', 'Corrigo', 'ServiceChannel', '7-Eleven'] },
+  { key: 'Client Portal Type',       label: 'Client Portal Type',   type: 'dropdown', options: ['Ecotrak', 'Corrigo', 'ServiceChannel', '7-Eleven', 'Email'] },
   { key: 'Previous Assignees',       label: 'Previous Assignees',   type: 'users' },
   { key: 'Profit',                   label: 'Profit',               type: 'formula' },
   { key: 'Sales Owner',              label: 'Sales Owner',          type: 'dropdown', options: ['Rocio', 'Teresa', 'House'] }, // 0104 · House; 0105 · Ro → Rocio; 0187 · Kevin off (SALES_OWNER_DEFAULT_OPTIONS)
