@@ -37,6 +37,24 @@ export const QUOTE_READY_STATUS_NAME = 'Quote Ready';
 /** Rule 11.2.2's targets. */
 export const PARTS_GATED_STATUS_NAMES: readonly string[] = ['Waiting for Parts', 'Please Order Parts'];
 
+/** Elise, 2026-12-02 · "Technician buys the materials": a checkbox on the
+    Parts tab (migration 0190). Ticked, the work order may wait for parts with
+    no parts request, because the technician is buying them; Please Order
+    Parts still needs the request (we are the ones ordering). */
+export const TECH_BUYS_PARTS_KEY = 'Tech Buys Materials';
+export const TECH_BUYS_PARTS_LABEL = 'Technician buys the materials';
+export const TECH_BUYS_OK_STATUS_NAMES: readonly string[] = ['Waiting for Parts'];
+
+export function techBuysTicked(value: unknown): boolean {
+  return value === true || String(value ?? '').trim().toLowerCase() === 'true';
+}
+
+/** The parts gate for `targetStatusName`: the parts request filled, or, for
+    Waiting for Parts, the technician buying the materials. */
+export function partsGateMet(targetStatusName: string | null | undefined, partsValue: unknown, techBuys: unknown): boolean {
+  return partsRequiredFilled(partsValue) || (techBuysTicked(techBuys) && lowerIn(TECH_BUYS_OK_STATUS_NAMES, targetStatusName));
+}
+
 /** Rules 11.3.1–11.3.3's target. */
 export const DONE_STATUS_NAME = 'Done / Incurred';
 
@@ -128,9 +146,15 @@ export function gateHoldingField(
   currentStatusName: string | null | undefined,
   jsonKey: string,
   nextValue: unknown,
+  /** The bag as the save leaves it (2026-12-02: the tech-buys tick and the
+      parts request stand in for each other in Waiting for Parts). */
+  bagAfter?: Record<string, unknown> | null,
 ): StatusGate | null {
   if (jsonKey === PARTS_REQUIRED_KEY && lowerIn(PARTS_GATED_STATUS_NAMES, currentStatusName)) {
-    return partsRequiredFilled(nextValue) ? null : 'parts';
+    return partsGateMet(currentStatusName, nextValue, bagAfter?.[TECH_BUYS_PARTS_KEY]) ? null : 'parts';
+  }
+  if (jsonKey === TECH_BUYS_PARTS_KEY && lowerIn(PARTS_GATED_STATUS_NAMES, currentStatusName)) {
+    return partsGateMet(currentStatusName, bagAfter?.[PARTS_REQUIRED_KEY], nextValue) ? null : 'parts';
   }
   if (jsonKey === FINAL_COST_KEY && isDoneOrLaterStatus(currentStatusName)) {
     return costFilled(nextValue) ? null : 'done';
@@ -272,8 +296,14 @@ export function describeStatusGate(
   statusName: string,
   missing?: readonly GateCheck[],
 ): string {
-  void statusName;
-  if (gate === 'parts') return missingStepsText([`Must fill ${PARTS_REQUIRED_KEY}`]);
+  if (gate === 'parts') {
+    // 2026-12-02 · say where: the parts request is the Parts tab.
+    return missingStepsText([
+      lowerIn(TECH_BUYS_OK_STATUS_NAMES, statusName)
+        ? `Fill the parts request on the Parts tab, or tick "${TECH_BUYS_PARTS_LABEL}" there`
+        : 'Fill the parts request on the Parts tab',
+    ]);
+  }
   const all: readonly GateCheck[] = gate === 'quote' ? QUOTE_GATE_CHECKS : DONE_GATE_CHECKS;
   const checks = missing && missing.length > 0 ? missing : all;
   return missingStepsText(checks.map((c) => CHECK_TEXT[c]));

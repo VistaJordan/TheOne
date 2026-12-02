@@ -139,6 +139,8 @@ export const FIELD_SECTIONS: FieldSectionDef[] = [
       // Rule 11.2.2's Parts_Required_List (0035): the Parts tab edits it and
       // Waiting for Parts / Please Order Parts are refused while it is empty.
       'fields.Parts Required',
+      // 0190 · "Technician buys the materials": Waiting for Parts without a request.
+      'fields.Tech Buys Materials',
       'fields.20. Last Update',
       'fields.29. PDF Link',
       'fields.28. Sharepoint Link',

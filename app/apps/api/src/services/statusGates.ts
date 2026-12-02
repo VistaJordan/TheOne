@@ -29,7 +29,8 @@ import {
   quoteGateMissing,
   quoteSubmitted,
   statusHoldsQuote,
-  partsRequiredFilled,
+  partsGateMet,
+  TECH_BUYS_PARTS_KEY,
   statusGateFor,
   type DoneGateCheck,
   type GateCheck,
@@ -234,16 +235,12 @@ export async function statusGateBlocker(
       ? null
       : { gate, message: describeStatusGate(gate, targetStatusName, missing), missing };
   }
-  let ok: boolean;
-  if (partsValue !== undefined) {
-    ok = partsRequiredFilled(partsValue);
-  } else {
-    const res = await q.query<{ parts: unknown }>(
-      `SELECT fields -> $2::text AS parts FROM task WHERE id = $1 LIMIT 1`,
-      [taskId, PARTS_REQUIRED_KEY],
-    );
-    ok = partsRequiredFilled(res.rows[0]?.parts ?? null);
-  }
+  // 2026-12-02 · the parts request, or (Waiting for Parts) the tech-buys tick.
+  const res = await q.query<{ parts: unknown; tech: unknown }>(
+    `SELECT fields -> $2::text AS parts, fields -> $3::text AS tech FROM task WHERE id = $1 LIMIT 1`,
+    [taskId, PARTS_REQUIRED_KEY, TECH_BUYS_PARTS_KEY],
+  );
+  const ok = partsGateMet(targetStatusName, partsValue !== undefined ? partsValue : (res.rows[0]?.parts ?? null), res.rows[0]?.tech ?? null);
   return ok ? null : { gate, message: describeStatusGate(gate, targetStatusName) };
 }
 
@@ -301,9 +298,13 @@ export function assertGateHoldsFields(
   patch: readonly { jsonKey: string; value: unknown }[],
   labelOf: (jsonKey: string) => string = (k) => k,
   woNumber?: string,
+  /** The bag before this save; the patch is laid over it (2026-12-02). */
+  bagBefore?: Record<string, unknown> | null,
 ): void {
+  const bagAfter: Record<string, unknown> = { ...(bagBefore ?? {}) };
+  for (const p of patch) bagAfter[p.jsonKey] = p.value;
   for (const p of patch) {
-    const gate = gateHoldingField(currentStatusName, p.jsonKey, p.value);
+    const gate = gateHoldingField(currentStatusName, p.jsonKey, p.value, bagAfter);
     if (!gate) continue;
     const status = currentStatusName ?? '';
     throw new ApiError('CONFLICT', `${woNumber ? `${woNumber}: ` : ''}${describeGateHold(`"${labelOf(p.jsonKey)}"`, status)}`, {

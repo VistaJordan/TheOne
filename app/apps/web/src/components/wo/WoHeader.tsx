@@ -7,6 +7,7 @@ import {
   CLIENT_PORTAL_TYPE_KEY,
   FINAL_COST_KEY,
   PARTS_REQUIRED_KEY,
+  TECH_BUYS_PARTS_KEY,
   VISIT_MIRROR_KEYS,
   ecotrakStatusLabel,
   EMERGENCY_CLEAR_SENTENCE,
@@ -250,6 +251,7 @@ export function WoHeader({ wo, phase, inStatusDays, obligations, onClockClick, q
               quoteStatus,
               approvedPhotos,
               partsValue: f[PARTS_REQUIRED_KEY] ?? null,
+              techBuys: f[TECH_BUYS_PARTS_KEY] ?? null,
               // Rule 11.3.1 from the mirrored keys (the LATEST visit): a hint,
               // the API reads every visit.
               visitComplete: Boolean(f[VISIT_MIRROR_KEYS.checkedInAt] && f[VISIT_MIRROR_KEYS.checkedOutAt]),

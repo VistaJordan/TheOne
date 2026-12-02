@@ -344,7 +344,7 @@ export function PopRequestBlock({ wo }: { wo: WorkOrderDetailV2 }) {
           <span>
             <span className="parts-main">No parts listed</span>
             <span className="parts-sub">
-              Waiting for Parts and Please Order Parts need the POP request filled in first.
+              Waiting for Parts and Please Order Parts need the POP request filled in first (or, for Waiting for Parts, the tick below).
             </span>
           </span>
           {canEdit && (
