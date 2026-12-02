@@ -154,7 +154,9 @@ describe('the sentence and the tag', () => {
     expect(describeStatusGate('parts', 'Waiting for Parts')).toBe(
       'Missing step:\n- Fill the parts request on the Parts tab, or tick "Technician buys the materials" there',
     );
-    expect(describeStatusGate('parts', 'Please Order Parts')).toBe('Missing step:\n- Fill the parts request on the Parts tab');
+    expect(describeStatusGate('parts', 'Please Order Parts')).toBe(
+      'Missing step:\n- Fill the parts request on the Parts tab, or tick "Technician buys the materials" there',
+    );
   });
 
   it('keeps the tags short', () => {

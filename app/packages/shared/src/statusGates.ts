@@ -43,7 +43,8 @@ export const PARTS_GATED_STATUS_NAMES: readonly string[] = ['Waiting for Parts',
     Parts still needs the request (we are the ones ordering). */
 export const TECH_BUYS_PARTS_KEY = 'Tech Buys Materials';
 export const TECH_BUYS_PARTS_LABEL = 'Technician buys the materials';
-export const TECH_BUYS_OK_STATUS_NAMES: readonly string[] = ['Waiting for Parts'];
+// 2026-12-02 · both parts statuses (Elise: the tech ordered, no POP request).
+export const TECH_BUYS_OK_STATUS_NAMES: readonly string[] = ['Waiting for Parts', 'Please Order Parts'];
 
 export function techBuysTicked(value: unknown): boolean {
   return value === true || String(value ?? '').trim().toLowerCase() === 'true';

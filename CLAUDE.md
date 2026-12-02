@@ -503,8 +503,8 @@ holds the quote's DATA in Quote Ready, not its status or the picture.
 `tests/status-gates.test.ts`. **Technician buys the materials** (migration
 0190, Elise 2026-12-02; `TECH_BUYS_PARTS_KEY` / `partsGateMet` in shared
 `statusGates.ts`, the tick on the Parts card, `tests/tech-buys-materials.test.ts`):
-ticked, Waiting for Parts goes ahead with no parts request; Please Order Parts
-still needs one. While in Waiting for Parts the request and the tick stand in
+ticked, Waiting for Parts and (since the same day) Please Order Parts go
+ahead with no parts request. While in either the request and the tick stand in
 for each other (`gateHoldingField` takes the bag after the save), so neither
 is emptied with the other missing. The refusal now says where: "Fill the parts
 request on the Parts tab". seed.ts carries the field — keep in step.

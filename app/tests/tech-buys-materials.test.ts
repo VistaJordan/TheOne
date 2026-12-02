@@ -1,6 +1,6 @@
 // "Technician buys the materials" (Elise, 2026-12-02, migration 0190): ticked,
-// Waiting for Parts goes ahead with no parts request; Please Order Parts still
-// needs one, and neither can be emptied out from under the status.
+// Waiting for Parts and Please Order Parts go ahead with no parts request
+// (both since 2026-12-02), and the tick and the request cannot both be emptied.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { PARTS_REQUIRED_KEY, TECH_BUYS_PARTS_KEY, gateHoldingField, partsGateMet, techBuysTicked } from '@theone/shared';
@@ -12,8 +12,9 @@ describe('the parts gate with the tech-buys tick', () => {
     expect(partsGateMet('Waiting for Parts', null, false)).toBe(false);
   });
 
-  it('still asks Please Order Parts for the request', () => {
-    expect(partsGateMet('Please Order Parts', null, true)).toBe(false);
+  it('lets Please Order Parts go ahead on the tick too (2026-12-02)', () => {
+    expect(partsGateMet('Please Order Parts', null, true)).toBe(true);
+    expect(partsGateMet('Please Order Parts', null, null)).toBe(false);
     expect(partsGateMet('Please Order Parts', 'Compressor', null)).toBe(true);
   });
 
@@ -30,8 +31,8 @@ describe('the parts gate with the tech-buys tick', () => {
     // …but unticking with no request is not.
     expect(gateHoldingField('Waiting for Parts', TECH_BUYS_PARTS_KEY, false, { [PARTS_REQUIRED_KEY]: null })).toBe('parts');
     expect(gateHoldingField('Waiting for Parts', TECH_BUYS_PARTS_KEY, false, { [PARTS_REQUIRED_KEY]: 'Valve' })).toBeNull();
-    // Please Order Parts never stands on the tick.
-    expect(gateHoldingField('Please Order Parts', PARTS_REQUIRED_KEY, null, { [TECH_BUYS_PARTS_KEY]: true })).toBe('parts');
+    // Please Order Parts stands on the tick too.
+    expect(gateHoldingField('Please Order Parts', PARTS_REQUIRED_KEY, null, { [TECH_BUYS_PARTS_KEY]: true })).toBeNull();
     expect(gateHoldingField('Job Sched', TECH_BUYS_PARTS_KEY, false, {})).toBeNull();
   });
 

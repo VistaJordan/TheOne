@@ -20,7 +20,7 @@ interface PartsCardProps {
     refused while it is empty, so the empty state says so. */
 /** Elise, 2026-12-02 · when the technician buys the materials himself there
     is no parts request to make: ticked, Waiting for Parts goes ahead without
-    one (Please Order Parts still asks for it). */
+    one (either parts status). */
 function TechBuysTick({ wo }: PartsCardProps) {
   const key = `fields.${TECH_BUYS_PARTS_KEY}`;
   const canEdit = useCanEditField(key);
@@ -30,7 +30,7 @@ function TechBuysTick({ wo }: PartsCardProps) {
     <div className="parts">
       <span className="parts-ic" aria-hidden="true"><Icon name="wrench" /></span>
       <span>
-        <label className="ck">
+        <label className="ck parts-tick">
           <input
             type="checkbox"
             checked={on}
@@ -40,7 +40,7 @@ function TechBuysTick({ wo }: PartsCardProps) {
           <span className="parts-main">{TECH_BUYS_PARTS_LABEL}</span>
         </label>
         <span className="parts-sub">
-          Ticked, the work order can go to Waiting for Parts without a POP request. Please Order Parts still needs one.
+          Ticked, the work order can go to Waiting for Parts or Please Order Parts without a POP request.
         </span>
         {save.error && <span className="ife-err" role="alert">{save.error}</span>}
       </span>
