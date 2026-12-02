@@ -25,6 +25,7 @@ import {
   CHECK_OUT_OUTCOMES,
   CHECK_OUT_OUTCOME_LABEL,
   CHECK_OUT_OUTCOME_SHORT,
+  VISIT_NOTE_MAX,
   CHECK_OUT_STATUS_NAME,
   CICO_SECTION_SLUG,
   DEFAULT_VISIT_TYPES,
@@ -596,6 +597,9 @@ function VisitRow({
   const [editing, setEditing] = useState(false);
   const [history, setHistory] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  // 2026-12-02 · a check-out picked in the select waits here for its note.
+  const [checkingOut, setCheckingOut] = useState<VisitInput | null>(null);
+  const [outNote, setOutNote] = useState('');
   const canHistory = useCanViewHistory();
 
   const open = v.status === 'checked_in';
@@ -659,6 +663,8 @@ function VisitRow({
                 ? <span className="chip chip-danger">Return trip needed</span>
                 : <span className="chip chip-ok">{v.checkout_outcome ? CHECK_OUT_OUTCOME_SHORT[v.checkout_outcome] : 'Completed'}</span>)}
               {v.status === 'planned' && !pending && <span className="chip chip-outline">Not checked in</span>}
+              {done && v.checkout_note && <span className="cv-note" title="Check-out note">{v.checkout_note}</span>}
+              {pending?.note && <span className="cv-note" title="Check-out note">{pending.note}</span>}
               {pending && (
                 <span className="chip chip-warn" title={pending.requested_by ? `Asked by ${pending.requested_by}` : undefined}>
                   <Icon name="clock" size={12} />
@@ -699,7 +705,14 @@ function VisitRow({
             disabled={busy || statusLocked}
             title={pending ? 'Waiting for a manager to decide the request' : statusLocked ? PENDING_HINT : undefined}
             aria-label={`Status of visit ${v.seq}`}
-            onChange={(e) => onPatch(patchForStatus(e.target.value))}
+            onChange={(e) => {
+              const patch = patchForStatus(e.target.value);
+              // A new check-out asks what was done first (required note).
+              if (patch.status === 'checked_out' && v.status !== 'checked_out') {
+                setOutNote('');
+                setCheckingOut(patch);
+              } else onPatch(patch);
+            }}
           >
             {(statusValueOf(v) === LEGACY_CHECKED_OUT.value ? [...STATUS_OPTIONS, LEGACY_CHECKED_OUT] : STATUS_OPTIONS).map((o) => (
               <option
@@ -755,6 +768,43 @@ function VisitRow({
         </span>
       </div>
 
+      {checkingOut && (
+        <form
+          className="cv-outnote"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!outNote.trim()) return;
+            onPatch({ ...checkingOut, checkout_note: outNote.trim() });
+            setCheckingOut(null);
+          }}
+          onKeyDown={(e) => { if (e.key === 'Escape') setCheckingOut(null); }}
+        >
+          <label className="field">
+            <span className={`lbl${!outNote.trim() ? ' is-missing' : ''}`}>
+              Check-out note · {checkingOut.checkout_outcome ? CHECK_OUT_OUTCOME_LABEL[checkingOut.checkout_outcome] : 'Check out'}
+            </span>
+            <textarea
+              className="fld"
+              rows={3}
+              maxLength={VISIT_NOTE_MAX}
+              value={outNote}
+              onChange={(e) => setOutNote(e.target.value)}
+              placeholder="What was done on this visit?"
+              autoFocus
+              disabled={busy}
+            />
+          </label>
+          <div className="cv-form-foot">
+            <button type="submit" className="btn btn-primary btn-sm" disabled={busy || !outNote.trim()} title={!outNote.trim() ? 'A note is required to check out' : undefined}>
+              <Icon name="check" size={14} />
+              {requestMode ? 'Request check-out' : 'Check out'}
+            </button>
+            <button type="button" className="btn btn-sm" onClick={() => setCheckingOut(null)} disabled={busy}>Cancel</button>
+            <span className="cv-hint">A note is required to check out.</span>
+          </div>
+        </form>
+      )}
+
       {history && <VisitHistory visitId={v.id} />}
 
       {confirming && (
@@ -807,6 +857,11 @@ function VisitEditForm({ v, visitTypes, busy, onCancel, onSave }: {
   // check-out, so it says how the visit ended.
   const [outcome, setOutcome] = useState<CheckOutOutcome | ''>('');
   const checkingOut = v.status !== 'checked_out' && outAt.trim() !== '';
+  // 2026-12-02 · the check-out note: required with a new check-out, and
+  // correctable (not emptied) on a visit already out.
+  const [note, setNote] = useState(v.checkout_note ?? '');
+  const showNote = checkingOut || v.status === 'checked_out';
+  const noteMissing = showNote && !note.trim() && (checkingOut || Boolean(v.checkout_note));
 
   const types = visitTypes.includes(v.visit_type) ? visitTypes : [v.visit_type, ...visitTypes];
 
@@ -825,6 +880,8 @@ function VisitEditForm({ v, visitTypes, busy, onCancel, onSave }: {
       if (!outcome) return;
       input.checkout_outcome = outcome;
     }
+    if (noteMissing) return;
+    if (showNote && note.trim() !== (v.checkout_note ?? '')) input.checkout_note = note.trim();
     if (Object.keys(input).length === 0) { onCancel(); return; }
     onSave(input);
   };
@@ -884,6 +941,22 @@ function VisitEditForm({ v, visitTypes, busy, onCancel, onSave }: {
           </label>
         )}
       </div>
+      {showNote && (
+        <div className="cv-form-row">
+          <label className="field cv-notefield">
+            <span className={`lbl${noteMissing ? ' is-missing' : ''}`}>Check-out note{checkingOut ? ' (required)' : ''}</span>
+            <textarea
+              className="fld"
+              rows={3}
+              maxLength={VISIT_NOTE_MAX}
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder="What was done on this visit?"
+              disabled={busy}
+            />
+          </label>
+        </div>
+      )}
       <div className="cv-form-foot">
         <button type="submit" className="btn btn-primary btn-sm" disabled={busy}>
           <Icon name="check" size={14} />

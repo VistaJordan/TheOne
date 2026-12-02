@@ -989,6 +989,8 @@
   white-space: nowrap;
   vertical-align: bottom;
 }
+/* 2026-12-02 · Last Update keeps its line breaks in the list. */
+.cell-text.is-lines { white-space: pre-line; overflow-wrap: anywhere; min-width: 200px; }
 
 /* ── Group headers ──────────────────────────────────────────────────────── */
 .ct tr.ct-group td {

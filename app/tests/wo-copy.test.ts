@@ -44,15 +44,15 @@ describe('Copy full carries the sign-off link (UAT #41)', () => {
 });
 
 describe('woCopyVague', () => {
-  it('gives street, city and ZIP (no state) and the scope', () => {
+  it('gives the street name (no building number), city and ZIP (no state) and the scope', () => {
     expect(woCopyVague(wo)).toBe(
-      'Address: 7898 Bradley Long Dr, Sherrills Ford 28673\nScope: Walk-in cooler not holding temp.\nCheck compressor.',
+      'Address: Bradley Long Dr, Sherrills Ford 28673\nScope: Walk-in cooler not holding temp.\nCheck compressor.',
     );
   });
   it('prefers the part fields over the parsed address', () => {
     expect(
       woVagueAddress({ wo_number: 'x', fields: { 'Street Address': '1 Elm St', City: 'Dallas', 'Zip Code': '75201', '17. Address': 'junk' } }),
-    ).toBe('1 Elm St, Dallas 75201');
+    ).toBe('Elm St, Dallas 75201');
   });
   it('has no WO #, store or state', () => {
     const t = woCopyVague(wo);

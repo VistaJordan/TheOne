@@ -51,7 +51,7 @@ export function WoCopyButtons({ wo }: { wo: WorkOrderDetailV2 }) {
   return (
     <span className="wohead-copies">
       <CopyTextButton value={woCopyFull(src)} label="Copy full" title="Copies WO #, address, store, scope and sign-off link" />
-      <CopyTextButton value={woCopyVague(src)} label="Copy vague" title="Copies street, city, ZIP and scope" />
+      <CopyTextButton value={woCopyVague(src)} label="Copy vague" title="Copies the street name (no building number), city, ZIP and scope" />
     </span>
   );
 }

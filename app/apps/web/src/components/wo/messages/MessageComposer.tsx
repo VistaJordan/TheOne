@@ -1,11 +1,11 @@
 import { useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ATTACHMENT_ALLOWED_TYPES, WO_MESSAGE_MAX, mentionsInBody } from '@theone/shared';
+import { WO_MESSAGE_MAX, mentionsInBody } from '@theone/shared';
 import type { ClientSystem, MentionCandidate, WoMessagesResponse } from '../../../api/client';
 import { listAttachments, postWorkOrderMessage } from '../../../api/client';
 import { useInvalidateObligations } from '../../../hooks/useObligations';
 import { useAuth } from '../../../auth/AuthProvider';
-import { uploadFile } from '../../../lib/upload';
+import { UPLOAD_ACCEPT, uploadFile } from '../../../lib/upload';
 import { ConfirmDialog } from '../../ConfirmDialog';
 import { Icon } from '../../Icon';
 import { MentionTextarea, useMentionCandidates } from './MentionTextarea';
@@ -251,7 +251,7 @@ export function MessageComposer({ woId, woNumber, queryKey, clientSystem, client
           <input
             ref={fileInput}
             type="file"
-            accept={ATTACHMENT_ALLOWED_TYPES.join(',')}
+            accept={UPLOAD_ACCEPT}
             multiple
             hidden
             onChange={(e) => void sendFiles(e.target.files)}

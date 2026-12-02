@@ -2248,6 +2248,9 @@ export interface WoVisit {
       Parts); null before it checks out, and on visits checked out before 0157
       that needed no return trip. */
   checkout_outcome: import('./visitStatus').CheckOutOutcome | null;
+  /** 0191 · what was done on the visit, typed at check-out (required since
+      2026-12-02; null on visits checked out before). */
+  checkout_note: string | null;
   /** 2026-11-18 · the check-in / check-out waiting for a manager on this
       visit, or null. */
   pending_request: import('./visitStatus').VisitPendingRequest | null;
@@ -2270,6 +2273,8 @@ export interface VisitInput {
   checked_out_at?: string | null;
   /** 0157 · required with a new check-out: decides where the status goes. */
   checkout_outcome?: import('./visitStatus').CheckOutOutcome | null;
+  /** 0191 · required with a new check-out: what was done on the visit. */
+  checkout_note?: string | null;
   /** 0057 · the vendor record the technician was picked from (null = typed by
       hand). The name and phone still travel as text. */
   vendor_id?: string | null;
