@@ -113,6 +113,7 @@ import { Icon } from '../components/Icon';
 import { IncomingTabs } from '../components/IncomingTabs';
 import { UnassignedSection } from '../components/UnassignedSection';
 import { AddWorkOrderButton } from '../components/wo/list/AddWorkOrderButton';
+import { ImportFromClickUpButton } from '../components/wo/list/ImportFromClickUpButton';
 import { EmergencyBadge } from '../components/EmergencyBadge';
 import { EscalatedBadge } from '../components/EscalatedBadge';
 import { compareInboxRows } from '../lib/inboxOrder';
@@ -1012,6 +1013,7 @@ export function ApprovalsPage({ mode = 'inbox' }: { mode?: ApprovalsMode } = {})
         {intake && (
           <div className="intake-head-actions">
             <AddWorkOrderButton />
+            <ImportFromClickUpButton />
           </div>
         )}
       </div>
