@@ -86,8 +86,8 @@ describe('the lifecycle model', () => {
   });
   it('marks exactly the gated statuses', () => {
     const gated = LIFECYCLE.nodes.filter((n) => n.gate).map((n) => n.status).sort();
-    // UAT Wave C (#2): the three billing statuses ask the Done gate too.
-    expect(gated).toEqual(['Done / Incurred', 'Invoiced', 'Invoiced Not Paid', 'Please Order Parts', 'Quote Ready', 'Ready to Invoice', 'Waiting for Parts']);
+    // 2026-12-03: billing is entered from Ops Completed.
+    expect(gated).toEqual(['Done', 'Invoiced', 'Invoiced Not Paid', 'Ops Completed', 'Please Order Parts', 'Quote Ready', 'Ready to Invoice', 'Waiting for Parts']);
     for (const n of LIFECYCLE.nodes) expect(n.gate ?? null, n.status).toBe(statusGateFor(n.status));
   });
 });

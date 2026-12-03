@@ -3298,3 +3298,23 @@ button.photo-img.is-pdf:focus-visible { outline: 2px solid var(--accent); outlin
 /* 2026-12-02 · the tech-buys box sits on the line of its label. */
 .parts-tick { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
 .parts-tick input { margin: 0; }
+
+/* 2026-12-03 · what a work order in Done still needs to be Ops Completed. */
+.ops-pending {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin-top: 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--danger-border);
+  border-radius: 8px;
+  background: var(--danger-bg);
+  color: var(--ink);
+  font-size: 12.5px;
+}
+.ops-pending-k { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; color: var(--danger); }
+.ops-pending-steps { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin: 0; padding: 0; list-style: none; }
+.ops-pending-steps a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.ops-pending.is-ready { border-color: var(--border); background: var(--chip); }
+.ops-pending.is-ready .ic { color: var(--accent); }

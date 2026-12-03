@@ -78,7 +78,7 @@ describe('cells', () => {
 });
 
 describe('statuses', () => {
-  const ours = ['Open', 'Assessment Sched', 'On Site (Assessment)', 'On Site (Job)', 'Waiting for Approval', 'Approved', 'Done / Incurred'];
+  const ours = ['Open', 'Assessment Sched', 'On Site (Assessment)', 'On Site (Job)', 'Waiting for Approval', 'Approved', 'Done'];
   it('reads ClickUp spellings', () => {
     expect(resolveImportStatus('assessment ongoing', ours)).toBe('On Site (Assessment)');
     expect(resolveImportStatus('job ongoing', ours)).toBe('On Site (Job)');

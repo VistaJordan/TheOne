@@ -44,6 +44,7 @@
 import {
   CLICKUP_NATIVE_TARGETS,
   INTEGRATIONS_PERM_KEY,
+  isOpsCompletedStatus,
   type ClickUpFieldDef,
   type ClickUpMapRow,
   type ClickUpOverview,
@@ -88,6 +89,8 @@ import {
   toCuFieldValue,
   CLICKUP_NEVER_CLEARED_SOURCES,
   backgroundSources,
+  CLICKUP_GREY_FLAG,
+  flagMove,
   toCuStatus,
   userIds,
   WRITABLE_CU_TYPES,
@@ -977,6 +980,30 @@ async function quietSources(taskId: string, since: Date | string): Promise<Set<s
 const valueRefused = (e: unknown): e is ClickUpError =>
   e instanceof ClickUpError && e.status >= 400 && e.status < 500 && ![401, 403, 404, 429].includes(e.status);
 
+/** In `clickup_link.pushed`: OBI turned this task's flag grey. */
+const FLAG_KEY = '__flag';
+
+/** 2026-12-03 (Elise) · Ops Completed turns the ClickUp flag grey; going back
+    to work takes it off again, unless somebody has set another flag since. The
+    OBI priority field itself is still never sent (rule 1). */
+async function followFlag(cuTaskId: string, statusName: string, pushed: Record<string, unknown>): Promise<void> {
+  const move = flagMove(statusName, pushed[FLAG_KEY] === 'grey');
+  if (!move) return;
+  try {
+    if (move === 'grey') {
+      await updateTask(cuTaskId, { priority: CLICKUP_GREY_FLAG });
+      pushed[FLAG_KEY] = 'grey';
+      return;
+    }
+    const now = await getTask<{ priority?: { id?: string | number } | null }>(cuTaskId);
+    if (Number(now.priority?.id) === CLICKUP_GREY_FLAG) await updateTask(cuTaskId, { priority: null });
+    delete pushed[FLAG_KEY];
+  } catch (e) {
+    if (e instanceof ClickUpError && e.status === 404) throw new TaskGone();
+    throw e;
+  }
+}
+
 async function pushOne(
   link: LinkRow,
   t: TaskRow,
@@ -1179,6 +1206,7 @@ async function pushOne(
       fail(w, `${w.field!.name}: ${(e as Error).message}`);
     }
   }
+  await followFlag(id, t.status_name, pushed);
   pushed.__errors = errors;
   return { errors: [...Object.values(errors).map((x) => x.msg), ...warnings], pushed, id, url, assignLater };
 }
@@ -1225,6 +1253,7 @@ export async function baselineWorkOrders(which: 'all' | 'unlinked'): Promise<num
     const batch = rows.rows.map((t) => {
       const pushed: Record<string, unknown> = {};
       for (const w of wants(t, map, cfg, people.idByName)) if (w.value !== undefined) pushed[w.key] = wantSig(w);
+      if (isOpsCompletedStatus(t.status_name)) pushed[FLAG_KEY] = 'grey';
       return { task_id: t.id, pushed };
     });
     await query(

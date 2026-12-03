@@ -37,7 +37,7 @@ describe('the four ways to check out', () => {
   });
 
   it('moves the work order to the status each one names', () => {
-    expect(checkOutStatusName('completed')).toBe('Done / Incurred');
+    expect(checkOutStatusName('completed')).toBe('Done');
     expect(checkOutStatusName('quote')).toBe('Waiting for Quote');
     expect(checkOutStatusName('return')).toBe('Return Trip Needed');
     expect(checkOutStatusName('parts')).toBe('Waiting for Parts');

@@ -1,7 +1,7 @@
 // Rules 11.2.1 / 11.2.2 — the "Quoting & Parts" gate (pausing the job) —
-// and rules 11.3.1–11.3.3 — the "Job is Done" gate (completion).
+// and rules 11.3.1–11.3.4 — completion, split in two on 2026-12-03 (Elise).
 //
-// Three statuses cannot be entered empty-handed:
+// Statuses that cannot be entered empty-handed:
 //   11.2.1  Quote Ready needs the work order's quote to carry data, and —
 //           since 2026-10-22 (Elise) — the quote SUBMITTED for approval (it
 //           has left draft) and at least one APPROVED picture on the work
@@ -10,13 +10,15 @@
 //           still owed.)
 //   11.2.2  Waiting for Parts and Please Order Parts need the Parts Required
 //           list, so the person is asked to type the parts before the move.
-//   11.3.x  Done / Incurred needs a visit that checked in AND out (11.3.1),
-//           the final vendor cost (11.3.2, the Cost field, hand-typed in V1)
-//           a quote with data (11.3.3 — the same test as 11.2.1) and proof
-//           (11.3.4, 0061): an APPROVED after photo, or — when the Bill For
-//           Incurred box is ticked — an approved before photo and an approved
-//           sign-off instead. The tech rating (11.3.5) waits for the rating
-//           flow, which does not exist.
+//   11.3.1  Done ("Done / Incurred" until 0194) needs a visit that checked in
+//           AND out, nothing else.
+//   11.3.x  Ops Completed (0194), after Done, needs everything else too: the
+//           quote corrected by a manager, an APPROVED after photo and an
+//           approved sign-off (Bill For Incurred: before photo and sign-off).
+//           Payments are not asked about, as before.
+//   billing Ready to Invoice, Invoiced Not Paid and Invoiced are entered from
+//           Ops Completed (or each other). Work orders already in Done when
+//           0194 ran (`task.done_before_ops`) go there from Done, as before.
 //
 // The check itself needs the database (apps/api/src/services/statusGates.ts,
 // which every status-change path calls: the single move, the bulk move, a
@@ -56,14 +58,30 @@ export function partsGateMet(targetStatusName: string | null | undefined, partsV
   return partsRequiredFilled(partsValue) || (techBuysTicked(techBuys) && lowerIn(TECH_BUYS_OK_STATUS_NAMES, targetStatusName));
 }
 
-/** Rules 11.3.1–11.3.3's target. */
-export const DONE_STATUS_NAME = 'Done / Incurred';
+/** Rule 11.3.1's target: the technician has left. */
+export const DONE_STATUS_NAME = 'Done';
+/** What Done was called until 0194; audit rows from before still say it. */
+export const LEGACY_DONE_STATUS_NAME = 'Done / Incurred';
+/** 0194 · the dispatcher has filled everything; billing starts here. */
+export const OPS_COMPLETED_STATUS_NAME = 'Ops Completed';
+
+/** A status name out of the history, as the status is called today. */
+export function statusNameToday(name: string): string {
+  return name.trim().toLowerCase() === LEGACY_DONE_STATUS_NAME.toLowerCase() ? DONE_STATUS_NAME : name;
+}
+
+export function isDoneStatus(name: string | null | undefined): boolean {
+  return (name ?? '').trim().toLowerCase() === DONE_STATUS_NAME.toLowerCase();
+}
+export function isOpsCompletedStatus(name: string | null | undefined): boolean {
+  return (name ?? '').trim().toLowerCase() === OPS_COMPLETED_STATUS_NAME.toLowerCase();
+}
 
 /** Bag key of rule 11.3.2's Final_Vendor_Cost: the work order's Cost — the
     same field rules 1.5.1 / 1.5.2 hold against the NTE. */
 export const FINAL_COST_KEY = '34. Cost';
 
-export type StatusGate = 'quote' | 'parts' | 'done';
+export type StatusGate = 'quote' | 'parts' | 'done' | 'ops' | 'billing';
 
 /** The Quote Ready gate's checks (11.2.1, widened 2026-10-22), in order:
     the quote carries data, it was submitted (left draft), an approved
@@ -71,25 +89,30 @@ export type StatusGate = 'quote' | 'parts' | 'done';
 export type QuoteGateCheck = 'quote' | 'quote_submitted' | 'photo';
 export const QUOTE_GATE_CHECKS: readonly QuoteGateCheck[] = ['quote', 'quote_submitted', 'photo'];
 
-/** The Done gate's checks, in the rule's order. 'cost' stays in the type
-    but is not asked: the Cost requirement was lifted "for now" (Jack /
-    Elise, 2026-11-16) — Cost is written only by Pay, so asking for it made
-    Done wait on a paid payment. */
-export type DoneGateCheck = 'visit' | 'cost' | 'quote' | 'after_photo' | 'bfi_proof';
-/** What a standard completion needs; a BFI job swaps the last for 'bfi_proof'. */
-export const DONE_GATE_CHECKS: readonly DoneGateCheck[] = ['visit', 'quote', 'after_photo'];
+/** The Done gate's one check. */
+export type DoneGateCheck = 'visit';
+export const DONE_GATE_CHECKS: readonly DoneGateCheck[] = ['visit'];
+
+/** The Ops Completed gate's checks, in the order they are listed. A BFI job
+    has 'bfi_proof' in place of 'after_photo' and 'signoff'. */
+export type OpsGateCheck = DoneGateCheck | 'quote' | 'quote_submitted' | 'quote_corrected' | 'after_photo' | 'signoff' | 'bfi_proof';
+export const OPS_GATE_CHECKS: readonly OpsGateCheck[] = ['visit', 'quote_corrected', 'after_photo', 'signoff'];
 
 /** Any check a gate can report missing (`details.missing` on the 409). */
-export type GateCheck = DoneGateCheck | QuoteGateCheck;
+export type GateCheck = OpsGateCheck | QuoteGateCheck | 'ops_completed';
+
+/** GET /work-orders/:id/ops-pending — what stands between a work order and
+    Ops Completed. */
+export interface OpsPending {
+  missing: OpsGateCheck[];
+  /** In Done since before 0194: billed from Done, under the old rules. */
+  done_before_ops: boolean;
+}
 
 /** `details.code` on the 409 a refused move returns; `details.gate` says which. */
 export const STATUS_GATE_ERROR_CODE = 'STATUS_GATE';
 
-/** UAT round 1, Wave C (#2): the billing statuses past Done. Each is
-    entered only with the Done gate satisfied — unless the work order already
-    sits in Done or later (it passed the gate on the way in, or was loaded
-    there before the gate existed; M3 keeps the Cost from being cleared
-    while it stays). */
+/** The billing statuses: entered from Ops Completed or from each other. */
 export const INVOICING_GATED_STATUS_NAMES: readonly string[] = ['Ready to Invoice', 'Invoiced Not Paid', 'Invoiced'];
 
 /** The statuses of the Done and Invoiced phases (PHASE_BY_STATUS_NAME):
@@ -98,7 +121,8 @@ export const INVOICING_GATED_STATUS_NAMES: readonly string[] = ['Ready to Invoic
     together. */
 export const DONE_OR_LATER_STATUS_NAMES: readonly string[] = [
   'Ready to Invoice',
-  'Done / Incurred',
+  'Done',
+  'Ops Completed',
   'Invoiced Not Paid',
   'Invoiced',
 ];
@@ -114,11 +138,16 @@ export function isDoneOrLaterStatus(statusName: string | null | undefined): bool
   return lowerIn(DONE_OR_LATER_STATUS_NAMES, statusName);
 }
 
+/** Ops Completed or a billing status: everything has been filled. */
+export function isOpsOrLaterStatus(statusName: string | null | undefined): boolean {
+  return isDoneOrLaterStatus(statusName) && !isDoneStatus(statusName);
+}
+
 /** Which gate, if any, stands in front of a status. Names compare
     case-insensitively so a re-capitalised status keeps its rule.
-    `currentStatusName` (when the caller knows it) exempts a move between
-    the billing statuses from inside Done or later (#2); without it the
-    billing statuses are always gated. */
+    `currentStatusName` (when the caller knows it) opens the billing statuses
+    to a work order in Ops Completed or already in one of them; the work orders
+    0194 left in Done are the caller's to exempt (`done_before_ops`). */
 export function statusGateFor(
   targetStatusName: string | null | undefined,
   currentStatusName?: string | null,
@@ -127,9 +156,10 @@ export function statusGateFor(
   const n = targetStatusName.trim().toLowerCase();
   if (n === QUOTE_READY_STATUS_NAME.toLowerCase()) return 'quote';
   if (PARTS_GATED_STATUS_NAMES.some((s) => s.toLowerCase() === n)) return 'parts';
-  if (n === DONE_STATUS_NAME.toLowerCase()) return 'done';
+  if (isDoneStatus(n)) return 'done';
+  if (isOpsCompletedStatus(n)) return lowerIn(INVOICING_GATED_STATUS_NAMES, currentStatusName) ? null : 'ops';
   if (lowerIn(INVOICING_GATED_STATUS_NAMES, n)) {
-    return isDoneOrLaterStatus(currentStatusName) ? null : 'done';
+    return isOpsOrLaterStatus(currentStatusName) ? null : 'billing';
   }
   return null;
 }
@@ -137,8 +167,8 @@ export function statusGateFor(
 // ── M3 · a gated status holds its field ──────────────────────────────────────
 // The gates above are checked on ENTRY. While the work order stays in the
 // gated status, emptying what the gate asked for would leave it somewhere it
-// could not have entered: Parts Required while it waits for parts, the Cost
-// while it is done or billed, the quote while it is Quote Ready or done.
+// could not have entered: Parts Required while it waits for parts, the Cost,
+// and the quote from Ops Completed on, the quote in Quote Ready.
 
 /** The gate that holds `jsonKey` while the work order sits in
     `currentStatusName`, when `nextValue` would empty it; null = the write is
@@ -157,8 +187,8 @@ export function gateHoldingField(
   if (jsonKey === TECH_BUYS_PARTS_KEY && lowerIn(PARTS_GATED_STATUS_NAMES, currentStatusName)) {
     return partsGateMet(currentStatusName, bagAfter?.[PARTS_REQUIRED_KEY], nextValue) ? null : 'parts';
   }
-  if (jsonKey === FINAL_COST_KEY && isDoneOrLaterStatus(currentStatusName)) {
-    return costFilled(nextValue) ? null : 'done';
+  if (jsonKey === FINAL_COST_KEY && isOpsOrLaterStatus(currentStatusName)) {
+    return costFilled(nextValue) ? null : 'ops';
   }
   return null;
 }
@@ -166,7 +196,7 @@ export function gateHoldingField(
 /** Does this status require the quote to keep its data (11.2.1 / 11.3.3)? */
 export function statusHoldsQuote(currentStatusName: string | null | undefined): boolean {
   if (!currentStatusName) return false;
-  return currentStatusName.trim().toLowerCase() === QUOTE_READY_STATUS_NAME.toLowerCase() || isDoneOrLaterStatus(currentStatusName);
+  return currentStatusName.trim().toLowerCase() === QUOTE_READY_STATUS_NAME.toLowerCase() || isOpsOrLaterStatus(currentStatusName);
 }
 
 /** The sentence for a refused clear (409 STATUS_GATE, `details.held: true`). */
@@ -184,26 +214,24 @@ export function costFilled(value: unknown): boolean {
   return s !== '' && Number.isFinite(Number(s));
 }
 
-/** Which of the Done gate's checks fail, given what the caller knows:
-    `visitComplete` = some visit has both stamps (11.3.1), `costValue` = the
-    Cost bag value (11.3.2), `quoteFilled` = quoteSectionsHaveData (11.3.3).
-    `proof` = rule 11.3.4's inputs, the BFI checkbox and the kinds of the
-    APPROVED files (omitted = not known here, never reported missing).
-    Empty = the move may go ahead. */
-export function doneGateMissing(state: {
+/** Which of the Ops Completed gate's checks fail, given what the caller knows:
+    `visitComplete` = some visit has both stamps, `quoteFilled` =
+    quoteSectionsHaveData, `quoteSubmitted` = the quote left draft,
+    `quoteCorrected` = a manager has been through it, `proof` = the BFI
+    checkbox and the kinds of the APPROVED files. Empty = the move may go ahead. */
+export function opsGateMissing(state: {
   visitComplete: boolean;
-  costValue: unknown;
   quoteFilled: boolean;
-  proof?: { bfi: unknown; approvedKinds: readonly string[] } | null;
-}): DoneGateCheck[] {
-  const missing: DoneGateCheck[] = [];
+  quoteSubmitted: boolean;
+  quoteCorrected: boolean;
+  proof: { bfi: unknown; approvedKinds: readonly string[] };
+}): OpsGateCheck[] {
+  const missing: OpsGateCheck[] = [];
   if (!state.visitComplete) missing.push('visit');
-  // Cost is not asked for now (2026-11-16); `costValue` is still accepted.
   if (!state.quoteFilled) missing.push('quote');
-  if (state.proof) {
-    const absent = completionProofMissing(state.proof.bfi, state.proof.approvedKinds);
-    if (absent) missing.push(absent);
-  }
+  else if (!state.quoteSubmitted) missing.push('quote_submitted');
+  else if (!state.quoteCorrected) missing.push('quote_corrected');
+  missing.push(...completionProofMissing(state.proof.bfi, state.proof.approvedKinds));
   return missing;
 }
 
@@ -213,6 +241,13 @@ export function doneGateMissing(state: {
     an edit (Wave A #8) or a rejection counts as not submitted again. */
 export function quoteSubmitted(status: string | null | undefined): boolean {
   return typeof status === 'string' && status.trim() !== '' && status.trim().toLowerCase() !== 'draft';
+}
+
+/** Corrected, for Ops Completed (Elise, 2026-12-03): a manager has been through
+    the quote, so it is approved, sent or decided by the client. One still
+    waiting for correction or for approval is not. */
+export function quoteCorrected(status: string | null | undefined): boolean {
+  return ['approved', 'sent', 'client_approved', 'client_declined'].includes((status ?? '').trim().toLowerCase());
 }
 
 /** Which of the Quote Ready gate's checks fail (11.2.1 as widened on
@@ -261,23 +296,32 @@ export function quoteSectionsHaveData(
 /** Short on purpose (Jack, 2026-11-16): "Must CICO", "Must add 1 after pic". */
 const CHECK_TEXT: Record<GateCheck, string> = {
   visit: 'Must CICO',
-  cost: 'Must have the final cost',
   quote: 'Must have a quote',
   quote_submitted: 'Must submit the quote',
+  quote_corrected: 'Must have the quote corrected by a manager',
   photo: 'Must add 1 approved pic',
   after_photo: 'Must add 1 approved after pic',
+  signoff: 'Must add the approved sign-off',
   bfi_proof: 'Must add 1 approved before pic and the sign-off',
+  ops_completed: 'Must be Ops Completed first',
 };
 
 const CHECK_TAG: Record<GateCheck, string> = {
   visit: 'Needs check-out',
-  cost: 'Needs cost',
   quote: 'Needs quote',
   quote_submitted: 'Needs quote submitted',
+  quote_corrected: 'Needs quote corrected',
   photo: 'Needs photo',
   after_photo: 'Needs after photo',
+  signoff: 'Needs sign-off',
   bfi_proof: 'Needs sign-off',
+  ops_completed: 'Needs Ops Completed',
 };
+
+/** One step as the person reads it ("Must CICO"). */
+export function gateStepText(check: GateCheck): string {
+  return CHECK_TEXT[check];
+}
 
 /** "Missing steps" (Elise / Jack, 2026-11-16): a refusal reads "Missing
     steps:" (or "Missing step:") and then one "- " line per step, which the
@@ -289,8 +333,15 @@ export function missingStepsText(steps: readonly string[]): string {
   return `${clean.length === 1 ? 'Missing step' : 'Missing steps'}:\n${clean.map((s) => `- ${cap(s)}`).join('\n')}`;
 }
 
-/** The sentence the person sees when a move is refused. For the Done and
-    Quote Ready gates, `missing` narrows it to what is actually absent (every
+const GATE_CHECKS: Record<Exclude<StatusGate, 'parts'>, readonly GateCheck[]> = {
+  quote: QUOTE_GATE_CHECKS,
+  done: DONE_GATE_CHECKS,
+  ops: OPS_GATE_CHECKS,
+  billing: ['ops_completed'],
+};
+
+/** The sentence the person sees when a move is refused. For every gate but
+    the parts one, `missing` narrows it to what is actually absent (every
     check when unknown). */
 export function describeStatusGate(
   gate: StatusGate,
@@ -305,7 +356,7 @@ export function describeStatusGate(
         : 'Fill the parts request on the Parts tab',
     ]);
   }
-  const all: readonly GateCheck[] = gate === 'quote' ? QUOTE_GATE_CHECKS : DONE_GATE_CHECKS;
+  const all = GATE_CHECKS[gate];
   const checks = missing && missing.length > 0 ? missing : all;
   return missingStepsText(checks.map((c) => CHECK_TEXT[c]));
 }

@@ -67,8 +67,8 @@ describe('From client on the Drive tab', () => {
   });
 
   it('is not proof of work', () => {
-    expect(completionProofMissing(false, ['client'])).toBe('after_photo');
-    expect(completionProofMissing(true, ['before', 'client'])).toBe('bfi_proof');
+    expect(completionProofMissing(false, ['client'])).toEqual(['after_photo', 'signoff']);
+    expect(completionProofMissing(true, ['before', 'client'])).toEqual(['bfi_proof']);
   });
 
   it('the database, the route and the Drive column all know it', () => {

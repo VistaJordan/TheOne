@@ -106,7 +106,7 @@ export function isPlayableVideoType(contentType: string | null | undefined): boo
 export type AttachmentReviewStatus = 'pending' | 'approved' | 'declined';
 
 /** `client` (0106, Elise 2026-10-28) = what the client shared with us; it is
-    not proof of work, so the Done gate never reads it. */
+    not proof of work, so Ops Completed never reads it. */
 export type AttachmentKind = 'before' | 'after' | 'signoff' | 'client' | 'other';
 
 export const ATTACHMENT_KINDS: readonly AttachmentKind[] = ['before', 'after', 'signoff', 'client', 'other'];
@@ -188,17 +188,21 @@ export function checkboxOn(value: unknown): boolean {
   return value === true || value === 'true' || value === 1;
 }
 
-/** Rule 11.3.4, which proof is absent. `approvedKinds` = the kinds of the
-    work order's APPROVED files. Standard completion needs an after photo; a
-    BFI job needs a before photo and a sign-off instead. */
+/** Rule 11.3.4, which proof Ops Completed finds absent. `approvedKinds` = the
+    kinds of the work order's APPROVED files. A standard job needs an after
+    photo and a sign-off (Elise, 2026-12-03); a BFI job a before photo and a
+    sign-off. */
 export function completionProofMissing(
   bfi: unknown,
   approvedKinds: readonly string[],
-): 'after_photo' | 'bfi_proof' | null {
+): ('after_photo' | 'signoff' | 'bfi_proof')[] {
   if (checkboxOn(bfi)) {
-    return approvedKinds.includes('before') && approvedKinds.includes('signoff') ? null : 'bfi_proof';
+    return approvedKinds.includes('before') && approvedKinds.includes('signoff') ? [] : ['bfi_proof'];
   }
-  return approvedKinds.includes('after') ? null : 'after_photo';
+  const missing: ('after_photo' | 'signoff')[] = [];
+  if (!approvedKinds.includes('after')) missing.push('after_photo');
+  if (!approvedKinds.includes('signoff')) missing.push('signoff');
+  return missing;
 }
 
 /** One file on a work order. */

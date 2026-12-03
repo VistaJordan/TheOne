@@ -98,7 +98,7 @@ export function describeOnSiteMoveProblem(problem: 'check_in' | 'check_out' | nu
 // ── Check-in / check-out requests and the check-out outcomes (Elise, 2026-11-18)
 //
 // A check-out says how the visit ended, and that decides where the work order
-// goes: Completed → Done / Incurred, Quote → Waiting for Quote, Return →
+// goes: Completed → Done, Quote → Waiting for Quote, Return →
 // Return Trip Needed, Parts → Waiting for Parts. Someone who must REQUEST
 // status changes (work_orders/status create without edit) requests the
 // check-in and the check-out too: the visit stays as it was, a status_change
@@ -127,7 +127,7 @@ export const CHECK_OUT_OUTCOME_SHORT: Record<CheckOutOutcome, string> = {
 };
 
 export const CHECK_OUT_STATUS_NAME: Record<CheckOutOutcome, string> = {
-  completed: 'Done / Incurred',
+  completed: 'Done',
   quote: 'Waiting for Quote',
   return: 'Return Trip Needed',
   parts: 'Waiting for Parts',

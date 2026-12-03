@@ -621,7 +621,7 @@ async function moveOnSite(taskId: string, visitType: string, actor: ActingPrinci
 }
 
 /** 2026-11-18 (Elise) · a check-out moves the work order by how the visit
-    ended (CHECK_OUT_STATUS_NAME): Done / Incurred, Waiting for Quote, Return
+    ended (CHECK_OUT_STATUS_NAME): Done, Waiting for Quote, Return
     Trip Needed, Waiting for Parts. Same terms as the check-in's move. */
 async function moveAfterCheckOut(taskId: string, outcome: CheckOutOutcome | null, actor: ActingPrincipal): Promise<VisitStatusMove | null> {
   return moveForVisit(taskId, checkOutStatusName(outcome), actor);

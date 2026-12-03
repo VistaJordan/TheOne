@@ -29,8 +29,8 @@ describe('what counts as cancelled', () => {
     expect(isCancelStatusName('Open')).toBe(false);
     expect(isCancelStatusName(null)).toBe(false);
   });
-  it('Done / Incurred is reopenable too (2026-11-17), other statuses are not', () => {
-    expect(isReopenableStatusName('Done / Incurred')).toBe(true);
+  it('Done is reopenable too (2026-11-17), other statuses are not', () => {
+    expect(isReopenableStatusName('Done')).toBe(true);
     expect(isReopenableStatusName('Cancelled / Postponed')).toBe(true);
     expect(isReopenableStatusName('Ready to Invoice')).toBe(false);
     expect(isReopenableStatusName('Open')).toBe(false);

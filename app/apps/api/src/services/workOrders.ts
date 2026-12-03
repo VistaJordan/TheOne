@@ -27,6 +27,9 @@ import {
   describeEcotrakRefusal,
   isComputedWoColumn,
   allowedWoActions,
+  isDoneStatus,
+  isOpsCompletedStatus,
+  statusNameToday,
   orderByMargin,
 } from '@theone/shared';
 import { ApiError } from '../errors.js';
@@ -61,7 +64,7 @@ import {
  * a future status can be seeded without breaking this endpoint.
  */
 function phaseFor(statusName: string): Phase | null {
-  return PHASE_BY_STATUS_NAME[statusName] ?? null;
+  return PHASE_BY_STATUS_NAME[statusNameToday(statusName)] ?? null;
 }
 
 /** UAT T4 · the most rows a Margin % sort prices with the record's figure;
@@ -118,6 +121,7 @@ interface WoRow {
   priority: string | null;
   emergency: boolean | null;
   escalated: boolean | null;
+  done_before_ops: boolean | null;
   date_received: string | null;
   home_list: string | null;
   status_id: string;
@@ -152,6 +156,7 @@ function mapListItem(r: WoRow, customByAlias: Map<string, string>): WorkOrderLis
     priority: (r.priority as WorkOrderListItem['priority']) ?? null,
     emergency: Boolean(r.emergency),
     escalated: Boolean(r.escalated),
+    done_before_ops: Boolean(r.done_before_ops),
     date_received: r.date_received,
     home_list: r.home_list,
     status: { id: r.status_id, name: r.status_name, group: r.status_group, color: r.status_color },
@@ -168,6 +173,7 @@ const WO_SELECT = `
   t.billing_entity, t.nte::float8 AS nte, t.priority,
   COALESCE(t.fields->'Emergency' = 'true'::jsonb, false) AS emergency,
   COALESCE(t.fields->'Escalated' = 'true'::jsonb, false) AS escalated,
+  t.done_before_ops,
   t.date_received::text AS date_received,
   hl.name AS home_list,
   s.id AS status_id, s.name AS status_name, s.status_group AS status_group, s.color AS status_color,
@@ -769,7 +775,7 @@ export async function changeStatus(
     // Parts / Please Order Parts need the Parts Required list. A 409 here
     // covers the single move, an approved request and an automation's status
     // action alike (the engine records the refusal as an errored run).
-    // #2 (Wave C): the billing statuses ask the Done gate too, unless the
+    // #2 (Wave C): the billing statuses open from Ops Completed, so the
     // work order is already done or later — hence the current status.
     await assertStatusGate(tx, task_id, newStatusName, undefined, currentStatusName);
 
@@ -847,8 +853,9 @@ export async function changeStatus(
   // automatically on completion" proposes the invoice or the vendor bill for
   // a person to confirm. After the commit, and it never throws.
   if (fired !== null) {
-    const f: { toGroup: string; fromGroup: string | null; taskId: string } = fired;
-    if (f.toGroup === 'done' && f.fromGroup !== 'done') {
+    const f: { toGroup: string; fromGroup: string | null; taskId: string; toName: string } = fired;
+    // 2026-12-03: finished means Ops Completed; Done still has things to fill.
+    if (isOpsCompletedStatus(f.toName) || (f.toGroup === 'done' && f.fromGroup !== 'done' && !isDoneStatus(f.toName))) {
       await proposeBillingOnCompletion(f.taskId, actorId);
     }
   }

@@ -31,7 +31,7 @@ import { assertMoneyNotLocked } from './moneySync.js';
 import { clickUpClientAlias } from '../lib/clickupValues.js';
 import { assertNteNotSynced } from './nteSync.js';
 import { MIRROR_BY_JSON_KEY } from './woMirrors.js';
-import { assertGateHoldsFields, doneGateMissingFor, quoteGateMissingFor } from './statusGates.js';
+import { assertGateHoldsFields, completionGateMissing, quoteGateMissingFor } from './statusGates.js';
 import {
   PARTS_REQUIRED_KEY,
   STATUS_GATE_ERROR_CODE,
@@ -39,7 +39,7 @@ import {
   partsGateMet,
   TECH_BUYS_PARTS_KEY,
   statusGateFor,
-  type DoneGateCheck,
+  type GateCheck,
   type WorkOrderListItem,
   isComputedWoColumn,
   permAllows,
@@ -262,18 +262,18 @@ export async function bulkUpdate(
       const partsPatch = customPatch.find((c) => c.key === PARTS_REQUIRED_KEY);
       // 11.2.1 (widened 2026-10-22): data, submitted, an approved picture — per row.
       const quoteMissing = gate === 'quote' ? await quoteGateMissingFor({ query }, gated.map((x) => x.r.id)) : null;
-      // Rules 11.3.1–11.3.3: the Done gate reads visits, cost and quote per row.
-      const doneMissing = new Map<string, DoneGateCheck[]>();
-      if (gate === 'done') {
-        for (const { r } of gated) doneMissing.set(r.id, await doneGateMissingFor({ query }, r.id));
+      // The completion gates read visits, quote and files per row.
+      const completion = new Map<string, GateCheck[]>();
+      if (gate === 'done' || gate === 'ops' || gate === 'billing') {
+        for (const { r } of gated) completion.set(r.id, await completionGateMissing({ query }, r.id, gate, r.status_name));
       }
       const blocked = gated
         .map((x) => x.r)
         .filter((r) =>
           gate === 'quote'
             ? (quoteMissing?.get(r.id)?.length ?? 1) > 0
-            : gate === 'done'
-              ? (doneMissing.get(r.id)?.length ?? 0) > 0
+            : gate !== 'parts'
+              ? (completion.get(r.id)?.length ?? 0) > 0
               : !partsGateMet(
                   target.name,
                   partsPatch ? partsPatch.value : r.fields?.[PARTS_REQUIRED_KEY],
@@ -287,7 +287,8 @@ export async function bulkUpdate(
             ? `${names[0]} is missing it.`
             : `${names.length} of the selected work orders are missing it (${names.slice(0, 5).join(', ')}${names.length > 5 ? ', …' : ''}).`;
         // The missing steps may be a "- " list (missingStepsText): who goes on its own line.
-        throw new ApiError('CONFLICT', `${describeStatusGate(gate, target.name)}\n${who}`, {
+        const missing = names.length === 1 ? (quoteMissing?.get(blocked[0].id) ?? completion.get(blocked[0].id)) : undefined;
+        throw new ApiError('CONFLICT', `${describeStatusGate(gate, target.name, missing)}\n${who}`, {
           code: STATUS_GATE_ERROR_CODE,
           gate,
           status: target.name,

@@ -62,7 +62,7 @@ describe('the pre-0083 Total Invoiced stamp helpers (no longer called on a statu
     expect(isInvoicedStatusName('invoiced not paid')).toBe(true);
     expect(isInvoicedStatusName(' Invoiced ')).toBe(true);
     expect(isInvoicedStatusName('Ready to Invoice')).toBe(false);
-    expect(isInvoicedStatusName('Done / Incurred')).toBe(false);
+    expect(isInvoicedStatusName('Done')).toBe(false);
     expect(isInvoicedStatusName(null)).toBe(false);
   });
 

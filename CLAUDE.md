@@ -5086,6 +5086,21 @@ file never calls ClickUp. Outcomes on the panel: `status_updated`,
 `status_same`, `work_order_created`, `reopen_skipped` (with the reason). The
 ClickUp automation entry point does not carry a status history and is unchanged.
 
+**Done and Ops Completed** (migration 0194, Elise 2026-12-03; `statusGates.ts` in shared
+and the API, `components/wo/OpsPendingLine.tsx`, `tests/done-gate.test.ts`). Replaces the
+Done gate described above: Done / Incurred is now **Done** and asks only for a check-out.
+**Ops Completed** (new, after Done) asks the rest: quote CORRECTED by a manager (`quoteCorrected`:
+approved, sent or decided; not pending correction / approval), approved after photo AND
+approved sign-off (Bill For Incurred: before photo + sign-off). Payments are not asked. Billing statuses are reached from
+Ops Completed only. A dispatcher moves Done to Ops Completed without asking. While Done, the
+header shows "Pending…" with what is missing (`GET /work-orders/:id/ops-pending`). Jobs in
+Done / Incurred when 0194 ran carry `task.done_before_ops` and may be billed straight from
+Done (a trigger clears it on any status change). Quoting stays open in Done and closes at Ops
+Completed. **ClickUp:** both are `done/incurred`; entering Ops Completed turns the task's flag
+grey (priority 4) and moving back out takes the grey off (`followFlag` / `flagMove`): the ONE
+exception to "the flag is never sent". Nothing is sent to the portals. 0194 rewrote the saved
+filters naming the old status; seed.ts in step.
+
 ## Verify
 
 **Updates of 2026-12-03** (Elise, no migration; `tests/updates-2026-12-03.test.ts`).

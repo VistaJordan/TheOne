@@ -92,7 +92,7 @@ const STATUS_ALIAS: Record<string, string> = {
   'approved': 'Approved',
   '!! approved': 'Approved',
   '!! ready to invoice': 'Ready to Invoice',
-  'done/incurred': 'Done / Incurred',
+  'done/incurred': 'Done',
   '<< invoiced not paid >>': 'Invoiced Not Paid',
   'invoiced': 'Invoiced',
   '!! canceled/postponed': 'Cancelled / Postponed',
@@ -377,7 +377,7 @@ const CURATED_FIELDS: CuratedField[] = [
   // Rules 7.3.1–7.3.3 (0038): the Escalated flag — amber across every view,
   // pinned to the top of the inbox. KEEP IN STEP with migration 0038.
   { key: 'Escalated',                label: 'Escalated',            type: 'checkbox' },
-  // Rule 11.3.4 (0061): the BFI checkbox — Done / Incurred asks for a before
+  // Rule 11.3.4 (0061): the BFI checkbox — Ops Completed asks for a before
   // photo and a sign-off instead of an after photo. KEEP IN STEP with 0061.
   { key: 'Bill For Incurred',        label: 'Bill For Incurred',    type: 'checkbox' },
   { key: '12. Bad quote',            label: 'Bad Quote',            type: 'checkbox' },
@@ -916,6 +916,8 @@ async function main() {
   // then the job's; PM Sched after On Site (Job). KEEP IN STEP with 0152.
   const STATUS_POSITION: Record<string, number> = {
     'Assessment Sched': 2, 'On Site (Assessment)': 3, 'Job Sched': 4, 'On Site (Job)': 5, 'PM Sched': 6,
+    // 0194 — KEEP IN STEP.
+    'Done': 15, 'Ready to Invoice': 17, 'Invoiced Not Paid': 19, 'Cancelled / Postponed': 20,
   };
   const statusIdByName = new Map<string, string>();
   const statusGroupById = new Map<string, StatusGroup>();
@@ -932,14 +934,23 @@ async function main() {
     statusIdByName.set(s.name, id);
     statusGroupById.set(id, group);
   }
-  // Archive terminal status "Invoiced" (20th, slotted between Done / Incurred
-  // and Invoiced Not Paid — the JSON skips order 17 for it) — §4.2 / §10
-  // decision. Purple (the palette's #b660e0) rather than the spec's grey, per
+  // 0194: Ops Completed, after Done — KEEP IN STEP.
+  {
+    const id = await insertId(
+      `INSERT INTO status (status_set_id, name, status_group, color, position, is_archive)
+       VALUES ($1, 'Ops Completed', 'done', '#2f8f6f', 16, false) RETURNING id`,
+      [statusSetId],
+    );
+    statusIdByName.set('Ops Completed', id);
+    statusGroupById.set(id, 'done');
+  }
+  // Archive terminal status "Invoiced" (between Ready to Invoice and Invoiced
+  // Not Paid) — §4.2 / §10 decision. Purple (the palette's #b660e0) rather than the spec's grey, per
   // founder request.
   {
     const id = await insertId(
       `INSERT INTO status (status_set_id, name, status_group, color, position, is_archive)
-       VALUES ($1, 'Invoiced', 'done', '#b660e0', 17, true) RETURNING id`,
+       VALUES ($1, 'Invoiced', 'done', '#b660e0', 18, true) RETURNING id`,
       [statusSetId],
     );
     statusIdByName.set('Invoiced', id);
@@ -1181,13 +1192,13 @@ async function main() {
     ON CONFLICT DO NOTHING;
   `);
 
-  // ── 7. Payables (§4.8) — a handful for Done / Incurred|Invoiced with cost>0 ──
+  // ── 7. Payables (§4.8) — a handful for Done|Invoiced with cost>0 ──
   let payableCount = 0;
   let vi = 0;
   for (const t of data.taskSamples) {
     if (payableCount >= 6) break;
     const meta = taskMeta.get(t.id)!;
-    if (meta.statusName !== 'Done / Incurred' && meta.statusName !== 'Invoiced') continue;
+    if (meta.statusName !== 'Done' && meta.statusName !== 'Invoiced') continue;
     const cost = toNumber(meta.fields['34. Cost']);
     if (cost === null || cost <= 0) continue;
     const vendorId = vendorIds[vi % vendorIds.length];

@@ -2786,8 +2786,8 @@ export interface ClientDeclineInput {
  *    options come off the live quote (deleted_at + bfi_removed_at, so
  *    restoreBfiOptions brings exactly those back) and the total becomes the
  *    incurred work. After the commit Bill For Incurred is ticked (before the
- *    status move, so the Done gate asks for the BFI proof) and the work order
- *    moves to Done / Incurred; a gate refusal never undoes the decline and
+ *    status move, so Ops Completed asks for the BFI proof) and the work order
+ *    moves to Done; a gate refusal never undoes the decline and
  *    rides on the reply as status_move.
  */
 export async function clientDeclineQuote(

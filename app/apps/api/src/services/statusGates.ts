@@ -18,22 +18,24 @@ import {
   CHECK_OUT_REQUIRED_CODE,
   describeOnSiteMoveProblem,
   onSiteMoveProblem,
-  FINAL_COST_KEY,
   INVOICING_GATED_STATUS_NAMES,
   PARTS_REQUIRED_KEY,
   STATUS_GATE_ERROR_CODE,
   describeGateHold,
   describeStatusGate,
-  doneGateMissing,
   gateHoldingField,
+  isDoneStatus,
+  opsGateMissing,
+  quoteCorrected,
   quoteGateMissing,
   quoteSubmitted,
   statusHoldsQuote,
   partsGateMet,
   TECH_BUYS_PARTS_KEY,
   statusGateFor,
-  type DoneGateCheck,
   type GateCheck,
+  type OpsGateCheck,
+  type OpsPending,
   type QuoteGateCheck,
   type StatusGate,
 } from '@theone/shared';
@@ -154,54 +156,73 @@ export async function quoteGateMissingFor(q: Queryable, ids: readonly string[]):
 }
 
 /**
- * Rules 11.3.1–11.3.4 against the rows: which of the Done gate's checks
- * fail for one work order. 11.3.1 reads the visit log (0021) — "both stamps
- * NOT NULL" is a visit that checked in and checked out, any visit, since a
- * planned return trip after a finished job must not undo the job; 11.3.2
- * reads the Cost bag key; 11.3.3 asks the 11.2.1 question of the quote.
+ * What one work order still lacks for Ops Completed (2026-12-03), and whether
+ * it sat in Done before that status existed (0194). The check-out is any visit
+ * with both stamps, since a planned return trip after a finished job must not
+ * undo the job; a quote imported with the work order counts as corrected.
  */
-export async function doneGateMissingFor(q: Queryable, taskId: string): Promise<DoneGateCheck[]> {
+export async function opsPendingFor(q: Queryable, taskId: string): Promise<OpsPending> {
   const res = await q.query<{
     visit_complete: boolean;
-    cost: unknown;
     bfi: unknown;
+    quote_status: string | null;
     approved_kinds: string[] | null;
+    done_before_ops: boolean;
   }>(
     `SELECT EXISTS (SELECT 1 FROM wo_visit v
                      WHERE v.task_id = t.id
                        AND v.checked_in_at IS NOT NULL
                        AND v.checked_out_at IS NOT NULL) AS visit_complete,
-            t.fields -> $2::text AS cost,
-            t.fields -> $3::text AS bfi,
+            t.fields -> $2::text AS bfi,
+            (SELECT q.status FROM quote q WHERE q.task_id = t.id LIMIT 1) AS quote_status,
             ARRAY(SELECT DISTINCT a.kind
                     FROM attachment a
                    WHERE a.task_id = t.id
                      AND a.review_status = 'approved'
                      AND a.kind IS NOT NULL
-                     AND a.storage_key IS NOT NULL) AS approved_kinds
+                     AND a.storage_key IS NOT NULL) AS approved_kinds,
+            t.done_before_ops
        FROM task t
       WHERE t.id = $1
       LIMIT 1`,
-    [taskId, FINAL_COST_KEY, BFI_KEY],
+    [taskId, BFI_KEY],
   );
   const row = res.rows[0];
   const quoteFilled = (await quoteFilledTaskIds(q, [taskId])).has(taskId);
-  return doneGateMissing({
-    visitComplete: Boolean(row?.visit_complete),
-    costValue: row?.cost ?? null,
-    quoteFilled,
-    // 11.3.4 (0061): an approved after photo, or for a BFI job an approved
-    // before photo and sign-off. Only files that are really in storage count.
-    proof: { bfi: row?.bfi ?? null, approvedKinds: row?.approved_kinds ?? [] },
-  });
+  const imported = (await importedClientQuoteTaskIds(q, [taskId])).has(taskId);
+  return {
+    missing: opsGateMissing({
+      visitComplete: Boolean(row?.visit_complete),
+      quoteFilled,
+      quoteSubmitted: quoteSubmitted(row?.quote_status) || imported,
+      quoteCorrected: quoteCorrected(row?.quote_status) || imported,
+      // Only files that are really in storage count.
+      proof: { bfi: row?.bfi ?? null, approvedKinds: row?.approved_kinds ?? [] },
+    }),
+    done_before_ops: row?.done_before_ops === true,
+  };
+}
+
+/** What the `done`, `ops` or `billing` gate finds missing on one work order. */
+export async function completionGateMissing(
+  q: Queryable,
+  taskId: string,
+  gate: 'done' | 'ops' | 'billing',
+  currentStatusName: string | null | undefined,
+): Promise<GateCheck[]> {
+  const pending = await opsPendingFor(q, taskId);
+  if (gate === 'ops') return pending.missing;
+  if (gate === 'done') return pending.missing.filter((m: OpsGateCheck) => m === 'visit');
+  // In Done since before 0194: billed from there, as it always was.
+  return isDoneStatus(currentStatusName) && pending.done_before_ops ? [] : ['ops_completed'];
 }
 
 /**
  * Why a move of ONE work order into `targetStatusName` would be refused, or
  * null when it may go ahead. `partsValue` lets a caller that already holds
  * (or is about to write) the bag value skip the read — the bulk editor may
- * set Parts Required and the status in the same patch. For the Done gate
- * `missing` says which of the three checks failed.
+ * set Parts Required and the status in the same patch. `missing` says which
+ * checks failed.
  */
 export async function statusGateBlocker(
   q: Queryable,
@@ -210,8 +231,8 @@ export async function statusGateBlocker(
   partsValue?: unknown,
   currentStatusName?: string | null,
 ): Promise<{ gate: StatusGate; message: string; missing?: GateCheck[] } | null> {
-  // #2 (Wave C): a billing status is gated unless the work order is already
-  // done or later, so the current status is read when the caller did not say.
+  // The billing statuses open from Ops Completed (or each other), so the
+  // current status is read when the caller did not say.
   let current = currentStatusName;
   const n = targetStatusName.trim().toLowerCase();
   if (current === undefined && INVOICING_GATED_STATUS_NAMES.some((s) => s.toLowerCase() === n)) {
@@ -223,8 +244,8 @@ export async function statusGateBlocker(
   }
   const gate = statusGateFor(targetStatusName, current);
   if (!gate) return null;
-  if (gate === 'done') {
-    const missing = await doneGateMissingFor(q, taskId);
+  if (gate === 'done' || gate === 'ops' || gate === 'billing') {
+    const missing = await completionGateMissing(q, taskId, gate, current);
     return missing.length === 0
       ? null
       : { gate, message: describeStatusGate(gate, targetStatusName, missing), missing };
@@ -319,7 +340,7 @@ export function assertGateHoldsFields(
 }
 
 /** M3 for the quote: 409 when a quote write leaves the quote without data
-    while the work order sits in Quote Ready or done-or-later. Asked on the
+    while the work order sits in Quote Ready or in Ops Completed or later. Asked on the
     quote's own transaction after the write, so a refusal rolls it back. */
 export async function assertQuoteHeld(q: Queryable, taskId: string): Promise<void> {
   const res = await q.query<{ name: string }>(

@@ -83,7 +83,9 @@ export const ECOTRAK_PUSH_BY_STATUS_NAME: Readonly<Record<string, readonly strin
   'Waiting for Advice': [],
   'Waiting for Approval': ['PROPOSAL_SUBMITTED'],
   'Ready to Invoice': [],
-  'Done / Incurred': ['SOFT_COMPLETED'],
+  'Done': ['SOFT_COMPLETED'],
+  // Ours alone (2026-12-03): the portal was told at Done.
+  'Ops Completed': [],
   'Invoiced': [],
   'Invoiced Not Paid': [],
   'Cancelled / Postponed': ['CANCELLED'],

@@ -6,7 +6,7 @@
 // the automatic match is by name; `matchName` forgives case, spacing,
 // punctuation and the emoji markers ("16. Client NTE 🔴").
 
-import { CLICKUP_WRITABLE_TYPES, clickUpFits, type ClickUpFieldDef } from '@theone/shared';
+import { CLICKUP_WRITABLE_TYPES, DONE_STATUS_NAME, clickUpFits, isOpsCompletedStatus, isOpsOrLaterStatus, type ClickUpFieldDef } from '@theone/shared';
 import { wallToInstant } from './businessDays.js';
 
 export const matchName = (s: string): string =>
@@ -99,7 +99,7 @@ export const CLICKUP_STATUS_ALIASES: Record<string, string> = {
   approved: 'Approved',
   '!! approved': 'Approved',
   '!! ready to invoice': 'Ready to Invoice',
-  'done/incurred': 'Done / Incurred',
+  'done/incurred': 'Done',
   '<< invoiced not paid >>': 'Invoiced Not Paid',
   invoiced: 'Invoiced',
   '!! canceled/postponed': 'Cancelled / Postponed',
@@ -120,11 +120,23 @@ export const statusSent = (ours: string): boolean => !CLICKUP_STATUS_NOT_SENT.ha
     name lower-cased. */
 export function toCuStatus(ours: string, cuStatuses: string[]): string | null {
   if (cuStatuses.length === 0) return ours.toLowerCase();
-  const want = matchName(ours);
+  // Ops Completed is ours alone: ClickUp stays at done/incurred (its flag says it).
+  const want = matchName(isOpsCompletedStatus(ours) ? DONE_STATUS_NAME : ours);
   const hit =
     cuStatuses.find((s) => matchName(CLICKUP_STATUS_ALIASES[s.toLowerCase()] ?? '') === want) ??
     cuStatuses.find((s) => matchName(s) === want);
   return hit ?? null;
+}
+
+/** 2026-12-03 (Elise) · the one flag OBI touches: grey (ClickUp's "Low") when a
+    work order reaches Ops Completed. Null = no flag. */
+export const CLICKUP_GREY_FLAG = 4;
+
+/** What the flag needs: 'grey' = turn it grey, 'clear' = take our grey off (the
+    work order went back to work), null = leave it. Billed work stays grey. */
+export function flagMove(statusName: string, weMadeItGrey: boolean): 'grey' | 'clear' | null {
+  if (isOpsCompletedStatus(statusName)) return weMadeItGrey ? null : 'grey';
+  return weMadeItGrey && !isOpsOrLaterStatus(statusName) ? 'clear' : null;
 }
 
 // ── The four rules of the sync (Elise, 2026-12-01, after the launch day) ─────

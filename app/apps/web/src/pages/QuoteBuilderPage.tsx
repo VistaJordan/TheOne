@@ -1307,7 +1307,7 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
                         <strong>{QUOTE_DECLINE_KIND_LABEL[k]}</strong>
                         {' — '}
                         {k === 'bfi'
-                          ? 'keep the Incurred section, remove the proposed options (kept in the history, restorable), tick Bill For Incurred and move the work order to Done / Incurred.'
+                          ? 'keep the Incurred section, remove the proposed options (kept in the history, restorable), tick Bill For Incurred and move the work order to Done.'
                           : 'the work order goes back to Waiting for Quote to be re-quoted.'}
                       </span>
                     </label>

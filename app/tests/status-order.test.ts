@@ -102,7 +102,7 @@ describe('checkStatusOrder', () => {
   });
 
   it('the refusal names the portal and the next steps', () => {
-    const s = describeStatusOrderRefusal(checkStatusOrder('Ecotrak', 'Waiting for Parts', 'Done / Incurred'));
+    const s = describeStatusOrderRefusal(checkStatusOrder('Ecotrak', 'Waiting for Parts', 'Done'));
     expect(s).toContain('Ecotrak');
     expect(s).toContain('Job Sched, Cancelled / Postponed');
   });

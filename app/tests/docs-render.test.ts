@@ -20,7 +20,7 @@ const snap: DocsSnapshot = {
   status_groups: [{ code: 'open', label: 'Open', position: 0, is_builtin: true, status_count: 2 }],
   statuses: [
     { name: 'Open', group: 'open', color: '#3b82f6', position: 0, is_archive: false, phase: 'Intake', wo_count: 12 },
-    { name: 'Done / Incurred', group: 'done', color: '#22c55e', position: 15, is_archive: false, phase: 'Done', wo_count: 3 },
+    { name: 'Done', group: 'done', color: '#22c55e', position: 15, is_archive: false, phase: 'Done', wo_count: 3 },
   ],
   fields: [{ key: '34. Cost', label: 'Cost', type: 'money', section: 'Finances', options: [], create_mode: 'off', used_by: 900, computed: false, visit_owned: false }],
   roles: [

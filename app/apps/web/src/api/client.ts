@@ -8,7 +8,7 @@ import type { SignoffFormSubmit, SignoffFormView, SignoffShareInput, SignoffShar
 import type { WoNotificationsResponse } from '@theone/shared';
 import type { QuoteHistoryResponse } from '@theone/shared';
 // UAT #48: reminders to managers.
-import type { ApprovalReminderResult, PendingApprovalKind, PendingApprovalsResponse } from '@theone/shared';
+import type { OpsPending, ApprovalReminderResult, PendingApprovalKind, PendingApprovalsResponse } from '@theone/shared';
 // 2026-12-02: import a work order from ClickUp.
 import type { ClickUpImportCandidate, ClickUpImportResult } from '@theone/shared';
 // 0140: address suggestions from Google Maps.
@@ -314,6 +314,11 @@ export interface MessagesResponse {
 
 /** UAT #48 · what is waiting for a manager on the work order, and a
     reminder about one of them (the dispatchers and the OP Admin). */
+/** 2026-12-03 · what is still to fill before Ops Completed. */
+export function getOpsPending(idOrNumber: string): Promise<OpsPending> {
+  return request<OpsPending>(`/work-orders/${encodeURIComponent(idOrNumber)}/ops-pending`);
+}
+
 export function getPendingApprovals(idOrNumber: string): Promise<PendingApprovalsResponse> {
   return request<PendingApprovalsResponse>(`/work-orders/${encodeURIComponent(idOrNumber)}/pending-approvals`);
 }

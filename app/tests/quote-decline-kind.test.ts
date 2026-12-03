@@ -4,7 +4,7 @@
  *   - Bill for incurred only: the Incurred section stays, the round's
  *     proposed options come off the live quote (kept in the history and
  *     restorable), Bill For Incurred is ticked and the work order moves to
- *     Done / Incurred. */
+ *     Done. */
 
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
@@ -28,9 +28,9 @@ describe('where each decline sends the work order', () => {
   it('challenged → Waiting for Quote', () => {
     expect(quoteEventStatusName(quoteDeclineEvent('challenged'), 'Waiting for Approval')).toBe('Waiting for Quote');
   });
-  it('bill for incurred → Done / Incurred', () => {
-    expect(quoteEventStatusName(quoteDeclineEvent('bfi'), 'Waiting for Approval')).toBe('Done / Incurred');
-    expect(quoteEventStatusName(quoteDeclineEvent('bfi'), 'Quote Ready')).toBe('Done / Incurred');
+  it('bill for incurred → Done', () => {
+    expect(quoteEventStatusName(quoteDeclineEvent('bfi'), 'Waiting for Approval')).toBe('Done');
+    expect(quoteEventStatusName(quoteDeclineEvent('bfi'), 'Quote Ready')).toBe('Done');
   });
   it('a work order further along is left alone', () => {
     expect(quoteEventStatusName(quoteDeclineEvent('bfi'), 'Invoiced')).toBeNull();

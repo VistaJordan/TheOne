@@ -1,7 +1,7 @@
 // Reopened in ClickUp (Elise, 2026-12-02).
 //
 // While "ClickUp → OBI" is on, a task that leaves one of ClickUp's finished
-// statuses (Ready to Invoice, Done / Incurred, Paid, Done Not Invoiced,
+// statuses (Ready to Invoice, Done/Incurred, Paid, Done Not Invoiced,
 // Invoiced, Canceled / Postponed, Canceled — `clickUpReopenMove` in shared)
 // for any other status is followed by OBI:
 //   * the work order is in OBI → it takes the status ClickUp shows now;

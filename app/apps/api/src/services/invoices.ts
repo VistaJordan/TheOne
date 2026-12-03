@@ -636,16 +636,16 @@ async function liveInvoiceId(taskId: string): Promise<string | null> {
   return res.rows[0]?.id ?? null;
 }
 
-/** #2 (money half): 409 unless the work order is in the done group or later. */
+/** #2 (money half): 409 unless the work order is Ops Completed or later. */
 async function assertInvoiceable(taskId: string): Promise<void> {
-  const res = await query<{ name: string; grp: string }>(
-    `SELECT s.name, t.status_group::text AS grp FROM task t JOIN status s ON s.id = t.status_id WHERE t.id = $1`,
+  const res = await query<{ name: string; grp: string; done_before_ops: boolean }>(
+    `SELECT s.name, t.status_group::text AS grp, t.done_before_ops FROM task t JOIN status s ON s.id = t.status_id WHERE t.id = $1`,
     [taskId],
   );
   const r = res.rows[0];
   if (!r) throw notFound('Work order not found');
-  if (!invoiceAllowedForStatus(r.name, r.grp)) {
-    throw conflict(`The work order is in ${r.name} — an invoice is raised once the job is done`, {
+  if (!invoiceAllowedForStatus(r.name, r.grp, r.done_before_ops)) {
+    throw conflict(`The work order is in ${r.name} — an invoice is raised once the job is Ops Completed`, {
       code: INVOICE_NOT_DONE_CODE,
       status: r.name,
     });

@@ -94,7 +94,8 @@ export const PHASE_BY_STATUS_NAME: Record<string, Phase | null> = {
   'Please Order Parts': 'Parts',
   'Waiting for Parts': 'Parts',
   'Ready to Invoice': 'Done',
-  'Done / Incurred': 'Done',
+  'Done': 'Done',
+  'Ops Completed': 'Done',
   'Invoiced Not Paid': 'Invoiced',
   'Invoiced': 'Invoiced',
   'Cancelled / Postponed': null,
@@ -143,6 +144,8 @@ export interface WorkOrderListItem {
   emergency: boolean;
   /** Rules 7.3.x: the `Escalated` checkbox, projected the same way. */
   escalated: boolean;
+  /** 0194 · in Done since before Ops Completed existed: billed from Done. */
+  done_before_ops: boolean;
   date_received: string | null;
   home_list: string | null;
   status: StatusRef;
@@ -790,7 +793,8 @@ const QUOTE_BUILD_ACTIONS: readonly WoAction[] = [
 /**
  * Which actions a WO status allows. Mirrors the lifecycle in
  * product/wo-lifecycle.md and Yoda's "finished WO" guard:
- *   · quoting is open through In Progress / Parts, closed from Done onward;
+ *   · quoting is open through In Progress / Parts and in Done (the quote is
+ *     one of the things Ops Completed waits for), closed from Ops Completed on;
  *   · the client's decision can still be recorded late (Done);
  *   · a new round opens after client approval, while the job is still live;
  *   · payment REQUESTS run through Done (AP pays techs at final soft close) and
@@ -807,6 +811,7 @@ export function allowedWoActions(statusName: string, phase: Phase | null): WoAct
   const invoiced = phase === 'Invoiced';
   const done = phase === 'Done';
   const live = !canceled && !invoiced && !done;
+  const quoting = live || name === 'done';
   const label = statusName.trim();
 
   const map = {} as WoActionMap;
@@ -817,7 +822,7 @@ export function allowedWoActions(statusName: string, phase: Phase | null): WoAct
   for (const a of QUOTE_BUILD_ACTIONS) {
     set(
       a,
-      live,
+      quoting,
       canceled
         ? `Quotes are closed — the work order is ${label}`
         : `Quotes are closed once a work order reaches ${label}`,

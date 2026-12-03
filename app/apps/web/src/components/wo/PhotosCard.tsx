@@ -351,7 +351,7 @@ export function PhotosCard({ wo }: PhotosCardProps) {
           dropKind="after"
           dropping={dragging && !uploadsClosed ? dropKind === 'after' ? 'over' : 'ready' : null}
           items={after}
-          empty="An approved after photo is needed before Done / Incurred"
+          empty="An approved after photo is needed before Ops Completed"
           onRemove={onRemove}
         />
         <PhotoColumn

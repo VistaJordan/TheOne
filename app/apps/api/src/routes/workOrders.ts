@@ -64,6 +64,7 @@ import { improveMessage } from '../services/aiImprove.js';
 import { evaluateForTask } from '../services/obligations.js';
 import { listWorkOrderNotices } from '../services/notices.js';
 import { listPendingApprovals, sendApprovalReminder } from '../services/approvalReminders.js';
+import { opsPendingFor } from '../services/statusGates.js';
 import { bulkDelete, bulkUpdate, exportCsv, importWorkOrders, IMPORT_CAP } from '../services/woBulk.js';
 import { assertIdsInScope } from '../services/woScope.js';
 import { boardViewer, requireBoardView } from '../services/dashboards.js';
@@ -854,6 +855,15 @@ export default async function workOrdersRoutes(app: FastifyInstance): Promise<vo
   // UAT #48 (Elise, 2026-11-16) · reminders to managers: what is waiting for
   // a manager on this work order, and Send reminder (the dispatchers and the
   // OP Admin; one per approval per hour; services/approvalReminders.ts).
+  // 2026-12-03 · what stands between this work order and Ops Completed.
+  app.get('/work-orders/:id/ops-pending', async (req) => {
+    const { p } = requireView(req);
+    const { id } = parse(idParamsSchema, req.params);
+    const taskId = await resolveTaskId(id, p);
+    if (!taskId) throw notFound('Work order not found');
+    return opsPendingFor({ query }, taskId);
+  });
+
   app.get('/work-orders/:id/pending-approvals', async (req) => {
     const { p } = requireView(req);
     const { id } = parse(idParamsSchema, req.params);

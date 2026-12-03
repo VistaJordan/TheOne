@@ -60,7 +60,7 @@ function wo(over: Partial<WorkOrderListItemV2> = {}): WorkOrderListItemV2 {
     escalated: false,
     date_received: '2026-10-01',
     home_list: null,
-    status: { id: 's-done', name: 'Done / Incurred', group: 'done', color: null },
+    status: { id: 's-done', name: 'Ops Completed', group: 'done', color: null },
     age_days: 4,
     ...over,
   } as WorkOrderListItemV2;

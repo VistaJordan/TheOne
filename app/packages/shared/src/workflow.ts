@@ -34,6 +34,9 @@ export const NO_APPROVAL_STATUS_NAMES = ['Quote Ready'] as const;
     status order and the Ecotrak check still apply. */
 export const NO_APPROVAL_STATUS_MOVES: readonly { from: string; to: string }[] = [
   { from: 'Assessment Sched', to: 'On Site (Job)' },
+  // 2026-12-03 (Elise): Done was approved already; filling the rest is the
+  // dispatcher's own, and the gate checks it.
+  { from: 'Done', to: 'Ops Completed' },
 ];
 
 export function statusMoveNeedsNoApproval(
@@ -242,7 +245,7 @@ export const QUOTE_EVENT_STATUS_NAME: Record<QuoteEvent, string> = {
   // A challenged quote is re-quoted (Elise, 2026-10-29).
   client_declined: 'Waiting for Quote',
   // Bill for incurred only: the job ends at the incurred work.
-  client_declined_bfi: 'Done / Incurred',
+  client_declined_bfi: 'Done',
   // A manager's Reject with note sends the quote back to draft, and the work
   // order back to Waiting for Quote (Elise, 2026-11-13).
   manager_rejected: 'Waiting for Quote',
@@ -335,7 +338,7 @@ export function isCancelStatusName(name: string | null | undefined): boolean {
 
 /** Statuses besides a Cancel… one that Reopen takes a work order out of
     (Elise, 2026-11-17): a finished job that has to be worked again. */
-export const REOPEN_DONE_STATUS_NAMES: readonly string[] = ['Done / Incurred'];
+export const REOPEN_DONE_STATUS_NAMES: readonly string[] = ['Done', 'Ops Completed'];
 
 /** Reopen is offered (and accepted) for a work order in one of these. */
 export function isReopenableStatusName(name: string | null | undefined): boolean {
@@ -374,7 +377,7 @@ export function statusBeforeCancel(
 // bfi        — bill for incurred only: the Incurred section stays, the round's
 //              proposed options come off the live quote (kept, restorable with
 //              "Restore removed options"), Bill For Incurred is ticked and the
-//              work order moves to Done / Incurred.
+//              work order moves to Done.
 export type QuoteDeclineKind = 'challenged' | 'bfi';
 export const QUOTE_DECLINE_KINDS: readonly QuoteDeclineKind[] = ['challenged', 'bfi'];
 export const QUOTE_DECLINE_KIND_LABEL: Record<QuoteDeclineKind, string> = {
@@ -404,5 +407,6 @@ export const STATUS_GROUPING_ORDER = [
   'Waiting for Approval',
   'Waiting for Advice',
   'Quote Ready',
-  'Done / Incurred',
+  'Done',
+  'Ops Completed',
 ] as const;

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import {
   BFI_KEY,
   ECOTRAK_STATUS_KEY,
@@ -15,10 +15,11 @@ import {
   fieldPermKey,
   mayClearEmergency,
   mayClearEscalation,
+  isDoneStatus,
 } from '@theone/shared';
 import { useAuth } from '../../auth/AuthProvider';
 import type { ObligationSummary, Phase, WorkOrderDetailV2 } from '../../api/client';
-import { listAttachments } from '../../api/client';
+import { getOpsPending, listAttachments } from '../../api/client';
 import { DASH, FIELD, dateVal, daysSince, field, isCostOverNte, isEmergency, isEscalated, money, numericDate, str } from '../../lib/fields';
 import { EmergencyBadge } from '../EmergencyBadge';
 import { EscalatedBadge } from '../EscalatedBadge';
@@ -37,6 +38,7 @@ import { AssignDialog } from './AssignDialog';
 import { SharePointFolderChip } from '../SharePointFolderChip';
 import { WoCopyButtons } from './WoCopyButtons';
 import { ApprovalReminderButton } from './ApprovalReminderButton';
+import { OpsPendingLine } from './OpsPendingLine';
 import { PinWoButton } from './PinWoButton';
 import { TrashWoButton } from './TrashWoButton';
 
@@ -137,8 +139,8 @@ export function WoHeader({ wo, phase, inStatusDays, obligations, onClockClick, q
   const canAssign = useCanEditField(assigneeKey);
   const [assignOpen, setAssignOpen] = useState(false);
   const assignSave = useWoFieldSave(wo.id, () => setAssignOpen(false));
-  // Rule 11.3.4: the approved files, from the same cache entry the Photos
-  // card draws, so approving a photo untags Done / Incurred at once.
+  // The approved files, from the same cache entry the Photos card draws, so
+  // approving a photo takes its step off the Pending line at once.
   const attachments = useQuery({
     queryKey: ['wo-attachments', wo.id],
     queryFn: () => listAttachments(wo.id),
@@ -156,6 +158,20 @@ export function WoHeader({ wo, phase, inStatusDays, obligations, onClockClick, q
         (a) => a.has_file && a.review_status === 'approved' && (a.content_type ?? '').toLowerCase().startsWith('image/'),
       ).length
     : null;
+  // 2026-12-03 · in Done: what Ops Completed still needs. The API reads it; the
+  // key carries what the page knows changes it, so each step filled re-asks.
+  const inDone = isDoneStatus(wo.status.name);
+  const opsQuery = useQuery({
+    queryKey: [
+      'wo-ops-pending', wo.id, quoteFilled ?? null, quoteStatus ?? null, (approvedKinds ?? []).join(), str(f[BFI_KEY]),
+      f[VISIT_MIRROR_KEYS.checkedOutAt] ?? null,
+    ],
+    queryFn: () => getOpsPending(wo.id),
+    enabled: inDone,
+    placeholderData: keepPreviousData,
+    retry: 0,
+  });
+  const opsPending = inDone ? opsQuery.data : null;
   // Every work order opens with the full header on Overview (2026-10-20); the
   // fold follows the tab (2026-11-12: folded away from Overview, open on it),
   // and the button overrides it until the next tab change. Not remembered.
@@ -255,8 +271,7 @@ export function WoHeader({ wo, phase, inStatusDays, obligations, onClockClick, q
               // Rule 11.3.1 from the mirrored keys (the LATEST visit): a hint,
               // the API reads every visit.
               visitComplete: Boolean(f[VISIT_MIRROR_KEYS.checkedInAt] && f[VISIT_MIRROR_KEYS.checkedOutAt]),
-              costValue: f[FINAL_COST_KEY] ?? null,
-              proof: approvedKinds ? { bfi: f[BFI_KEY], approvedKinds } : null,
+              opsPending,
               // The LATEST visit (mirrored keys): checked in and not out = open.
               openVisitTypes: f[VISIT_MIRROR_KEYS.checkedInAt] && !f[VISIT_MIRROR_KEYS.checkedOutAt] ? [f[VISIT_MIRROR_KEYS.visitType]] : [],
             }}
@@ -352,6 +367,9 @@ export function WoHeader({ wo, phase, inStatusDays, obligations, onClockClick, q
           </button>
         </div>
       </div>
+
+      {/* Work orders in Done since before Ops Completed existed owe nothing new. */}
+      {opsPending && !opsPending.done_before_ops && <OpsPendingLine woNumber={wo.wo_number} pending={opsPending} />}
 
       {!collapsed && (
         <>

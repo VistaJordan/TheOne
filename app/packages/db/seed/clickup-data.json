@@ -97,7 +97,7 @@
    "color": "#6bed5e"
   },
   {
-   "name": "Done / Incurred",
+   "name": "Done",
    "type": "done",
    "order": 16,
    "color": "#64c6a2"
@@ -1119,7 +1119,7 @@
   {
    "id": "WO-41061",
    "name": "357699062",
-   "status": "Done / Incurred",
+   "status": "Done",
    "list": "AM Peter",
    "created": "2026-07-21",
    "due": "2026-07-21",
@@ -1169,7 +1169,7 @@
   {
    "id": "WO-41066",
    "name": "357712341",
-   "status": "Done / Incurred",
+   "status": "Done",
    "list": "AM Peter",
    "created": "2026-07-21",
    "due": "2026-07-22",
@@ -1217,7 +1217,7 @@
   {
    "id": "WO-40801",
    "name": "239166-01",
-   "status": "Done / Incurred",
+   "status": "Done",
    "list": "AM Peter",
    "created": "2026-07-17",
    "due": "2026-07-20",
@@ -1265,7 +1265,7 @@
   {
    "id": "WO-40656",
    "name": "239119-01",
-   "status": "Done / Incurred",
+   "status": "Done",
    "list": "AM Peter",
    "created": "2026-07-15",
    "due": "2026-07-16",
@@ -1313,7 +1313,7 @@
   {
    "id": "WO-37597",
    "name": "450000086",
-   "status": "Done / Incurred",
+   "status": "Done",
    "list": "Matt Hammond",
    "created": "2026-05-26",
    "due": "2026-05-27",
@@ -1361,7 +1361,7 @@
   {
    "id": "WO-37579",
    "name": "351801398",
-   "status": "Done / Incurred",
+   "status": "Done",
    "list": "Matt Hammond",
    "created": "2026-05-26",
    "due": "2026-05-27",
@@ -1409,7 +1409,7 @@
   {
    "id": "WO-41027",
    "name": "97100-01",
-   "status": "Done / Incurred",
+   "status": "Done",
    "list": "AM Peter",
    "created": "2026-07-21",
    "due": "2026-07-22",
@@ -1456,7 +1456,7 @@
   {
    "id": "WO-40782",
    "name": "356855539",
-   "status": "Done / Incurred",
+   "status": "Done",
    "list": "AM Peter",
    "created": "2026-07-17",
    "due": "2026-07-17",
@@ -1597,7 +1597,7 @@
   {
    "id": "WO-40970",
    "name": "239161-01",
-   "status": "Done / Incurred",
+   "status": "Done",
    "list": "AM Peter",
    "created": "2026-07-20",
    "due": "2026-07-21",
@@ -1643,7 +1643,7 @@
   {
    "id": "WO-40845",
    "name": "1-6605403792",
-   "status": "Done / Incurred",
+   "status": "Done",
    "list": "AM Peter",
    "created": "2026-07-18",
    "due": "2026-07-21",
@@ -1689,7 +1689,7 @@
   {
    "id": "WO-40611",
    "name": "2984757-01",
-   "status": "Done / Incurred",
+   "status": "Done",
    "list": "AM Peter",
    "created": "2026-07-14",
    "due": "2026-07-15",
@@ -1735,7 +1735,7 @@
   {
    "id": "WO-40374",
    "name": "239048-01",
-   "status": "Done / Incurred",
+   "status": "Done",
    "list": "AM Peter",
    "created": "2026-07-10",
    "due": "2026-07-10",
@@ -1781,7 +1781,7 @@
   {
    "id": "WO-40172",
    "name": "239004-01",
-   "status": "Done / Incurred",
+   "status": "Done",
    "list": "AM Peter",
    "created": "2026-07-07",
    "due": "2026-07-09",
@@ -1827,7 +1827,7 @@
   {
    "id": "WO-40818",
    "name": "254350-01",
-   "status": "Done / Incurred",
+   "status": "Done",
    "list": "AM Peter",
    "created": "2026-07-17",
    "due": "2026-07-20",
@@ -1872,7 +1872,7 @@
   {
    "id": "WO-40379",
    "name": "96817-01",
-   "status": "Done / Incurred",
+   "status": "Done",
    "list": "AM Peter",
    "created": "2026-07-10",
    "due": "2026-07-14",
@@ -1962,7 +1962,7 @@
   {
    "id": "WO-41037",
    "name": "6062-0047",
-   "status": "Done / Incurred",
+   "status": "Done",
    "list": "AM Peter",
    "created": "2026-07-21",
    "due": "2026-07-21",

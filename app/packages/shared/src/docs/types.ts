@@ -144,8 +144,8 @@ export interface LifecycleNode {
   onEnter?: string[];
   /** Who normally moves a work order into it. */
   who: string;
-  /** Gate code from statusGates ('quote' | 'parts' | 'done') or 'intake'. */
-  gate?: 'quote' | 'parts' | 'done';
+  /** Gate code from statusGates ('quote' | 'parts' | 'done' | 'ops' | 'billing') or 'intake'. */
+  gate?: 'quote' | 'parts' | 'done' | 'ops' | 'billing';
 }
 
 export interface LifecycleEdge {

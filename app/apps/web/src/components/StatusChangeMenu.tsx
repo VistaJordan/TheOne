@@ -11,7 +11,6 @@ import {
   onSiteMoveProblem,
   describeEcotrakRefusal,
   describeStatusGate,
-  doneGateMissing,
   quoteGateMissing,
   quoteSubmitted,
   ecotrakTransitionRefused,
@@ -29,6 +28,7 @@ import {
   statusOrderPortal,
   statusOrderRefused,
   type GateCheck,
+  type OpsPending,
   type StatusGate,
   type StatusRef,
 } from '@theone/shared';
@@ -79,7 +79,7 @@ interface StatusChangeMenuProps {
   /** Rules 11.2.1 / 11.2.2 / 11.3.x, when the caller knows: `quoteFilled`
       false = the quote is missing or empty (null = unknown, no tag);
       `partsValue` = the Parts Required bag value; `visitComplete` = a visit
-      has both stamps; `costValue` = the Cost bag value. A pick the gate
+      has both stamps; `opsPending` = what Ops Completed still needs. A pick the gate
       would refuse is tagged before the click; the API is still the judge
       and answers 409 with the sentence. */
   gateHints?: GateHints;
@@ -100,10 +100,9 @@ export interface GateHints {
   /** 2026-12-02 · the "Technician buys the materials" tick. */
   techBuys?: unknown;
   visitComplete?: boolean | null;
-  costValue?: unknown;
-  /** Rule 11.3.4: the BFI checkbox and the kinds of the approved files
-      (null = not loaded yet, no tag). */
-  proof?: { bfi: unknown; approvedKinds: readonly string[] } | null;
+  /** In Done: what Ops Completed still needs (undefined = not loaded yet, no
+      tag). Null = the work order is not in Done. */
+  opsPending?: OpsPending | null;
   /** 2026-11-30: the types of visits checked in and not yet checked out
       (omitted = unknown, no tag). A hint; the API reads every visit. */
   openVisitTypes?: readonly unknown[];
@@ -121,13 +120,9 @@ function hintedBlock(gate: StatusGate, h: GateHints, target: string): { missing:
     return missing.length > 0 ? { missing } : null;
   }
   if (gate === 'parts') return 'partsValue' in h && !partsGateMet(target, h.partsValue, h.techBuys) ? { missing: [] } : null;
-  const missing = doneGateMissing({
-    visitComplete: h.visitComplete ?? true,
-    costValue: 'costValue' in h ? h.costValue : 0,
-    quoteFilled: h.quoteFilled !== false,
-    proof: h.proof ?? null,
-  });
-  return missing.length > 0 ? { missing } : null;
+  if (gate === 'done') return h.visitComplete === false ? { missing: ['visit'] } : null;
+  if (gate === 'ops') return h.opsPending && h.opsPending.missing.length > 0 ? { missing: h.opsPending.missing } : null;
+  return h.opsPending === undefined || h.opsPending?.done_before_ops ? null : { missing: ['ops_completed'] };
 }
 
 /** Click the trigger → dropdown of all statuses (grouped) → PATCH (or, for a

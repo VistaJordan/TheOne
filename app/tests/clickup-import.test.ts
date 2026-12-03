@@ -42,11 +42,11 @@ describe('who may import', () => {
 });
 
 describe('the status follows ClickUp', () => {
-  const ours = ['Open', 'Assessment Sched', 'Waiting for Quote', 'Approved', 'Done / Incurred', 'Cancelled / Postponed'];
+  const ours = ['Open', 'Assessment Sched', 'Waiting for Quote', 'Approved', 'Done', 'Cancelled / Postponed'];
   it('through the alias table, else the same name, else none', () => {
     expect(ourStatusName('assessment scheduled', ours)).toBe('Assessment Sched');
     expect(ourStatusName('!! approved', ours)).toBe('Approved');
-    expect(ourStatusName('done/incurred', ours)).toBe('Done / Incurred');
+    expect(ourStatusName('done/incurred', ours)).toBe('Done');
     expect(ourStatusName('Waiting for Quote', ours)).toBe('Waiting for Quote');
     expect(ourStatusName('!! canceled/postponed', ours)).toBe('Cancelled / Postponed');
     expect(ourStatusName('something new', ours)).toBeNull();

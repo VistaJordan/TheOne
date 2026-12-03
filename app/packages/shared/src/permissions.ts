@@ -259,7 +259,7 @@ export const FIELD_SECTIONS: FieldSectionDef[] = [
       'fields.Quote Check',
       'fields.Audited',
       'fields.GTG',
-      // Rule 11.3.4's BFI_Checkbox (0061): ticked, Done / Incurred asks for a
+      // Rule 11.3.4's BFI_Checkbox (0061): ticked, Ops Completed asks for a
       // before photo and a sign-off instead of an after photo.
       'fields.Bill For Incurred',
       // 0125 · ClickUp's INV/COLL checkbox; admins only for now (view false

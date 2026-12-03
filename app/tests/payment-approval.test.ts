@@ -83,7 +83,9 @@ describe('statusMoveNeedsNoApproval — Quote Ready is internal', () => {
     expect(statusMoveNeedsNoApproval('Quote Ready')).toBe(true);
     expect(statusMoveNeedsNoApproval(' quote ready ')).toBe(true);
     expect(statusMoveNeedsNoApproval('Waiting for Quote')).toBe(false);
-    expect(statusMoveNeedsNoApproval('Done / Incurred')).toBe(false);
+    expect(statusMoveNeedsNoApproval('Done')).toBe(false);
+    expect(statusMoveNeedsNoApproval('Ops Completed', 'On Site (Job)')).toBe(false);
+    expect(statusMoveNeedsNoApproval('Ops Completed', 'Done')).toBe(true);
     expect(statusMoveNeedsNoApproval(null)).toBe(false);
     expect(statusMoveNeedsNoApproval(undefined)).toBe(false);
   });

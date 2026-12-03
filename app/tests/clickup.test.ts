@@ -66,7 +66,8 @@ describe('statuses', () => {
     expect(toCuStatus('Approved', vista)).toBe('!! approved');
     expect(toCuStatus('Assessment Sched', vista)).toBe('assessment scheduled');
     expect(toCuStatus('On Site (Assessment)', vista)).toBe('assessment ongoing');
-    expect(toCuStatus('Done / Incurred', vista)).toBe('done/incurred');
+    expect(toCuStatus('Done', vista)).toBe('done/incurred');
+    expect(toCuStatus('Ops Completed', vista)).toBe('done/incurred');
     expect(toCuStatus('Cancelled / Postponed', vista)).toBe('!! canceled/postponed');
     expect(toCuStatus('Open', vista)).toBe('Open');
   });

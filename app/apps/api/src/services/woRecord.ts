@@ -772,7 +772,7 @@ export async function cancelWo(taskId: string, reason: string | null, actor: Act
  *  work order sitting in a Cancel… status — stamped by Cancel or moved there
  *  some other way (the status menu, a rejected acceptance, an approved
  *  request) — so no cancelled job is left without a way back. Since
- *  2026-11-17 (Elise) a work order in Done / Incurred is reopened the same
+ *  2026-11-17 (Elise) a work order in Done is reopened the same
  *  way (`REOPEN_DONE_STATUS_NAMES`), and the move skips the portal's step
  *  order (source 'reopen'), which never leads back to Open. */
 export async function reopenWo(taskId: string, reason: string | null, actor: ActingPrincipal): Promise<WoRecord> {
