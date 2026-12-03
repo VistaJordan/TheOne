@@ -39,10 +39,25 @@ export interface ClickUpImportResult {
   assignee: string | null;
 }
 
+/** Sync from ClickUp (Elise, 2026-12-03): a work order already in OBI takes what
+    its ClickUp task holds now. Same people as the import. */
+export interface ClickUpSyncResult {
+  wo_number: string;
+  task_id: string;
+  /** Labels of the fields that took ClickUp's value. */
+  updated: string[];
+  /** "Field: why" for values ClickUp had that were not taken. */
+  left_out: string[];
+  clickup_status: string | null;
+  status: string;
+  status_changed: boolean;
+}
+
 /** Error codes the page reads (`details.code`). */
 export const CLICKUP_IMPORT_CODES = {
   notSetUp: 'CLICKUP_NOT_SET_UP',
   notFound: 'CLICKUP_TASK_NOT_FOUND',
   several: 'CLICKUP_SEVERAL_TASKS',
   already: 'CLICKUP_ALREADY_IN_OBI',
+  notInObi: 'CLICKUP_NOT_IN_OBI',
 } as const;

@@ -77,6 +77,9 @@ export interface FillOutcome {
   filled: string[];
   /** "Label: why" for values ClickUp had that did not fit. */
   skipped: string[];
+  /** What was written, as the audit trail has it, and the fields' labels. */
+  changes?: TaskChange[];
+  labels?: string[];
 }
 
 interface Candidate {
@@ -151,6 +154,26 @@ async function clients(): Promise<{ name: string; is_active: boolean }[]> {
   return r.rows;
 }
 
+/** Whether a stored value already says what ClickUp says (case, spacing and the
+    way a number is written aside). Pure. */
+export function sameFieldValue(held: unknown, value: unknown): boolean {
+  if (blank(held) || blank(value)) return blank(held) && blank(value);
+  if (typeof value === 'number') return Number(held) === value;
+  const fold = (v: unknown) => (typeof v === 'object' ? JSON.stringify(v) : String(v)).trim().replace(/\s+/g, ' ').toLowerCase();
+  return fold(held) === fold(value);
+}
+
+/** A stored value in the form the field editor would store it today, so an
+    older spelling of the same date or option is not taken as a difference. */
+async function asStored(f: Awaited<ReturnType<typeof resolveField>>, held: unknown): Promise<unknown> {
+  if (blank(held)) return null;
+  try {
+    return await normalizeFieldValue(f, held);
+  } catch {
+    return held;
+  }
+}
+
 const MIRROR_COLS = [...new Set(Object.values(MIRROR_BY_JSON_KEY).map((m) => m.column))];
 
 /**
@@ -167,6 +190,10 @@ export async function fillEmptyFromClickUp(
     dryRun?: boolean;
     /** Values outside the map (the SharePoint Link, the PPR link), same rules. */
     extras?: { jsonKey: string; label: string; raw: unknown }[];
+    /** Sync from ClickUp (2026-12-03): a value ClickUp holds replaces OBI's when
+        they differ. A field empty on ClickUp is left as it is, and an `extras`
+        value still only fills an empty field. */
+    overwrite?: boolean;
     /** "Empty" is the FIELD alone, whatever its promoted column holds (City /
         State: the column was filled by imports while the field stayed
         empty, Elise 2026-12-01). ClickUp's value goes in only when the
@@ -188,7 +215,9 @@ export async function fillEmptyFromClickUp(
     const cur = await query<MirrorRow>(`SELECT fields, ${MIRROR_COLS.join(', ')} FROM task WHERE id = $1 AND deleted_at IS NULL`, [taskId]);
     if (!cur.rows[0]) return outcome;
     const checked: { jsonKey: string; value: unknown; label: string }[] = [];
-    const emptyHere = (row: MirrorRow, k: string) => (opts.fieldOnly ? blank(row.fields?.[k]) : isEmptyOn(row, k));
+    const extraKeys = new Set((opts.extras ?? []).map((x) => x.jsonKey));
+    const replaces = (k: string) => Boolean(opts.overwrite) && !extraKeys.has(k);
+    const emptyHere = (row: MirrorRow, k: string) => replaces(k) || (opts.fieldOnly ? blank(row.fields?.[k]) : isEmptyOn(row, k));
     for (const c of candidates) {
       if (!emptyHere(cur.rows[0], c.jsonKey)) continue;
       try {
@@ -204,6 +233,7 @@ export async function fillEmptyFromClickUp(
           value = await normalizeFieldValue(f, alias);
         }
         if (value === null || value === undefined) continue;
+        if (replaces(c.jsonKey) && sameFieldValue(await asStored(f, cur.rows[0].fields?.[c.jsonKey]), value)) continue;
         if (opts.fieldOnly) {
           const col = MIRROR_BY_JSON_KEY[c.jsonKey]?.column;
           const held = col ? cur.rows[0][col] : null;
@@ -278,6 +308,8 @@ export async function fillEmptyFromClickUp(
       return log;
     });
     outcome.filled = written.map((c) => c.field.slice('fields.'.length));
+    outcome.changes = written;
+    outcome.labels = outcome.filled.map((k) => checked.find((c) => c.jsonKey === k)?.label ?? k);
     if (outcome.filled.length) await markAlreadyOnClickUp(taskId, new Set(outcome.filled.map((k) => `fields.${k}`)), m);
   } catch (e) {
     outcome.skipped.push(`fill: ${(e as Error).message}`.slice(0, 200));
@@ -287,7 +319,13 @@ export async function fillEmptyFromClickUp(
 
 /** Tell the outbound sync the filled values are already on ClickUp, so the
     audit rows the fill wrote send nothing back. */
-async function markAlreadyOnClickUp(taskId: string, sources: Set<string>, map: Resolved[]): Promise<void> {
+export async function markAlreadyOnClickUp(
+  taskId: string,
+  sources: Set<string>,
+  map: Resolved[],
+  /** Our people as ClickUp members: needed only when a people field is named. */
+  people: Map<string, number> = new Map(),
+): Promise<void> {
   try {
     const cfg = await getConfig();
     const r = await query<TaskRow>(
@@ -298,7 +336,7 @@ async function markAlreadyOnClickUp(taskId: string, sources: Set<string>, map: R
     if (!r.rows[0]) return;
     if (sources.has(`fields.${DESCRIPTION_KEY}`)) sources.add('description');
     const patch: Record<string, string> = {};
-    for (const w of wants(r.rows[0], map, cfg, new Map())) {
+    for (const w of wants(r.rows[0], map, cfg, people)) {
       if (w.value !== undefined && w.source && sources.has(w.source)) patch[w.key] = wantSig(w);
     }
     if (Object.keys(patch).length === 0) return;

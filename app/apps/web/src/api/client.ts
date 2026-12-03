@@ -10,7 +10,7 @@ import type { QuoteHistoryResponse } from '@theone/shared';
 // UAT #48: reminders to managers.
 import type { OpsPending, ApprovalReminderResult, PendingApprovalKind, PendingApprovalsResponse } from '@theone/shared';
 // 2026-12-02: import a work order from ClickUp.
-import type { ClickUpImportCandidate, ClickUpImportResult } from '@theone/shared';
+import type { ClickUpImportCandidate, ClickUpImportResult, ClickUpSyncResult } from '@theone/shared';
 // 0140: address suggestions from Google Maps.
 import type { AddressPlaceResponse, AddressSuggestResponse, GoogleUsageOverview } from '@theone/shared';
 import type { QuoteTemplateInput, QuoteTemplatePatch, QuoteTemplatesResponse } from '@theone/shared';
@@ -331,6 +331,11 @@ export function sendApprovalReminder(
     method: 'POST',
     body: JSON.stringify(body),
   });
+}
+
+/** Sync from ClickUp (2026-12-03): a work order already in OBI takes its task's values. */
+export function syncFromClickUp(body: { name?: string; clickup_task_id?: string }): Promise<ClickUpSyncResult | { candidates: ClickUpImportCandidate[] }> {
+  return request(`/work-orders/sync-clickup`, { method: 'POST', body: JSON.stringify(body) });
 }
 
 /** Import from ClickUp (2026-12-02): 201 the work order, or 200 the tasks to pick from. */

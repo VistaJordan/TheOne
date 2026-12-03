@@ -496,6 +496,21 @@ export default async function workOrdersRoutes(app: FastifyInstance): Promise<vo
     return reply.status('candidates' in out ? 200 : 201).send(out);
   });
 
+  // Sync from ClickUp (Elise, 2026-12-03): the same typed number, for a work
+  // order already in OBI. Same role check, in the service.
+  app.post('/work-orders/sync-clickup', async (req) => {
+    const { p } = requireView(req);
+    const body = parse(
+      z.object({
+        name: z.string().trim().max(120).nullable().optional(),
+        clickup_task_id: z.string().trim().min(1).max(40).regex(/^[A-Za-z0-9_-]+$/).nullable().optional(),
+      }).strict().refine((b) => Boolean(b.name || b.clickup_task_id), { message: 'Type the work order number' }),
+      req.body,
+    );
+    const { syncFromClickUp } = await import('../services/clickupSync.js');
+    return syncFromClickUp(body, p);
+  });
+
   app.post('/work-orders/import', { bodyLimit: Math.floor(4.4 * 1024 * 1024) }, async (req) => {
     const { p, allow } = acting(req);
     requirePerm(p, 'work_orders', 'create', 'You cannot import work orders');

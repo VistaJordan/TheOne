@@ -549,6 +549,17 @@ async function takePayments(taskId: string, cuTaskId: string): Promise<{ outcome
   return { outcome: filed ? 'payments_filed' : 'no_new_payment', detail: detail || null };
 }
 
+/** Sync from ClickUp (2026-12-03, clickupSync.ts): the task's cost and payments
+    now, by the same writers. Only while "ClickUp → OBI" is on; a cost empty on
+    ClickUp clears nothing. Null = the switch is off. */
+export async function takeMoneyNow(taskId: string, cuTaskId: string, task: TaskRead): Promise<{ cost: boolean; filed: boolean; payments: string | null } | null> {
+  if (!(await integrationOnNow('clickup_inbound'))) return null;
+  const f = (task.custom_fields ?? []).find((c) => isClickUpCostField(c.name));
+  const cost = f && clickUpMoney(f.value) !== null ? (await takeCost(taskId, task)) === 'cost_updated' : false;
+  const pay = await takePayments(taskId, cuTaskId);
+  return { cost, filed: pay.outcome === 'payments_filed', payments: pay.detail };
+}
+
 /** One authenticated delivery. Never throws: the outcome is recorded and
     ClickUp always gets its 200 (it would otherwise retry and then disable). */
 export async function handleClickUpDelivery(payload: unknown): Promise<{ outcome: Outcome }> {

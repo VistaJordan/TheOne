@@ -153,11 +153,13 @@ export async function takeReopenedTask(
 }
 
 /** The work order takes ClickUp's status: one audited row `via: 'clickup'`. */
-async function moveStatus(
+export async function moveStatus(
   taskId: string,
   target: StatusRow,
   actorId: string,
-  cuFrom: string,
+  cuFrom: string | null,
+  /** False when a person asked for the sync: their click is not an echo. */
+  skipEcho = true,
 ): Promise<{ outcome: ReopenOutcome; detail: string | null }> {
   let change: TaskChange | null = null;
   let echo = false;
@@ -178,7 +180,7 @@ async function moveStatus(
         ORDER BY id DESC LIMIT 1`,
       [taskId, REOPEN_ECHO_MINUTES],
     );
-    if (recent.rows[0] && recent.rows[0].via !== 'clickup') {
+    if (skipEcho && recent.rows[0] && recent.rows[0].via !== 'clickup') {
       echo = true;
       return;
     }
@@ -192,7 +194,7 @@ async function moveStatus(
     change = {
       field: 'status_id',
       before: { status_id: row.status_id, status_name: row.status_name },
-      after: { status_id: target.id, status_name: target.name, clickup_from: cuFrom },
+      after: { status_id: target.id, status_name: target.name, ...(cuFrom ? { clickup_from: cuFrom } : {}) },
     };
     await logTaskChanges(tx, actorId, taskId, [change], 'clickup');
     if (row.cancelled_at) {

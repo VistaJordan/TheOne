@@ -51,7 +51,7 @@ import { logTaskChanges, type TaskChange } from './woAudit.js';
 import { MIRROR_BY_JSON_KEY } from './woMirrors.js';
 
 /** The task as GET /task/{id} answers it — what the import reads. */
-interface CuFullTask extends FillTask {
+export interface CuFullTask extends FillTask {
   custom_id?: string | null;
   name?: string;
   url?: string;
@@ -107,26 +107,38 @@ export async function findClickUpTasks(typed: string): Promise<ClickUpImportCand
   return [...out.values()];
 }
 
-/** The work order already in OBI for this task, if any (Trash included). */
-async function alreadyInObi(task: CuFullTask): Promise<{ wo_number: string; trashed: boolean } | null> {
-  const linked = await query<{ wo_number: string; trashed: boolean }>(
-    `SELECT t.wo_number, (t.deleted_at IS NOT NULL) AS trashed FROM clickup_link l JOIN task t ON t.id = l.task_id
-      WHERE l.clickup_task_id = $1 LIMIT 1`,
+/** A work order in OBI that answers to a ClickUp task. */
+export interface ObiMatch {
+  id: string;
+  wo_number: string;
+  trashed: boolean;
+  /** The ClickUp task the sync has it linked to, if any. */
+  clickup_task_id: string | null;
+}
+
+/** The work orders already in OBI for this task (Trash included, last): the one
+    linked to it, else those that share its number. */
+export async function workOrdersOf(task: CuFullTask): Promise<ObiMatch[]> {
+  const linked = await query<ObiMatch>(
+    `SELECT t.id::text AS id, t.wo_number, (t.deleted_at IS NOT NULL) AS trashed, l.clickup_task_id
+       FROM clickup_link l JOIN task t ON t.id = l.task_id
+      WHERE l.clickup_task_id = $1 ORDER BY t.deleted_at NULLS FIRST LIMIT 1`,
     [task.id],
   );
-  if (linked.rows[0]) return linked.rows[0];
+  if (linked.rows[0]) return linked.rows;
   const numbers = [task.custom_id, task.name].map((v) => normalizeWoNumber(String(v ?? ''))).filter((v) => v.length > 0);
   const names = [task.custom_id, task.name].map((v) => String(v ?? '').trim().toLowerCase()).filter(Boolean);
   const eco = ecotrakIdOf(task);
-  const r = await query<{ wo_number: string; trashed: boolean }>(
-    `SELECT t.wo_number, (t.deleted_at IS NOT NULL) AS trashed FROM task t
+  const r = await query<ObiMatch>(
+    `SELECT t.id::text AS id, t.wo_number, (t.deleted_at IS NOT NULL) AS trashed, l.clickup_task_id
+       FROM task t LEFT JOIN clickup_link l ON l.task_id = t.id
       WHERE regexp_replace(regexp_replace(upper(t.wo_number), '[^A-Z0-9]', '', 'g'), '^WO', '') = ANY($1::text[])
          OR lower(btrim(t.ext_name)) = ANY($2::text[])
          OR ($3::text IS NOT NULL AND (upper(t.wo_number) = 'ECO-' || $3 OR btrim(t.ext_name) = $3))
-      ORDER BY t.deleted_at NULLS FIRST LIMIT 1`,
+      ORDER BY t.deleted_at NULLS FIRST LIMIT 10`,
     [numbers, names, eco],
   );
-  return r.rows[0] ?? null;
+  return r.rows;
 }
 
 function ecotrakIdOf(task: CuFullTask): string | null {
@@ -136,18 +148,14 @@ function ecotrakIdOf(task: CuFullTask): string | null {
   return s ? s.replace(/^ECO-/i, '') : null;
 }
 
-/** Bring ClickUp's task into OBI. `pick` = the ClickUp task id, when the
-    person picked one of several. */
-export async function importFromClickUp(
+/** The task typed (or picked), read from ClickUp; several answering = the list
+    to pick from. */
+export async function readClickUpTask(
   input: { name?: string | null; clickup_task_id?: string | null },
-  actor: ActingPrincipal,
-): Promise<ClickUpImportResult | { candidates: ClickUpImportCandidate[] }> {
-  if (!mayImportFromClickUp(actor.role, actor.isSuperAdmin)) throw forbidden(CLICKUP_IMPORT_FORBIDDEN_SENTENCE);
+): Promise<{ task: CuFullTask; cfg: Awaited<ReturnType<typeof getConfig>> } | { candidates: ClickUpImportCandidate[] }> {
   if (!clickUpToken()) throw notSetUp();
   const cfg = await getConfig();
   if (!cfg.team_id) throw notSetUp();
-
-  // ── Which task ────────────────────────────────────────────────────────────
   let taskId = input.clickup_task_id?.trim() || null;
   if (!taskId) {
     const typed = (input.name ?? '').trim();
@@ -170,7 +178,20 @@ export async function importFromClickUp(
   if (cfg.space_id && task.space?.id && String(task.space.id) !== String(cfg.space_id)) {
     throw notFound('That ClickUp task is not in the space OBI syncs with.');
   }
-  const dup = await alreadyInObi(task);
+  return { task, cfg };
+}
+
+/** Bring ClickUp's task into OBI. `pick` = the ClickUp task id, when the
+    person picked one of several. */
+export async function importFromClickUp(
+  input: { name?: string | null; clickup_task_id?: string | null },
+  actor: ActingPrincipal,
+): Promise<ClickUpImportResult | { candidates: ClickUpImportCandidate[] }> {
+  if (!mayImportFromClickUp(actor.role, actor.isSuperAdmin)) throw forbidden(CLICKUP_IMPORT_FORBIDDEN_SENTENCE);
+  const read = await readClickUpTask(input);
+  if ('candidates' in read) return read;
+  const { task, cfg } = read;
+  const dup = (await workOrdersOf(task))[0];
   if (dup) {
     throw conflict(
       dup.trashed
@@ -335,7 +356,7 @@ async function fillLikeCreate(taskId: string, actorId: string): Promise<void> {
 
 /** The first of ClickUp's assignees who is an active dispatcher in OBI, by
     email, else by name ("Trainee" beside our name ignored). */
-async function assigneeFromClickUp(task: CuFullTask): Promise<string | null> {
+export async function assigneeFromClickUp(task: CuFullTask): Promise<string | null> {
   if ((task.assignees ?? []).length === 0) return null;
   const r = await query<{ display_name: string; email: string | null; role: string | null }>(
     `SELECT display_name, email, role FROM principal WHERE kind = 'human' AND status = 'active'`,

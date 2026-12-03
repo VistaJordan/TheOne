@@ -3,7 +3,9 @@
    (`mayImportFromClickUp`; the API asks the same). Type the work order's
    number as ClickUp has it, click Sync: the work order comes into OBI with
    every field mapped to ClickUp, linked to its task. Several tasks answering
-   = pick one; already in OBI = a link to it. */
+   = pick one; already in OBI = a link to it.
+   Sync from ClickUp (2026-12-03), beside it for the same people: a work order
+   already in OBI takes what its ClickUp task holds now. */
 
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -13,37 +15,45 @@ import {
   mayImportFromClickUp,
   type ClickUpImportCandidate,
   type ClickUpImportResult,
+  type ClickUpSyncResult,
 } from '@theone/shared';
 import { useAuth } from '../../../auth/AuthProvider';
-import { ApiRequestError, importFromClickUp } from '../../../api/client';
+import { ApiRequestError, importFromClickUp, syncFromClickUp } from '../../../api/client';
 import { Icon } from '../../Icon';
+
+type Mode = 'import' | 'sync';
 
 export function ImportFromClickUpButton() {
   const { actingAs } = useAuth();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState<Mode | null>(null);
   if (!mayImportFromClickUp(actingAs?.role ?? null, actingAs?.is_super_admin === true)) return null;
   return (
     <>
-      <button type="button" className="btn" onClick={() => setOpen(true)} title="Bring a work order over from ClickUp">
+      <button type="button" className="btn" onClick={() => setOpen('import')} title="Bring a work order over from ClickUp">
         <Icon name="import" size={14} />
         Import from ClickUp
       </button>
-      {open && <ImportDialog onClose={() => setOpen(false)} />}
+      <button type="button" className="btn" onClick={() => setOpen('sync')} title="Update a work order already in OBI from its ClickUp task">
+        <Icon name="refresh" size={14} />
+        Sync from ClickUp
+      </button>
+      {open && <ImportDialog key={open} mode={open} onClose={() => setOpen(null)} />}
     </>
   );
 }
 
-function ImportDialog({ onClose }: { onClose: () => void }) {
+function ImportDialog({ mode, onClose }: { mode: Mode; onClose: () => void }) {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const [name, setName] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [existing, setExisting] = useState<string | null>(null);
   const [candidates, setCandidates] = useState<ClickUpImportCandidate[] | null>(null);
-  const [done, setDone] = useState<ClickUpImportResult | null>(null);
+  const [done, setDone] = useState<ClickUpImportResult | ClickUpSyncResult | null>(null);
 
   const sync = useMutation({
-    mutationFn: (body: { name?: string; clickup_task_id?: string }) => importFromClickUp(body),
+    mutationFn: (body: { name?: string; clickup_task_id?: string }): Promise<ClickUpImportResult | ClickUpSyncResult | { candidates: ClickUpImportCandidate[] }> =>
+      mode === 'sync' ? syncFromClickUp(body) : importFromClickUp(body),
     onMutate: () => {
       setError(null);
       setExisting(null);
@@ -62,7 +72,7 @@ function ImportDialog({ onClose }: { onClose: () => void }) {
         setError(err.message);
         const d = err.details as { code?: string; wo_number?: string; trashed?: boolean } | null;
         if (d?.code === CLICKUP_IMPORT_CODES.already && d.wo_number && !d.trashed) setExisting(d.wo_number);
-      } else setError('The work order could not be imported.');
+      } else setError(mode === 'sync' ? 'The work order could not be synced.' : 'The work order could not be imported.');
     },
   });
 
@@ -86,13 +96,21 @@ function ImportDialog({ onClose }: { onClose: () => void }) {
       >
         <div className="modal-head confirm-head">
           <span className="confirm-icon" aria-hidden="true">
-            <Icon name="import" size={18} />
+            <Icon name={mode === 'sync' ? 'refresh' : 'import'} size={18} />
           </span>
-          <h2 id="cu-import-title">Import a work order from ClickUp</h2>
+          <h2 id="cu-import-title">{mode === 'sync' ? 'Sync a work order from ClickUp' : 'Import a work order from ClickUp'}</h2>
         </div>
         <div className="modal-body">
           {done ? (
             <>
+              {'updated' in done ? (
+                <p role="status">
+                  <Icon name="check" size={12} /> <b>{done.wo_number}</b>{' '}
+                  {done.updated.length === 0 && !done.status_changed ? 'already matches ClickUp' : 'is synced from ClickUp'}, status {done.status}
+                  {done.status_changed ? ' (changed)' : ''}.
+                  {done.updated.length > 0 && ` Updated: ${done.updated.join(', ')}.`}
+                </p>
+              ) : (
               <p role="status">
                 <Icon name="check" size={12} /> <b>{done.wo_number}</b> is in OBI, status {done.status}
                 {done.clickup_status && done.clickup_status.toLowerCase() !== done.status.toLowerCase()
@@ -101,6 +119,7 @@ function ImportDialog({ onClose }: { onClose: () => void }) {
                 . {done.filled.length} field{done.filled.length === 1 ? '' : 's'} filled from ClickUp
                 {done.assignee ? `, assigned to ${done.assignee}` : ''}.
               </p>
+              )}
               {done.left_out.length > 0 && (
                 <div className="hint">
                   <p>Not taken from ClickUp:</p>
@@ -116,7 +135,10 @@ function ImportDialog({ onClose }: { onClose: () => void }) {
             <>
               <p className="hint">
                 Type the work order number as it is on ClickUp (the task name, or ClickUp&rsquo;s own WO-… id), then
-                Sync. Every field mapped to ClickUp comes with it.
+                Sync.{' '}
+                {mode === 'sync'
+                  ? 'The work order in OBI takes ClickUp’s status, dispatcher and fields; what is empty on ClickUp stays as it is in OBI.'
+                  : 'Every field mapped to ClickUp comes with it.'}
               </p>
               <div className="field">
                 <label className="lbl" htmlFor="cu-import-name">Work order on ClickUp</label>
@@ -158,7 +180,7 @@ function ImportDialog({ onClose }: { onClose: () => void }) {
                         disabled={busy}
                         onClick={() => sync.mutate({ clickup_task_id: c.clickup_task_id })}
                       >
-                        Import this one
+                        {mode === 'sync' ? 'Sync this one' : 'Import this one'}
                       </button>
                     </div>
                   ))}
