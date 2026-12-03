@@ -68,7 +68,9 @@ import {
   type ApprovalSectionKey,
   type PurchaseRequest,
   type SnoozeRequestDetail,
+  INCOMING_COLUMNS,
   INTAKE_REQUIRED_FIELDS,
+  type IncomingColumnId,
   quoteStatusLabel,
 } from '@theone/shared';
 import { CellEdit } from '../components/wo/list/CellEdit';
@@ -114,6 +116,7 @@ import { AppShell } from '../components/AppShell';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Icon } from '../components/Icon';
 import { IncomingTabs } from '../components/IncomingTabs';
+import { IncomingCell, incomingColumnClass } from '../components/IncomingCell';
 import { UnassignedSection } from '../components/UnassignedSection';
 import { AddWorkOrderButton } from '../components/wo/list/AddWorkOrderButton';
 import { ImportFromClickUpButton } from '../components/wo/list/ImportFromClickUpButton';
@@ -212,7 +215,9 @@ function acceptanceSource(item: ApprovalListItem): string {
 type ColumnKey =
   | 'client' | 'ask' | 'method' | 'nte' | 'cost' | 'due' | 'owner' | 'requester' | 'raised' | 'status'
   // UAT #31 (Elise, 2026-11-16): the columns one approval type needs.
-  | 'paid' | 'amount' | 'payee' | 'move' | 'reason' | 'over';
+  | 'paid' | 'amount' | 'payee' | 'move' | 'reason' | 'over'
+  // Incoming Work Orders' own columns (Elise, 2026-12-03).
+  | IncomingColumnId;
 
 const COLUMN_CHOICES: (ColumnChoice & { key: ColumnKey })[] = [
   { key: 'requester', label: 'Requested by' },
@@ -233,11 +238,18 @@ const COLUMN_CHOICES: (ColumnChoice & { key: ColumnKey })[] = [
   { key: 'over', label: 'Over NTE by' },
 ];
 
+/** Incoming Work Orders: Elise's columns, then what else a new work order's row can say. */
+const INTAKE_COLUMN_CHOICES: (ColumnChoice & { key: ColumnKey })[] = [
+  ...INCOMING_COLUMNS.map((c) => ({ key: c.id, label: c.label })),
+  ...COLUMN_CHOICES.filter((c) => ['requester', 'ask', 'raised', 'status'].includes(c.key)),
+];
+const ALL_COLUMN_CHOICES = [...COLUMN_CHOICES, ...INTAKE_COLUMN_CHOICES];
+
 /** UAT #31: each approval type has its own table and its own columns. The
     WO # and the Decision stay first and last; these are the defaults, and the
     Columns menu changes them per type (remembered per browser). */
 const SECTION_DEFAULT_COLUMNS: Record<Kind, ColumnKey[]> = {
-  intake: ['requester', 'client', 'ask', 'nte', 'due', 'owner', 'raised', 'status'],
+  intake: INCOMING_COLUMNS.map((c) => c.id),
   nte: ['requester', 'client', 'ask', 'reason', 'nte', 'cost', 'paid', 'over', 'owner', 'raised', 'status'],
   money: ['requester', 'client', 'ask', 'reason', 'nte', 'cost', 'paid', 'owner', 'raised', 'status'],
   status: ['requester', 'client', 'move', 'nte', 'paid', 'due', 'owner', 'raised', 'status'],
@@ -259,7 +271,7 @@ function loadSectionColumns(s: Kind): ColumnKey[] {
   try {
     const raw = localStorage.getItem(sectionColumnsKey(s));
     if (!raw) return SECTION_DEFAULT_COLUMNS[s];
-    const known = new Set<string>(COLUMN_CHOICES.map((c) => c.key));
+    const known = new Set<string>(ALL_COLUMN_CHOICES.map((c) => c.key));
     const parsed = (JSON.parse(raw) as unknown[]).filter(
       (k): k is ColumnKey => typeof k === 'string' && known.has(k),
     );
@@ -719,16 +731,16 @@ export function ApprovalsPage({ mode = 'inbox' }: { mode?: ApprovalsMode } = {})
   const [searchParams] = useSearchParams();
   const [nteView, setNteView] = useState(() => searchParams.get('view') === 'nte-requests');
   const nteFocusWo = searchParams.get('wo');
-  // The mixed list (All with nothing per type yet, and the intake page) keeps
-  // the saved choice it always had; each type has its own since UAT #31.
+  // The mixed list (All with nothing per type yet) keeps the saved choice it
+  // always had; each type has its own since UAT #31, Incoming included.
   const [columns, setColumns] = useState<ColumnKey[]>(loadColumns);
   const [typeColumns, setTypeColumns] = useState<Partial<Record<Kind, ColumnKey[]>>>({});
   const columnsFor = (s: Kind): ColumnKey[] => typeColumns[s] ?? loadSectionColumns(s);
   const changeColumns = (next: string[]) => {
-    const known = new Set<string>(COLUMN_CHOICES.map((c) => c.key));
+    const known = new Set<string>(ALL_COLUMN_CHOICES.map((c) => c.key));
     const cols = next.filter((k): k is ColumnKey => known.has(k));
-    if (section !== 'all' && !intake) {
-      const s = section;
+    const s: Section = intake ? 'intake' : section;
+    if (s !== 'all') {
       setTypeColumns((m) => ({ ...m, [s]: cols }));
       saveSectionColumns(s, cols);
       return;
@@ -1003,7 +1015,7 @@ export function ApprovalsPage({ mode = 'inbox' }: { mode?: ApprovalsMode } = {})
   // All the page's rows are split by type (in SECTION_ORDER); one type picked
   // or the intake page is one table. Nothing to show = one table that says so.
   const tableGroups: { key: string; title: string | null; count: number; columns: ColumnKey[]; rows: Row[] }[] = (() => {
-    if (intake) return [{ key: 'intake', title: null, count: pageRows.length, columns, rows: pageRows }];
+    if (intake) return [{ key: 'intake', title: null, count: pageRows.length, columns: columnsFor('intake'), rows: pageRows }];
     if (section !== 'all') {
       return [{ key: section, title: null, count: pageRows.length, columns: columnsFor(section), rows: pageRows }];
     }
@@ -1105,9 +1117,9 @@ export function ApprovalsPage({ mode = 'inbox' }: { mode?: ApprovalsMode } = {})
           {(intake || section !== 'all') && (
             <div className="apq-columns">
               <ColumnsMenu
-                fields={COLUMN_CHOICES}
-                columns={intake ? columns : columnsFor(section as Kind)}
-                defaults={intake ? DEFAULT_COLUMNS : SECTION_DEFAULT_COLUMNS[section as Kind]}
+                fields={intake ? INTAKE_COLUMN_CHOICES : COLUMN_CHOICES}
+                columns={columnsFor(intake ? 'intake' : (section as Kind))}
+                defaults={SECTION_DEFAULT_COLUMNS[intake ? 'intake' : (section as Kind)]}
                 onChange={changeColumns}
               />
             </div>
@@ -1143,13 +1155,13 @@ export function ApprovalsPage({ mode = 'inbox' }: { mode?: ApprovalsMode } = {})
               {g.title} <span className="payq-count">{g.count}</span>
             </h3>
           )}
-          <table className="ct">
+          <table className={intake ? 'ct in-table' : 'ct'}>
             <thead>
               <tr>
                 <th className="col-wo">WO #</th>
                 {g.columns.map((k) => (
-                  <th key={k} className={COLUMN_CLASS[k]}>
-                    {COLUMN_CHOICES.find((c) => c.key === k)?.label}
+                  <th key={k} className={COLUMN_CLASS[k] ?? incomingColumnClass(k)}>
+                    {ALL_COLUMN_CHOICES.find((c) => c.key === k)?.label}
                   </th>
                 ))}
                 <th className="payq-actions">Decision</th>
@@ -1509,8 +1521,43 @@ interface RowProps {
 }
 
 /** The "Waiting for" cell: what the row asks, one strong line and one small. */
-function Ask({ row }: { row: Row }) {
+/** Rule 11.1.1: what still has to be typed before Accept unlocks — each one is
+    filled right here — and the way to the work order. */
+function MissingLine({ row }: { row: Row }) {
   const catalogue = useWoCatalogue();
+  if (!row.open || row.missing.length === 0) return null;
+  return (
+    <small className="apq-missing">
+      <Icon name="alert-circle" size={12} />
+      {/* 2026-12-01: each one is filled right here (the work order's own editor). */}
+      {'Fill before assigning: '}
+      {row.missing.map((label, i) => {
+        const key = INTAKE_REQUIRED_FIELDS.find((f) => f.label === label)?.key;
+        return (
+          <Fragment key={label}>
+            {i > 0 && ', '}
+            {key ? (
+              <CellEdit
+                woId={row.task_id}
+                fieldKey={`fields.${key}`}
+                field={catalogue.get(`fields.${key}`)}
+                raw={null}
+                context={{ client: row.client, comp: row.billing_entity }}
+                trigger={label}
+              />
+            ) : (
+              label
+            )}
+          </Fragment>
+        );
+      })}{' '}
+      ·{' '}
+      <Link to={`/work-orders/${encodeURIComponent(row.wo_number)}`}>open the work order</Link>
+    </small>
+  );
+}
+
+function Ask({ row }: { row: Row }) {
   const chip = <span className="chip chip-sm chip-outline apq-type">{KIND_CHIP[row.section]}</span>;
   const d = row.data;
   switch (d.kind) {
@@ -1551,37 +1598,7 @@ function Ask({ row }: { row: Row }) {
               {row.trade ? ` · ${row.trade}` : ''}
               {row.open ? ' · accept and assign, or reject' : ''}
             </small>
-            {/* Rule 11.1.1: what still has to be typed before Accept unlocks —
-                and the way to the work order, where it gets typed. */}
-            {row.open && row.missing.length > 0 && (
-              <small className="apq-missing">
-                <Icon name="alert-circle" size={12} />
-                {/* 2026-12-01: each one is filled right here (the work order's own editor). */}
-                {'Fill before assigning: '}
-                {row.missing.map((label, i) => {
-                  const key = INTAKE_REQUIRED_FIELDS.find((f) => f.label === label)?.key;
-                  return (
-                    <Fragment key={label}>
-                      {i > 0 && ', '}
-                      {key ? (
-                        <CellEdit
-                          woId={row.task_id}
-                          fieldKey={`fields.${key}`}
-                          field={catalogue.get(`fields.${key}`)}
-                          raw={null}
-                          context={{ client: row.client, comp: row.billing_entity }}
-                          trigger={label}
-                        />
-                      ) : (
-                        label
-                      )}
-                    </Fragment>
-                  );
-                })}{' '}
-                ·{' '}
-                <Link to={`/work-orders/${encodeURIComponent(row.wo_number)}`}>open the work order</Link>
-              </small>
-            )}
+            <MissingLine row={row} />
           </div>
         );
       }
@@ -1722,6 +1739,20 @@ function InboxRow(props: RowProps) {
       shown
     );
   const cell = (k: ColumnKey) => {
+    const incoming = INCOMING_COLUMNS.find((c) => c.id === k);
+    if (incoming) {
+      return (
+        <IncomingCell
+          key={k}
+          column={incoming}
+          woId={row.task_id}
+          values={(row.data.kind === 'task' && row.data.item.intake_values) || {}}
+          catalogue={catalogue}
+          editable={intakeOpen}
+          foot={k === 'in_description' && !props.columns.includes('ask') ? <MissingLine row={row} /> : undefined}
+        />
+      );
+    }
     switch (k) {
       case 'client':
         return (

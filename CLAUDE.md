@@ -5141,6 +5141,23 @@ Ops Completed gate asks for no payment (`technicianPaid`); everything else is st
 gives the edit to the three dispatcher tiers, ATL, TL, AM and Admin only (OP Admin reads it, like
 Not fully paid). seed.ts carries the field — keep in step.
 
+**Updates of 2026-12-03, second batch** (Elise, no migration;
+`tests/updates-2026-12-03-b.test.ts`). **From client folder:** an attachment of
+kind `client` is copied into `SHAREPOINT_FROM_CLIENT_FOLDER` ("From client")
+inside the work order's SharePoint folder (`attemptFile`), made with the first
+such file; files copied before stay where they are. **Dates** read created,
+received, due (`FIELD_SECTIONS`, the Add work order "when" section). **Incoming
+tables:** both draw `INCOMING_COLUMNS` (shared `unassigned.ts`) through
+`components/IncomingCell.tsx`, after the WO #; FM is the Client field; the
+queue's values ride on `intake_values` (acceptance rows, fields the viewer may
+not see dropped), and "Fill before assigning" sits under the WO description. Its
+Columns choice is its own (`theone.approvals.columns.intake`). **A check-in needs
+the technician's name and phone** (`requireTech` in `services/visits.ts`, 400
+`VISIT_TECH_REQUIRED`, whenever a visit leaves planned; afterwards corrected, not
+emptied). **Overview › Job details** adds Trade and Last Update. **Profitability
+exception** moved from the Finances card to a subsection of the Penalties card;
+its two fields keep their Finances permission paths.
+
 ## Verify
 
 **Updates of 2026-12-03** (Elise, no migration; `tests/updates-2026-12-03.test.ts`).

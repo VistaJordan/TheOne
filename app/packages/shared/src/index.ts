@@ -1932,6 +1932,9 @@ export interface ApprovalListItem extends ApprovalTask {
       until this is empty; the Incoming page locks the verb and lists them.
       Always empty on every other task type. */
   intake_missing: string[];
+  /** 2026-12-03 · wo_acceptance rows only: the Incoming columns' values, keyed
+      `fields.<bag key>`, without the fields the viewer may not see. */
+  intake_values?: Record<string, unknown>;
 }
 
 /** GET /api/approvals — every task across live work orders, open first. */

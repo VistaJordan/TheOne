@@ -42,6 +42,10 @@ export interface SharePointSettings {
   copy_files_since: string | null;
 }
 
+/** 2026-12-03 (Elise) · files of Drive's From client group are copied into this
+    folder inside the work order's own; it is made with the first one. */
+export const SHAREPOINT_FROM_CLIENT_FOLDER = 'From client';
+
 export const SHAREPOINT_DEFAULTS: SharePointSettings = {
   site_url: null,
   library: 'Documents',

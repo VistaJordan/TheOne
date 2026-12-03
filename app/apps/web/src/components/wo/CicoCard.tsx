@@ -38,6 +38,7 @@ import {
   fieldSectionPermKey,
   usPhoneInputValue,
   usPhoneProblem,
+  visitTechMissingText,
   type ActivityEntry,
   type CheckOutOutcome,
   type VisitInput,
@@ -989,10 +990,12 @@ function VisitComposer({ woId, visitTypes, defaultFrom, defaultMethod, defaultDe
   /** 0057 · the record the technician was picked from; null = typed by hand. */
   const [vendorId, setVendorId] = useState<string | null>(null);
   const [touched, setTouched] = useState(false);
+  // 2026-12-03 · a check-in names the technician and their phone.
+  const techMissing = visitTechMissingText(tech, phone);
 
   const submit = () => {
     setTouched(true);
-    if (!type) return;
+    if (!type || techMissing) return;
     if (phone.trim() !== '' && usPhoneProblem(phone)) return;
     // A new visit is the technician arriving: it is logged checked in (the
     // API stamps now and runs rule 2.2.2's On Site move or request).
@@ -1031,7 +1034,7 @@ function VisitComposer({ woId, visitTypes, defaultFrom, defaultMethod, defaultDe
           </div>
         </div>
         <label className="field">
-          <span className="lbl">Technician</span>
+          <span className={`lbl${touched && !tech.trim() ? ' is-missing' : ''}`}>Technician</span>
           <TechPicker
             woId={woId}
             value={tech}
@@ -1042,7 +1045,7 @@ function VisitComposer({ woId, visitTypes, defaultFrom, defaultMethod, defaultDe
           />
         </label>
         <label className="field">
-          <span className="lbl">Phone</span>
+          <span className={`lbl${touched && !phone.trim() ? ' is-missing' : ''}`}>Phone</span>
           <PhoneInput value={phone} onChange={setPhone} disabled={busy} />
         </label>
         <MethodReadOnly method={defaultMethod} portal={defaultPortal} detail={defaultDetail} />
@@ -1054,6 +1057,7 @@ function VisitComposer({ woId, visitTypes, defaultFrom, defaultMethod, defaultDe
         </button>
         <button type="button" className="btn btn-sm" onClick={onCancel} disabled={busy}>Cancel</button>
         {touched && !type && <span className="cv-hint">Pick the visit type first.</span>}
+        {touched && type && techMissing && <span className="cv-hint">{techMissing}.</span>}
         {/* 0100 · where the method came from: the client's row for this Comp, or the FM table. */}
         {defaultFrom && defaultMethod && (
           <span className="cv-hint">Method from {defaultFrom}</span>

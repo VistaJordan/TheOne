@@ -153,6 +153,14 @@ export const VISIT_NOTE_REQUIRED_CODE = 'VISIT_NOTE_REQUIRED';
 export const VISIT_NOTE_REQUIRED_TEXT = 'Add a note to check out: what was done on this visit';
 export const VISIT_NOTE_MAX = 2000;
 
+/** Elise, 2026-12-03 · a check-in names the technician and their phone number
+    (New visit, the row's select, a typed check-in time, a request). */
+export const VISIT_TECH_REQUIRED_CODE = 'VISIT_TECH_REQUIRED';
+export function visitTechMissingText(name: string | null | undefined, phone: string | null | undefined): string | null {
+  const missing = [name?.trim() ? null : 'name', phone?.trim() ? null : 'phone number'].filter(Boolean);
+  return missing.length === 0 ? null : `Add the technician’s ${missing.join(' and ')} to check in`;
+}
+
 export function checkOutNoteOf(v: unknown): string | null {
   if (typeof v !== 'string') return null;
   const t = v.trim();

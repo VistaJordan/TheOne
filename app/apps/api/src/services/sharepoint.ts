@@ -34,6 +34,7 @@
 import { get as blobGet } from '@vercel/blob';
 import {
   SHAREPOINT_DEFAULTS,
+  SHAREPOINT_FROM_CLIENT_FOLDER,
   cleanSharePointSettings,
   closeClientFolderMessage,
   matchClientFolder,
@@ -667,6 +668,7 @@ interface AttachmentBytes {
   storage_key: string | null;
   content_type: string | null;
   review_status: string;
+  kind: string | null;
 }
 
 /** A stored file's bytes (also read by the ClickUp comments, 0166). */
@@ -697,7 +699,7 @@ export async function fileAttachment(attachmentId: string, actorId: string | nul
     if (!force && !s.copy_files) return;
     const a = (
       await query<AttachmentBytes>(
-        `SELECT id::text AS id, task_id::text AS task_id, file_name, storage_key, content_type, review_status
+        `SELECT id::text AS id, task_id::text AS task_id, file_name, storage_key, content_type, review_status, kind
            FROM attachment WHERE id = $1::uuid`,
         [attachmentId],
       )
@@ -767,12 +769,16 @@ async function attemptFile(s: SharePointSettings, row: FileRow, a: AttachmentByt
     if (!folder) throw new Error('The work-order folder row vanished');
     const { driveId } = await driveFor(s);
     const bytes = await readBlob(a.storage_key);
-    const item = await uploadFile(driveId, folder.path, a.file_name, bytes, a.content_type ?? 'application/octet-stream');
-    await mark('copied', null, { path: `${folder.path}/${item.name}`, item_id: item.id, web_url: item.webUrl });
+    // 2026-12-03 (Elise) · a From client file goes in its own folder inside the
+    // work order's, made with the first such file and never before.
+    const into = a.kind === 'client' ? `${folder.path}/${SHAREPOINT_FROM_CLIENT_FOLDER}` : folder.path;
+    if (into !== folder.path) await ensureFolderPath(driveId, into);
+    const item = await uploadFile(driveId, into, a.file_name, bytes, a.content_type ?? 'application/octet-stream');
+    await mark('copied', null, { path: `${into}/${item.name}`, item_id: item.id, web_url: item.webUrl });
     await query(
       `INSERT INTO activity_log (actor_principal_id, entity_type, entity_id, action, field, before, after)
        VALUES ($1, 'task', $2, 'sharepoint_file_copied', $3, NULL, $4::jsonb)`,
-      [actorId ?? (await serviceActorId('SharePoint', 'SP')), a.task_id, `attachment:${a.id}`, JSON.stringify({ file_name: item.name, path: `${folder.path}/${item.name}`, web_url: item.webUrl })],
+      [actorId ?? (await serviceActorId('SharePoint', 'SP')), a.task_id, `attachment:${a.id}`, JSON.stringify({ file_name: item.name, path: `${into}/${item.name}`, web_url: item.webUrl })],
     );
   } catch (e) {
     await mark('failed', errText(e));

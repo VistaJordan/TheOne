@@ -143,7 +143,7 @@
    Incoming row's title — warn tone, never red: nothing is wrong, something
    is owed. */
 .scr-intake .scr-gate { color: var(--warn); }
-.ct .payq-who .apq-missing {
+.ct .apq-missing {
   display: flex;
   align-items: center;
   gap: 4px;
@@ -151,8 +151,8 @@
   color: var(--warn);
   white-space: normal;
 }
-.ct .payq-who .apq-missing .ic { flex: none; }
-.ct .payq-who .apq-missing a { color: inherit; text-decoration: underline; }
+.ct .apq-missing .ic { flex: none; }
+.ct .apq-missing a { color: inherit; text-decoration: underline; }
 @media (max-width: 900px) { .scr { max-width: 100%; } }
 
 /* UAT #6 · the NTE increase request a notice pointed at. */

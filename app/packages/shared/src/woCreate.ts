@@ -154,7 +154,8 @@ export const WO_CREATE_SECTIONS: readonly WoCreateSection[] = [
   {
     id: 'when',
     title: 'When it is due',
-    keys: ['Date-Time Received', 'Due Date', 'SLA Due Date'],
+    // 2026-12-03 (Elise) · created (when an admin puts it on the form), received, due.
+    keys: ['Date Created', 'Date-Time Received', 'Due Date', 'SLA Due Date'],
   },
   {
     id: 'flags',

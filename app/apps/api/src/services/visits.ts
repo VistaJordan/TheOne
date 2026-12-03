@@ -67,6 +67,8 @@ import {
   VISIT_NOTE_MAX,
   VISIT_NOTE_REQUIRED_CODE,
   VISIT_NOTE_REQUIRED_TEXT,
+  VISIT_TECH_REQUIRED_CODE,
+  visitTechMissingText,
   VISIT_OUTCOME_REQUIRED_CODE,
   VISIT_OUTCOME_REQUIRED_TEXT,
   type CheckOutOutcome,
@@ -701,6 +703,12 @@ function requireNote(note: string | null | undefined): string {
   return t;
 }
 
+/** 400 unless a check-in names its technician and their phone (Elise, 2026-12-03). */
+function requireTech(name: string | null | undefined, phone: string | null | undefined): void {
+  const problem = visitTechMissingText(name, phone);
+  if (problem) throw new ApiError('BAD_REQUEST', problem, { code: VISIT_TECH_REQUIRED_CODE });
+}
+
 /** The status_move a raised request answers with: `status` is where the
     work order goes once approved, '' when it stays where it is. */
 function requestedMove(plan: VisitRequestPlan, task: { id: string }): VisitStatusMove {
@@ -735,6 +743,7 @@ export async function createVisit(
     { status: c.status, checked_in_at: c.checked_in_at, checked_out_at: c.checked_out_at },
     now,
   );
+  if (stamps.status !== 'planned') requireTech(c.tech_name, c.tech_phone);
   const outcome = stamps.status === 'checked_out' ? requireOutcome(c.checkout_outcome) : null;
   const note = stamps.status === 'checked_out' ? requireNote(c.checkout_note) : null;
 
@@ -888,6 +897,10 @@ export async function updateVisit(
   // changed afterwards is a correction that moves nothing.
   const checkInNow = stamps.status === 'checked_in' && cur.status !== 'checked_in';
   const checkOutNow = stamps.status === 'checked_out' && cur.status !== 'checked_out';
+  // 2026-12-03 · leaving planned is the technician arriving: who, and their
+  // phone. Afterwards either can be corrected, not emptied.
+  const techEmptied = (cur.tech_name && !next.tech_name) || (cur.tech_phone && !next.tech_phone);
+  if (stamps.status !== 'planned' && (cur.status === 'planned' || techEmptied)) requireTech(next.tech_name, next.tech_phone);
   const outcome: CheckOutOutcome | null =
     stamps.status !== 'checked_out'
       ? null

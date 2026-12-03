@@ -189,8 +189,9 @@ export const FIELD_SECTIONS: FieldSectionDef[] = [
       'fields.❌Today',
       'fields.🚨 SLA Requested',
       'fields.🚨 SLA Updated',
-      'fields.Date-Time Received',
+      // 2026-12-03 (Elise) · created, received, due.
       'fields.Date Created',
+      'fields.Date-Time Received',
       'fields.Due Date',
       // 0037 — rule 11.1.1's SLA, a hand-typed datetime the intake gate needs.
       'fields.SLA Due Date',

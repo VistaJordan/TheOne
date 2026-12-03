@@ -38,6 +38,7 @@ import {
   ACCEPTANCE_REJECT_STATUS_NAME,
   ACCEPTANCE_SOURCE_LABEL,
   APPROVAL_TASK_LABEL,
+  INCOMING_COLUMNS,
   INTAKE_REQUIRED_FIELDS,
   CLIENT_PORTAL_TYPE_KEY,
   intakeMissing,
@@ -72,7 +73,7 @@ import type { ActingPrincipal } from './activity.js';
 import { Params } from './woFields.js';
 import { assignedToSql, seesWholeScope, woScopeSql } from './woScope.js';
 import { assertDispatchers } from './dataRules.js';
-import { allowFor, requirePerm } from './permissions.js';
+import { allowFor, canViewField, requirePerm } from './permissions.js';
 import { K_COST } from './money.js';
 import { assertCheckOutGate, assertOnSiteMove, assertStatusGate } from './statusGates.js';
 import { assertStatusOrder } from './statusOrder.js';
@@ -163,6 +164,8 @@ interface Row {
     vocabulary (none carries a quote). */
 const INTAKE_FIELDS_SQL = `jsonb_build_object(${[
   ...INTAKE_REQUIRED_FIELDS.map((f) => f.key),
+  // 2026-12-03 · the Incoming columns the gate does not ask for.
+  ...INCOMING_COLUMNS.map((c) => c.field.slice('fields.'.length)).filter((k) => !INTAKE_REQUIRED_FIELDS.some((f) => f.key === k)),
   // The SLA is asked of Corrigo clients only (intakeFieldAsked).
   CLIENT_PORTAL_TYPE_KEY,
 ].map((k) => `'${k}', t.fields->'${k}'`).join(', ')})`;
@@ -251,6 +254,21 @@ function mapTask(r: Row): ApprovalTask {
   };
 }
 
+/** The Incoming columns' values; what the Ecotrak sync keeps only on the
+    promoted columns is read from there. */
+function intakeValues(r: Row): Record<string, unknown> {
+  const promoted: Record<string, unknown> = {
+    'fields.16. Client NTE 🔴': r.wo_nte,
+    'fields.35. WO Description': r.wo_description,
+    'fields.Client': r.client,
+    'fields.Trade': r.trade,
+    'fields.21. Comp': r.billing_entity,
+  };
+  return Object.fromEntries(
+    INCOMING_COLUMNS.map((c) => [c.field, r.intake_fields?.[c.field.slice('fields.'.length)] ?? promoted[c.field] ?? null]),
+  );
+}
+
 function mapListItem(r: Row): ApprovalListItem {
   return {
     ...mapTask(r),
@@ -278,6 +296,7 @@ function mapListItem(r: Row): ApprovalListItem {
             client: r.client,
           }).map((f) => f.label)
         : [],
+    ...(r.type === 'wo_acceptance' ? { intake_values: intakeValues(r) } : {}),
   };
 }
 
@@ -346,6 +365,11 @@ export async function listApprovalTasks(
         i.created_by?.id === viewer.id ||
         allow(approvalSectionPermKey(approvalSectionOf(i.type)), 'view'),
     );
+  for (const i of items) {
+    if (i.intake_values) {
+      i.intake_values = Object.fromEntries(Object.entries(i.intake_values).filter(([k]) => canViewField(allow, k)));
+    }
+  }
   // 2026-11-19 · rows an OP Admin may decide on the work orders they hold.
   const { oaInterimTasks } = await import('./oaInterim.js');
   const oaTasks = await oaInterimTasks(
