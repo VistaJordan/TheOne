@@ -614,13 +614,13 @@ export async function syncClickUpNow(user: Admin): Promise<ClickUpOverview> {
 const CALL_BUDGET = 80; // of ClickUp's 100 a minute
 
 /** While the duplicate check is on, a new work order is created in ClickUp
-    only once it is this old (Elise, 2026-10-13: one minute), so a task
-    another integration makes for it in that minute is found, not doubled.
+    only once it is this old, so a task
+    another integration makes for it meanwhile is found, not doubled.
     The minute cron picks it up; updates to linked tasks never wait.
     CLICKUP_CREATE_WAIT_SECONDS overrides it (tests). */
-// 2026-12-01: five minutes, not one — an email flow or a person may be making
+// 2026-12-03 (Elise): two minutes (five since 2026-12-01) — an email flow or a person may be making
 // the same task in ClickUp, and a late task is cheaper than a second one.
-const CREATE_WAIT_SECONDS = Math.max(0, Number(process.env.CLICKUP_CREATE_WAIT_SECONDS ?? 300) || 0);
+const CREATE_WAIT_SECONDS = Math.max(0, Number(process.env.CLICKUP_CREATE_WAIT_SECONDS ?? 120) || 0);
 /** 2026-12-02 (Elise): a new task is created with NO assignee; the assignee goes
     in a second call this long after, as a change. ClickUp's own "assignee
     added" automations (move the task to the dispatcher's List, Previous
@@ -1334,9 +1334,9 @@ async function runOnce(reason: string): Promise<{ pushed: number; note: string }
       // the acceptance on Ecotrak — has made its task before the 0081 lookup
       // runs. Updates to a task already linked are never held.
       const links = await query<LinkRow>(
-        // Every work order also waits CREATE_WAIT_SECONDS ($2, one minute)
+        // Every work order also waits CREATE_WAIT_SECONDS ($2)
         // while the duplicate check is on, so a task made for it elsewhere in
-        // that minute is found.
+        // the meantime is found.
         `SELECT l.task_id, l.clickup_task_id, l.pushed, l.attempts, l.legacy, l.baseline, l.create_blocked, l.retry_create,
                 COALESCE(l.synced_at, l.created_at) AS since
            FROM clickup_link l JOIN task t ON t.id = l.task_id

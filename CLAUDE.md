@@ -2380,7 +2380,7 @@ unknown id answers 401 `OAUTH_027`, a deleted one 404 — both "no task", never
 (`legacy`), and an Ecotrak one (`cmms_wo_link`; the Ecotrak → ClickUp
 integration makes that task and OBI links to it when it appears). **Retry**
 sets `clickup_link.retry_create`, the one way such a task is made — after
-the duplicate checks. A new work order now waits 5 minutes (was 1) before OBI
+the duplicate checks. A new work order now waits 2 minutes (was 5 until 2026-12-03) before OBI
 makes its task. A link with a baseline, legacy or not, counts a key the
 baseline lacks as already in ClickUp.
 

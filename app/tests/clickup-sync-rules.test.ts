@@ -137,8 +137,8 @@ describe('rule 3 · the three layers found missing on 2026-12-01', () => {
     expect(svc.match(/retry_create = /g)?.length).toBe(1);
     expect(svc).toContain('retry_create = (l.clickup_task_id IS NULL)');
   });
-  it('a new work order waits five minutes before OBI makes its task', () => {
-    expect(svc).toContain("process.env.CLICKUP_CREATE_WAIT_SECONDS ?? 300");
+  it('a new work order waits two minutes before OBI makes its task', () => {
+    expect(svc).toContain("process.env.CLICKUP_CREATE_WAIT_SECONDS ?? 120");
   });
 });
 
