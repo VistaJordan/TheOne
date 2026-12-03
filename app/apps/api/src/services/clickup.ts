@@ -81,6 +81,7 @@ import {
   findOptionFor,
   idKey,
   matchName,
+  pushedPeople,
   personKey,
   CLICKUP_PERSON_ALIASES,
   sig,
@@ -1149,13 +1150,7 @@ async function pushOne(
       else if (w.target === 'due_date' && w.value !== null) Object.assign(body, { due_date: w.value, due_date_time: Boolean(w.time) });
       else if (w.target === 'start_date' && w.value !== null) Object.assign(body, { start_date: w.value, start_date_time: Boolean(w.time) });
       else if (w.target === 'assignees') {
-        const before = (() => {
-          try {
-            return JSON.parse(String(pushed.assignees ?? '[]')) as number[];
-          } catch {
-            return [];
-          }
-        })();
+        const before = pushedPeople(pushed.assignees);
         const now = w.value as number[];
         body.assignees = { add: now.filter((x) => !before.includes(x)), rem: before.filter((x) => !now.includes(x)) };
       }
@@ -1188,12 +1183,7 @@ async function pushOne(
     try {
       if (w.value === null) await clearField(id, w.field!.id);
       else if (w.field!.type === 'users') {
-        let before: number[] = [];
-        try {
-          before = JSON.parse(String(pushed[w.key] ?? '[]')) as number[];
-        } catch {
-          /* first push */
-        }
+        const before = pushedPeople(pushed[w.key]);
         const now = w.value as number[];
         await setField(id, w.field!.id, { add: now.filter((x) => !before.includes(x)), rem: before.filter((x) => !now.includes(x)) });
       } else await setField(id, w.field!.id, w.value, w.time !== undefined ? { time: w.time } : undefined);

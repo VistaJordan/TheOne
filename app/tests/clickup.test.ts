@@ -6,7 +6,7 @@
 import { describe, it, expect } from 'vitest';
 import { clickUpFits, type ClickUpFieldDef } from '../packages/shared/src/integrations';
 import { parseListId } from '../apps/api/src/lib/clickupApi';
-import { bareName, idKey, matchName, splitNames, statusSent, toCuStatus, toCuDate, toCuFieldValue, toCuPriority, userIds } from '../apps/api/src/lib/clickupValues';
+import { bareName, idKey, matchName, pushedPeople, splitNames, statusSent, toCuStatus, toCuDate, toCuFieldValue, toCuPriority, userIds } from '../apps/api/src/lib/clickupValues';
 
 const people = new Map([
   ['jordan brown', 11],
@@ -120,5 +120,12 @@ describe('values in ClickUp shapes', () => {
   });
   it('writes a checkbox as a boolean', () => {
     expect(toCuFieldValue({ id: 'e', name: 'Emergency', type: 'checkbox' }, 'true', people)).toEqual({ kind: 'set', value: true });
+  });
+});
+
+describe('the people a task was last sent', () => {
+  it('nobody, stored as null, is an empty list (an assignee could never be added after it)', () => {
+    for (const v of ['null', undefined, null, '', 'not json']) expect(pushedPeople(v), String(v)).toEqual([]);
+    expect(pushedPeople('[12,34]')).toEqual([12, 34]);
   });
 });

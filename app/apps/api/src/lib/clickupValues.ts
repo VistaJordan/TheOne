@@ -423,3 +423,14 @@ export function fromCuFieldValue(f: CuTaskField, ourType: string): unknown {
       return null;
   }
 }
+
+/** The people a task was last sent, out of its stored signature. Nobody is
+    stored as "null"; a first push has none. Either way, an empty list. */
+export function pushedPeople(sig: unknown): number[] {
+  try {
+    const v: unknown = JSON.parse(String(sig ?? '[]'));
+    return Array.isArray(v) ? (v as number[]) : [];
+  } catch {
+    return [];
+  }
+}
