@@ -199,7 +199,7 @@ export const LIFECYCLE: LifecycleModel = {
     {
       status: 'Ops Completed',
       meaning: 'The dispatcher has filled everything: billing may start.',
-      enteredBy: 'Change status from Done, with no approval; refused until the quote is corrected by a manager, and an after photo and a sign-off are approved (a before photo and a sign-off for Bill For Incurred) (rules 11.3.3 and 11.3.4).',
+      enteredBy: 'Change status, with no manager approval; refused until the quote is corrected by a manager, and an after photo and a sign-off are approved (a before photo and a sign-off for Bill For Incurred) (rules 11.3.3 and 11.3.4).',
       who: 'Dispatcher or a manager.',
       gate: 'ops',
       onEnter: [

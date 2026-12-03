@@ -6,6 +6,7 @@
 // half (#2, M3) lives beside the gates themselves in statusGates.ts.
 
 import { permAllows, type PermissionSet } from './permissions';
+import { statusGateFor } from './statusGates';
 
 // ── #15 / #16 · request mode ─────────────────────────────────────────────────
 
@@ -34,9 +35,6 @@ export const NO_APPROVAL_STATUS_NAMES = ['Quote Ready'] as const;
     status order and the Ecotrak check still apply. */
 export const NO_APPROVAL_STATUS_MOVES: readonly { from: string; to: string }[] = [
   { from: 'Assessment Sched', to: 'On Site (Job)' },
-  // 2026-12-03 (Elise): Done was approved already; filling the rest is the
-  // dispatcher's own, and the gate checks it.
-  { from: 'Done', to: 'Ops Completed' },
 ];
 
 export function statusMoveNeedsNoApproval(
@@ -46,6 +44,10 @@ export function statusMoveNeedsNoApproval(
   if (typeof statusName !== 'string') return false;
   const n = statusName.trim().toLowerCase();
   if ((NO_APPROVAL_STATUS_NAMES as readonly string[]).some((s) => s.toLowerCase() === n)) return true;
+  // 2026-12-03 (Elise): Ops Completed is never a request: its gate (check-out,
+  // corrected quote, photos, sign-off) already decides. Back out of a billing
+  // status no gate is asked, so that one stays a manager's.
+  if (statusGateFor(n, fromStatusName) === 'ops') return true;
   if (typeof fromStatusName !== 'string') return false;
   const f = fromStatusName.trim().toLowerCase();
   return NO_APPROVAL_STATUS_MOVES.some((m) => m.from.toLowerCase() === f && m.to.toLowerCase() === n);

@@ -5099,7 +5099,7 @@ Done gate described above: Done / Incurred is now **Done** and asks only for a c
 **Ops Completed** (new, after Done) asks the rest: quote CORRECTED by a manager (`quoteCorrected`:
 approved, sent or decided; not pending correction / approval), approved after photo AND
 approved sign-off (Bill For Incurred: before photo + sign-off). Payments are not asked. Billing statuses are reached from
-Ops Completed only. A dispatcher moves Done to Ops Completed without asking. While Done, the
+Ops Completed only. Moving to Ops Completed is never a request, from any status (the gate decides; `statusMoveNeedsNoApproval`), except back out of a billing status, where no gate is asked. While Done, the
 header shows "Pending…" with what is missing (`GET /work-orders/:id/ops-pending`). Jobs in
 Done / Incurred when 0194 ran carry `task.done_before_ops` and may be billed straight from
 Done (a trigger clears it on any status change). Quoting stays open in Done and closes at Ops

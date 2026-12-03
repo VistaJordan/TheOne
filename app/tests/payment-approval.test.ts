@@ -84,8 +84,11 @@ describe('statusMoveNeedsNoApproval — Quote Ready is internal', () => {
     expect(statusMoveNeedsNoApproval(' quote ready ')).toBe(true);
     expect(statusMoveNeedsNoApproval('Waiting for Quote')).toBe(false);
     expect(statusMoveNeedsNoApproval('Done')).toBe(false);
-    expect(statusMoveNeedsNoApproval('Ops Completed', 'On Site (Job)')).toBe(false);
+    // 2026-12-03: Ops Completed is never a request, its gate decides…
+    expect(statusMoveNeedsNoApproval('Ops Completed', 'On Site (Job)')).toBe(true);
     expect(statusMoveNeedsNoApproval('Ops Completed', 'Done')).toBe(true);
+    // …except back out of billing, where no gate is asked.
+    expect(statusMoveNeedsNoApproval('Ops Completed', 'Invoiced')).toBe(false);
     expect(statusMoveNeedsNoApproval(null)).toBe(false);
     expect(statusMoveNeedsNoApproval(undefined)).toBe(false);
   });
