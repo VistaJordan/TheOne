@@ -994,11 +994,11 @@ export async function listOpenNteRequests(actor: ActingPrincipal): Promise<NteRe
   const p = new Params();
   const scope = woScopeSql(actor, p);
   const res = await query<{
-    id: string; task_id: string; wo_number: string; client: string | null; trade: string | null;
+    id: string; task_id: string; wo_number: string; ext_name: string | null; client: string | null; trade: string | null;
     current_nte: string | null; requested_nte: string; estimated_cost: string | null; reason: string;
     requested_by: string | null; requested_by_name: string | null; created_at: string;
   }>(
-    `SELECT r.id::text AS id, t.id::text AS task_id, t.wo_number, t.client, t.trade,
+    `SELECT r.id::text AS id, t.id::text AS task_id, t.wo_number, t.ext_name, t.client, t.trade,
             r.current_nte::text AS current_nte, r.requested_nte::text AS requested_nte, r.estimated_cost::text AS estimated_cost, r.reason,
             r.requested_by::text AS requested_by, pr.display_name AS requested_by_name,
             to_char(r.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS created_at
@@ -1015,6 +1015,7 @@ export async function listOpenNteRequests(actor: ActingPrincipal): Promise<NteRe
     id: r.id,
     task_id: r.task_id,
     wo_number: r.wo_number,
+    ext_name: r.ext_name,
     client: r.client,
     trade: r.trade,
     current_nte: r.current_nte === null ? null : Number(r.current_nte),
@@ -1031,6 +1032,7 @@ export interface NteRequestRow {
   id: string;
   task_id: string;
   wo_number: string;
+  ext_name: string | null;
   client: string | null;
   trade: string | null;
   current_nte: number | null;

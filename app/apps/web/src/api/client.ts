@@ -4076,6 +4076,7 @@ export interface NteRequestRow {
   id: string;
   task_id: string;
   wo_number: string;
+  ext_name: string | null;
   client: string | null;
   trade: string | null;
   current_nte: number | null;

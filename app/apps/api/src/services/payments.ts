@@ -137,6 +137,7 @@ interface PaymentRow {
   id: string;
   task_id: string;
   wo_number: string;
+  wo_ext_name: string | null;
   billing_entity: string | null;
   title: string | null;
   client: string | null;
@@ -214,7 +215,7 @@ interface PaymentRow {
 const SELECT_SQL = `
   SELECT pr.id::text        AS id,
          pr.task_id::text   AS task_id,
-         t.wo_number, t.billing_entity, t.title, t.client,
+         t.wo_number, t.ext_name AS wo_ext_name, t.billing_entity, t.title, t.client,
          pr.vendor_id::text AS vendor_id,
          v.name             AS vendor_name,
          v.phone            AS vendor_phone,
@@ -463,6 +464,7 @@ function mapPayment(
     id: r.id,
     task_id: r.task_id,
     wo_number: r.wo_number,
+    wo_ext_name: r.wo_ext_name,
     billing_entity: r.billing_entity,
     payee: {
       vendor_id: r.vendor_id,

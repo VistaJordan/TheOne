@@ -691,13 +691,13 @@ export async function setWoFiling(taskId: string, input: { cost_center_id?: stri
 // ═══ Purchase requests ═══════════════════════════════════════════════════════
 
 type PrRow = {
-  id: string; pr_number: string; task_id: string | null; wo_number: string | null; title: string; reason: string | null; needed_by: string | null;
+  id: string; pr_number: string; task_id: string | null; wo_number: string | null; wo_ext_name: string | null; title: string; reason: string | null; needed_by: string | null;
   vendor_id: string | null; vendor_name: string | null; v_name: string | null; cc_id: string | null; cc_code: string | null; cc_name: string | null;
   status: PrStatus; requested_by: string | null; submitted_at: Date | null; decided_by: string | null; decided_at: Date | null; decision_note: string | null; created_at: Date;
 };
 
 const PR_SELECT = `
-  SELECT r.id::text AS id, r.pr_number, r.task_id::text AS task_id, t.wo_number, r.title, r.reason, to_char(r.needed_by, 'YYYY-MM-DD') AS needed_by,
+  SELECT r.id::text AS id, r.pr_number, r.task_id::text AS task_id, t.wo_number, t.ext_name AS wo_ext_name, r.title, r.reason, to_char(r.needed_by, 'YYYY-MM-DD') AS needed_by,
          r.vendor_id::text AS vendor_id, r.vendor_name, v.name AS v_name, c.id::text AS cc_id, c.code AS cc_code, c.name AS cc_name,
          r.status, r.requested_by::text AS requested_by, r.submitted_at, r.decided_by::text AS decided_by, r.decided_at, r.decision_note, r.created_at
     FROM purchase_request r
@@ -727,7 +727,7 @@ async function hydrateRequests(rows: PrRow[], viewer?: ActingPrincipal): Promise
     return {
       id: r.id,
       pr_number: r.pr_number,
-      task: r.task_id && r.wo_number ? { id: r.task_id, wo_number: r.wo_number } : null,
+      task: r.task_id && r.wo_number ? { id: r.task_id, wo_number: r.wo_number, ext_name: r.wo_ext_name } : null,
       title: r.title,
       reason: r.reason,
       needed_by: r.needed_by,

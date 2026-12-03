@@ -1248,6 +1248,8 @@ export interface PaymentRequest {
   id: string;
   task_id: string;
   wo_number: string;
+  /** The client's own number (ClickUp's task name), shown in Approvals. */
+  wo_ext_name: string | null;
   billing_entity: string | null;
   payee: PaymentRequestPayee;
   purpose: string;

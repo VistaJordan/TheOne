@@ -1244,7 +1244,7 @@ export function ApprovalsPage({ mode = 'inbox' }: { mode?: ApprovalsMode } = {})
           facts={facts(pending.row)}
           idKey={pending.row.key}
           label="How did the client approve?"
-          hint={`Required — posted as an internal update on ${pending.row.wo_number} with the decision.`}
+          hint={`Required — posted as an internal update on ${shownWo(pending.row)} with the decision.`}
           required
           multiline
           confirmLabel="Approve"
@@ -1267,7 +1267,7 @@ export function ApprovalsPage({ mode = 'inbox' }: { mode?: ApprovalsMode } = {})
           ]}
           idKey={pending.row.key}
           label="Why are you approving it over the NTE?"
-          hint={`Required — this approves the payment request and the NTE override on ${pending.row.wo_number}, and is posted there as an internal update.`}
+          hint={`Required — this approves the payment request and the NTE override on ${shownWo(pending.row)}, and is posted there as an internal update.`}
           required
           multiline
           confirmLabel="Approve"
@@ -1303,7 +1303,7 @@ export function ApprovalsPage({ mode = 'inbox' }: { mode?: ApprovalsMode } = {})
           icon="check-circle"
           message={
             <>
-              Quote for <b>{usd(pending.row.data.item.grand_total)}</b> on {pending.row.wo_number}
+              Quote for <b>{usd(pending.row.data.item.grand_total)}</b> on {shownWo(pending.row)}
               {pending.row.client ? ` · ${pending.row.client}` : ''}.
             </>
           }
@@ -1366,7 +1366,7 @@ export function ApprovalsPage({ mode = 'inbox' }: { mode?: ApprovalsMode } = {})
               ? `Moves ${shownWo(pending.row)} to ${ACCEPTANCE_REJECT_STATUS_NAME} and posts the reason as an internal update. Never shown to the client.`
               : pending.row.data.kind === 'purchase'
               ? 'Sent to whoever raised the request, with the decision.'
-              : `Posted as an internal update on ${pending.row.wo_number} — feedback for whoever is running the job, never for the client.`
+              : `Posted as an internal update on ${shownWo(pending.row)} — feedback for whoever is running the job, never for the client.`
           }
           required
           multiline
@@ -1395,14 +1395,12 @@ function approveAsksNote(row: Row): boolean {
   return statusApprovalNeedsNote((row.data.item.detail as Partial<StatusChangeDetail>).to_status_name);
 }
 
-/** The number a row is known by on screen: a new work order's is the client's
-    own (Elise, 2026-12-01), ours when the client gave none; every other row
-    keeps our WO #. Links still use `row.wo_number`. */
+/** The number a row is known by on screen: the client's own, which is the
+    ClickUp task's name (Elise, 2026-12-01 for new work orders, every row since
+    2026-12-03), ours when the client gave none. Links use `row.wo_number`. */
 function shownWo(row: Row): string {
-  if (row.data.kind === 'task' && row.data.item.type === 'wo_acceptance') {
-    return (row.data.item.wo_ext_name ?? '').trim() || row.wo_number;
-  }
-  return row.wo_number;
+  const ext = row.data.kind === 'purchase' ? row.data.item.task?.ext_name : row.data.item.wo_ext_name;
+  return ext?.trim() || row.wo_number;
 }
 
 /** The key/value block at the top of a decision dialog, per row kind. */
@@ -1455,7 +1453,7 @@ function facts(row: Row): { k: string; v: string }[] {
       return [
         { k: 'Purchase', v: `${usd(row.data.item.estimate)} · ${row.data.item.title}` },
         { k: 'Request', v: row.data.item.pr_number },
-        ...(row.data.item.task ? [{ k: 'Work order', v: row.data.item.task.wo_number }] : []),
+        ...(row.data.item.task ? [{ k: 'Work order', v: shownWo(row) }] : []),
       ];
   }
 }

@@ -196,7 +196,7 @@ export const PR_STATUS_LABELS: Record<PrStatus, string> = {
 export interface PurchaseRequest {
   id: string;
   pr_number: string;
-  task: { id: string; wo_number: string } | null;
+  task: { id: string; wo_number: string; ext_name?: string | null } | null;
   title: string;
   reason: string | null;
   needed_by: string | null;

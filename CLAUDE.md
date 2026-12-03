@@ -5147,7 +5147,9 @@ inbox also hides the ones sent before, and the Pulse's `quote_owed`, from
 everyone else (`OWES_THE_QUOTE`). **Copy:** every field value has a copy button
 beside its pencil (`CopyValue` / `copyTextOf` in `fieldEdit.tsx`): the cards,
 All fields, and the Work Orders list and Incoming (`CellCopy`), editable or not.
-**Last Update** shows its first 3 lines in the list. **Search** lists a work
+**Last Update** shows its first 3 lines in the list. **Approvals** names every row by the Client WO # (the ClickUp task's name; ours
+when there is none), as Incoming does (`shownWo`, `tests/approvals-client-wo.test.ts`).
+**Search** lists a work
 order as Client WO # (else ours), dispatcher · client · status. **Total Cost** is
 required on a quote before Submit, Approve or Send from draft / pending
 correction (409 `QUOTE_COST_REQUIRED`, `assertTotalCost`); TBD does not count.

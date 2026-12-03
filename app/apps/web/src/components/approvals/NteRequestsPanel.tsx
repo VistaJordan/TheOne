@@ -89,7 +89,7 @@ export function NteRequestsPanel({ afterHours = false, focusWo = null }: { after
                 >
                   <td>
                     <Link to={`/work-orders/${encodeURIComponent(r.wo_number)}`} className="wo-num">
-                      {r.wo_number}
+                      {r.ext_name?.trim() || r.wo_number}
                     </Link>
                   </td>
                   <td>{r.client ?? '—'}</td>
