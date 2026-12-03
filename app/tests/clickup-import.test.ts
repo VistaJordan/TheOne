@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { CLICKUP_IMPORT_ROLES, mayImportFromClickUp } from '@theone/shared';
+import { accountForClickUpPerson } from '../apps/api/src/lib/clickupValues';
 import { ourStatusName } from '../apps/api/src/services/clickupImport';
 
 const root = resolve(__dirname, '..');
@@ -50,6 +51,32 @@ describe('the status follows ClickUp', () => {
     expect(ourStatusName('!! canceled/postponed', ours)).toBe('Cancelled / Postponed');
     expect(ourStatusName('something new', ours)).toBeNull();
     expect(ourStatusName(null, ours)).toBeNull();
+  });
+});
+
+describe("ClickUp's assignee is an active OBI account", () => {
+  const acc = (display_name: string, email: string | null = null) => ({ display_name, email });
+  const who = (username: string, email: string | null, list: ReturnType<typeof acc>[]) =>
+    accountForClickUpPerson({ username, email }, list)?.display_name ?? null;
+
+  it('by name, with Trainee beside our name ignored', () => {
+    for (const n of ['Roy Kent (Trainee)', 'Roy Kent - Trainee', 'Roy Kent Trainee', 'TRAINEE Roy Kent', 'Roy Kent']) {
+      expect(who('Roy Kent', 'royk@byblosvista.com', [acc('Jay Murphy'), acc(n, 'roy.kent@byblosvista.com')]), n).toBe(n);
+    }
+  });
+  it('by email or alias first', () => {
+    expect(who('Matt Hammond', 'matt@x.com', [acc('Matt Hammond', 'other@x.com'), acc('Matt H', 'Matt@x.com')])).toBe('Matt H');
+    expect(who('Antonio Cavalli', 'antonio@byblosvista.com', [acc('Josh Stone', 'josh@byblosvista.com')])).toBe('Josh Stone');
+  });
+  it('never guesses', () => {
+    expect(who('Roy Kent', null, [acc('Roy Kent'), acc('Roy Kent (Trainee)')])).toBeNull();
+    expect(who('Roy Kent', null, [acc('Roy Kenton (Trainee)')])).toBeNull();
+    expect(who('', null, [acc('Trainee')])).toBeNull();
+  });
+  it('only active dispatchers are asked', () => {
+    const svc = read('apps/api/src/services/clickupImport.ts');
+    expect(svc).toContain("WHERE kind = 'human' AND status = 'active'`");
+    expect(svc).toContain('accountForClickUpPerson(a, dispatchers)');
   });
 });
 

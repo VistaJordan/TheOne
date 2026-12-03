@@ -42,7 +42,7 @@ import {
 import { query, withTransaction } from '../db.js';
 import { ApiError, badRequest, conflict, forbidden, notFound } from '../errors.js';
 import { ClickUpError, clickUpToken, getTask, getTaskByCustomId } from '../lib/clickupApi.js';
-import { CLICKUP_STATUS_ALIASES, idKey, matchName, type CuTaskField } from '../lib/clickupValues.js';
+import { CLICKUP_STATUS_ALIASES, accountForClickUpPerson, idKey, matchName, type CuTaskField } from '../lib/clickupValues.js';
 import type { ActingPrincipal } from './activity.js';
 import { getConfig, peopleMap, wants, wantSig, type TaskRow } from './clickup.js';
 import { fillEmptyFromClickUp, fillMap, type FillTask } from './clickupFill.js';
@@ -266,7 +266,7 @@ export async function importFromClickUp(
   // ClickUp's assignee, when they are an active dispatcher here.
   let assignee: string | null = null;
   try {
-    assignee = await assigneeFromClickUp(task, cfg.cu_members);
+    assignee = await assigneeFromClickUp(task);
     if (assignee) {
       const { updateWorkOrderFields } = await import('./woFieldValues.js');
       await updateWorkOrderFields(id, { 'fields.Assignee': assignee }, actor.id);
@@ -333,23 +333,17 @@ async function fillLikeCreate(taskId: string, actorId: string): Promise<void> {
   });
 }
 
-/** The first of ClickUp's assignees who is an active dispatcher in OBI
-    (matched through the sync's people map: email, then full name). */
-async function assigneeFromClickUp(task: CuFullTask, members: Parameters<typeof peopleMap>[0]): Promise<string | null> {
-  const ids = (task.assignees ?? []).map((a) => a.id);
-  if (ids.length === 0) return null;
-  const { idByName } = await peopleMap(members ?? []);
-  const names: string[] = [];
-  for (const cuId of ids) for (const [ourName, id] of idByName) if (id === cuId) names.push(ourName);
-  if (names.length === 0) return null;
-  const r = await query<{ display_name: string; role: string | null }>(
-    `SELECT display_name, role FROM principal
-      WHERE kind = 'human' AND status = 'active' AND display_name = ANY($1::text[])`,
-    [names],
+/** The first of ClickUp's assignees who is an active dispatcher in OBI, by
+    email, else by name ("Trainee" beside our name ignored). */
+async function assigneeFromClickUp(task: CuFullTask): Promise<string | null> {
+  if ((task.assignees ?? []).length === 0) return null;
+  const r = await query<{ display_name: string; email: string | null; role: string | null }>(
+    `SELECT display_name, email, role FROM principal WHERE kind = 'human' AND status = 'active'`,
   );
-  for (const n of names) {
-    const p = r.rows.find((x) => x.display_name === n);
-    if (p && isDispatcherRole(p.role)) return p.display_name;
+  const dispatchers = r.rows.filter((p) => isDispatcherRole(p.role));
+  for (const a of task.assignees ?? []) {
+    const hit = accountForClickUpPerson(a, dispatchers);
+    if (hit) return hit.display_name;
   }
   return null;
 }

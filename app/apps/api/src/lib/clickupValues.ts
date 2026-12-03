@@ -41,6 +41,27 @@ export const CLICKUP_PERSON_ALIASES: Readonly<Record<string, string>> = {
   'josh@seamlessfm.com': 'antonio@byblosvista.com',
 };
 
+/** The OBI account a ClickUp assignee is: by email (an alias included), else by
+    full name with a "Trainee" beside it ignored ("Roy Kent (Trainee)" is
+    ClickUp's Roy Kent). A name two accounts share is not guessed. Pure. */
+export function accountForClickUpPerson<T extends { display_name: string; email: string | null }>(
+  person: { username?: string | null; email?: string | null },
+  accounts: readonly T[],
+): T | null {
+  const email = (person.email ?? '').trim().toLowerCase();
+  if (email) {
+    const ourEmail = (a: T) => (a.email ?? '').trim().toLowerCase();
+    const hit =
+      accounts.find((a) => CLICKUP_PERSON_ALIASES[ourEmail(a)] === email) ?? accounts.find((a) => ourEmail(a) === email);
+    if (hit) return hit;
+  }
+  const nameKey = (s: string | null | undefined) => personKey((s ?? '').replace(/\btrainee\b/gi, ''));
+  const key = nameKey(person.username);
+  if (!key) return null;
+  const same = accounts.filter((a) => nameKey(a.display_name) === key);
+  return same.length === 1 ? same[0]! : null;
+}
+
 export const WRITABLE_CU_TYPES = new Set(CLICKUP_WRITABLE_TYPES);
 
 /** Empty in every sense the bag has: null, '', whitespace. */
