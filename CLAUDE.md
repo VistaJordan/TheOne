@@ -5138,8 +5138,8 @@ saved first (`beforeStart`), and a failed save stops the download.
 **No cost** (migration 0198, Elise 2026-12-03; `NO_COST_KEY` in shared `statusGates.ts`,
 `tests/quote-path.test.ts`). A checkbox on the Finances card under Not fully paid. Ticked, the
 Ops Completed gate asks for no payment (`technicianPaid`); everything else is still asked. 0198
-gives the edit to the three dispatcher tiers, ATL, TL, AM and Admin only (OP Admin reads it, like
-Not fully paid). seed.ts carries the field — keep in step.
+gives the edit to the three dispatcher tiers, ATL, TL, AM and Admin only; 0199 adds OP Admin (who
+still only reads Not fully paid). seed.ts carries the field — keep in step.
 
 ## Verify
 
