@@ -353,12 +353,14 @@ a.chip-folder:hover { border-color: var(--accent); color: var(--accent-text); }
   flex-wrap: wrap;
 }
 
+/* The numbers keep their full width: when the row is too tight the actions
+   drop to the next line instead of covering the WO #. */
 .wohead-idline {
   display: flex;
   align-items: center;
   gap: 8px;
-  flex: 1;
-  min-width: 0;
+  flex: 1 0 auto;
+  max-width: 100%;
   flex-wrap: wrap;
 }
 
@@ -385,6 +387,7 @@ a.chip-folder:hover { border-color: var(--accent); color: var(--accent-text); }
 }
 
 .extref-k {
+  white-space: nowrap;
   font-family: var(--th-font);
   font-size: 10px;
   font-weight: 700;
@@ -404,7 +407,11 @@ a.chip-folder:hover { border-color: var(--accent); color: var(--accent-text); }
   display: flex;
   align-items: center;
   gap: 10px;
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-left: auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
 }
 
 /* Elise 2026-11-12 · Copy full / Copy vague, at the right of the header. */

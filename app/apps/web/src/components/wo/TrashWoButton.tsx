@@ -42,15 +42,15 @@ export function TrashWoButton({ woId, woNumber }: { woId: string; woNumber: stri
     <>
       <button
         type="button"
-        className="btn"
+        className="icon-btn"
+        aria-label="Move to Trash"
         onClick={() => {
           setError(null);
           setOpen(true);
         }}
-        title="Move this work order to Trash — an administrator can restore it from Admin › Trash"
+        title="Move to Trash — an administrator can restore it from Admin › Trash"
       >
         <Icon name="trash" size={14} />
-        Move to Trash
       </button>
       {open && (
         <ConfirmDialog

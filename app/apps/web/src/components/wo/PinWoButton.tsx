@@ -10,19 +10,19 @@ export function PinWoButton({ woNumber, label }: { woNumber: string; label: stri
   return (
     <button
       type="button"
-      className={`btn${pinned ? ' is-pinned' : ''}`}
+      className={`icon-btn${pinned ? ' is-pinned' : ''}`}
       data-tour="wo-pin"
+      aria-label="Pin"
       aria-pressed={pinned}
       disabled={!loaded}
       onClick={() => (pinned ? unpin(woNumber) : pin({ wo: woNumber, label }))}
       title={
         pinned
-          ? 'Remove this work order from the tabs at the bottom of the screen'
-          : 'Keep this work order as a tab at the bottom of every screen'
+          ? 'Unpin — remove this work order from the tabs at the bottom of the screen'
+          : 'Pin — keep this work order as a tab at the bottom of every screen'
       }
     >
       <Icon name="pushpin" size={14} />
-      {pinned ? 'Unpin' : 'Pin'}
     </button>
   );
 }
