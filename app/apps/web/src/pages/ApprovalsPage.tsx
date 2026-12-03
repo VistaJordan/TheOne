@@ -1714,7 +1714,7 @@ function InboxRow(props: RowProps) {
   // here: the kind chip already says what it is.
   const raisedBy =
     row.data.kind === 'task'
-      ? (row.data.item.source ? holdRequesterFromDetail(row.data.item) : (row.data.item.created_by?.display_name ?? null))
+      ? (row.data.item.source ? holdRequesterFromDetail(row.data.item) : holdRequester(row.data.item))
       : row.data.kind === 'payment'
         ? (row.data.item.requested_by?.display_name ?? null)
         : row.data.kind === 'purchase'

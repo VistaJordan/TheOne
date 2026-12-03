@@ -57,6 +57,8 @@ import {
   mayDecideOverQuote,
   selfApprovalMessage,
   selfApprovalVerdict,
+  projectedCost,
+  vendorMoneyOut,
   STATUS_REQUEST_HIDDEN_CODE,
   describeRequestHidden,
   STATUS_APPROVAL_NOTE_CODE,
@@ -503,6 +505,33 @@ async function describe(
   };
 }
 
+/** The refreshed title and detail of an NTE hold that names a payment still
+    waiting; null = it names none, so the rule's own words stand. */
+async function refreshPaymentHold(
+  taskId: string,
+  held: Record<string, unknown> | null,
+  fresh: Record<string, unknown>,
+): Promise<{ title: string; detail: Record<string, unknown> } | null> {
+  if (typeof held?.payment_request_id !== 'string' || !(await holdSubjectLive(held))) return null;
+  const { cost, nte } = fresh;
+  if (typeof cost !== 'number' || typeof nte !== 'number') return null;
+  const res = await query<{ amount: number; payee: string | null; bills: number }>(
+    `SELECT pr.amount::float8 AS amount, COALESCE(v.name, pr.payee_name) AS payee,
+            (SELECT COALESCE(sum(b.total), 0)::float8 FROM vendor_bill b
+              WHERE b.task_id = $2 AND b.status IN ('approved', 'paid')) AS bills
+       FROM payment_request pr LEFT JOIN vendor v ON v.id = pr.vendor_id
+      WHERE pr.id = $1::uuid`,
+    [held.payment_request_id, taskId],
+  );
+  const p = res.rows[0];
+  if (!p) return null;
+  const projected = projectedCost(vendorMoneyOut(cost, p.bills), p.amount);
+  return {
+    title: `Paying ${money(p.amount)} to ${p.payee ?? 'the technician'} would take Cost to ${money(projected)}, over the client NTE ${money(nte)}`,
+    detail: { ...held, cost: projected, nte, over_by: Math.round((projected - nte) * 100) / 100, covers: projected },
+  };
+}
+
 /**
  * Raise a task — or, when an OPEN one of the same type already sits on the
  * work order, refresh its title and numbers instead. `created` says which.
@@ -519,7 +548,7 @@ export async function createApprovalTask(
     const hit = await query<{ code: string }>(`SELECT code FROM role WHERE code = $1 LIMIT 1`, [role]);
     if (!hit.rows[0]) throw badRequest(`No role is coded "${role}"`, { assign_role: role });
   }
-  const { title, detail } = await describe(input);
+  let { title, detail } = await describe(input);
 
   // 0083 (#5): a rule raising an NTE override for a cost a manager already
   // OK'd — the payment that was held, approved and then paid — raises
@@ -539,6 +568,14 @@ export async function createApprovalTask(
   );
   if (open.rows[0]) {
     const before = await getApprovalTask(open.rows[0].id);
+    // 2026-12-03 (Elise): a rule's refresh (Cost changed) of a hold a payment
+    // was raised on used to replace the whole detail, so the requester, their
+    // reason and the payment it decides were lost. While that payment still
+    // waits they stay, and only the figures move.
+    if (!input.preset && input.type === 'nte_override') {
+      const kept = await refreshPaymentHold(input.taskId, before.detail as Record<string, unknown> | null, detail);
+      if (kept) ({ title, detail } = kept);
+    }
     await withTransaction(async (tx) => {
       // A person's repeat request replaces the target AND becomes theirs;
       // a rule's refresh keeps the numbers current and the row as it was.

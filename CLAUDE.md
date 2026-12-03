@@ -5178,6 +5178,14 @@ the Incoming rows for `INCOMING_TRASH_ROLES` without the delete grant
 (`assertAllIncoming`). **Drive tab:** with no SharePoint link, the line says why
 and offers to make the folder; an import from ClickUp with no link makes it at once.
 
+**An NTE request keeps its requester** (migration 0203, Elise 2026-12-03;
+`refreshPaymentHold` in `services/approvals.ts`, `tests/nte-hold-keeps-requester.test.ts`).
+An open `nte_override` that names a payment still waiting was rewritten by the
+rule on every Cost change, losing `requested_by`, `reason` and
+`payment_request_id` (so Approvals showed no name, and approving it no longer
+approved the payment). The refresh now keeps them and moves only the figures;
+0203 put them back on the open ones, from their `approval_task_updated` rows.
+
 ## Verify
 
 **Updates of 2026-12-03** (Elise, no migration; `tests/updates-2026-12-03.test.ts`).
