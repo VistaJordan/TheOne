@@ -64,7 +64,7 @@ export const LIFECYCLE: LifecycleModel = {
       title: 'Soft close and audit',
       phases: ['Done'],
       summary:
-        'Done needs a visit checked in and out. Ops Completed needs the rest: the quote corrected by a manager (and approved by the client above the NTE), an approved J payment, an approved after photo and sign-off (or, for Bill For Incurred, a before photo and a sign-off), and Done moves there by itself once all of it is in. Entering Ops Completed may propose an invoice and a vendor bill when an auto-invoice contract covers the job. AR audits the record and marks it Ready to Invoice.',
+        'Done needs a visit checked in and out. Ops Completed needs the rest: the quote corrected by a manager (and approved by the client above the NTE), an approved J payment (unless No cost is ticked), an approved after photo and sign-off (or, for Bill For Incurred, a before photo and a sign-off), and Done moves there by itself once all of it is in. Entering Ops Completed may propose an invoice and a vendor bill when an auto-invoice contract covers the job. AR audits the record and marks it Ready to Invoice.',
       who: ['OM (dispatcher)', 'Accounts Payable', 'Accounts Receivable'],
     },
     {

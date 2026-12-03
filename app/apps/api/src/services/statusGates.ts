@@ -15,6 +15,7 @@
 import {
   BFI_KEY,
   FINAL_COST_KEY,
+  NO_COST_KEY,
   NOT_FULLY_PAID_KEY,
   quoteClientApprovalOwed,
   technicianPaid,
@@ -175,6 +176,7 @@ export async function opsPendingFor(q: Queryable, taskId: string): Promise<OpsPe
     any_payment: boolean;
     any_request: boolean;
     not_fully_paid: unknown;
+    no_cost: unknown;
     cost: unknown;
     approved_kinds: string[] | null;
     done_before_ops: boolean;
@@ -196,6 +198,7 @@ export async function opsPendingFor(q: Queryable, taskId: string): Promise<OpsPe
                      WHERE p.task_id = t.id AND p.deleted_at IS NULL) AS any_request,
             t.fields -> $3::text AS not_fully_paid,
             t.fields -> $4::text AS cost,
+            t.fields -> $5::text AS no_cost,
             ARRAY(SELECT DISTINCT a.kind
                     FROM attachment a
                    WHERE a.task_id = t.id
@@ -206,7 +209,7 @@ export async function opsPendingFor(q: Queryable, taskId: string): Promise<OpsPe
        FROM task t
       WHERE t.id = $1
       LIMIT 1`,
-    [taskId, BFI_KEY, NOT_FULLY_PAID_KEY, FINAL_COST_KEY],
+    [taskId, BFI_KEY, NOT_FULLY_PAID_KEY, FINAL_COST_KEY, NO_COST_KEY],
   );
   const row = res.rows[0];
   const quoteFilled = (await quoteFilledTaskIds(q, [taskId])).has(taskId);
@@ -224,6 +227,7 @@ export async function opsPendingFor(q: Queryable, taskId: string): Promise<OpsPe
         anyRequest: row?.any_request === true,
         bfi: row?.bfi,
         notFullyPaid: row?.not_fully_paid,
+        noCost: row?.no_cost,
         cost: row?.cost,
       }),
       // Only files that are really in storage count.

@@ -8,7 +8,7 @@ import { resolveMoney } from '../../lib/woDerive';
 import { Icon } from '../Icon';
 import { InlineField } from './fieldEdit';
 import { NoteField } from './ManagerFlags';
-import { PROFITABILITY_EXCEPTION_KEY, PROFITABILITY_NOTES_KEY, PROJECTED_COST_FIELD_KEY, markupPct } from '@theone/shared';
+import { NO_COST_KEY, PROFITABILITY_EXCEPTION_KEY, PROFITABILITY_NOTES_KEY, PROJECTED_COST_FIELD_KEY, markupPct } from '@theone/shared';
 
 interface MoneyCardProps {
   wo: WorkOrderDetailV2;
@@ -71,6 +71,12 @@ export function MoneyCard({ wo }: MoneyCardProps) {
           <dt>Not fully paid</dt>
           <dd>
             <InlineField wo={wo} fieldKey="fields.1. Not Fully Paid" label="Not fully paid" />
+          </dd>
+        </div>
+        <div className="kvrow" title="Ticked: the work order can be Ops Completed with no payment">
+          <dt>No cost</dt>
+          <dd>
+            <InlineField wo={wo} fieldKey={`fields.${NO_COST_KEY}`} label="No cost" />
           </dd>
         </div>
         {/* 2026-11-16 (0152): the expected cost is typed here; Cost below

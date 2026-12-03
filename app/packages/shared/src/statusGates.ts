@@ -264,19 +264,22 @@ export function quoteClientApprovalOwed(status: string | null | undefined, path:
 
 /** The Ops Completed payment check (Elise, 2026-12-03): a J payment approved or
     paid (any payment on a Bill For Incurred job). "Not Fully Paid" ticked says
-    the payment is known to be missing, and a Cost with no payment request was
-    paid outside OBI: both pass. */
+    the payment is known to be missing, "No Cost" ticked (0198) says there is
+    nothing to pay, and a Cost with no payment request was paid outside OBI: all
+    three pass. */
 export const NOT_FULLY_PAID_KEY = '1. Not Fully Paid';
+export const NO_COST_KEY = 'No Cost';
 export function technicianPaid(f: {
   jobPayment: boolean;
   anyPayment: boolean;
   anyRequest: boolean;
   bfi: unknown;
   notFullyPaid: unknown;
+  noCost: unknown;
   cost: unknown;
 }): boolean {
   const ticked = (v: unknown) => v === true || String(v ?? '').trim().toLowerCase() === 'true';
-  if (f.jobPayment || (ticked(f.bfi) && f.anyPayment) || ticked(f.notFullyPaid)) return true;
+  if (f.jobPayment || (ticked(f.bfi) && f.anyPayment) || ticked(f.notFullyPaid) || ticked(f.noCost)) return true;
   return !f.anyRequest && Number(String(f.cost ?? '').replace(/[$,\s]/g, '')) > 0;
 }
 

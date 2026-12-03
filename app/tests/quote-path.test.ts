@@ -60,12 +60,15 @@ describe('Ops Completed', () => {
     expect(quoteClientApprovalOwed('sent', null)).toBe(false);
   });
   it('needs an approved J payment', () => {
-    const none = { jobPayment: false, anyPayment: false, anyRequest: false, bfi: null, notFullyPaid: null, cost: null };
+    const none = { jobPayment: false, anyPayment: false, anyRequest: false, bfi: null, notFullyPaid: null, noCost: null, cost: null };
     expect(technicianPaid(none)).toBe(false);
     expect(technicianPaid({ ...none, jobPayment: true })).toBe(true);
     expect(technicianPaid({ ...none, anyPayment: true, anyRequest: true })).toBe(false);
     expect(technicianPaid({ ...none, anyPayment: true, anyRequest: true, bfi: true })).toBe(true);
     expect(technicianPaid({ ...none, notFullyPaid: true })).toBe(true);
+    expect(technicianPaid({ ...none, noCost: true })).toBe(true);
+    expect(technicianPaid({ ...none, noCost: true, anyRequest: true })).toBe(true);
+    expect(technicianPaid({ ...none, noCost: false })).toBe(false);
     // Paid outside OBI: a cost, and no request here.
     expect(technicianPaid({ ...none, cost: '$1,250.00' })).toBe(true);
     expect(technicianPaid({ ...none, cost: '$1,250.00', anyRequest: true })).toBe(false);
