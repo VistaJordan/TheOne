@@ -2384,12 +2384,12 @@ export async function followIncreaseAfterCheckOut(
 }
 
 /** Elise, 2026-12-03 · a quote leaves the people writing it only with its Total
-    Cost filled in (TBD does not count). Asked while it can still be typed; a
+    Cost filled in or ticked TBD. Asked while it can still be typed; a
     quote already past that is never stuck on it. */
 async function assertTotalCost(taskId: string, status: QuoteStatus): Promise<void> {
   if (status !== 'draft' && status !== 'pending_correction') return;
   const r = await query<{ missing: boolean }>(
-    `SELECT (total_cost IS NULL OR is_cost_tbd) AS missing FROM quote WHERE task_id = $1 LIMIT 1`,
+    `SELECT (total_cost IS NULL AND is_cost_tbd IS NOT TRUE) AS missing FROM quote WHERE task_id = $1 LIMIT 1`,
     [taskId],
   );
   if (r.rows[0]?.missing) {

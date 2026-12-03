@@ -5152,7 +5152,7 @@ when there is none), as Incoming does (`shownWo`, `tests/approvals-client-wo.tes
 **Search** lists a work
 order as Client WO # (else ours), dispatcher · client · status. **Total Cost** is
 required on a quote before Submit, Approve or Send from draft / pending
-correction (409 `QUOTE_COST_REQUIRED`, `assertTotalCost`); TBD does not count.
+correction (409 `QUOTE_COST_REQUIRED`, `assertTotalCost`): an amount, or **TBD** ticked.
 
 ```
 npm run typecheck                     # from app/: tsc over shared, db, api, worker and web (tsc -b); 0 errors

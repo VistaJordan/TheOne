@@ -320,7 +320,7 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
   const problems = useMemo(
     () => [
       ...(draft ? quoteProblems(draft) : []),
-      ...(costMissing ? [{ fieldId: TOTAL_COST_FIELD_ID, message: 'Total Cost is required' }] : []),
+      ...(costMissing ? [{ fieldId: TOTAL_COST_FIELD_ID, message: 'Total Cost is required: type it or tick TBD' }] : []),
     ],
     [draft, costMissing],
   );

@@ -169,14 +169,14 @@ export function MoneyRail({
               Total Cost{editable && <span className="req" aria-hidden="true"> *</span>}
               {editable && (
                 <label className="ck" style={{ marginLeft: 8 }}>
-                  <input id={isCostTbd ? TOTAL_COST_FIELD_ID : undefined} type="checkbox" checked={isCostTbd} onChange={(e) => onCostTbdChange(e.target.checked)} />
+                  <input type="checkbox" checked={isCostTbd} onChange={(e) => onCostTbdChange(e.target.checked)} />
                   <span>TBD</span>
                 </label>
               )}
             </dt>
             <dd className={totals.totalCost == null ? 'is-none' : undefined}>
               {isCostTbd ? (
-                costMissing ? <span style={{ color: 'var(--danger)' }}>TBD — a cost is required to submit</span> : 'TBD'
+                'TBD'
               ) : editable && onCostTextChange ? (
                 <input
                   id={TOTAL_COST_FIELD_ID}
@@ -184,7 +184,7 @@ export function MoneyRail({
                   aria-label="Total Cost"
                   aria-required="true"
                   aria-invalid={costBad || costMissing || undefined}
-                  title={costBad ? 'Type an amount, e.g. 1250.00' : costMissing ? 'Total Cost is required' : undefined}
+                  title={costBad ? 'Type an amount, e.g. 1250.00' : costMissing ? 'Type the Total Cost or tick TBD' : undefined}
                   inputMode="decimal"
                   placeholder="$0.00"
                   style={{ width: 110, textAlign: 'right' }}

@@ -35,12 +35,13 @@ describe('an ATL, TL or AM is notified about their own jobs only', () => {
 
 describe('the Total Cost is required before a quote is submitted', () => {
   const d = (x: Partial<DraftQuote>) => ({ is_cost_tbd: false, total_cost: '', ...x }) as DraftQuote;
-  it('a figure counts; blank, TBD and text do not', () => {
+  it('a figure or TBD counts; blank and text do not', () => {
     expect(totalCostMissing(d({ total_cost: '250' }))).toBe(false);
     expect(totalCostMissing(d({ total_cost: '0' }))).toBe(false);
     expect(totalCostMissing(d({}))).toBe(true);
     expect(totalCostMissing(d({ total_cost: 'abc' }))).toBe(true);
-    expect(totalCostMissing(d({ total_cost: '250', is_cost_tbd: true }))).toBe(true);
+    expect(totalCostMissing(d({ total_cost: '250', is_cost_tbd: true }))).toBe(false);
+    expect(totalCostMissing(d({ is_cost_tbd: true }))).toBe(false);
   });
   it('the API asks on Submit and on Approve / Send', () => {
     expect(read('apps/api/src/services/quotes.ts').match(/await assertTotalCost\(/g)).toHaveLength(2);
