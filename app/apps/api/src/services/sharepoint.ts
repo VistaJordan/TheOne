@@ -601,12 +601,38 @@ async function laterOfOn(stamp: string | null): Promise<string | null> {
 /**
  * 2026-11-30 / 2026-12-02 (Elise: "it should only work on the work orders
  * created after it's on") · the moment from which work orders are
- * SharePoint's. A file is copied only for a work order created since then —
- * an older one is left alone even when it has a folder (those wait for the
- * one-time copy run). Null = no start known (nothing is copied).
+ * SharePoint's: every approved file of a work order created since then is
+ * copied. An older work order's are copied only when ADDED since
+ * `filesAddedFrom` (0196). Null = no start known (nothing is copied).
  */
 async function filesStart(s: SharePointSettings): Promise<string | null> {
   return laterOfOn(s.copy_files_since);
+}
+
+/**
+ * 2026-12-03 (Elise: automatic "for the files added" from now on) · a file
+ * added since this moment is copied whatever its work order's age (0196 stamped
+ * it). Never earlier than `start`, so turning the switch off and on still
+ * starts from when it is on.
+ */
+async function filesAddedFrom(start: string): Promise<string> {
+  const res = await query<{ at: string | null }>(`SELECT value->>'at' AS at FROM sharepoint_setting WHERE key = 'files_from'`);
+  const at = res.rows[0]?.at;
+  if (!at) return 'infinity';
+  return new Date(at).getTime() > new Date(start).getTime() ? at : start;
+}
+
+/** Whether an unforced copy may take this file: its work order is recent, it was added recently, or it was asked for. */
+async function fileIsCovered(attachmentId: string, start: string): Promise<boolean> {
+  const res = await query<{ ok: boolean }>(
+    `SELECT (t.created_at >= $2::timestamptz
+             OR a.created_at >= $3::timestamptz
+             OR EXISTS (SELECT 1 FROM sharepoint_file f WHERE f.attachment_id = a.id AND f.requested)) AS ok
+       FROM attachment a JOIN task t ON t.id = a.task_id
+      WHERE a.id = $1::uuid`,
+    [attachmentId, start, await filesAddedFrom(start)],
+  );
+  return res.rows[0]?.ok === true;
 }
 
 /** Same for folders: the work-order switch and the Integrations switch. */
@@ -679,7 +705,7 @@ export async function fileAttachment(attachmentId: string, actorId: string | nul
     if (a.review_status !== 'approved') return;
     if (!force) {
       const start = await filesStart(s);
-      if (!start || !(await createdSince(a.task_id, start))) return;
+      if (!start || !(await fileIsCovered(a.id, start))) return;
     }
     const row = (
       await query<FileRow>(
@@ -858,20 +884,22 @@ export async function sweepSharePoint(actorId: string | null = null): Promise<Sw
   // 3. Files: approved since the switch went on and never copied, then the
   //    failed ones.
   if (s.copy_files && s.copy_files_since) {
+    const addedFrom = await filesAddedFrom(since(s.copy_files_since) ?? s.copy_files_since);
     const fresh = await query<{ id: string }>(
       `SELECT a.id::text AS id FROM attachment a
         JOIN task t ON t.id = a.task_id
         WHERE a.task_id IS NOT NULL AND a.review_status = 'approved' AND a.storage_key IS NOT NULL
           AND COALESCE(a.reviewed_at, a.created_at) >= $1::timestamptz
-          -- 2026-12-02 · only work orders created since the switch went on.
-          AND t.created_at >= $1::timestamptz
+          -- 2026-12-03 · a work order created since the switch went on, or a
+          -- file added since 0196 to any work order.
+          AND (t.created_at >= $1::timestamptz OR a.created_at >= $3::timestamptz)
           AND NOT EXISTS (SELECT 1 FROM sharepoint_file f WHERE f.attachment_id = a.id)
         ORDER BY a.created_at LIMIT $2`,
-      [since(s.copy_files_since), SWEEP_BATCH],
+      [since(s.copy_files_since), SWEEP_BATCH, addedFrom],
     );
     const failed = await query<{ id: string }>(
       `SELECT attachment_id::text AS id FROM sharepoint_file
-        WHERE status IN ('pending', 'failed') AND attempts < $1 ORDER BY updated_at LIMIT $2`,
+        WHERE status IN ('pending', 'failed') AND attempts < $1 ORDER BY requested DESC, updated_at LIMIT $2`,
       [MAX_ATTEMPTS, SWEEP_BATCH],
     );
     for (const r of [...fresh.rows, ...failed.rows]) {

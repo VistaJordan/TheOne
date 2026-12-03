@@ -2615,7 +2615,12 @@ a work order created since the later of the Integrations switch's `on_since`
 and the setting's `*_since` (`woStart` / `filesStart` + `createdSince`) — an
 older work order holding a folder no longer has its files copied — and the
 sweep's link back-fill reads the same window. Only "Create folder now" (force)
-reaches an older one; the one-time copy of older files is a separate run.
+reaches an older one. **A file added from 2026-12-03 on is copied whatever its work order's
+age** (migration 0196, Elise; `fileIsCovered` / `filesAddedFrom`): 0196 stamps
+`sharepoint_setting` row `files_from`, and an approved file whose attachment was
+created since then goes to the work order's folder. `sharepoint_file.requested`
+marks older files asked for by name (0196: 1903-88 and 372070756), copied by the
+next hourly sweep or Run now.
 
 **Import from ClickUp** (Elise, 2026-12-02, no migration; shared `clickupImport.ts`, `services/clickupImport.ts`, `POST /work-orders/import-clickup`, `components/wo/list/ImportFromClickUpButton.tsx`, `tests/clickup-import.test.ts`). Beside Add work order on Incoming Work Orders (both tabs), for `CLICKUP_IMPORT_ROLES` (oa, atl, tl, am, admin) and super admins (`mayImportFromClickUp`, 403 otherwise; code, not a Roles row): type the work order as ClickUp has it (task name = Client WO #, or the WO-… custom id) and **Sync**. READ ONLY against ClickUp: `getTaskByCustomId`, then the space copy by name / custom key; several tasks = the dialog lists them to pick. Refused (409 `CLICKUP_ALREADY_IN_OBI`) when a link holds the task or a work order (Trash too) has its number, name or Ecotrak ID. WO # = custom id, else name; Client WO # = name; status = ClickUp's through `CLICKUP_STATUS_ALIASES`, else Open; `created` source `clickup` by the person. Fields: `fillEmptyFromClickUp` (the one-time fill's rules, misfits listed back), the SharePoint Link (folder row skipped when it came), then AM / TL / ATL, portal type, Date Created as Add work order fills them, the create rules, and ClickUp's assignee as Assignee when an active dispatcher (`accountForClickUpPerson`: by email, else by name, "Trainee" beside our name ignored; `updateWorkOrderFields` as the importer). The `clickup_link` row is written with the task, held 10 minutes (`next_try_at`), then given `pushed` = `baseline` = its values, so the sync sends nothing back and never creates a second task.
 

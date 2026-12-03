@@ -108,10 +108,10 @@ describe('SharePoint folders', () => {
     expect(sp).toMatch(/'work_order', t\.id::text, t\.wo_number, '', 'skipped'/);
   });
 
-  it('a file is copied only for a work order from after the switch (2026-12-02: a folder no longer lets an older one in)', () => {
+  it('a file is copied for a work order from after the switch, or when added since 0196 (2026-12-03)', () => {
     const sp = src('apps/api/src/services/sharepoint.ts');
-    expect(sp).toMatch(/if \(!start \|\| !\(await createdSince\(a\.task_id, start\)\)\) return;/);
-    expect(sp).toMatch(/only work orders created since the switch went on\.\r?\n\s+AND t\.created_at >= \$1::timestamptz/);
+    expect(sp).toMatch(/if \(!start \|\| !\(await fileIsCovered\(a\.id, start\)\)\) return;/);
+    expect(sp).toMatch(/AND \(t\.created_at >= \$1::timestamptz OR a\.created_at >= \$3::timestamptz\)/);
   });
 });
 

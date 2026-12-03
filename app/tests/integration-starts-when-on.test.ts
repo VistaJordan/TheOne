@@ -44,7 +44,7 @@ describe('0131 · integrations start when turned on', () => {
     const svc = read('apps/api/src/services/sharepoint.ts');
     expect(svc).toMatch(/const onSince = await integrationOnSince\('sharepoint'\)/);
     for (const k of ['client_folders_since', 'wo_folders_since', 'copy_files_since']) {
-      expect(svc).toContain(`[since(s.${k}), SWEEP_BATCH]`);
+      expect(svc).toContain(`[since(s.${k}), SWEEP_BATCH`);
     }
   });
 

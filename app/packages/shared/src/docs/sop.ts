@@ -550,7 +550,7 @@ export const SOP: SopDocument = {
           ['Tax rates', 'Name, %, State, Make default. Nothing on file is recomputed.'],
           ['Document templates', 'Per kind (quote, invoice, purchase order): company name, letterhead, terms, footer; Use it.'],
           ['Approval tiers by amount', 'One table per kind (Payment requests / Vendor bills / Client invoices): From $, Up to $ (blank = no ceiling), Roles, Add band; Remove this band.'],
-          ['SharePoint folders', 'Three switches (A folder for each new client / A folder for each new work order / Copy approved files into the work-order folder), the site URL, library and path templates, Test connection, Run now, and the filed-so-far tables. A switch files only records created after it was turned on.'],
+          ['SharePoint folders', 'Three switches (A folder for each new client / A folder for each new work order / Copy approved files into the work-order folder), the site URL, library and path templates, Test connection, Run now, and the filed-so-far tables. A switch files only records created after it was turned on; a file added to an older work order is copied too, once approved.'],
         ] },
         { kind: 'sub', title: 'E. Automations' },
         { kind: 'steps', items: [

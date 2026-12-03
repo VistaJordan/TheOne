@@ -71,8 +71,9 @@ describe('only work orders created after the switch went on (2026-12-02)', () =>
   it('an unforced filing of an older work order does nothing', () => {
     expect(sp).toMatch(/if \(!force\) \{\s*const start = await woStart\(s\);\s*if \(!start \|\| !\(await createdSince\(t\.id, start\)\)\) return null;/);
   });
-  it('a file on an older work order is not copied, folder or not', () => {
-    expect(sp).toMatch(/if \(!start \|\| !\(await createdSince\(a\.task_id, start\)\)\) return;/);
+  it('a file on an older work order is copied only when added since 0196, or asked for (2026-12-03)', () => {
+    expect(sp).toMatch(/if \(!start \|\| !\(await fileIsCovered\(a\.id, start\)\)\) return;/);
+    expect(sp).toMatch(/OR a\.created_at >= \$3::timestamptz\r?\n\s+OR EXISTS \(SELECT 1 FROM sharepoint_file f WHERE f\.attachment_id = a\.id AND f\.requested\)/);
     expect(sp).not.toMatch(/workOrderIsSharePoints/);
     const i = sp.indexOf('// 3. Files:');
     expect(sp.slice(i, sp.indexOf('const failed', i))).not.toMatch(/sharepoint_folder/);
