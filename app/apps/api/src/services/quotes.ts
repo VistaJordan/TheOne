@@ -31,6 +31,8 @@ import {
   QUOTE_MOVE_WHILE_ON_SITE_REASON,
   quoteSubmitTarget,
   QUOTE_CORRECTION_PENDING_CODE,
+  isOpsCompletedStatus,
+  quoteCorrected,
   QUOTE_COST_REQUIRED_CODE,
   QUOTE_COST_REQUIRED_TEXT,
   QUOTE_CORRECTION_PENDING_TEXT,
@@ -105,6 +107,7 @@ import {
 } from '@theone/shared';
 import { ApiError, badRequest, conflict, forbidden } from '../errors.js';
 import type { ActingPrincipal } from './activity.js';
+import type { AutomationEvent } from './automations.js';
 import { evaluateForTask } from './obligations.js';
 import { contractForTask } from './contracts.js';
 import { Params } from './woFields.js';
@@ -2586,8 +2589,47 @@ async function setClientQuoteFromSend(taskId: string, text: string, actor: Actin
     const { updateWorkOrderFields } = await import('./woFieldValues.js');
     await updateWorkOrderFields(taskId, { [`fields.${CLIENT_QUOTE_FIELD_KEY}`]: value }, actor.id);
   } catch (err) {
-    console.error('[quotes] could not write the Client Quote field after the send', {
+    console.error('[quotes] could not write the Client Quote field', {
       task_id: taskId,
+      message: err instanceof Error ? err.message : String(err),
+    });
+  }
+}
+
+/**
+ * 2026-12-03 (Elise): a work order entering Ops Completed sends its quote to
+ * ClickUp. The quote as it stands goes into the Client Quote field, like Send
+ * to client, and the ClickUp sync carries it on. Called by dispatchAutomations
+ * after the commit, so a single move, an approved request and bulk edit all do
+ * it. A work order with no quote in OBI (an imported Client Quote), or one a
+ * manager has not been through, keeps the field as it is. Never throws.
+ */
+export async function fillClientQuoteOnOpsCompleted(event: AutomationEvent): Promise<void> {
+  const entered = (event.changes ?? []).some(
+    (c) => c.field === 'status_id' && isOpsCompletedStatus((c.after as { status_name?: string } | null)?.status_name),
+  );
+  if (!entered) return;
+  try {
+    const cur = await currentStatus(event.taskId);
+    if (!quoteCorrected(cur?.status)) return;
+    // Signed by whoever moved the work order.
+    const moved = await query<{ actor: string }>(
+      `SELECT actor_principal_id::text AS actor FROM activity_log
+        WHERE entity_type = 'task' AND entity_id = $1::text AND field = 'status_id'
+        ORDER BY id DESC LIMIT 1`,
+      [event.taskId],
+    );
+    const { loadPrincipalById } = await import('./auth.js');
+    const { actingFromPrincipal } = await import('./activity.js');
+    const mover = await loadPrincipalById(moved.rows[0]?.actor);
+    if (!mover) return;
+    const actor = actingFromPrincipal(mover);
+    const quote = await getQuote(event.taskId, actor);
+    if (!quote) return;
+    await setClientQuoteFromSend(event.taskId, clientQuoteFieldText(quote.summary.pinned, quote.summary.auto), actor);
+  } catch (err) {
+    console.error('[quotes] could not send the quote on Ops Completed', {
+      task_id: event.taskId,
       message: err instanceof Error ? err.message : String(err),
     });
   }

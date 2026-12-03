@@ -5105,7 +5105,9 @@ Done / Incurred when 0194 ran carry `task.done_before_ops` and may be billed str
 Done (a trigger clears it on any status change). Quoting stays open in Done and closes at Ops
 Completed. **ClickUp:** both are `done/incurred`; entering Ops Completed turns the task's flag
 grey (priority 4) and moving back out takes the grey off (`followFlag` / `flagMove`): the ONE
-exception to "the flag is never sent". Nothing is sent to the portals. 0194 rewrote the saved
+exception to "the flag is never sent". Entering Ops Completed also writes the quote into
+Client Quote (`fillClientQuoteOnOpsCompleted`, as Send to client does), so ClickUp's Client
+Quote gets it; no corrected quote in OBI = left as it is. Nothing is sent to the portals. 0194 rewrote the saved
 filters naming the old status; seed.ts in step.
 
 **How a quote is corrected** (migration 0197, Elise 2026-12-03; shared `quotePath.ts` pure,

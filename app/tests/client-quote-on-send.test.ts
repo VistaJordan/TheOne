@@ -35,6 +35,16 @@ describe('Client Quote is filled when the quote is sent', () => {
     expect(clientQuoteFieldText(null, bare)).toBe(bare.trim());
   });
 
+  it('entering Ops Completed writes it too, whichever path moved the work order', () => {
+    const fn = src.slice(src.indexOf('export async function fillClientQuoteOnOpsCompleted'));
+    const body = fn.slice(0, fn.indexOf('\n}'));
+    expect(body).toContain('isOpsCompletedStatus(');
+    expect(body).toContain('if (!quoteCorrected(cur?.status)) return;');
+    expect(body).toContain('await setClientQuoteFromSend(event.taskId, clientQuoteFieldText(quote.summary.pinned, quote.summary.auto), actor)');
+    const engine = readFileSync(join(__dirname, '../apps/api/src/services/automations.ts'), 'utf8');
+    expect(engine).toContain('await fillClientQuoteOnOpsCompleted(event)');
+  });
+
   it('the ClickUp sync does not hold the field back', () => {
     const cu = readFileSync(join(__dirname, '../apps/api/src/services/clickup.ts'), 'utf8');
     expect(cu).not.toMatch(/NOT_SENT_AUTO = new Set\([^)]*Client Quote/);
