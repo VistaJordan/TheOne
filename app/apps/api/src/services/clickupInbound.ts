@@ -25,11 +25,13 @@ import {
   CLICKUP_INBOUND_EVENTS,
   CLICKUP_PAYMENT_POSTER_IDS,
   type ClickUpAutomationLink,
+  type ClickUpFieldDef,
   type ClickUpHistoryItem,
   type ClickUpInboundState,
   automationTaskId,
   commentDeliveryKind,
   type RegisterClickUpOutcome,
+  clickUpFmChoices,
   clickUpMoney,
   clickUpReopenMove,
   isClickUpCostField,
@@ -147,8 +149,15 @@ export async function clickUpInboundState(): Promise<ClickUpInboundState> {
     last_delivery_at: null,
     deliveries_24h: 0,
     payments_filed_30d: 0,
+    reopen_fms: [],
     recent: [],
   };
+  try {
+    const cfg = await getConfig();
+    state.reopen_fms = clickUpFmChoices(cfg.cu_fields ?? [], cfg.reopen_fms_off ?? []);
+  } catch {
+    /* ClickUp is not set up on this database */
+  }
   try {
     const d = await query<{ last: Date | null; n: string; paid: string }>(
       `SELECT max(received_at) AS last,
@@ -172,6 +181,36 @@ export async function clickUpInboundState(): Promise<ClickUpInboundState> {
     /* before 0169 */
   }
   return state;
+}
+
+/** 0203 · the FMs whose reopened tasks are followed: `off` = the unticked ones. */
+export async function setClickUpReopenFms(actorId: string, off: string[]): Promise<ClickUpInboundState> {
+  const changed = await withTransaction(async (tx) => {
+    const r = await tx.query<{ cu_fields: ClickUpFieldDef[]; reopen_fms_off: string[] }>(
+      `SELECT cu_fields, reopen_fms_off FROM clickup_config WHERE id = 1 FOR UPDATE`,
+    );
+    const row = r.rows[0];
+    const before = clickUpFmChoices(row?.cu_fields ?? [], row?.reopen_fms_off ?? []);
+    if (before.length === 0) throw new ApiError('CONFLICT', 'ClickUp’s FM list has not been read yet. Refresh it on the ClickUp row first.');
+    const after = before.map((c) => ({ ...c, on: !off.includes(c.id) }));
+    if (after.every((c, i) => c.on === before[i].on)) return null;
+    await tx.query(`UPDATE clickup_config SET reopen_fms_off = $1::jsonb, updated_at = now() WHERE id = 1`, [
+      JSON.stringify(after.filter((c) => !c.on).map((c) => c.id)),
+    ]);
+    const unticked = (list: typeof after) => list.filter((c) => !c.on).map((c) => c.name);
+    return { before: unticked(before), after: unticked(after) };
+  });
+  if (changed) {
+    await logAdminEvent({
+      actorId,
+      entity: 'integration',
+      entityId: 'clickup_inbound',
+      action: 'clickup_reopen_fms_changed',
+      before: { name: 'ClickUp → OBI', fms_not_synced: changed.before },
+      after: { name: 'ClickUp → OBI', fms_not_synced: changed.after },
+    });
+  }
+  return clickUpInboundState();
 }
 
 /**

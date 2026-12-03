@@ -128,6 +128,8 @@ export interface ConfigRow {
   index_pass_max_ms: string | number | null;
   index_complete: boolean;
   legacy_pending: boolean;
+  // 0203 · the FMs whose reopened tasks are not followed (option ids).
+  reopen_fms_off?: string[];
 }
 
 export async function getConfig(): Promise<ConfigRow> {

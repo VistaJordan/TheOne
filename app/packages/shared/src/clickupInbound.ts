@@ -255,6 +255,51 @@ export function isClickUpCostField(name: string | null | undefined): boolean {
     the hex HMAC-SHA256 of the raw body; compared by the API in constant time. */
 export const CLICKUP_SIGNATURE_HEADER = 'x-signature';
 
+/** 0203 (Elise, 2026-12-03) · which FMs' reopened tasks come back to OBI.
+    ClickUp's "22. FM" dropdown; a task with none is the last choice. */
+export const CLICKUP_FM_FIELD_NAME = '22. FM';
+export const CLICKUP_NO_FM = { id: 'none', name: 'No FM on the task' } as const;
+
+export interface ClickUpFmChoice {
+  id: string;
+  name: string;
+  /** Ticked: a reopened task of this FM is followed. */
+  on: boolean;
+}
+
+/** The choices as the panel lists them: ClickUp's options by name, then "No
+    FM". Only the unticked ids are stored, so a new FM starts ticked. Pure. */
+export function clickUpFmChoices(
+  fields: readonly { name: string; options?: readonly { id: string; name: string }[] }[],
+  off: readonly string[],
+): ClickUpFmChoice[] {
+  const k = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+  const options = fields.find((f) => k(f.name) === k(CLICKUP_FM_FIELD_NAME))?.options ?? [];
+  if (options.length === 0) return [];
+  return [...options]
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .concat(CLICKUP_NO_FM)
+    .map((o) => ({ id: o.id, name: o.name, on: !off.includes(o.id) }));
+}
+
+/** The FM option a ClickUp task holds (its value is the option's id or its
+    place in the list). Pure. */
+export function clickUpTaskFm(
+  fields:
+    | readonly { name?: string; value?: unknown; type_config?: { options?: readonly { id: string; name?: string; label?: string; orderindex?: number | string }[] } }[]
+    | undefined,
+): { id: string; name: string } {
+  const k = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+  const f = (fields ?? []).find((x) => k(x.name ?? '') === k(CLICKUP_FM_FIELD_NAME));
+  const v = f?.value;
+  if (v === null || v === undefined || v === '') return CLICKUP_NO_FM;
+  const options = f?.type_config?.options ?? [];
+  const o =
+    options.find((x) => String(x.id) === String(v)) ??
+    options.find((x) => x.orderindex !== undefined && Number(x.orderindex) === Number(v));
+  return o ? { id: String(o.id), name: (o.name ?? o.label ?? '').trim() } : CLICKUP_NO_FM;
+}
+
 /** Admin › Integrations › ClickUp → OBI: the webhook and what came through it. */
 export interface ClickUpInboundState {
   /** Where ClickUp would call; null off the live https site. */
@@ -267,6 +312,8 @@ export interface ClickUpInboundState {
   last_delivery_at: string | null;
   deliveries_24h: number;
   payments_filed_30d: number;
+  /** 0203 · empty until ClickUp's fields have been read. */
+  reopen_fms: ClickUpFmChoice[];
   recent: Array<{ at: string; event: string | null; outcome: string; detail: string | null; wo_number: string | null }>;
 }
 

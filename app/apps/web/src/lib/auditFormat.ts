@@ -494,6 +494,7 @@ export const ACTION_LABELS: Record<string, string> = {
   clickup_list_set: 'ClickUp List chosen',
   clickup_map_updated: 'ClickUp field map changed',
   clickup_dedupe_changed: 'ClickUp duplicate check changed',
+  clickup_reopen_fms_changed: 'FMs synced from ClickUp changed',
   // 0141 · the daily limit on address suggestions.
   google_maps_limit_changed: 'Google Maps daily limit changed',
   // Dashboard › AI usage (0138): a feature's model, daily limit or monthly budget.
