@@ -6,7 +6,7 @@
 import { describe, it, expect } from 'vitest';
 import { clickUpFits, type ClickUpFieldDef } from '../packages/shared/src/integrations';
 import { parseListId } from '../apps/api/src/lib/clickupApi';
-import { bareName, idKey, matchName, pushedPeople, splitNames, statusSent, toCuStatus, toCuDate, toCuFieldValue, toCuPriority, userIds } from '../apps/api/src/lib/clickupValues';
+import { bareName, idKey, matchName, notPermitted, pushedPeople, splitNames, statusSent, toCuStatus, toCuDate, toCuFieldValue, toCuPriority, userIds } from '../apps/api/src/lib/clickupValues';
 
 const people = new Map([
   ['jordan brown', 11],
@@ -127,5 +127,14 @@ describe('the people a task was last sent', () => {
   it('nobody, stored as null, is an empty list (an assignee could never be added after it)', () => {
     for (const v of ['null', undefined, null, '', 'not json']) expect(pushedPeople(v), String(v)).toEqual([]);
     expect(pushedPeople('[12,34]')).toEqual([12, 34]);
+  });
+});
+
+describe('a field the token may not change', () => {
+  it('is that value, not the token: one refused field never stops the run', () => {
+    expect(notPermitted({ status: 401, message: 'ClickUp 401: You do not have permission to do this action' })).toBe(true);
+    expect(notPermitted({ status: 401, message: 'ClickUp 401: Token invalid' })).toBe(false);
+    expect(notPermitted({ status: 403, message: 'You do not have permission' })).toBe(false);
+    expect(notPermitted(null)).toBe(false);
   });
 });

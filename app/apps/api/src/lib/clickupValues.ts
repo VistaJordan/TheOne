@@ -434,3 +434,11 @@ export function pushedPeople(sig: unknown): number[] {
     return [];
   }
 }
+
+/** ClickUp answers 401 both for a bad token and for one field or task the
+    token may not change ("You do not have permission to do this action"). The
+    second is about that value only: the rest of the run goes on. */
+export function notPermitted(e: unknown): boolean {
+  const x = e as { status?: unknown; message?: unknown } | null;
+  return x?.status === 401 && /do not have permission/i.test(String(x.message ?? ''));
+}

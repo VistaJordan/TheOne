@@ -81,6 +81,7 @@ import {
   findOptionFor,
   idKey,
   matchName,
+  notPermitted,
   pushedPeople,
   personKey,
   CLICKUP_PERSON_ALIASES,
@@ -979,7 +980,7 @@ async function quietSources(taskId: string, since: Date | string): Promise<Set<s
     changes; anything else (network, 5xx, rate limit, auth) is the run's
     problem, not the value's. */
 const valueRefused = (e: unknown): e is ClickUpError =>
-  e instanceof ClickUpError && e.status >= 400 && e.status < 500 && ![401, 403, 404, 429].includes(e.status);
+  notPermitted(e) || (e instanceof ClickUpError && e.status >= 400 && e.status < 500 && ![401, 403, 404, 429].includes(e.status));
 
 /** In `clickup_link.pushed`: OBI turned this task's flag grey. */
 const FLAG_KEY = '__flag';
@@ -987,20 +988,23 @@ const FLAG_KEY = '__flag';
 /** 2026-12-03 (Elise) · Ops Completed turns the ClickUp flag grey; going back
     to work takes it off again, unless somebody has set another flag since. The
     OBI priority field itself is still never sent (rule 1). */
-async function followFlag(cuTaskId: string, statusName: string, pushed: Record<string, unknown>): Promise<void> {
+async function followFlag(cuTaskId: string, statusName: string, pushed: Record<string, unknown>): Promise<string | null> {
   const move = flagMove(statusName, pushed[FLAG_KEY] === 'grey');
-  if (!move) return;
+  if (!move) return null;
   try {
     if (move === 'grey') {
       await updateTask(cuTaskId, { priority: CLICKUP_GREY_FLAG });
       pushed[FLAG_KEY] = 'grey';
-      return;
+      return null;
     }
     const now = await getTask<{ priority?: { id?: string | number } | null }>(cuTaskId);
     if (Number(now.priority?.id) === CLICKUP_GREY_FLAG) await updateTask(cuTaskId, { priority: null });
     delete pushed[FLAG_KEY];
+    return null;
   } catch (e) {
     if (e instanceof ClickUpError && e.status === 404) throw new TaskGone();
+    // Refused for this task: said on its row, and the rest of it still counts as sent.
+    if (valueRefused(e)) return `Flag: ${e.message}`;
     throw e;
   }
 }
@@ -1196,9 +1200,9 @@ async function pushOne(
       fail(w, `${w.field!.name}: ${(e as Error).message}`);
     }
   }
-  await followFlag(id, t.status_name, pushed);
+  const flagProblem = await followFlag(id, t.status_name, pushed);
   pushed.__errors = errors;
-  return { errors: [...Object.values(errors).map((x) => x.msg), ...warnings], pushed, id, url, assignLater };
+  return { errors: [...Object.values(errors).map((x) => x.msg), ...warnings, ...(flagProblem ? [flagProblem] : [])], pushed, id, url, assignLater };
 }
 
 /** 0080 / 0165 · the switch went on. Whatever happened while it was off is
@@ -1453,7 +1457,7 @@ async function runOnce(reason: string): Promise<{ pushed: number; note: string }
                     last_error = $4, last_error_at = now() WHERE task_id = $1`,
             [t.id, attempts, String(wait), (e as Error).message.slice(0, 500)],
           );
-          if (e instanceof ClickUpError && (e.status === 401 || e.status === 403)) {
+          if (e instanceof ClickUpError && (e.status === 401 || e.status === 403) && !notPermitted(e)) {
             // 403: a view-only token reads the List but may not write tasks.
             note = e.status === 401 ? 'ClickUp refused the API token' : 'The API token can read ClickUp but not write to it';
             break;
