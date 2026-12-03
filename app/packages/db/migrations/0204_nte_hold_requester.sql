@@ -1,4 +1,4 @@
--- 0203 · Put the requester back on open NTE requests (Elise, 2026-12-03).
+-- 0204 · Put the requester back on open NTE requests (Elise, 2026-12-03).
 --
 -- An NTE request raised by a payment carries who asked, why, and the payment it
 -- decides. A change of Cost made the rule rewrite the request and drop all
