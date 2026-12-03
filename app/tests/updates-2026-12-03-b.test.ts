@@ -22,6 +22,14 @@ describe('updates of 2026-12-03, second batch', () => {
     expect(at).toEqual([at[0], at[0] + 1, at[0] + 2]);
   });
 
+  it('a new work order shows Date Created first too', () => {
+    const form = read('apps/web/src/components/wo/list/CreateWorkOrderDialog.tsx');
+    expect(form.indexOf('<DateCreatedField')).toBeGreaterThan(0);
+    expect(form.indexOf('<DateCreatedField')).toBeLessThan(form.indexOf('{s.fields.map((f) => ('));
+    const draft = read('apps/web/src/pages/IntakePage.tsx');
+    expect(draft).toMatch(/<DateCreatedField id="intake-created" \/>\s+\{INTAKE_FORM_FIELDS\.map/);
+  });
+
   it('both Incoming tables have the same columns, in the order asked', () => {
     expect(INCOMING_COLUMNS.map((c) => c.label)).toEqual([
       'Due date', 'NTE', 'Address', 'Store', 'Trade', 'WO description', 'Client AFM', 'SP link', 'Assignee', 'FM', 'Comp',

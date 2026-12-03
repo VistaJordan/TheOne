@@ -100,6 +100,7 @@ import {
 } from '../../../api/client';
 import { useAuth } from '../../../auth/AuthProvider';
 import { useAddressFill } from '../../../lib/addressFill';
+import { DateCreatedField } from '../../DateCreatedField';
 import { AddressInput } from '../../AddressInput';
 import { uploadFile } from '../../../lib/upload';
 import { Icon } from '../../Icon';
@@ -1040,6 +1041,7 @@ export function CreateWorkOrderDialog({ onClose }: CreateWorkOrderDialogProps) {
                 </h3>
                 {s.hint && <p className="hint">{s.hint}</p>}
                 <div className="intake-grid">
+                  {s.id === 'when' && !s.fields.some((f) => f.key === 'Date Created') && <DateCreatedField id="new-wo-created" />}
                   {s.fields.map((f) => (
                     <div
                       className={`field${isFlagged(f.key) ? ' is-missing' : ''}${
