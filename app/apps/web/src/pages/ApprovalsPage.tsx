@@ -115,6 +115,7 @@ import {
 import { AppShell } from '../components/AppShell';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Icon } from '../components/Icon';
+import { TrashWoButton } from '../components/wo/TrashWoButton';
 import { IncomingTabs } from '../components/IncomingTabs';
 import { IncomingCell, incomingColumnClass } from '../components/IncomingCell';
 import { UnassignedSection } from '../components/UnassignedSection';
@@ -161,6 +162,7 @@ const SECTION_LABEL: Record<Section, string> = {
   money: 'Money holds',
   status: 'Status changes',
   snooze: 'Snooze requests',
+  rates: 'Rate changes',
   reviews: 'Manager reviews',
   quotes_unte: 'Job done / waiting for quote correction',
   quotes_ios: 'NTE increase',
@@ -176,6 +178,7 @@ const KIND_CHIP: Record<Kind, string> = {
   money: 'Money hold',
   status: 'Status change',
   snooze: 'Snooze',
+  rates: 'Rate change',
   reviews: 'Review',
   quotes_unte: 'Quote',
   quotes_ios: 'Increase on site',
@@ -254,6 +257,7 @@ const SECTION_DEFAULT_COLUMNS: Record<Kind, ColumnKey[]> = {
   money: ['requester', 'client', 'ask', 'reason', 'nte', 'cost', 'paid', 'owner', 'raised', 'status'],
   status: ['requester', 'client', 'move', 'nte', 'paid', 'due', 'owner', 'raised', 'status'],
   snooze: ['requester', 'client', 'ask', 'reason', 'due', 'raised', 'status'],
+  rates: ['requester', 'client', 'ask', 'reason', 'raised', 'status'],
   reviews: ['requester', 'client', 'ask', 'owner', 'raised', 'status'],
   quotes_unte: ['requester', 'client', 'amount', 'nte', 'paid', 'cost', 'due', 'raised', 'status'],
   quotes_ios: ['requester', 'client', 'amount', 'nte', 'paid', 'cost', 'due', 'raised', 'status'],
@@ -263,7 +267,7 @@ const SECTION_DEFAULT_COLUMNS: Record<Kind, ColumnKey[]> = {
 };
 
 /** The order the per-type tables stand in under All. */
-const SECTION_ORDER: Kind[] = ['payments', ...QUOTE_SECTIONS, 'status', 'nte', 'money', 'snooze', 'reviews', 'purchases', 'intake'];
+const SECTION_ORDER: Kind[] = ['rates', 'payments', ...QUOTE_SECTIONS, 'status', 'nte', 'money', 'snooze', 'reviews', 'purchases', 'intake'];
 
 const sectionColumnsKey = (s: Kind) => `theone.approvals.columns.${s}`;
 
@@ -847,8 +851,11 @@ export function ApprovalsPage({ mode = 'inbox' }: { mode?: ApprovalsMode } = {})
     );
     // Rule 7.2.2: what waits sorts oldest first; what is done, newest first.
     // Rule 7.3.3: escalated work orders pin to the top of the waiting lanes.
-    return hit.sort((a, b) => compareInboxRows(lane, a, b));
-  }, [sectionRows, filters, lane]);
+    // 2026-12-03 · a rate change holds up a quote being written: under All it
+    // leads, so it is never left on a later page.
+    const late = (r: Row) => (section === 'all' && lane !== 'done' && r.section !== 'rates' ? 1 : 0);
+    return hit.sort((a, b) => late(a) - late(b) || compareInboxRows(lane, a, b));
+  }, [sectionRows, filters, lane, section]);
 
   const [pageSize, setPageSize] = useState(PAGE_SIZES[0]);
   const [offset, setOffset] = useState(0);
@@ -875,6 +882,7 @@ export function ApprovalsPage({ mode = 'inbox' }: { mode?: ApprovalsMode } = {})
     rows.some((r) => r.section === 'snooze' && r.requester)
       ? (['snooze'] as Section[])
       : []),
+    ...(canSeeSection('rates') || rows.some((r) => r.section === 'rates' && r.requester) ? (['rates'] as Section[]) : []),
     ...(canSeeSection('reviews') && rows.some((r) => r.section === 'reviews') ? (['reviews'] as Section[]) : []),
     ...(canSeeQuotes ? QUOTE_SECTIONS : []),
     ...(canSeePayments ? (['payments'] as Section[]) : []),
@@ -2041,6 +2049,7 @@ function Decisions({ row, myId, mySuper, myRole, canDecideTask, canApproveQuotes
             'primary',
             'approve',
           )}
+          {accept && <TrashWoButton incoming woId={row.task_id} woNumber={shownWo(row)} />}
         </>
       );
     }

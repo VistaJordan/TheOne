@@ -35,6 +35,7 @@ import {
   onlyHeaderFlags,
   onlyViewLevelFields,
   permAllows,
+  mayTrashIncoming,
   statusMoveNeedsNoApproval,
   statusApprovalNeedsNote,
   mayMoveToApprovedDirectly,
@@ -65,7 +66,7 @@ import { evaluateForTask } from '../services/obligations.js';
 import { listWorkOrderNotices } from '../services/notices.js';
 import { listPendingApprovals, sendApprovalReminder } from '../services/approvalReminders.js';
 import { opsPendingFor } from '../services/statusGates.js';
-import { bulkDelete, bulkUpdate, exportCsv, importWorkOrders, IMPORT_CAP } from '../services/woBulk.js';
+import { assertAllIncoming, bulkDelete, bulkUpdate, exportCsv, importWorkOrders, IMPORT_CAP } from '../services/woBulk.js';
 import { assertIdsInScope } from '../services/woScope.js';
 import { boardViewer, requireBoardView } from '../services/dashboards.js';
 import { boardQuery } from './kpis.js';
@@ -467,8 +468,11 @@ export default async function workOrdersRoutes(app: FastifyInstance): Promise<vo
 
   app.post('/work-orders/bulk/delete', async (req) => {
     const { p } = acting(req);
-    requirePerm(p, 'work_orders', 'delete', 'You cannot delete work orders');
     const { ids } = parse(bulkDeleteSchema, req.body);
+    // 2026-12-03 · OP Admin and up clear Incoming without the delete grant.
+    const canDelete = permAllows(p.perms, 'work_orders', 'delete', p.isSuperAdmin);
+    if (!canDelete && mayTrashIncoming(p.role, p.isSuperAdmin)) await assertAllIncoming(ids);
+    else requirePerm(p, 'work_orders', 'delete', 'You cannot delete work orders');
     await assertIdsInScope(p, ids);
     return bulkDelete(ids, actorIdFromRequest(req));
   });

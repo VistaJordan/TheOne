@@ -23,6 +23,15 @@ export function unassignedWorkFilter(): WoFilterSet {
   return { match: 'all', rules };
 }
 
+/** Elise, 2026-12-03 · Move to Trash on the rows of Incoming Work Orders: OP
+    Admin and up. Only for a work order still incoming (waiting to be accepted,
+    or live with nobody assigned); any other needs the delete grant. */
+export const INCOMING_TRASH_ROLES: readonly string[] = ['oa', 'atl', 'tl', 'am', 'admin'];
+
+export function mayTrashIncoming(role: string | null | undefined, isSuperAdmin: boolean): boolean {
+  return isSuperAdmin || (role != null && INCOMING_TRASH_ROLES.includes(role));
+}
+
 /** Elise, 2026-12-03 · the columns of both tables on Incoming Work Orders, in
     her order, after the WO # that opens the row. The FM is the Client (the same
     company; `22. FM` is ClickUp's copy and is not typed in OBI). */

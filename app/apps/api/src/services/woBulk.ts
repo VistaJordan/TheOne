@@ -64,6 +64,7 @@ import {
   parseImportDate,
   resolveImportStatus,
   WO_DESCRIPTION_KEY,
+  UNASSIGNED_STATUS_GROUPS,
 } from '@theone/shared';
 
 /** `$1, $2, …` for a list of values — the id sets below are bound as ordinary scalars. */
@@ -531,6 +532,20 @@ export async function bulkUpdate(
   }
 
   return { requested: ids.length, updated, skipped };
+}
+
+/** 2026-12-03 · 403 unless every one is still incoming: waiting to be accepted,
+    or live with nobody assigned (Move to Trash on Incoming Work Orders). */
+export async function assertAllIncoming(ids: string[]): Promise<void> {
+  const r = await query<{ wo_number: string }>(
+    `SELECT t.wo_number FROM task t JOIN status s ON s.id = t.status_id
+      WHERE t.id = ANY($1::uuid[])
+        AND NOT EXISTS (SELECT 1 FROM approval_task a WHERE a.task_id = t.id AND a.type = 'wo_acceptance' AND a.status = 'open')
+        AND NOT (COALESCE(btrim(t.fields->>'Assignee'), '') = '' AND s.status_group::text = ANY($2::text[]))
+      LIMIT 1`,
+    [ids, [...UNASSIGNED_STATUS_GROUPS]],
+  );
+  if (r.rows[0]) throw new ApiError('FORBIDDEN', `${r.rows[0].wo_number} is no longer incoming, so you cannot move it to Trash`);
 }
 
 /** Soft delete — the row moves to Trash, where the admin console restores it. */

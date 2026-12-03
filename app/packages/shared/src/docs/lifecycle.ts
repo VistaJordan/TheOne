@@ -237,6 +237,13 @@ export const LIFECYCLE: LifecycleModel = {
       who: 'Managers.',
       onEnter: ['Ecotrak would push: CANCELLED.', 'An open acceptance on the work order is cancelled (an open status request stays until it is withdrawn or decided).'],
     },
+    {
+      status: 'Cancelled',
+      meaning: 'Not going ahead at all. Off the pipeline; no phase.',
+      enteredBy: 'Change status. Reopen (reason required) returns it to Open; a direct status pick cannot take it out.',
+      who: 'Managers.',
+      onEnter: ['Ecotrak would push: CANCELLED.', 'An open acceptance on the work order is cancelled.'],
+    },
   ],
 
   edges: [
@@ -266,6 +273,7 @@ export const LIFECYCLE: LifecycleModel = {
     { from: 'Ready to Invoice', to: 'Invoiced Not Paid', label: 'invoice sent', kind: 'main' },
     { from: 'Invoiced Not Paid', to: 'Invoiced', label: 'paid', kind: 'main' },
     { from: 'Open', to: 'Cancelled / Postponed', label: 'rejected on Incoming', kind: 'exception' },
+    { from: 'Open', to: 'Cancelled', label: 'cancelled', kind: 'exception' },
   ],
 
   side: [

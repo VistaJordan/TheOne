@@ -83,6 +83,8 @@ export const REQUEST_HIDDEN_STATUS_NAMES = [
   'Waiting for Approval',
   'Ready to Invoice',
   'Cancelled / Postponed',
+  // 0201
+  'Cancelled',
 ] as const;
 
 export const STATUS_REQUEST_HIDDEN_CODE = 'STATUS_REQUEST_HIDDEN';

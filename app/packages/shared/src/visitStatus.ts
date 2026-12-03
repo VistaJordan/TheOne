@@ -15,6 +15,9 @@
 // The move itself is services/visits.ts (moveOnSite); this is the vocabulary
 // the API and the browser share.
 
+import { isDispatcherRole } from './access';
+import { isDoneOrLaterStatus } from './statusGates';
+
 export const ON_SITE_ASSESSMENT_STATUS_NAME = 'On Site (Assessment)';
 export const ON_SITE_JOB_STATUS_NAME = 'On Site (Job)';
 
@@ -159,6 +162,74 @@ export const VISIT_TECH_REQUIRED_CODE = 'VISIT_TECH_REQUIRED';
 export function visitTechMissingText(name: string | null | undefined, phone: string | null | undefined): string | null {
   const missing = [name?.trim() ? null : 'name', phone?.trim() ? null : 'phone number'].filter(Boolean);
   return missing.length === 0 ? null : `Add the technician’s ${missing.join(' and ')} to check in`;
+}
+
+// ── Several technicians on one visit (0200, Elise 2026-12-03) ────────────────
+
+/** A technician beside the visit's first one (tech_name / tech_phone). */
+export interface VisitTech {
+  name: string;
+  phone: string | null;
+  /** The record they were picked from; null = typed by hand. */
+  vendor_id?: string | null;
+}
+
+export const VISIT_EXTRA_TECHS_MAX = 10;
+
+/** Every technician of a visit, the first one first. */
+export function visitTechs(v: { tech_name: string | null; tech_phone: string | null; extra_techs?: readonly VisitTech[] | null }): VisitTech[] {
+  const first = v.tech_name?.trim() ? [{ name: v.tech_name.trim(), phone: v.tech_phone }] : [];
+  return [...first, ...(v.extra_techs ?? [])];
+}
+
+// ── What a dispatcher can no longer do to a visit (Elise, 2026-12-03) ────────
+//
+// A dispatcher's check-ins and check-outs are approved by a manager. Once the
+// check-out is approved the visit is the manager's: no edit, no other type or
+// status, no second request, no delete. A check-out needs a check-in, and a
+// completed job needs Reopen before the next check-in. The API refuses with
+// these sentences and the CICO card locks the same controls with them.
+
+export interface VisitPerson {
+  role: string | null | undefined;
+  isSuperAdmin?: boolean;
+}
+
+export const VISIT_LOCKED_CODE = 'VISIT_LOCKED';
+export const VISIT_NOT_CHECKED_IN_CODE = 'VISIT_NOT_CHECKED_IN';
+export const VISIT_JOB_COMPLETED_CODE = 'VISIT_JOB_COMPLETED';
+
+const held = (p: VisitPerson): boolean => !p.isSuperAdmin && isDispatcherRole(p.role);
+
+/** Why this person cannot change or delete the visit, or null. */
+export function visitLockedText(p: VisitPerson, v: { status: string }): string | null {
+  return held(p) && v.status === 'checked_out'
+    ? 'This check-out is approved. Ask a manager to change the visit'
+    : null;
+}
+
+/** Why this person cannot change the visit's type, or null. */
+export function visitTypeLockedText(p: VisitPerson, v: { status: string; pending_request?: unknown }): string | null {
+  if (!held(p)) return null;
+  if (v.status !== 'planned') return 'This visit is approved. Ask a manager to change its type';
+  return v.pending_request ? 'A request on this visit is waiting for a manager' : null;
+}
+
+/** Why this person cannot check the visit out, or null. */
+export function checkOutBlockedText(p: VisitPerson, status: string): string | null {
+  return held(p) && status === 'planned' ? 'Check in first: this visit was never checked in' : null;
+}
+
+/** Why this person cannot check in again, or null: the job is completed. */
+export function jobCompletedText(
+  p: VisitPerson,
+  woStatusName: string | null | undefined,
+  visits: readonly { status: string; checkout_outcome: CheckOutOutcome | null }[],
+): string | null {
+  if (!held(p) || !woStatusName || !isDoneOrLaterStatus(woStatusName)) return null;
+  return visits.some((v) => v.status === 'checked_out' && v.checkout_outcome === 'completed')
+    ? 'This job is already completed. Ask a manager to reopen the work order first'
+    : null;
 }
 
 export function checkOutNoteOf(v: unknown): string | null {

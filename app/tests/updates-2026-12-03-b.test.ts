@@ -36,7 +36,7 @@ describe('updates of 2026-12-03, second batch', () => {
     expect(visitTechMissingText('Sam', '(409) 555-0143')).toBeNull();
     expect(visitTechMissingText(' ', null)).toBe('Add the technician’s name and phone number to check in');
     expect(visitTechMissingText('Sam', '')).toBe('Add the technician’s phone number to check in');
-    expect(read('apps/api/src/services/visits.ts').match(/requireTech\(/g)!.length).toBe(3);
+    expect(read('apps/api/src/services/visits.ts').match(/requireTech\(/g)!.length).toBe(4);
   });
 
   it('Job details shows the trade and the last update', () => {

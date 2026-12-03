@@ -15,6 +15,7 @@ import type { WorkOrderListItemV2 } from '../api/client';
 import { ApiRequestError, patchWorkOrderFields } from '../api/client';
 import { Icon } from './Icon';
 import { IncomingCell, incomingColumnClass } from './IncomingCell';
+import { TrashWoButton } from './wo/TrashWoButton';
 import { AssignDialog } from './wo/AssignDialog';
 import { useCanEditField, useWoCatalogue } from './wo/fieldEdit';
 import { FIELD } from '../lib/fields';
@@ -104,7 +105,9 @@ export function UnassignedSection() {
                       <td className="col-wo mono">{(r.ext_name ?? '').trim() || r.wo_number}</td>
                       {INCOMING_COLUMNS.map((c) => (
                         <IncomingCell key={c.id} column={c} woId={r.id} values={valuesOf(r)} catalogue={catalogue}>
-                          {c.id !== 'in_assignee' ? undefined : canAssign ? (
+                          {c.id !== 'in_assignee' ? undefined : (
+                            <>
+                              {canAssign ? (
                             <button
                               type="button"
                               className="btn-sm"
@@ -119,6 +122,9 @@ export function UnassignedSection() {
                             </button>
                           ) : (
                             <span className="intake-dim" title="Needs edit on the Assignee field">Unassigned</span>
+                              )}
+                              <TrashWoButton incoming woId={r.id} woNumber={(r.ext_name ?? '').trim() || r.wo_number} />
+                            </>
                           )}
                         </IncomingCell>
                       ))}

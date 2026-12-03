@@ -6,6 +6,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { mayTrashIncoming } from '@theone/shared';
 import { bulkDeleteWorkOrders } from '../../api/client';
 import { useAuth } from '../../auth/AuthProvider';
 import { useWoPins } from '../../lib/woPins';
@@ -13,8 +14,16 @@ import { ConfirmDialog } from '../ConfirmDialog';
 import { MessageLines } from '../MessageLines';
 import { Icon } from '../Icon';
 
-export function TrashWoButton({ woId, woNumber }: { woId: string; woNumber: string }) {
-  const { can } = useAuth();
+interface TrashWoButtonProps {
+  woId: string;
+  woNumber: string;
+  /** On a row of Incoming Work Orders (2026-12-03): OP Admin and up, and the
+      page stays where it is. */
+  incoming?: boolean;
+}
+
+export function TrashWoButton({ woId, woNumber, incoming = false }: TrashWoButtonProps) {
+  const { can, actingAs } = useAuth();
   const navigate = useNavigate();
   const qc = useQueryClient();
   const { isPinned, unpin } = useWoPins();
@@ -31,15 +40,17 @@ export function TrashWoButton({ woId, woNumber }: { woId: string; woNumber: stri
       if (isPinned(woNumber)) unpin(woNumber);
       setOpen(false);
       void qc.invalidateQueries();
-      navigate('/work-orders');
+      if (!incoming) navigate('/work-orders');
     },
     onError: (e: Error) => setError(e.message || 'The work order could not be moved to Trash.'),
   });
 
-  if (!can('work_orders', 'delete')) return null;
+  const may = can('work_orders', 'delete') || (incoming && mayTrashIncoming(actingAs?.role, actingAs?.is_super_admin === true));
+  if (!may) return null;
 
   return (
-    <>
+    // A row is a link: the button's and the dialog's clicks stay here.
+    <span className={incoming ? 'wo-trash is-row' : 'wo-trash'} onClick={(e) => e.stopPropagation()}>
       <button
         type="button"
         className="icon-btn"
@@ -74,6 +85,6 @@ export function TrashWoButton({ woId, woNumber }: { woId: string; woNumber: stri
           onConfirm={() => remove.mutate()}
         />
       )}
-    </>
+    </span>
   );
 }

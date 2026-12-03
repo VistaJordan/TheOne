@@ -576,6 +576,16 @@ async function logVisitVendorLink(
   );
 }
 
+/** 0200 · the other technicians picked from the records are the person's own
+    on the map too, like the first one. */
+export async function rememberVisitTechs(techs: { vendor_id?: string | null }[] | undefined, actor: ActingPrincipal): Promise<void> {
+  for (const t of techs ?? []) {
+    if (!t.vendor_id) continue;
+    await liveVendor(t.vendor_id);
+    await linkDispatcher(t.vendor_id, actor.id, 'visit');
+  }
+}
+
 export interface AddTechResult extends WoTechniciansResponse {
   /** created = a new record; linked = the phone was already on file and the
       record is now theirs too. */

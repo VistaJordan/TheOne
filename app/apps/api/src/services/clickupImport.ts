@@ -274,6 +274,10 @@ export async function importFromClickUp(
   if (fill.filled.includes(SHAREPOINT_LINK_FIELD_KEY)) {
     const { skipWorkOrderFolders } = await import('./sharepoint.js');
     await skipWorkOrderFolders([id], 'Imported from ClickUp with its SharePoint link');
+  } else {
+    // 2026-12-03 · ClickUp had none: OBI makes it now, as for any new work order.
+    const { fileWorkOrder } = await import('./sharepoint.js');
+    await fileWorkOrder(id, actor.id);
   }
 
   // The create rules, as every creator runs them.

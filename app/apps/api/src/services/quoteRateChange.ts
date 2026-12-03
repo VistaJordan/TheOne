@@ -3,7 +3,7 @@
  * A dispatcher cannot type another rate on a Labor or Trip line the client's
  * price list prices (cardRatesLockedFor, 2026-11-16). When the list's figure
  * is wrong for the job they ASK: a `rate_change` approval task in Approvals ›
- * Manager reviews (section `approvals/reviews`), carrying the lines, the rate
+ * Rate changes (section `approvals/rates`), carrying the lines, the rate
  * each one has, the rate asked for and the reason. Approving it writes the
  * asked rates onto those lines (after the decision commits, as the manager's
  * act, logged `quote_rate_changed`) and bumps the quote's revision so an open
@@ -124,6 +124,8 @@ export async function requestRateChange(
       detail: { ...detail },
     },
   });
+  const { notifyStatusRequested } = await import('./requestNotices.js');
+  await notifyStatusRequested(item, { id: actor.id, name: actor.name });
   return { approval_task_id: item.id, created };
 }
 

@@ -14,6 +14,7 @@
 import {
   APPROVAL_TASK_LABEL,
   ASSIGNEE_FIELD_KEY,
+  RATE_CHANGE_REQUESTED_NOTICE_KIND,
   REQUEST_DECIDED_NOTICE_KIND,
   STATUS_REQUESTED_NOTICE_KIND,
   STATUS_REQUESTED_SEAT_KEYS,
@@ -77,7 +78,9 @@ export async function notifyRequestDecided(
  * Called after the request's commit. Never throws.
  */
 export async function notifyStatusRequested(task: ApprovalTask, actor: { id: string; name?: string | null }): Promise<void> {
-  if (task.type !== 'status_change' || task.status !== 'open') return;
+  const rate = task.type === 'rate_change';
+  if ((task.type !== 'status_change' && !rate) || task.status !== 'open') return;
+  const kind = rate ? RATE_CHANGE_REQUESTED_NOTICE_KIND : STATUS_REQUESTED_NOTICE_KIND;
   try {
     const wo = await query<{ wo_number: string; names: string[] | null }>(
       `SELECT wo_number,
@@ -103,12 +106,12 @@ export async function notifyStatusRequested(task: ApprovalTask, actor: { id: str
     await notify(
       seat.rows.map((r) => r.id),
       {
-        kind: STATUS_REQUESTED_NOTICE_KIND,
-        title: statusRequestedNoticeTitle(row.wo_number, who),
+        kind,
+        title: statusRequestedNoticeTitle(row.wo_number, who, rate ? 'rate change' : undefined),
         body: task.title || null,
         link: `/work-orders/${encodeURIComponent(row.wo_number)}`,
         actorId: actor.id,
-        dedupeKey: `${STATUS_REQUESTED_NOTICE_KIND}:${task.id}:${task.updated_at}`,
+        dedupeKey: `${kind}:${task.id}:${task.updated_at}`,
       },
     );
   } catch (err) {

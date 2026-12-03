@@ -17,6 +17,7 @@ import { parse, notFound } from '../errors.js';
 import { resolveTaskId, actingPrincipalFromRequest } from '../services/activity.js';
 import { requirePerm } from '../services/permissions.js';
 import {
+  assertVisitNotLocked,
   createVisit,
   deleteVisit,
   getVisitHistory,
@@ -26,7 +27,7 @@ import {
   taskIdOfVisit,
   updateVisit,
 } from '../services/visits.js';
-import { linkVisitVendor } from '../services/vendorMap.js';
+import { linkVisitVendor, rememberVisitTechs } from '../services/vendorMap.js';
 import { assertRecordInScope } from '../services/recordScope.js';
 
 const idParamsSchema = z.object({ id: z.string().min(1) });
@@ -38,6 +39,10 @@ const visitBodySchema = z.object({
   return_trip_needed: z.boolean().optional(),
   tech_name: z.string().max(200).nullable().optional(),
   tech_phone: z.string().max(60).nullable().optional(),
+  extra_techs: z
+    .array(z.object({ name: z.string().max(200), phone: z.string().max(60).nullable(), vendor_id: z.string().uuid().nullable().optional() }))
+    .max(10)
+    .optional(),
   method: z.string().max(60).nullable().optional(),
   method_detail: z.string().max(300).nullable().optional(),
   method_portal: z.string().max(80).nullable().optional(),
@@ -72,6 +77,7 @@ export default async function visitRoutes(app: FastifyInstance): Promise<void> {
     // 0057 · a picked technician is remembered on the visit and becomes one of
     // this person's own on the map. After the visit is saved, never part of it.
     if (vendor_id) await linkVisitVendor(res.item.id, vendor_id, actor);
+    await rememberVisitTechs(body.extra_techs, actor);
     return reply.code(201).send(res);
   });
 
@@ -85,12 +91,14 @@ export default async function visitRoutes(app: FastifyInstance): Promise<void> {
     // service to write, just the link.
     if (Object.keys(body).length === 0 && vendor_id !== undefined) {
       requireVisitEdit(actor);
+      await assertVisitNotLocked(id, actor);
       await linkVisitVendor(id, vendor_id, actor);
       const all = await listVisits((await taskIdOfVisit(id))!);
       return { item: all.items.find((v) => v.id === id)!, items: all.items };
     }
     const res = await updateVisit(id, body, actor);
     if (vendor_id !== undefined) await linkVisitVendor(id, vendor_id, actor);
+    await rememberVisitTechs(body.extra_techs, actor);
     return res;
   });
 

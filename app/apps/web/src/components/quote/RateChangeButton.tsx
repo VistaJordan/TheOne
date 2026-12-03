@@ -2,7 +2,7 @@
  * rate on a Labor or Trip line the client's price list prices; here they ask
  * a manager for one. The dialog lists every such line on the quote with the
  * rate it has; they type the rate it should have and why. It lands in
- * Approvals › Manager reviews; approving it writes the rates onto the lines.
+ * Approvals › Rate changes; approving it writes the rates onto the lines.
  * While one waits, the button reads as a chip instead.
  *
  * Portals to the body: the button sits in the builder's pinned header band. */
@@ -77,7 +77,7 @@ export function RateChangeButton({
   if (lines.length === 0) return null;
   if (quote.rate_change_request) {
     return (
-      <span className="chip chip-accent chip-sm" title="A manager decides it in Approvals › Manager reviews">
+      <span className="chip chip-accent chip-sm" title="A manager decides it in Approvals › Rate changes">
         <Icon name="clock" size={12} />
         Rate change waiting for a manager
       </span>
@@ -120,7 +120,7 @@ export function RateChangeButton({
               <div className="modal-body">
                 <p className="hint">
                   These rates come from the client&rsquo;s price list. Type the rate a line should have; a manager approves or
-                  rejects it in Approvals › Manager reviews, and an approved rate is written onto the quote.
+                  rejects it in Approvals › Rate changes, and an approved rate is written onto the quote.
                 </p>
                 <table className="qhist-table">
                   <thead>

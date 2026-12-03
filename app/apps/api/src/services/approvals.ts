@@ -36,6 +36,7 @@ import type {
 } from '@theone/shared';
 import {
   ACCEPTANCE_REJECT_STATUS_NAME,
+  isCancelStatusName,
   ACCEPTANCE_SOURCE_LABEL,
   APPROVAL_TASK_LABEL,
   INCOMING_COLUMNS,
@@ -1299,7 +1300,7 @@ async function reconcileAcceptance(taskId: string, actorId: string): Promise<voi
   if (!t) return;
   const why = t.assignee
     ? `Assigned to ${t.assignee} directly`
-    : t.status_name.toLowerCase() === ACCEPTANCE_REJECT_STATUS_NAME.toLowerCase()
+    : isCancelStatusName(t.status_name)
       ? `The work order was moved to ${t.status_name} directly`
       : null;
   if (!why) return;

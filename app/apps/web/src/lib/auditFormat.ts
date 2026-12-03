@@ -132,6 +132,7 @@ const VISIT_KEY_LABELS: Record<string, string> = {
   visit_type: 'type',
   tech_name: 'tech',
   tech_phone: 'tech phone',
+  other_techs: 'other technicians',
   method: 'method',
   method_detail: 'method detail',
   method_portal: 'portal',

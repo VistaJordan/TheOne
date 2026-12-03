@@ -1,6 +1,7 @@
 import { SHAREPOINT_LINK_FIELD_KEY, clickUpLinkValue } from '@theone/shared';
 import type { WorkOrderDetailV2 } from '../../api/client';
 import { DASH } from '../../lib/fields';
+import { SharePointFolderChip } from '../SharePointFolderChip';
 import { useWoCatalogue } from './fieldEdit';
 
 /** 0176 (Elise, 2026-11-30) · the head of the Drive tab: the work order's
@@ -22,7 +23,11 @@ export function SharePointLinkCard({ wo }: { wo: WorkOrderDetailV2 }) {
           {link}
         </a>
       ) : (
-        <span className="muted splink-value">{DASH}</span>
+        <>
+          <span className="muted">{DASH}</span>
+          {/* 2026-12-03 · why there is none, and a button to make it now. */}
+          <SharePointFolderChip kind="work_order" id={wo.id} showReason />
+        </>
       )}
     </section>
   );

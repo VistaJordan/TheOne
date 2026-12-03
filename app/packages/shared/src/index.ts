@@ -99,6 +99,7 @@ export const PHASE_BY_STATUS_NAME: Record<string, Phase | null> = {
   'Invoiced Not Paid': 'Invoiced',
   'Invoiced': 'Invoiced',
   'Cancelled / Postponed': null,
+  'Cancelled': null,
 };
 
 // ── Status ───────────────────────────────────────────────────────────────────
@@ -807,7 +808,7 @@ export function allowedWoActions(statusName: string, phase: Phase | null): WoAct
   // vocabulary's "Cancelled / Postponed". A status the phase map does not know
   // (one an admin added or renamed) is NOT a cancellation: it stays live
   // rather than locking every quote and payment action on the work order.
-  const canceled = /cancel+ed\s*\/\s*postponed/.test(name);
+  const canceled = /^\W*cancel+ed(\s*\/\s*postponed)?$/.test(name);
   const invoiced = phase === 'Invoiced';
   const done = phase === 'Done';
   const live = !canceled && !invoiced && !done;
@@ -1630,7 +1631,7 @@ export type ApprovalTaskType =
   // snooze directly (no `approvals/snooze` approve). Applied by the approval.
   | 'snooze_request'
   // Elise, 2026-11-19: a dispatcher asks for another rate on a price-list
-  // quote line (Manager reviews). Applied by the approval.
+  // quote line (Rate changes). Applied by the approval.
   | 'rate_change';
 
 export type ApprovalTaskStatus = 'open' | 'approved' | 'rejected' | 'cancelled';
@@ -1645,7 +1646,7 @@ export const APPROVALS_PERM_KEY = 'approvals';
  * `view` here — deciding those stays with `quotes:approve` and the payments
  * grant, so the money rules keep one gate.
  */
-export type ApprovalSectionKey = 'intake' | 'nte' | 'money' | 'status' | 'snooze' | 'reviews' | 'quotes' | 'payments' | 'purchases';
+export type ApprovalSectionKey = 'intake' | 'nte' | 'money' | 'status' | 'snooze' | 'rates' | 'reviews' | 'quotes' | 'payments' | 'purchases';
 
 export const APPROVAL_SECTIONS: { key: ApprovalSectionKey; label: string; decides: boolean }[] = [
   { key: 'intake', label: 'Pending acceptance', decides: true },
@@ -1653,6 +1654,7 @@ export const APPROVAL_SECTIONS: { key: ApprovalSectionKey; label: string; decide
   { key: 'money', label: 'Money holds', decides: true },
   { key: 'status', label: 'Status changes', decides: true },
   { key: 'snooze', label: 'Snooze requests', decides: true },
+  { key: 'rates', label: 'Rate changes', decides: true },
   { key: 'reviews', label: 'Manager reviews', decides: true },
   { key: 'quotes', label: 'Quotes', decides: false },
   { key: 'payments', label: 'Payments', decides: false },
@@ -1710,6 +1712,8 @@ export function approvalSectionOf(type: ApprovalTaskType): ApprovalSectionKey {
       ? 'status'
       : type === 'snooze_request'
         ? 'snooze'
+      : type === 'rate_change'
+        ? 'rates'
       : type === 'wo_acceptance'
         ? 'intake'
         : 'reviews';
@@ -2242,6 +2246,8 @@ export interface WoVisit {
   return_trip_needed: boolean;
   tech_name: string | null;
   tech_phone: string | null;
+  /** 0200 · the technicians beside the first one. */
+  extra_techs: import('./visitStatus').VisitTech[];
   method: string | null;
   /** 0098 · which portal, when the method is Portal ("Service Channel",
       "Corrigo"); copied from the FM table with the method; null otherwise. */
@@ -2279,6 +2285,8 @@ export interface VisitInput {
   return_trip_needed?: boolean;
   tech_name?: string | null;
   tech_phone?: string | null;
+  /** 0200 · the whole list of the other technicians. */
+  extra_techs?: import('./visitStatus').VisitTech[];
   method?: string | null;
   method_detail?: string | null;
   /** 0098 · kept only while the method is Portal. */

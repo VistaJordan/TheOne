@@ -1498,3 +1498,6 @@
   text-transform: uppercase;
   color: var(--ink-3);
 }
+
+/* 2026-12-03 · Move to Trash on a row of Incoming Work Orders. */
+.wo-trash.is-row { display: inline-flex; margin-left: 6px; vertical-align: middle; }

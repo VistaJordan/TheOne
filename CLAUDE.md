@@ -5158,6 +5158,24 @@ emptied). **Overview › Job details** adds Trade and Last Update. **Profitabili
 exception** moved from the Finances card to a subsection of the Penalties card;
 its two fields keep their Finances permission paths.
 
+**CICO locks, several technicians, Cancelled, Rate changes** (migrations 0200 to
+0202, Elise 2026-12-03; `tests/cico-locks.test.ts`). **Dispatchers** (the three OM
+tiers; the rules are pure, in shared `visitStatus.ts`, read by `visits.ts` and the
+CICO card): no check-out of a visit never checked in (409 `VISIT_NOT_CHECKED_IN`);
+no other type once the check-in is approved, and no edit, status, location or
+delete once the check-out is (409 `VISIT_LOCKED`); no check-in on a job already
+completed while it sits in Done or later (409 `VISIT_JOB_COMPLETED`, Reopen
+first). **Several technicians:** `wo_visit.extra_techs` (0200, `[{name, phone,
+vendor_id}]`); `tech_name` / `tech_phone` stay the first one, which is what the
+Tech Name mirror and the vendor matching read. **Cancelled** (0201): a status of
+its own beside Cancelled / Postponed, Managers only, ClickUp's "canceled"; the
+rejected acceptance and Cancel still go to Cancelled / Postponed. **Rate
+changes** (0202): its own Approvals section (`approvals/rates`), first under All,
+and a `rate_change_requested` notice to the TL, ATL and AM. **Move to Trash** on
+the Incoming rows for `INCOMING_TRASH_ROLES` without the delete grant
+(`assertAllIncoming`). **Drive tab:** with no SharePoint link, the line says why
+and offers to make the folder; an import from ClickUp with no link makes it at once.
+
 ## Verify
 
 **Updates of 2026-12-03** (Elise, no migration; `tests/updates-2026-12-03.test.ts`).

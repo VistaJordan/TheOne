@@ -237,7 +237,9 @@ export async function getWoRecord(taskId: string, actor: ActingPrincipal): Promi
       [taskId],
     ),
     query<{ id: string; seq: number; visit_type: string; tech_name: string | null; checked_in_at: Date | null; checked_out_at: Date | null; geofence_result: 'inside' | 'outside' | 'no_site' | 'no_boundary' | null; geofence_ft: number | null }>(
-      `SELECT id::text AS id, seq, visit_type, tech_name, checked_in_at, checked_out_at, geofence_result, geofence_ft
+      `SELECT id::text AS id, seq, visit_type,
+              NULLIF(concat_ws(', ', tech_name, (SELECT string_agg(x->>'name', ', ') FROM jsonb_array_elements(extra_techs) x)), '') AS tech_name,
+              checked_in_at, checked_out_at, geofence_result, geofence_ft
          FROM wo_visit WHERE task_id = $1 ORDER BY seq`,
       [taskId],
     ),
@@ -1136,6 +1138,8 @@ export async function locateVisit(taskId: string, visitId: string, at: { lat: nu
   if (!UUID_RE.test(visitId)) throw notFound('That visit does not exist');
   const v = await query<{ seq: number }>(`SELECT seq FROM wo_visit WHERE id = $1 AND task_id = $2`, [visitId, taskId]);
   if (!v.rows[0]) throw notFound('That visit does not exist');
+  const { assertVisitNotLocked } = await import('./visits.js');
+  await assertVisitNotLocked(visitId, actor);
   if (!at) {
     await query(`UPDATE wo_visit SET check_in_lat = NULL, check_in_lng = NULL, geofence_ft = NULL, geofence_limit_ft = NULL, geofence_result = NULL, located_by = NULL, located_at = NULL WHERE id = $1`, [visitId]);
     await logChange(taskId, actor, `Visit ${v.rows[0].seq} location`, 'recorded', null);

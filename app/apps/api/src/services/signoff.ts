@@ -231,7 +231,12 @@ async function techniciansOf(taskId: string, f: Facts): Promise<SignoffTechnicia
     }
   }
   const visits = await query<{ tech_name: string | null; tech_phone: string | null; seq: number }>(
-    `SELECT tech_name, tech_phone, seq FROM wo_visit WHERE task_id = $1 AND tech_phone IS NOT NULL ORDER BY seq DESC`,
+    `SELECT tech_name, tech_phone, seq FROM (
+       SELECT tech_name, tech_phone, seq, 0::bigint AS n FROM wo_visit WHERE task_id = $1
+       UNION ALL
+       SELECT x.t->>'name', x.t->>'phone', v.seq, x.n
+         FROM wo_visit v, jsonb_array_elements(v.extra_techs) WITH ORDINALITY AS x(t, n) WHERE v.task_id = $1
+     ) q WHERE tech_phone IS NOT NULL ORDER BY seq DESC, n`,
     [taskId],
   );
   for (const v of visits.rows) {

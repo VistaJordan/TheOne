@@ -29,6 +29,7 @@ describe('REQUEST_HIDDEN_STATUS_NAMES — the five "!!" statuses', () => {
       'Waiting for Approval',
       'Ready to Invoice',
       'Cancelled / Postponed',
+      'Cancelled',
     ]);
   });
 
@@ -69,7 +70,8 @@ describe('requestableStatuses — what a request-mode person is offered', () => 
 
 describe('0091 is wired', () => {
   it('migration 0091 adds the column and ticks the five names; the seed ticks the same list', () => {
-    const sql = read('packages/db/migrations/0091_status_request_hidden.sql');
+    // 0201 adds Cancelled with its flag on.
+    const sql = read('packages/db/migrations/0091_status_request_hidden.sql') + read('packages/db/migrations/0201_cancelled_status.sql');
     expect(sql).toMatch(/ALTER TABLE status\s+ADD COLUMN IF NOT EXISTS request_hidden boolean NOT NULL DEFAULT false/);
     for (const name of REQUEST_HIDDEN_STATUS_NAMES) {
       expect(sql.toLowerCase()).toContain(`'${name.toLowerCase()}'`);

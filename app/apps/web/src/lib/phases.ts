@@ -44,6 +44,7 @@ const PHASE_BY_STATUS_NAME: Record<string, Phase | null> = {
   'invoiced not paid': 'Invoiced',
   'invoiced': 'Invoiced',
   'cancelled / postponed': null,
+  'cancelled': null,
 };
 
 /** Resolve a status to its phase: API value first, local table as fallback. */

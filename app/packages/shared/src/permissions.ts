@@ -833,6 +833,7 @@ export function buildPermissionTree(
         { key: 'approvals/nte', label: 'NTE increases', actions: ['view', 'approve'] },
         { key: 'approvals/status', label: 'Status changes', actions: ['view', 'approve'], note: 'Requests to change a status. A person always sees their own.' },
         { key: 'approvals/snooze', label: 'Snooze requests', actions: ['view', 'approve'], note: 'Approve = snooze a Pulse clock directly. Without it a snooze is a request a manager decides here. A person always sees their own.' },
+        { key: 'approvals/rates', label: 'Rate changes', actions: ['view', 'approve'], note: 'Requests for another rate on a quote line the price list prices.' },
         { key: 'approvals/reviews', label: 'Manager reviews', actions: ['view', 'approve'] },
         { key: 'approvals/quotes', label: 'Quotes', actions: ['view'], note: 'Deciding stays with Quotes › Approve.' },
         { key: 'approvals/payments', label: 'Payments', actions: ['view'], note: 'Deciding stays with Payments › Approve.' },
