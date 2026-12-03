@@ -1936,6 +1936,7 @@ a.dash-widget-total:hover strong { color: var(--accent-text); }
 .intg-row { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: 14px; align-items: start; padding: 14px 16px; border-top: 1px solid var(--row-border); }
 .intg-row:first-child { border-top: 0; }
 .intg-row:not(.is-open) { align-items: center; padding-block: 10px; }
+.intg-row:not(.is-open) { align-items: center; padding-block: 10px; }
 .intg-row.is-off .intg-logo, .intg-row.is-off .intg-summary { opacity: 0.55; }
 .intg-logo { width: 56px; height: 56px; display: grid; place-items: center; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); overflow: hidden; }
 .intg-logo img { width: 44px; height: 44px; object-fit: contain; border-radius: 10px; }
@@ -1945,6 +1946,9 @@ a.dash-widget-total:hover strong { color: var(--accent-text); }
 .intg-name b { font-weight: 600; }
 .intg-name small { color: var(--ink-3); font-size: 12px; }
 .intg-state { align-self: center; }
+.intg-more { all: unset; cursor: pointer; font-size: 12.5px; color: var(--accent); }
+.intg-more:hover { text-decoration: underline; }
+.intg-more:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
 .intg-more { all: unset; cursor: pointer; font-size: 12.5px; color: var(--accent); }
 .intg-more:hover { text-decoration: underline; }
 .intg-more:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }

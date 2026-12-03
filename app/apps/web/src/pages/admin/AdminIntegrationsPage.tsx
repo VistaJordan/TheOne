@@ -128,13 +128,15 @@ const changedText = (iso: string) =>
 
 function IntegrationRow({ it, canEdit, busy, onFlip }: { it: IntegrationStatus; canEdit: boolean; busy: boolean; onFlip: (enabled: boolean) => void }) {
   const [imgOk, setImgOk] = useState(true);
+  // Folded to one line until See more: the texts and the connector's own panel.
+  const [open, setOpen] = useState(false);
   const s = stateOf(it);
   const locked = Boolean(it.locked);
   // 0079 · a connector whose sending side does not exist yet (OBI →
   // Ecotrak): the switch is drawn off and cannot be turned on.
   const lockedOff = it.locked_off ?? null;
   return (
-    <li className={`intg-row${it.enabled ? ' is-on' : ' is-off'}`}>
+    <li className={`intg-row${it.enabled ? ' is-on' : ' is-off'}${open ? ' is-open' : ''}`}>
       <div className="intg-logo" aria-hidden="true">
         {imgOk ? (
           <img src={`/brand/integrations/${it.logo}`} alt="" width={44} height={44} onError={() => setImgOk(false)} />
@@ -147,16 +149,29 @@ function IntegrationRow({ it, canEdit, busy, onFlip }: { it: IntegrationStatus; 
           <b>{it.name}</b>
           <small>{it.vendor}</small>
           <span className={`chip chip-sm intg-state is-${s.tone}`}>{s.label}</span>
+          <button
+            type="button"
+            className="intg-more"
+            aria-expanded={open}
+            aria-label={`${open ? 'See less' : 'See more'}: ${it.name}`}
+            onClick={() => setOpen((o) => !o)}
+          >
+            {open ? 'See less' : 'See more'}
+          </button>
         </div>
-        <p className="intg-summary">{it.summary}</p>
-        {it.configured_note && <p className={`intg-note${it.configured || !it.built ? '' : ' is-warn'}`}>{it.configured_note}</p>}
-        <p className="intg-off">
-          <b>When off:</b> {it.off_means}
-        </p>
-        {it.changed_by && it.changed_at && (
-          <p className="intg-changed">
-            Changed by {it.changed_by.name} · {changedText(it.changed_at)}
-          </p>
+        {open && (
+          <>
+            <p className="intg-summary">{it.summary}</p>
+            {it.configured_note && <p className={`intg-note${it.configured || !it.built ? '' : ' is-warn'}`}>{it.configured_note}</p>}
+            <p className="intg-off">
+              <b>When off:</b> {it.off_means}
+            </p>
+            {it.changed_by && it.changed_at && (
+              <p className="intg-changed">
+                Changed by {it.changed_by.name} · {changedText(it.changed_at)}
+              </p>
+            )}
+          </>
         )}
       </div>
       <button
@@ -172,30 +187,34 @@ function IntegrationRow({ it, canEdit, busy, onFlip }: { it: IntegrationStatus; 
         <span className="intg-track"><span className="intg-knob" /></span>
         <span className="intg-switch-label">{locked ? 'Always on' : it.enabled ? 'On' : 'Off'}</span>
       </button>
-      {it.key === 'ecotrak' && (
-        <div className="intg-extra">
-          <EcotrakPanel canEdit={canEdit} enabled={it.enabled} />
-        </div>
-      )}
-      {it.key === 'clickup' && (
-        <div className="intg-extra">
-          <ClickUpPanel canEdit={canEdit} />
-        </div>
-      )}
-      {EMAIL_INTAKE_BY_INTEGRATION[it.key] && (
-        <div className="intg-extra">
-          <EmailIntakePanel source={EMAIL_INTAKE_BY_INTEGRATION[it.key]!} canEdit={canEdit} enabled={it.enabled} />
-        </div>
-      )}
-      {it.key === 'clickup_inbound' && (
-        <div className="intg-extra">
-          <ClickUpInboundPanel enabled={it.enabled} />
-        </div>
-      )}
-      {it.key === 'google_maps' && it.configured && (
-        <div className="intg-extra">
-          <GoogleMapsPanel enabled={it.enabled} />
-        </div>
+      {open && (
+        <>
+          {it.key === 'ecotrak' && (
+            <div className="intg-extra">
+              <EcotrakPanel canEdit={canEdit} enabled={it.enabled} />
+            </div>
+          )}
+          {it.key === 'clickup' && (
+            <div className="intg-extra">
+              <ClickUpPanel canEdit={canEdit} />
+            </div>
+          )}
+          {EMAIL_INTAKE_BY_INTEGRATION[it.key] && (
+            <div className="intg-extra">
+              <EmailIntakePanel source={EMAIL_INTAKE_BY_INTEGRATION[it.key]!} canEdit={canEdit} enabled={it.enabled} />
+            </div>
+          )}
+          {it.key === 'clickup_inbound' && (
+            <div className="intg-extra">
+              <ClickUpInboundPanel enabled={it.enabled} />
+            </div>
+          )}
+          {it.key === 'google_maps' && it.configured && (
+            <div className="intg-extra">
+              <GoogleMapsPanel enabled={it.enabled} />
+            </div>
+          )}
+        </>
       )}
     </li>
   );
