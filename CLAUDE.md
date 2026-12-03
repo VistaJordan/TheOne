@@ -5108,6 +5108,12 @@ grey (priority 4) and moving back out takes the grey off (`followFlag` / `flagMo
 exception to "the flag is never sent". Nothing is sent to the portals. 0194 rewrote the saved
 filters naming the old status; seed.ts in step.
 
+**PDF on the Quote tab** (Elise, 2026-12-03, no migration; `saveBeforePdf` in
+`QuoteBuilderPage.tsx`, `tests/quote-pdf-tab.test.ts`). The client's document
+downloads from the work order's Quote tab too (`QuotePdfButton` in `headTools`),
+for anyone with `quotes` view, whatever the quote's status; unsaved edits are
+saved first (`beforeStart`), and a failed save stops the download.
+
 ## Verify
 
 **Updates of 2026-12-03** (Elise, no migration; `tests/updates-2026-12-03.test.ts`).

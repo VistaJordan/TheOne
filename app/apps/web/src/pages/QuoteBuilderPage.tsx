@@ -503,6 +503,20 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
     await runAction(fn);
   };
 
+  // 2026-12-03 · the PDF is drawn from the saved quote, so what was just typed
+  // is saved first.
+  const saveBeforePdf = async () => {
+    if (!editable) return;
+    if (inflight.current) await inflight.current;
+    if (savedVersion.current < editVersion.current) {
+      startSave();
+      if (inflight.current) await inflight.current;
+    }
+    if (savedVersion.current < editVersion.current) {
+      throw new Error('Your last changes are not saved yet, so the PDF was not made. Try again once they are saved.');
+    }
+  };
+
   const submitMutation = useMutation({ mutationFn: () => flushThen(() => submitQuote(woNumber)) });
   const approveMutation = useMutation({
     // UAT Wave C (M4): approving is the manager's internal yes and nothing
@@ -948,6 +962,10 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
           }}
         />
       )}
+      {/* 2026-12-03 (Elise) · the client's document as a PDF for everyone who
+          sees the quote, whatever its status. The builder's own page has the
+          same button on its Quote card. */}
+      {embedded && <QuotePdfButton quote={quote} wo={woQuery.data} tpl={printTpl} small beforeStart={saveBeforePdf} />}
       {/* 2026-11-19 · every saved version of the quote, with its date. */}
       <QuoteHistoryButton quote={quote} wo={woQuery.data} tpl={printTpl} />
 
@@ -1004,7 +1022,7 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
             {previewMode === 'text' && (
               <CopyButton value={quote.summary.pinned ?? quote.summary.auto} label="Copy the quote text" size={14} />
             )}
-            <QuotePdfButton quote={quote} wo={wo} tpl={printTpl} small />
+            <QuotePdfButton quote={quote} wo={wo} tpl={printTpl} small beforeStart={saveBeforePdf} />
             {/* How a quote reaches the client is still to be decided, so for
                 now (Elise, 2026-11-13) this records the send and delivers
                 nothing: the same act as Send to client below (approved on the

@@ -1,0 +1,23 @@
+/* 2026-12-03 (Elise): everyone who sees the quote can download it as the
+ * client's PDF, from the work order's Quote tab too. Source pins: no browser. */
+
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+
+const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
+
+describe('PDF on the Quote tab', () => {
+  const qb = read('apps/web/src/pages/QuoteBuilderPage.tsx');
+
+  it('is drawn on the tab with no status or permission in front of it', () => {
+    const tools = qb.slice(qb.indexOf('const headTools = ('), qb.indexOf('return shell(', qb.indexOf('const headTools = (')));
+    expect(tools).toContain('{embedded && <QuotePdfButton ');
+    expect(qb).toContain('{embedded && headTools}');
+  });
+
+  it('saves what was just typed before drawing the document', () => {
+    expect(qb.match(/beforeStart=\{saveBeforePdf\}/g)).toHaveLength(2);
+    const pdf = read('apps/web/src/pages/QuotePrintPage.tsx');
+    expect(pdf.indexOf('await beforeStart()')).toBeLessThan(pdf.indexOf('setBusy(true);'));
+  });
+});
