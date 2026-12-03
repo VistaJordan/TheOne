@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { clickUpReopenMove, isClickUpFinishedStatus, CLICKUP_FINISHED_STATUS_NAMES } from '../packages/shared/src/clickupInbound.js';
-import { obiStatusNameFor } from '../apps/api/src/services/clickupReopen.js';
+import { dueOnReceivedDay, obiStatusNameFor } from '../apps/api/src/services/clickupReopen.js';
 
 const ROOT = join(__dirname, '..');
 const read = (p: string) => readFileSync(join(ROOT, p), 'utf8');
@@ -91,5 +91,18 @@ describe('what keeps the rest as it was', () => {
   it('the automation entry point is untouched by it', () => {
     const auto = inbound.slice(inbound.indexOf('export async function handleClickUpAutomation'), inbound.indexOf('export async function recheckClickUpPayments'));
     expect(auto).not.toMatch(/Reopen/i);
+  });
+});
+
+describe("ClickUp's due date with no time of day", () => {
+  it('due the day it was received is the end of that day', () => {
+    expect(dueOnReceivedDay('2026-12-02T10:00', '2026-12-02T03:00')).toBe('2026-12-02T23:59');
+  });
+  it('a later due date, an earlier day, or a date with no time is left as it is', () => {
+    expect(dueOnReceivedDay('2026-12-02T09:00', '2026-12-07T03:00')).toBeNull();
+    expect(dueOnReceivedDay('2026-12-02T09:00', '2026-12-01T03:00')).toBeNull();
+    expect(dueOnReceivedDay('2026-12-02T09:00', '2026-12-02T15:00')).toBeNull();
+    expect(dueOnReceivedDay('2026-12-02', '2026-12-02')).toBeNull();
+    expect(dueOnReceivedDay(null, undefined)).toBeNull();
   });
 });

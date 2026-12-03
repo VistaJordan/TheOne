@@ -221,6 +221,15 @@ async function afterStatusMove(taskId: string, change: TaskChange): Promise<void
   }
 }
 
+/** A due stamp earlier than the received stamp but on the SAME day: the end
+    of that day ("2026-12-02T23:59"); anything else null (leave it). Pure. */
+export function dueOnReceivedDay(received: unknown, due: unknown): string | null {
+  const r = typeof received === 'string' ? received : '';
+  const d = typeof due === 'string' ? due : '';
+  if (!/^\d{4}-\d{2}-\d{2}T/.test(r) || !/^\d{4}-\d{2}-\d{2}T/.test(d)) return null;
+  return d.slice(0, 10) === r.slice(0, 10) && d < r ? `${d.slice(0, 10)}T23:59` : null;
+}
+
 /** The task's mapped fields as a work-order bag, each value checked the way
     the field editor checks it; one that does not fit is left out with a note. */
 export async function bagFromTask(task: ReopenTask): Promise<{ bag: Record<string, unknown>; notes: string[] }> {
@@ -247,6 +256,10 @@ export async function bagFromTask(task: ReopenTask): Promise<{ bag: Record<strin
       notes.push(`${c.label} left out: ${(e as Error).message}`.slice(0, 200));
     }
   }
+  // ClickUp's due date with no time of day sits at 4 AM Eastern, so a job due
+  // the day it was received reads as due before it: it is due that day.
+  const endOfDay = dueOnReceivedDay(bag[K.received], bag[K.due]);
+  if (endOfDay) bag[K.due] = endOfDay;
   // Received on ≤ Due date: a pair ClickUp has the wrong way round loses the due date.
   try {
     assertDateOrder(bag, Object.keys(bag));
