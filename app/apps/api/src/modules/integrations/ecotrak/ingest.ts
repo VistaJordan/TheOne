@@ -98,6 +98,9 @@ function titleOf(wo: EcotrakWorkOrder): string {
   return t && t.length > 0 ? t.slice(0, 200) : `Ecotrak WO ${wo.id}`;
 }
 
+/** 2026-12-02 · the status a work order from Ecotrak starts in; never synced after. */
+export const ECOTRAK_START_STATUS_NAME = 'Open';
+
 export interface IngestResult {
   fetched: number;
   created: number;
@@ -766,11 +769,17 @@ async function upsertOne(
     if (!res.unmappedStatus.includes(wo.status)) res.unmappedStatus.push(wo.status);
     return;
   }
-  const status = statusByName.get(internalName.toLowerCase());
-  if (!status) {
+  const mapped = statusByName.get(internalName.toLowerCase());
+  if (!mapped) {
     res.errors.push(`internal status "${internalName}" not found for ${wo.status}`);
     return;
   }
+  // 2026-12-02 (Elise) · OBI's status is never synced from Ecotrak: a new
+  // work order starts Open like every other creator (the mapped status only
+  // when there is no Open), and a refresh leaves the status as it stands.
+  // Ecotrak's own status still lands in the `Ecotrak Status` key and still
+  // settles an acceptance.
+  const status = statusByName.get(ECOTRAK_START_STATUS_NAME.toLowerCase()) ?? mapped;
 
   const tradeRule = resolveTrade(wo.trade);
   if (!tradeRule && wo.trade && !res.unmappedTrade.includes(wo.trade)) {
@@ -935,9 +944,8 @@ async function upsertOne(
   const patchJson = JSON.stringify(patch);
   const trade = bagBlank(bag0['Trade']) ? ((extra['Trade'] as string | undefined) ?? common[5]) : String(bag0['Trade']);
 
-  // Shadow-mode guard: if the external status has not changed since we last saw
-  // it, a human may have moved the WO on our side and a stale poll must not
-  // drag it back. Descriptive fields still refresh; only status is withheld.
+  // Whether Ecotrak's own status moved since the last look: it settles an open
+  // acceptance. OBI's status is never written from Ecotrak (2026-12-02).
   const externalUnchanged = link.last_seen_external_status === wo.status;
 
   // 0079 · the bag is MERGED: Ecotrak's keys over what is on file, so every
@@ -947,7 +955,7 @@ async function upsertOne(
     `COALESCE(fields, '{}'::jsonb) || ${p}::jsonb || jsonb_build_object('Date Created', COALESCE(fields->'Date Created', ${p}::jsonb->'Date Created'))`;
   // 0119 · neither UPDATE touches the NTE: it is written below, through the
   // field, whenever Ecotrak's figure differs from ours (2026-11-16).
-  if (externalUnchanged) {
+  {
     await tx.query(
       `UPDATE task SET title=$2, description=$3, client=$4, trade=$5, city=$6,
               state=$7, date_received=$8,
@@ -957,18 +965,9 @@ async function upsertOne(
       [taskId, common[0], common[1], common[4], trade, common[6],
        common[7], common[9], patchJson, common[11], siteId, assetId],
     );
-    res.skippedHumanMoved++;
-  } else {
-    await tx.query(
-      `UPDATE task SET title=$2, description=$3, status_id=$4, status_group=$5,
-              client=$6, trade=$7, city=$8, state=$9, date_received=$10,
-              fields=${mergedFields('$11')},
-              priority=$12, site_id=$13, asset_id=$14
-         WHERE id=$1`,
-      [taskId, common[0], common[1], common[2], common[3], common[4], trade,
-       common[6], common[7], common[9], patchJson, common[11], siteId, assetId],
-    );
     res.updated++;
+  }
+  if (!externalUnchanged) {
     // Ecotrak's status moved: if that answers the acceptance, the
     // Incoming item is closed after this transaction commits.
     const answer = ecotrakAcceptance(wo.status);
@@ -995,13 +994,6 @@ async function upsertOne(
     // description, client and (when filled) trade are logged as their FIELD
     // below — the column is the field's mirror.
     if (!('35. WO Description' in patch)) col('description', before.description, common[1]);
-    if (!externalUnchanged && before.status_id !== status.id) {
-      changes.push({
-        field: 'status_id',
-        before: { status_id: before.status_id, status_name: before.status_name },
-        after: { status_id: status.id, status_name: status.name, ecotrak_status: wo.status },
-      });
-    }
     if (!('Client' in patch)) col('client', before.client, common[4]);
     if (!('Trade' in patch)) col('trade', before.trade, trade);
     col('city', before.city, common[6]);
