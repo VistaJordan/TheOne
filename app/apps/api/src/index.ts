@@ -8,6 +8,7 @@ import { startAutomationScheduler } from './services/automations.js';
 import { runClickUpSync } from './services/clickup.js';
 import { fillEcotrakSharePointLinks, recheckClickUpPayments } from './services/clickupInbound.js';
 import { runClickUpMonitor } from './services/clickupMonitor.js';
+import { autoOpsCompleted } from './services/opsAuto.js';
 import { sweepLateQuotes } from './services/lateQuote.js';
 
 async function main(): Promise<void> {
@@ -21,7 +22,8 @@ async function main(): Promise<void> {
 
   // 0078 · ClickUp: the local stand-in for Vercel's minute cron.
   setInterval(() => {
-    void runClickUpSync('timer')
+    void autoOpsCompleted() // 2026-12-03, never throws
+      .then(() => runClickUpSync('timer'))
       .catch((e: unknown) => app.log.warn({ err: e }, 'ClickUp sync failed'))
       .then(() => runClickUpMonitor('timer'))
       .catch((e: unknown) => app.log.warn({ err: e }, 'ClickUp monitor failed'))

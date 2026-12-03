@@ -11,6 +11,8 @@ const STEP_TAB: Record<OpsGateCheck, string> = {
   quote: 'quotes',
   quote_submitted: 'quotes',
   quote_corrected: 'quotes',
+  quote_client_approved: 'quotes',
+  payment: 'money',
   after_photo: 'drive',
   signoff: 'drive',
   bfi_proof: 'drive',
@@ -23,7 +25,7 @@ export function OpsPendingLine({ woNumber, pending }: { woNumber: string; pendin
     return (
       <div className="ops-pending is-ready" role="status">
         <Icon name="check-circle" size={14} />
-        <span>Everything is filled. Change the status to {OPS_COMPLETED_STATUS_NAME}.</span>
+        <span>Everything is filled. The status changes to {OPS_COMPLETED_STATUS_NAME} by itself.</span>
       </div>
     );
   }

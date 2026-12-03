@@ -1097,7 +1097,7 @@ export type QuoteHistoryEvent =
 export const QUOTE_HISTORY_EVENT_LABELS: Record<QuoteHistoryEvent, string> = {
   submitted_for_correction: 'Submitted for correction',
   submitted: 'Submitted for approval',
-  approved: 'Approved',
+  approved: 'Marked as correct',
   sent: 'Sent to the client',
   client_approved: 'Client approved',
   client_declined: 'Client declined',
@@ -1131,6 +1131,10 @@ export interface Quote {
   /** 0048 · the multiplier and default rates this quote is priced with. */
   rates: QuoteRates;
   status: QuoteStatus;
+  /** 2026-12-03 · how the quote is corrected (quotePath.ts); live while a draft. */
+  correction_path: import('./quotePath').QuotePath;
+  /** A technician is on site now. */
+  on_site: boolean;
   rev: number;
   /** The round currently being built / decided. */
   current_round: number;
@@ -2427,6 +2431,7 @@ export * from './access';
 export * from './workflow';
 export * from './statusOrder';
 export * from './quoteSubmit';
+export * from './quotePath';
 // 2026-11-16 · how much a person may send to a client on their own (ATL $5,000).
 export * from './quoteSendLimit';
 export * from './unassigned';

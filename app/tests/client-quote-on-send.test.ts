@@ -10,8 +10,8 @@ describe('Client Quote is filled when the quote is sent', () => {
   it('sendQuote writes the summary after the send commits', () => {
     const body = src.slice(src.indexOf('export async function sendQuote'), src.indexOf('export const CLIENT_QUOTE_FIELD_KEY'));
     const write = body.indexOf('await setClientQuoteFromSend(taskId, clientQuoteFieldText(pre.summary.pinned, pre.summary.auto), actor)');
-    expect(write).toBeGreaterThan(body.indexOf("'sent_by = $3, sent_at = now()'"));
-    expect(write).toBeLessThan(body.indexOf("return withStatusMove(taskId, sent, 'sent', actor)"));
+    expect(write).toBeGreaterThan(body.indexOf("'sent_by = $3, sent_at = now(), correction_path = $4'"));
+    expect(write).toBeLessThan(body.indexOf("withStatusMove(taskId, sent, 'sent', actor)"));
     expect(body).toContain('const summaryText = pre.summary.pinned ?? pre.summary.auto');
   });
 

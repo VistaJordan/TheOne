@@ -95,8 +95,8 @@ export const DONE_GATE_CHECKS: readonly DoneGateCheck[] = ['visit'];
 
 /** The Ops Completed gate's checks, in the order they are listed. A BFI job
     has 'bfi_proof' in place of 'after_photo' and 'signoff'. */
-export type OpsGateCheck = DoneGateCheck | 'quote' | 'quote_submitted' | 'quote_corrected' | 'after_photo' | 'signoff' | 'bfi_proof';
-export const OPS_GATE_CHECKS: readonly OpsGateCheck[] = ['visit', 'quote_corrected', 'after_photo', 'signoff'];
+export type OpsGateCheck = DoneGateCheck | 'quote' | 'quote_submitted' | 'quote_corrected' | 'quote_client_approved' | 'payment' | 'after_photo' | 'signoff' | 'bfi_proof';
+export const OPS_GATE_CHECKS: readonly OpsGateCheck[] = ['visit', 'quote_corrected', 'payment', 'after_photo', 'signoff'];
 
 /** Any check a gate can report missing (`details.missing` on the 409). */
 export type GateCheck = OpsGateCheck | QuoteGateCheck | 'ops_completed';
@@ -224,6 +224,10 @@ export function opsGateMissing(state: {
   quoteFilled: boolean;
   quoteSubmitted: boolean;
   quoteCorrected: boolean;
+  /** `quoteClientApprovalOwed` */
+  clientApprovalOwed: boolean;
+  /** `technicianPaid` */
+  paid: boolean;
   proof: { bfi: unknown; approvedKinds: readonly string[] };
 }): OpsGateCheck[] {
   const missing: OpsGateCheck[] = [];
@@ -231,6 +235,8 @@ export function opsGateMissing(state: {
   if (!state.quoteFilled) missing.push('quote');
   else if (!state.quoteSubmitted) missing.push('quote_submitted');
   else if (!state.quoteCorrected) missing.push('quote_corrected');
+  else if (state.clientApprovalOwed) missing.push('quote_client_approved');
+  if (!state.paid) missing.push('payment');
   missing.push(...completionProofMissing(state.proof.bfi, state.proof.approvedKinds));
   return missing;
 }
@@ -248,6 +254,30 @@ export function quoteSubmitted(status: string | null | undefined): boolean {
     waiting for correction or for approval is not. */
 export function quoteCorrected(status: string | null | undefined): boolean {
   return ['approved', 'sent', 'client_approved', 'client_declined'].includes((status ?? '').trim().toLowerCase());
+}
+
+/** Corrected, above the NTE, and the client has not answered yet (2026-12-03).
+    A quote from before correction paths (null) is not asked. */
+export function quoteClientApprovalOwed(status: string | null | undefined, path: string | null | undefined): boolean {
+  return (path === 'ios' || path === 'off_site') && (status === 'approved' || status === 'sent');
+}
+
+/** The Ops Completed payment check (Elise, 2026-12-03): a J payment approved or
+    paid (any payment on a Bill For Incurred job). "Not Fully Paid" ticked says
+    the payment is known to be missing, and a Cost with no payment request was
+    paid outside OBI: both pass. */
+export const NOT_FULLY_PAID_KEY = '1. Not Fully Paid';
+export function technicianPaid(f: {
+  jobPayment: boolean;
+  anyPayment: boolean;
+  anyRequest: boolean;
+  bfi: unknown;
+  notFullyPaid: unknown;
+  cost: unknown;
+}): boolean {
+  const ticked = (v: unknown) => v === true || String(v ?? '').trim().toLowerCase() === 'true';
+  if (f.jobPayment || (ticked(f.bfi) && f.anyPayment) || ticked(f.notFullyPaid)) return true;
+  return !f.anyRequest && Number(String(f.cost ?? '').replace(/[$,\s]/g, '')) > 0;
 }
 
 /** Which of the Quote Ready gate's checks fail (11.2.1 as widened on
@@ -299,6 +329,8 @@ const CHECK_TEXT: Record<GateCheck, string> = {
   quote: 'Must have a quote',
   quote_submitted: 'Must submit the quote',
   quote_corrected: 'Must have the quote corrected by a manager',
+  quote_client_approved: 'Must have the quote approved by the client',
+  payment: 'Must have an approved J payment',
   photo: 'Must add 1 approved pic',
   after_photo: 'Must add 1 approved after pic',
   signoff: 'Must add the approved sign-off',
@@ -311,6 +343,8 @@ const CHECK_TAG: Record<GateCheck, string> = {
   quote: 'Needs quote',
   quote_submitted: 'Needs quote submitted',
   quote_corrected: 'Needs quote corrected',
+  quote_client_approved: 'Needs client approval',
+  payment: 'Needs J payment',
   photo: 'Needs photo',
   after_photo: 'Needs after photo',
   signoff: 'Needs sign-off',

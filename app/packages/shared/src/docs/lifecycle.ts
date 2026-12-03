@@ -64,7 +64,7 @@ export const LIFECYCLE: LifecycleModel = {
       title: 'Soft close and audit',
       phases: ['Done'],
       summary:
-        'Done needs a visit checked in and out. Ops Completed needs the rest: the quote corrected by a manager, an approved after photo and sign-off (or, for Bill For Incurred, a before photo and a sign-off). Entering Ops Completed may propose an invoice and a vendor bill when an auto-invoice contract covers the job. AR audits the record and marks it Ready to Invoice.',
+        'Done needs a visit checked in and out. Ops Completed needs the rest: the quote corrected by a manager (and approved by the client above the NTE), an approved J payment, an approved after photo and sign-off (or, for Bill For Incurred, a before photo and a sign-off), and Done moves there by itself once all of it is in. Entering Ops Completed may propose an invoice and a vendor bill when an auto-invoice contract covers the job. AR audits the record and marks it Ready to Invoice.',
       who: ['OM (dispatcher)', 'Accounts Payable', 'Accounts Receivable'],
     },
     {
@@ -335,7 +335,7 @@ export const LIFECYCLE: LifecycleModel = {
       brd: ['11.2.1', '1.5.2'],
       summary: 'One quote per work order, numbered Q-<entity>-<year>-<n>, priced from the client contract in force, submitted, approved and sent.',
       steps: [
-        'Create quote, fill Tech reported that…, lines, scope and options; it autosaves. A dispatcher clicks Submit for correction: a manager corrects the quote in place and clicks Approve (a manager approves their own quote straight from draft; no second manager since 2026-10-27), or Reject with note (back to draft, from pending correction, pending approval or approved), then Send to client, which posts the client-visible message and moves the work order to Waiting for Approval.',
+        'Create quote, fill Tech reported that…, lines, scope and options; it autosaves. The dispatcher clicks Submit for correction (Request increase on site above the NTE while the technician is there). A manager marks it as correct or sends it back. Under the NTE that is the end; above it the manager then clicks Send to client, which posts the client-visible message and moves the work order to Waiting for Approval, unless the technician is on site.',
         'Grand Total counts the options marked Include in summary plus their line tax; the incurred lines are context.',
         'An AI draft from a Quo call transcript lands in the same builder; prices come only from the transcript, the vendor cost plus contract markup, or the contract rates, never invented.',
         'Approving and sending are locked while an NTE override task is open on the work order (409); rejecting never is.',

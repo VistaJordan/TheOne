@@ -14,6 +14,10 @@
 
 import {
   BFI_KEY,
+  FINAL_COST_KEY,
+  NOT_FULLY_PAID_KEY,
+  quoteClientApprovalOwed,
+  technicianPaid,
   CHECK_IN_REQUIRED_CODE,
   CHECK_OUT_REQUIRED_CODE,
   describeOnSiteMoveProblem,
@@ -166,6 +170,12 @@ export async function opsPendingFor(q: Queryable, taskId: string): Promise<OpsPe
     visit_complete: boolean;
     bfi: unknown;
     quote_status: string | null;
+    quote_path: string | null;
+    job_payment: boolean;
+    any_payment: boolean;
+    any_request: boolean;
+    not_fully_paid: unknown;
+    cost: unknown;
     approved_kinds: string[] | null;
     done_before_ops: boolean;
   }>(
@@ -175,6 +185,17 @@ export async function opsPendingFor(q: Queryable, taskId: string): Promise<OpsPe
                        AND v.checked_out_at IS NOT NULL) AS visit_complete,
             t.fields -> $2::text AS bfi,
             (SELECT q.status FROM quote q WHERE q.task_id = t.id LIMIT 1) AS quote_status,
+            (SELECT q.correction_path FROM quote q WHERE q.task_id = t.id LIMIT 1) AS quote_path,
+            EXISTS (SELECT 1 FROM payment_request p
+                     WHERE p.task_id = t.id AND p.deleted_at IS NULL
+                       AND p.status IN ('approved', 'paid') AND upper(btrim(p.purpose)) LIKE 'J%') AS job_payment,
+            EXISTS (SELECT 1 FROM payment_request p
+                     WHERE p.task_id = t.id AND p.deleted_at IS NULL
+                       AND p.status IN ('approved', 'paid')) AS any_payment,
+            EXISTS (SELECT 1 FROM payment_request p
+                     WHERE p.task_id = t.id AND p.deleted_at IS NULL) AS any_request,
+            t.fields -> $3::text AS not_fully_paid,
+            t.fields -> $4::text AS cost,
             ARRAY(SELECT DISTINCT a.kind
                     FROM attachment a
                    WHERE a.task_id = t.id
@@ -185,7 +206,7 @@ export async function opsPendingFor(q: Queryable, taskId: string): Promise<OpsPe
        FROM task t
       WHERE t.id = $1
       LIMIT 1`,
-    [taskId, BFI_KEY],
+    [taskId, BFI_KEY, NOT_FULLY_PAID_KEY, FINAL_COST_KEY],
   );
   const row = res.rows[0];
   const quoteFilled = (await quoteFilledTaskIds(q, [taskId])).has(taskId);
@@ -196,6 +217,15 @@ export async function opsPendingFor(q: Queryable, taskId: string): Promise<OpsPe
       quoteFilled,
       quoteSubmitted: quoteSubmitted(row?.quote_status) || imported,
       quoteCorrected: quoteCorrected(row?.quote_status) || imported,
+      clientApprovalOwed: quoteClientApprovalOwed(row?.quote_status, row?.quote_path),
+      paid: technicianPaid({
+        jobPayment: row?.job_payment === true,
+        anyPayment: row?.any_payment === true,
+        anyRequest: row?.any_request === true,
+        bfi: row?.bfi,
+        notFullyPaid: row?.not_fully_paid,
+        cost: row?.cost,
+      }),
       // Only files that are really in storage count.
       proof: { bfi: row?.bfi ?? null, approvedKinds: row?.approved_kinds ?? [] },
     }),

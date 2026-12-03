@@ -39,6 +39,7 @@ export function viaLabel(after: unknown): string | null {
   if (via === 'payment') return 'an accepted payment request';
   if (via === 'quote') return 'the quote, on invoicing';
   if (via === 'reopen') return 'Reopen';
+  if (via === 'ops_auto') return 'everything being filled';
   return via === 'visit' ? 'the visit log' : via === 'approval_task' ? 'an approved status change request' : via;
 }
 
@@ -290,8 +291,8 @@ export const ACTION_LABELS: Record<string, string> = {
   quote_submitted: 'Quote submitted',
   quote_submitted_for_correction: 'Quote submitted for correction',
   quote_sent: 'Quote sent',
-  quote_approved: 'Quote approved',
-  quote_rejected: 'Quote rejected',
+  quote_approved: 'Quote marked as correct',
+  quote_rejected: 'Quote sent back',
   // 0054 · calls through Quo and the AI quote draft.
   // 0066 · skills, inductions, portal links, onboarding forms.
   vendor_skill_added: 'Skill added to a vendor',

@@ -44,16 +44,17 @@ describe('which gate stands in front of which status', () => {
 });
 
 describe('what Ops Completed needs', () => {
-  const ok = { visitComplete: true, quoteFilled: true, quoteSubmitted: true, quoteCorrected: true, proof: { bfi: false, approvedKinds: ['after', 'signoff'] } };
+  const ok = { visitComplete: true, quoteFilled: true, quoteSubmitted: true, quoteCorrected: true, clientApprovalOwed: false, paid: true, proof: { bfi: false, approvedKinds: ['after', 'signoff'] } };
   it('is empty when everything is in place', () => {
     expect(opsGateMissing(ok)).toEqual([]);
   });
   it('lists what is absent, in order', () => {
-    expect(opsGateMissing({ visitComplete: false, quoteFilled: false, quoteSubmitted: false, quoteCorrected: false, proof: { bfi: null, approvedKinds: [] } })).toEqual([
-      'visit', 'quote', 'after_photo', 'signoff',
+    expect(opsGateMissing({ visitComplete: false, quoteFilled: false, quoteSubmitted: false, quoteCorrected: false, clientApprovalOwed: false, paid: false, proof: { bfi: null, approvedKinds: [] } })).toEqual([
+      'visit', 'quote', 'payment', 'after_photo', 'signoff',
     ]);
     expect(opsGateMissing({ ...ok, quoteSubmitted: false, quoteCorrected: false })).toEqual(['quote_submitted']);
     expect(opsGateMissing({ ...ok, quoteCorrected: false })).toEqual(['quote_corrected']);
+    expect(opsGateMissing({ ...ok, clientApprovalOwed: true })).toEqual(['quote_client_approved']);
   });
   it('a standard job needs the after photo and the sign-off; a BFI job the before photo and the sign-off', () => {
     expect(completionProofMissing(false, ['after'])).toEqual(['signoff']);

@@ -126,6 +126,7 @@ import type {
   Quote as SharedQuote,
   QuoteLineType as SharedQuoteLineType,
   QuotePermissions as SharedQuotePermissions,
+  QuotePath,
   QuoteStatus as SharedQuoteStatus,
   QuoteTotalRule as SharedQuoteTotalRule,
   PaymentRequest as SharedPaymentRequest,
@@ -533,6 +534,10 @@ export interface QuoteListItem {
   /** 0109: which kind of decline (null unless client_declined) — a BFI
       decline is ready to invoice like a client-approved quote. */
   client_decline_kind: 'challenged' | 'bfi' | null;
+  /** 2026-12-03 · how the quote is corrected (quotePath.ts). */
+  correction_path: QuotePath;
+  /** Corrected, above the NTE, not sent to the client yet. */
+  ready_to_send: boolean;
 }
 
 export interface QuoteListResponse {

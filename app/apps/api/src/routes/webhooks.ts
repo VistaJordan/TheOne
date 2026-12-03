@@ -119,6 +119,9 @@ export default async function webhookRoutes(app: FastifyInstance): Promise<void>
       throw new ApiError('FORBIDDEN', 'The cron is not configured (CRON_SECRET is unset).');
     }
     if (outcome !== 'ok') throw new ApiError('UNAUTHORIZED', 'Cron secret missing or invalid');
+    // 2026-12-03 · finished jobs complete before ClickUp is told (never throws).
+    const { autoOpsCompleted } = await import('../services/opsAuto.js');
+    const opsCompleted = await autoOpsCompleted();
     const { runClickUpSync } = await import('../services/clickup.js');
     const sync = await runClickUpSync('cron');
     // 0164 · then the sync monitor (it runs every few minutes; never throws).
@@ -129,7 +132,7 @@ export default async function webhookRoutes(app: FastifyInstance): Promise<void>
     const payments = await recheckClickUpPayments();
     // 2026-12-02 · Ecotrak work orders: ClickUp's folder link, a minute on.
     const ecotrakFolders = await fillEcotrakSharePointLinks();
-    return { ok: true, ...sync, monitor: monitor.note, payments, ecotrak_folders: ecotrakFolders };
+    return { ok: true, ...sync, monitor: monitor.note, payments, ecotrak_folders: ecotrakFolders, ops_completed: opsCompleted };
   };
   app.get('/webhooks/clickup-sync', async (req) => clickUpRun(req));
   app.post('/webhooks/clickup-sync', async (req) => clickUpRun(req));

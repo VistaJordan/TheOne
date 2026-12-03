@@ -58,10 +58,10 @@ describe('over the limit', () => {
 describe('where it is enforced', () => {
   const quotes = read('apps', 'api', 'src', 'services', 'quotes.ts');
 
-  it('Approve and Send both ask the limit', () => {
+  it('Send asks the limit; marking a quote as correct does not (2026-12-03)', () => {
     const approve = quotes.slice(quotes.indexOf('export async function approveQuote'), quotes.indexOf('const QUOTE_APPROVABLE_FROM'));
     const send = quotes.slice(quotes.indexOf('export async function sendQuote'));
-    expect(approve).toContain('await assertWithinSendLimit(taskId, actor);');
+    expect(approve).not.toContain('await assertWithinSendLimit(taskId, actor);');
     expect(send.slice(0, 600)).toContain('await assertWithinSendLimit(taskId, actor);');
     expect(quotes).toContain('code: QUOTE_SEND_LIMIT_CODE');
     expect(QUOTE_SEND_LIMIT_CODE).toBe('QUOTE_SEND_LIMIT');
@@ -72,7 +72,7 @@ describe('where it is enforced', () => {
     expect(quotes).toContain('over_send_limit: quoteOverSendLimit(grandTotal, sendLimit),');
   });
 
-  it('the builder locks Send and offers Submit for approval above the limit', () => {
+  it('the builder locks Send above the limit', () => {
     const builder = read('apps', 'web', 'src', 'pages', 'QuoteBuilderPage.tsx');
     expect(builder).toContain('const canSend = canApprove && !overSendLimit;');
     expect(builder).toContain("gated('Send to client', 'send', canSend, sendLockTip, 'quote.send'");

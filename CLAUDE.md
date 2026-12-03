@@ -5098,7 +5098,7 @@ and the API, `components/wo/OpsPendingLine.tsx`, `tests/done-gate.test.ts`). Rep
 Done gate described above: Done / Incurred is now **Done** and asks only for a check-out.
 **Ops Completed** (new, after Done) asks the rest: quote CORRECTED by a manager (`quoteCorrected`:
 approved, sent or decided; not pending correction / approval), approved after photo AND
-approved sign-off (Bill For Incurred: before photo + sign-off). Payments are not asked. Billing statuses are reached from
+approved sign-off (Bill For Incurred: before photo + sign-off). Payments are asked again since the next paragraph. Billing statuses are reached from
 Ops Completed only. Moving to Ops Completed is never a request, from any status (the gate decides; `statusMoveNeedsNoApproval`), except back out of a billing status, where no gate is asked. While Done, the
 header shows "Pending…" with what is missing (`GET /work-orders/:id/ops-pending`). Jobs in
 Done / Incurred when 0194 ran carry `task.done_before_ops` and may be billed straight from
@@ -5107,6 +5107,25 @@ Completed. **ClickUp:** both are `done/incurred`; entering Ops Completed turns t
 grey (priority 4) and moving back out takes the grey off (`followFlag` / `flagMove`): the ONE
 exception to "the flag is never sent". Nothing is sent to the portals. 0194 rewrote the saved
 filters naming the old status; seed.ts in step.
+
+**How a quote is corrected** (migration 0197, Elise 2026-12-03; shared `quotePath.ts` pure,
+`services/opsAuto.ts`, `tests/quote-path.test.ts`). Replaces the one-click Send to client. A
+quote keeps its statuses; `quote.correction_path` says how they read (`quoteStatusLabel`) and
+which of the three Approvals sections lists it (`approvals/quotes` opens all three):
+`unte` (total at or under the NTE, an empty one too; "Job done / waiting for quote correction"),
+`ios` (above, technician on site: "NTE increase"), `off_site` (above, nobody on site: "Waiting
+for approval"). Every Submit goes to pending correction (the dispatcher's button reads
+**Request increase on site** for `ios`); a manager clicks **Mark as correct** (`approveQuote`,
+no sending limit, no status move), and **Send to client** is a second click, refused before that
+(409 `QUOTE_NOT_CORRECTED`) and for `unte` (409 `QUOTE_UNDER_NTE`). Only `off_site` moves the work
+order: Quote Ready on submit, Waiting for Approval on send. After a check-out,
+`followIncreaseAfterCheckOut` turns an open `ios` quote into `off_site` and moves the work order the
+same way (a Completed check-out stays Done). **Ops Completed** also asks an approved J payment
+(`technicianPaid`) and, above the NTE, the client's approval; a work order in Done with nothing
+missing moves there by itself (`autoOpsCompleted`: after those acts and every minute, `via:
+'ops_auto'`; one moved back by hand, or `done_before_ops`, is left alone). The daily quote reminder
+covers Done too. Request NTE increase is no longer offered; its Approvals lane shows only while an
+old request is open.
 
 ## Verify
 

@@ -63,7 +63,7 @@ describe('#31 Approvals: a table per type, NTE and paid so far', () => {
   it('each type has its own default columns; payments and quotes show NTE and Paid so far', () => {
     const page = read('apps/web/src/pages/ApprovalsPage.tsx');
     expect(page).toContain("payments: ['requester', 'client', 'payee', 'amount', 'method', 'reason', 'nte', 'paid', 'cost', 'raised', 'status']");
-    expect(page).toContain("quotes: ['requester', 'client', 'amount', 'nte', 'paid', 'cost', 'due', 'raised', 'status']");
+    expect(page).toContain("quotes_unte: ['requester', 'client', 'amount', 'nte', 'paid', 'cost', 'due', 'raised', 'status']");
     expect(page).toContain("{ key: 'paid', label: 'Paid so far' }");
     expect(page).toContain('return SECTION_ORDER.map((s) => {');
   });

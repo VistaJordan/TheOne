@@ -14,6 +14,7 @@ import {
   QUOTE_DUE_NOTICE_KIND,
   QUOTE_DUE_ROLE_CODES,
   QUOTE_DUE_SEAT_KEYS,
+  DONE_STATUS_NAME,
   QUOTE_DUE_STATUS_NAME,
   QUOTE_ON_ITS_WAY_STATUSES,
   VENDOR_REVIEW_PERM_KEY,
@@ -184,8 +185,9 @@ export async function raiseQuoteDueNotifications(force = false, now = new Date()
   if (!force && now.getTime() - lastQuoteSweep < QUOTE_SWEEP_EVERY_MS) return out;
   lastQuoteSweep = now.getTime();
   try {
-    const rows = await query<{ task_id: string; wo_number: string; title: string | null; entered_at: Date; people: string[] }>(
+    const rows = await query<{ task_id: string; wo_number: string; title: string | null; status_name: string; entered_at: Date; people: string[] }>(
       `SELECT t.id::text AS task_id, t.wo_number, t.title,
+              s.name AS status_name,
               ${STATUS_SINCE_SQL} AS entered_at,
               ARRAY(
                 SELECT p.id::text FROM principal p
@@ -194,12 +196,18 @@ export async function raiseQuoteDueNotifications(force = false, now = new Date()
                    AND ${assignedToSql('p.display_name', 't', QUOTE_DUE_SEAT_KEYS)}
               ) AS people
          FROM task t JOIN status s ON s.id = t.status_id
-        WHERE t.deleted_at IS NULL AND s.name = $1
+        WHERE t.deleted_at IS NULL
+          -- 2026-12-03 (Elise): a finished job still owes its quote, unless it was
+          -- in Done before Ops Completed or came with its quote from ClickUp.
+          AND (s.name = $1
+               OR (s.name = $4 AND NOT t.done_before_ops
+                   AND (btrim(COALESCE(t.fields ->> $5::text, '')) = ''
+                        OR EXISTS (SELECT 1 FROM quote q WHERE q.task_id = t.id))))
           -- Still owed: no quote on its way. A draft, or one the client declined
           -- (re-quoted in a new round), still has to be submitted.
           -- The same test as Late Quote (QUOTE_ON_ITS_WAY_STATUSES, shared lateQuote.ts).
           AND NOT EXISTS (SELECT 1 FROM quote q WHERE q.task_id = t.id AND q.status = ANY($3::text[]))`,
-      [QUOTE_DUE_STATUS_NAME, [...QUOTE_DUE_ROLE_CODES], [...QUOTE_ON_ITS_WAY_STATUSES]],
+      [QUOTE_DUE_STATUS_NAME, [...QUOTE_DUE_ROLE_CODES], [...QUOTE_ON_ITS_WAY_STATUSES], DONE_STATUS_NAME, 'Client Quote'],
     );
     out.checked = rows.rows.length;
     if (rows.rows.length === 0) return out;
@@ -214,7 +222,7 @@ export async function raiseQuoteDueNotifications(force = false, now = new Date()
       await notify(r.people, {
         kind: QUOTE_DUE_NOTICE_KIND,
         title: quoteDueNoticeTitle(r.wo_number, state, dueDay),
-        body: `${r.title ? `${r.title} — ` : ''}in ${QUOTE_DUE_STATUS_NAME} since ${wallStamp(r.entered_at).replace('T', ' ')}; submit the quote.`,
+        body: `${r.title ? `${r.title} — ` : ''}in ${r.status_name} since ${wallStamp(r.entered_at).replace('T', ' ')}; submit the quote.`,
         link: `/work-orders/${encodeURIComponent(r.wo_number)}?tab=quotes`,
         taskId: r.task_id,
         dedupeKey: `quote_due:${r.task_id}:${r.entered_at.getTime()}:${today}`,

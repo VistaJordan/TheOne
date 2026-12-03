@@ -877,6 +877,10 @@ async function decide(
     const { changeStatus } = await import('./workOrders.js');
     await changeStatus(cur.task_id, moveTo, actor.id, undefined, { kind: 'approval_task', id });
   }
+  if (visitToApply?.action === 'check_out') {
+    const { followIncreaseAfterCheckOut } = await import('./quotes.js');
+    await followIncreaseAfterCheckOut(cur.task_id, visitToApply.outcome ?? null, actor);
+  }
   // Rule 7.1.3 / 7.1.4: the assignee lands in the Assignee seat through the
   // ordinary field write (audited as the manager's edit, mirrors and
   // automations included), which is what puts the work order in that
@@ -1805,7 +1809,9 @@ export async function approvalCounts(viewer: ActingPrincipal): Promise<ApprovalC
   if (allow('quotes', 'approve') && allow(approvalSectionPermKey('quotes'), 'view')) {
     const q = await query<{ n: number | string }>(
       `SELECT count(*)::int AS n FROM quote q JOIN task t ON t.id = q.task_id
-        WHERE q.status IN ('pending_approval', 'pending_correction') AND t.deleted_at IS NULL ${only}`,
+        WHERE (q.status IN ('pending_approval', 'pending_correction')
+               OR (q.status = 'approved' AND q.correction_path IN ('ios', 'off_site')))
+          AND t.deleted_at IS NULL ${only}`,
       qp.values,
     );
     to_decide += Number(q.rows[0]?.n ?? 0);

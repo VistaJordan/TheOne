@@ -17,7 +17,7 @@ import { ApiRequestError, listQuotes } from '../api/client';
 import { AppShell } from '../components/AppShell';
 import { Icon } from '../components/Icon';
 import { ListPagination, PAGE_SIZES } from '../components/ListPagination';
-import { QUOTE_STATUS } from '../components/quote/QuoteStatusPill';
+import { quoteStatusLabel } from '@theone/shared';
 import { usd } from '../lib/quoteTotals';
 import { numericDate } from '../lib/fields';
 import { EmergencyBadge } from '../components/EmergencyBadge';
@@ -33,8 +33,8 @@ const LANES: { key: Lane; label: string }[] = [
   // 0092 · a dispatcher's quote, with a manager for correction.
   { key: 'pending_correction', label: 'Pending correction' },
   { key: 'pending_approval', label: 'Pending approval' },
-  { key: 'approved', label: 'Approved' },
-  { key: 'sent', label: 'Sent' },
+  { key: 'approved', label: 'Corrected' },
+  { key: 'sent', label: 'With the client' },
   // 0076 · the client's decision (Yoda parity).
   { key: 'client_approved', label: 'Client approved' },
   { key: 'client_declined', label: 'Client declined' },
@@ -94,7 +94,7 @@ export function QuotesPage() {
               >
                 {l.label}
                 {!quotesQuery.isLoading && (
-                  <span className={`payq-count${l.key === 'pending_approval' && countFor(l.key) > 0 ? ' is-hot' : ''}`}>
+                  <span className={`payq-count${l.key === 'pending_correction' && countFor(l.key) > 0 ? ' is-hot' : ''}`}>
                     {countFor(l.key)}
                   </span>
                 )}
@@ -104,11 +104,11 @@ export function QuotesPage() {
           {!quotesQuery.isLoading && (
             <div className="payq-sum">
               <span>
-                Awaiting approval{' '}
-                <b>{usd(items.filter((q) => q.status === 'pending_approval').reduce((s, q) => s + (q.grand_total ?? 0), 0))}</b>
+                Awaiting correction{' '}
+                <b>{usd(items.filter((q) => q.status === 'pending_correction' || q.status === 'pending_approval').reduce((s, q) => s + (q.grand_total ?? 0), 0))}</b>
               </span>
               <span>
-                Approved or sent{' '}
+                Corrected or with the client{' '}
                 <b>{usd(items.filter((q) => q.status === 'approved' || q.status === 'sent').reduce((s, q) => s + (q.grand_total ?? 0), 0))}</b>
               </span>
             </div>
@@ -180,7 +180,7 @@ export function QuotesPage() {
                       </div>
                     </td>
                     <td className="col-status">
-                      <span className="chip chip-sm">{QUOTE_STATUS[q.status]?.label ?? q.status}</span>
+                      <span className="chip chip-sm">{quoteStatusLabel(q.status, q.correction_path)}</span>
                     </td>
                     <td className="col-nte num">{q.grand_total == null ? '—' : usd(q.grand_total)}</td>
                     <td className="col-date">{numericDate(q.updated_at) ?? '—'}</td>
@@ -188,9 +188,8 @@ export function QuotesPage() {
                       <QuoteDecision
                         woNumber={q.wo_number}
                         status={q.status}
+                        readyToSend={q.ready_to_send}
                         canApprove={canApprove}
-                        // 2026-10-27: no maker ≠ checker on quotes any more.
-                        lockReason={null}
                         size="row"
                       />
                       <Link

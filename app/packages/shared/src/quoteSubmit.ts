@@ -9,9 +9,12 @@
 // someone who may edit quotes but not approve them. A dispatcher cannot
 // press Submit while the quote waits for correction.
 //
+// 2026-12-03 (Elise): every Submit goes for correction, and marking a quote as
+// correct and sending it to the client are two clicks (quotePath.ts).
+//
 // Pure: the API decides the transition with it and the builder draws the
 // button's label from the `submit_target` it is handed on QuotePermissions.
-import { isDispatcherRole } from './access';
+import type { QuotePath } from './quotePath';
 
 export type QuoteSubmitFrom = 'draft' | 'pending_correction';
 export type QuoteSubmitTarget = 'pending_correction' | 'pending_approval';
@@ -19,8 +22,9 @@ export type QuoteSubmitTarget = 'pending_correction' | 'pending_approval';
 /** The status Submit moves the quote to, or null when this person cannot
     submit from this status (a dispatcher while it waits for correction). */
 export function quoteSubmitTarget(role: string | null | undefined, from: QuoteSubmitFrom): QuoteSubmitTarget | null {
-  if (isDispatcherRole(role)) return from === 'draft' ? 'pending_correction' : null;
-  return 'pending_approval';
+  // 2026-12-03 (Elise): whoever submits it, a manager corrects it.
+  void role;
+  return from === 'draft' ? 'pending_correction' : null;
 }
 
 /** The button's label for each target. */
@@ -76,11 +80,14 @@ export const QUOTE_OPTION_REQUIRED_TEXT = 'Pick the option the client approved';
 export function approvedMovePlan(
   quote: {
     status: string;
+    /** Under the NTE the quote never goes to the client: the status just moves. */
+    correction_path?: QuotePath | null;
     current_round: number;
     sections: readonly { id: string | null; kind: string; round: number; label: string; name?: string | null }[];
   } | null,
 ): ApprovedMovePlan {
   if (!quote || quote.status === 'client_approved' || quote.status === 'client_declined') return { kind: 'move' };
+  if (quote.status === 'approved' && quote.correction_path === 'unte') return { kind: 'move' };
   if (quote.status !== 'sent') return { kind: 'not_sent', status: quote.status };
   const options = quote.sections
     .filter((s) => s.kind === 'option' && s.round === quote.current_round && s.id)
@@ -91,7 +98,7 @@ export function approvedMovePlan(
 /** Why a dispatcher's Submit is locked while the quote waits for correction. */
 export const QUOTE_CORRECTION_PENDING_CODE = 'QUOTE_CORRECTION_PENDING';
 export const QUOTE_CORRECTION_PENDING_TEXT =
-  'A manager reviews this quote: sends it to the client, or rejects it back to you with a note';
+  'A manager is correcting this quote: they mark it as correct, or send it back to you with a note';
 
 /** 2026-10-29 (Elise): once a quote is submitted its sections are locked.
     2026-11-04 (Elise, UAT "quote edited after submission" — a quote raised

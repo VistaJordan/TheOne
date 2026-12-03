@@ -624,7 +624,10 @@ async function moveOnSite(taskId: string, visitType: string, actor: ActingPrinci
     ended (CHECK_OUT_STATUS_NAME): Done, Waiting for Quote, Return
     Trip Needed, Waiting for Parts. Same terms as the check-in's move. */
 async function moveAfterCheckOut(taskId: string, outcome: CheckOutOutcome | null, actor: ActingPrincipal): Promise<VisitStatusMove | null> {
-  return moveForVisit(taskId, checkOutStatusName(outcome), actor);
+  const move = await moveForVisit(taskId, checkOutStatusName(outcome), actor);
+  // 2026-12-03 · an increase asked on site is still open: the quote decides.
+  const { followIncreaseAfterCheckOut } = await import('./quotes.js');
+  return (await followIncreaseAfterCheckOut(taskId, outcome, actor)) ?? move;
 }
 
 async function moveForVisit(taskId: string, name: string | null, actor: ActingPrincipal): Promise<VisitStatusMove | null> {

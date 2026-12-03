@@ -69,6 +69,7 @@ import {
   type PurchaseRequest,
   type SnoozeRequestDetail,
   INTAKE_REQUIRED_FIELDS,
+  quoteStatusLabel,
 } from '@theone/shared';
 import { CellEdit } from '../components/wo/list/CellEdit';
 import { useWoCatalogue } from '../components/wo/fieldEdit';
@@ -92,6 +93,8 @@ import {
   listPurchaseRequests,
   approveApprovalTask,
   approvePayment,
+  approveQuote,
+  listNteRequests,
   sendQuote,
   claimApprovalTask,
   getPrincipals,
@@ -120,7 +123,6 @@ import { compareInboxRows } from '../lib/inboxOrder';
 import { ListPagination, PAGE_SIZES } from '../components/ListPagination';
 import { ColumnsMenu, type ColumnChoice } from '../components/wo/list/ColumnsMenu';
 import { PAYMENT_STATUS_LABEL, payeeLabel } from '../components/payments/PaymentsTable';
-import { QUOTE_STATUS } from '../components/quote/QuoteStatusPill';
 import { useAuth } from '../auth/AuthProvider';
 import { usd } from '../lib/quoteTotals';
 import { isCostOverNte, numericDate } from '../lib/fields';
@@ -140,8 +142,12 @@ const LANE_LABEL: Record<Lane, string> = {
 
 /** The sections. 'all' is the unified queue; the rest are one kind each —
     and, since 0025, each is a permission path under `approvals`. */
-type Section = 'all' | ApprovalSectionKey;
-type Kind = Exclude<Section, 'all'>;
+/** 2026-12-03 (Elise): quotes are three sections, by how they are corrected
+    (quotePath.ts). One permission, `approvals/quotes`, opens all three. */
+type QuoteSection = 'quotes_unte' | 'quotes_ios' | 'quotes_off_site';
+type Kind = Exclude<ApprovalSectionKey, 'quotes'> | QuoteSection;
+type Section = 'all' | Kind;
+const QUOTE_SECTIONS: QuoteSection[] = ['quotes_unte', 'quotes_ios', 'quotes_off_site'];
 
 const SECTION_LABEL: Record<Section, string> = {
   all: 'All',
@@ -153,7 +159,9 @@ const SECTION_LABEL: Record<Section, string> = {
   status: 'Status changes',
   snooze: 'Snooze requests',
   reviews: 'Manager reviews',
-  quotes: 'Quotes',
+  quotes_unte: 'Job done / waiting for quote correction',
+  quotes_ios: 'NTE increase',
+  quotes_off_site: 'Waiting for approval',
   payments: 'Payments',
   purchases: 'Purchases',
 };
@@ -166,7 +174,9 @@ const KIND_CHIP: Record<Kind, string> = {
   status: 'Status change',
   snooze: 'Snooze',
   reviews: 'Review',
-  quotes: 'Quote',
+  quotes_unte: 'Quote',
+  quotes_ios: 'Increase on site',
+  quotes_off_site: 'Quote',
   payments: 'Payment',
   purchases: 'Purchase',
 };
@@ -233,13 +243,15 @@ const SECTION_DEFAULT_COLUMNS: Record<Kind, ColumnKey[]> = {
   status: ['requester', 'client', 'move', 'nte', 'paid', 'due', 'owner', 'raised', 'status'],
   snooze: ['requester', 'client', 'ask', 'reason', 'due', 'raised', 'status'],
   reviews: ['requester', 'client', 'ask', 'owner', 'raised', 'status'],
-  quotes: ['requester', 'client', 'amount', 'nte', 'paid', 'cost', 'due', 'raised', 'status'],
+  quotes_unte: ['requester', 'client', 'amount', 'nte', 'paid', 'cost', 'due', 'raised', 'status'],
+  quotes_ios: ['requester', 'client', 'amount', 'nte', 'paid', 'cost', 'due', 'raised', 'status'],
+  quotes_off_site: ['requester', 'client', 'amount', 'nte', 'paid', 'cost', 'due', 'raised', 'status'],
   payments: ['requester', 'client', 'payee', 'amount', 'method', 'reason', 'nte', 'paid', 'cost', 'raised', 'status'],
   purchases: ['requester', 'ask', 'amount', 'raised', 'status'],
 };
 
 /** The order the per-type tables stand in under All. */
-const SECTION_ORDER: Kind[] = ['payments', 'quotes', 'status', 'nte', 'money', 'snooze', 'reviews', 'purchases', 'intake'];
+const SECTION_ORDER: Kind[] = ['payments', ...QUOTE_SECTIONS, 'status', 'nte', 'money', 'snooze', 'reviews', 'purchases', 'intake'];
 
 const sectionColumnsKey = (s: Kind) => `theone.approvals.columns.${s}`;
 
@@ -446,7 +458,8 @@ function taskRow(
         .join(' · ') || null;
   return {
     key: `task:${item.id}`,
-    section: approvalSectionOf(item.type),
+    // A task is never a quote row.
+    section: approvalSectionOf(item.type) as Kind,
     task_id: item.task_id,
     wo_number: item.wo_number,
     wo_title: item.wo_title,
@@ -494,12 +507,11 @@ function taskRow(
 }
 
 function quoteRow(item: QuoteListItem, canDecide: boolean): Row {
-  // 0092 · a quote with a manager for correction is open too: the manager
-  // edits it in the builder and submits it, so the row links there.
-  const open = item.status === 'pending_approval' || item.status === 'pending_correction';
+  // Waiting to be corrected, or corrected and waiting to be sent to the client.
+  const open = item.status === 'pending_approval' || item.status === 'pending_correction' || item.ready_to_send;
   return {
     key: `quote:${item.id}`,
-    section: 'quotes',
+    section: `quotes_${item.correction_path}`,
     task_id: item.task_id,
     wo_number: item.wo_number,
     wo_title: item.title,
@@ -517,7 +529,7 @@ function quoteRow(item: QuoteListItem, canDecide: boolean): Row {
     mine: open && canDecide,
     owner: 'Quote approvers',
     status: {
-      label: QUOTE_STATUS[item.status]?.label ?? item.status,
+      label: quoteStatusLabel(item.status, item.correction_path),
       chip: open ? 'chip-outline' : 'chip-accent',
       trail: open ? null : numericDate(item.updated_at),
       note: null,
@@ -680,7 +692,7 @@ export function ApprovalsPage({ mode = 'inbox' }: { mode?: ApprovalsMode } = {})
   // 0025: every section is its own path under `approvals` — view shows it,
   // approve lets the viewer decide in it. Quotes and payments keep their own
   // approve gate; the section grant only says whether they show here.
-  const canSeeSection = (s: Kind) => can(approvalSectionPermKey(s), 'view');
+  const canSeeSection = (s: ApprovalSectionKey) => can(approvalSectionPermKey(s), 'view');
   const canDecideTask = (type: ApprovalTaskType) => can(approvalSectionPermKey(approvalSectionOf(type)), 'approve');
   const canApproveAnyTask =
     canDecideTask('wo_acceptance') ||
@@ -852,7 +864,7 @@ export function ApprovalsPage({ mode = 'inbox' }: { mode?: ApprovalsMode } = {})
       ? (['snooze'] as Section[])
       : []),
     ...(canSeeSection('reviews') && rows.some((r) => r.section === 'reviews') ? (['reviews'] as Section[]) : []),
-    ...(canSeeQuotes ? (['quotes'] as Section[]) : []),
+    ...(canSeeQuotes ? QUOTE_SECTIONS : []),
     ...(canSeePayments ? (['payments'] as Section[]) : []),
     ...(canSeePurchases ? (['purchases'] as Section[]) : []),
   ];
@@ -913,7 +925,7 @@ export function ApprovalsPage({ mode = 'inbox' }: { mode?: ApprovalsMode } = {})
             : rejectApprovalTask(d.item.id, text ?? '');
         case 'quote':
           return kind === 'approve'
-            ? sendQuote(d.item.wo_number)
+            ? d.item.ready_to_send ? sendQuote(d.item.wo_number) : approveQuote(d.item.wo_number)
             : rejectQuote(d.item.wo_number, text ?? '');
         case 'payment':
           return kind === 'approve' ? approvePayment(d.item.id, text) : rejectPayment(d.item.id, text ?? '');
@@ -958,7 +970,15 @@ export function ApprovalsPage({ mode = 'inbox' }: { mode?: ApprovalsMode } = {})
 
   const busy = decide.isPending;
   // M25: the manual NTE increase requests (0064) are their own lane.
-  const showNteRequests = !intake && canSeeSection('nte');
+  // 2026-12-03: an increase is asked through the quote now, so the lane shows
+  // only while one of the old requests is still open (or a notice links to it).
+  const oldNteRequests = useQuery({
+    queryKey: ['nte-requests', afterHours ? 'all' : 'mine'],
+    queryFn: () => listNteRequests(!afterHours),
+    retry: 0,
+    enabled: !intake && canSeeSection('nte'),
+  });
+  const showNteRequests = !intake && canSeeSection('nte') && (nteView || (oldNteRequests.data?.items.length ?? 0) > 0);
   const loading = approvalsQuery.isLoading || quotesQuery.isLoading || paymentsQuery.isLoading;
 
   const emptyText = anyFilter
@@ -1172,6 +1192,7 @@ export function ApprovalsPage({ mode = 'inbox' }: { mode?: ApprovalsMode } = {})
                       (kind === 'approve' && r.data.kind === 'payment' && !r.data.item.above_nte) ||
                       // A purchase request too: the row says the amount and the item.
                       (kind === 'approve' && r.data.kind === 'purchase') ||
+                      (kind === 'approve' && r.data.kind === 'quote' && !r.data.item.ready_to_send) ||
                       (kind === 'approve' && r.data.kind === 'task' && !approveAsksNote(r) && !nteHoldForPayment(r) && r.data.item.type !== 'wo_acceptance')
                     ) {
                       decide.mutate({ kind, row: r, text: null });
@@ -1286,7 +1307,7 @@ export function ApprovalsPage({ mode = 'inbox' }: { mode?: ApprovalsMode } = {})
               {pending.row.client ? ` · ${pending.row.client}` : ''}.
             </>
           }
-          note="One click approves the quote and sends it to the client. The client's approval later sets the work order's NTE to the approved amount."
+          note="The client's approval later sets the work order's NTE to the approved amount."
           noteTone="info"
           confirmLabel="Send to client"
           busy={busy}
@@ -1421,7 +1442,7 @@ function facts(row: Row): { k: string; v: string }[] {
     }
     case 'quote':
       return [
-        { k: 'Quote', v: `${usd(row.data.item.grand_total)} · ${QUOTE_STATUS[row.data.item.status]?.label ?? row.data.item.status}` },
+        { k: 'Quote', v: `${usd(row.data.item.grand_total)} · ${quoteStatusLabel(row.data.item.status, row.data.item.correction_path)}` },
         { k: 'Work order', v: wo },
       ];
     case 'payment':
@@ -1995,25 +2016,17 @@ function Decisions({ row, myId, mySuper, myRole, canDecideTask, canApproveQuotes
       );
     }
     case 'quote':
-      if (d.item.status === 'pending_correction') {
-        return (
-          <>
-            {verb('Reject', 'x', canApproveQuotes, 'Requires quote approval rights', () => onDecide('reject'), 'danger')}
-            <Link className="btn-sm" to={`/work-orders/${encodeURIComponent(d.item.wo_number)}/quote`}>
-              <Icon name="pencil" size={12} />
-              Review and send
-            </Link>
-          </>
-        );
-      }
       return (
         <>
-          {verb('Reject', 'x', canApproveQuotes, 'Requires quote approval rights', () => onDecide('reject'), 'danger')}
+          {verb('Send back', 'refresh', canApproveQuotes, 'Requires quote approval rights', () => onDecide('reject'), 'danger')}
+          <Link className="btn-sm is-ghost" to={`/work-orders/${encodeURIComponent(d.item.wo_number)}/quote`}>
+            <Icon name="pencil" size={12} />
+            Open quote
+          </Link>
+          {/* 2026-12-03 (Elise): correcting it and sending it are two clicks. */}
           {verb(
-            // 2026-10-27 (Elise): one click approves the quote and sends it
-            // to the client; quotes have no maker ≠ checker.
-            'Send to client',
-            'send',
+            d.item.ready_to_send ? 'Send to client' : 'Mark as correct',
+            d.item.ready_to_send ? 'send' : 'check',
             canApproveQuotes,
             'Requires quote approval rights',
             () => onDecide('approve'),

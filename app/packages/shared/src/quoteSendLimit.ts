@@ -49,5 +49,5 @@ function usd(n: number): string {
 
 /** The sentence on the 403 and on the locked Send button. */
 export function quoteSendLimitSentence(total: number, limit: number): string {
-  return `This quote (${usd(total)}) is above your sending limit (${usd(limit)}). Submit it for approval and a Team Lead will send it to the client.`;
+  return `This quote (${usd(total)}) is above your sending limit (${usd(limit)}). A Team Lead has to send it to the client.`;
 }

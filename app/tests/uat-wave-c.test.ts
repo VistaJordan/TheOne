@@ -245,8 +245,8 @@ describe('M5 · the status follows the quote', () => {
   it('runs after each of the three quote acts, through changeStatus with source quote', () => {
     const q = src('apps/api/src/services/quotes.ts');
     expect(q).toContain("await changeStatus(taskId, st.rows[0].id, actor.id, undefined, 'quote');");
-    expect(fn(q, 'export async function sendQuote(')).toContain("return withStatusMove(taskId, sent, 'sent', actor);");
-    expect(fn(q, 'export async function clientApproveQuote(')).toContain("return withStatusMove(taskId, approved, 'client_approved', actor);");
+    expect(fn(q, 'export async function sendQuote(')).toContain("return path === 'ios' ? sent : withStatusMove(taskId, sent, 'sent', actor);");
+    expect(fn(q, 'export async function clientApproveQuote(')).toContain("await withStatusMove(taskId, approved, 'client_approved', actor)");
     // 0109: a challenged decline follows 'client_declined', a BFI one 'client_declined_bfi'.
     expect(fn(q, 'export async function clientDeclineQuote(')).toContain('return withStatusMove(taskId, declined, quoteDeclineEvent(kind), actor);');
   });
@@ -274,10 +274,9 @@ describe('M4 · the client message goes on send', () => {
     const builder = src('apps/web/src/pages/QuoteBuilderPage.tsx');
     const approve = builder.slice(builder.indexOf('const approveMutation'), builder.indexOf('const sendMutation'));
     expect(approve).not.toContain('sendQuote');
-    // 2026-10-27 (Elise): outside the builder the manager's one click sends
-    // (the API approves on the way).
+    // 2026-12-03 (Elise): correcting and sending are two clicks everywhere.
     expect(src('apps/web/src/components/quote/QuoteDecision.tsx')).toContain('sendQuote');
-    expect(fn(q, 'export async function sendQuote(')).toContain('QUOTE_APPROVABLE_FROM.includes(cur.status)) await approveQuote(');
+    expect(fn(q, 'export async function sendQuote(')).not.toContain('await approveQuote(');
   });
 });
 

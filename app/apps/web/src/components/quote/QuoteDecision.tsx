@@ -1,27 +1,20 @@
-/* Approve / decline a quote from outside the builder (0053, BRD §6.4:
-   "Administrators can approve or decline a quote either from this tab or
-   from Financials › Quote in the sidebar").
-
-   The builder's single CTA runs approve THEN send — approving is the act of
-   agreeing the price with the client, and this mirrors it exactly so a quote
-   approved from a list row ends up in the same state as one approved from
-   the builder. Declining needs a note, posted as an internal comment for the
-   dispatcher (the same route the builder uses). */
+/* Mark a quote as correct, send it back, or send a corrected one to the client
+   from outside the builder (the same three acts as there). Sending it back needs
+   a note, posted as an internal comment for the dispatcher. */
 
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { QuoteStatus } from '@theone/shared';
-import { ApiRequestError, rejectQuote, sendQuote } from '../../api/client';
+import { ApiRequestError, approveQuote, rejectQuote, sendQuote } from '../../api/client';
 import { Icon } from '../Icon';
 
 interface QuoteDecisionProps {
   woNumber: string;
   status: QuoteStatus;
+  /** Corrected and above the NTE: the next click sends it to the client. */
+  readyToSend: boolean;
   /** The viewer holds `quotes:approve`. Nothing renders without it. */
   canApprove: boolean;
-  /** 0083 (D2): why Approve & send is locked for this viewer (they submitted
-      the quote), or null. */
-  lockReason?: string | null;
   /** 'row' draws the compact table buttons; 'card' the card-foot ones. */
   size?: 'row' | 'card';
   onDone?: () => void;
@@ -30,7 +23,7 @@ interface QuoteDecisionProps {
 // 2026-11-16 (Elise): an open NTE override no longer holds the quote (it
 // holds payments) — the quote going to the client is how the NTE is raised.
 
-export function QuoteDecision({ woNumber, status, canApprove, lockReason = null, size = 'card', onDone }: QuoteDecisionProps) {
+export function QuoteDecision({ woNumber, status, readyToSend, canApprove, size = 'card', onDone }: QuoteDecisionProps) {
   const qc = useQueryClient();
   const [declining, setDeclining] = useState(false);
   const [note, setNote] = useState('');
@@ -49,11 +42,9 @@ export function QuoteDecision({ woNumber, status, canApprove, lockReason = null,
   const fail = (err: unknown) =>
     setError(err instanceof ApiRequestError ? err.message : 'That did not go through');
 
-  // 2026-10-27 (Elise): the manager's one click — approved and sent to the
-  // client together (the API approves on the way).
   const approve = useMutation({
     mutationFn: async () => {
-      await sendQuote(woNumber);
+      await (readyToSend ? sendQuote(woNumber) : approveQuote(woNumber));
     },
     onSuccess: settle,
     onError: fail,
@@ -64,7 +55,8 @@ export function QuoteDecision({ woNumber, status, canApprove, lockReason = null,
     onError: fail,
   });
 
-  if (!canApprove || status !== 'pending_approval') return null;
+  const pending = status === 'pending_correction' || status === 'pending_approval';
+  if (!canApprove || (!pending && !readyToSend)) return null;
   const busy = approve.isPending || decline.isPending;
   const primary = size === 'row' ? 'rcv-btn is-primary' : 'btn btn-sm btn-primary';
   const plain = size === 'row' ? 'rcv-btn' : 'btn btn-sm btn-danger';
@@ -74,12 +66,11 @@ export function QuoteDecision({ woNumber, status, canApprove, lockReason = null,
       <button
         type="button"
         className={primary}
-        disabled={busy || !!lockReason}
-        title={lockReason ?? 'Approve the quote and send it to the client'}
+        disabled={busy}
         onClick={() => approve.mutate()}
       >
-        <Icon name="send" size={12} />
-        {approve.isPending ? 'Sending…' : 'Send to client'}
+        <Icon name={readyToSend ? 'send' : 'check'} size={12} />
+        {readyToSend ? 'Send to client' : 'Mark as correct'}
       </button>
       <button type="button" className={plain} disabled={busy} onClick={() => setDeclining(true)}>
         <Icon name="x" size={12} />

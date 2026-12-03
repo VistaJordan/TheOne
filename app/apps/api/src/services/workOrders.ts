@@ -791,7 +791,7 @@ export async function changeStatus(
     // Cancel are asked; an automation, the quote's own moves (Send, the
     // client's decision — the portal's acts) and Reopen (a manager's way back
     // to Open, with a reason — 2026-11-17) are not.
-    if (!auto && source !== 'quote' && source !== 'reopen') {
+    if (!auto && source !== 'quote' && source !== 'reopen' && source !== 'ops_auto') {
       await assertStatusOrder(tx, task_id, newStatusName, currentStatusName);
     }
 
@@ -857,6 +857,11 @@ export async function changeStatus(
     // 2026-12-03: finished means Ops Completed; Done still has things to fill.
     if (isOpsCompletedStatus(f.toName) || (f.toGroup === 'done' && f.fromGroup !== 'done' && !isDoneStatus(f.toName))) {
       await proposeBillingOnCompletion(f.taskId, actorId);
+    }
+    // 2026-12-03: everything was already filled, so Done is not the last stop.
+    if (isDoneStatus(f.toName)) {
+      const { autoOpsCompleted } = await import('./opsAuto.js');
+      if ((await autoOpsCompleted(f.taskId)) > 0) return (await getWorkOrderDetail(idOrWo)) ?? detail;
     }
   }
   return detail;

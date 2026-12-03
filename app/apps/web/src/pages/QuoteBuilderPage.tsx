@@ -43,7 +43,11 @@ import {
   QUOTE_CORRECTION_PENDING_TEXT,
   QUOTE_DECLINE_KIND_LABEL,
   QUOTE_DECLINE_KINDS,
-  QUOTE_SUBMIT_LABEL,
+  QUOTE_NOT_CORRECTED_TEXT,
+  QUOTE_UNDER_NTE_TEXT,
+  effectiveQuotePath,
+  quotePathFor,
+  quoteSubmitLabelFor,
   QUOTE_SUBMITTED_STATUSES,
   quoteEditableBy,
   quoteOverNte,
@@ -55,7 +59,6 @@ import {
   type QuoteDeclineKind,
 } from '@theone/shared';
 import { AppShell } from '../components/AppShell';
-import { NteIncreaseButton } from '../components/quote/NteIncreaseButton';
 import { QuoteHistoryButton } from '../components/quote/QuoteHistoryButton';
 import { RateChangeButton } from '../components/quote/RateChangeButton';
 import { useAuth } from '../auth/AuthProvider';
@@ -294,12 +297,6 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
   // 2026-10-29 (Elise): once submitted, only a manager (approve grant) edits
   // it — the shared rule the API's updateQuote enforces.
   const editable = quoteEditableBy(status, canEdit, canApprove) && allows('quote.edit');
-  // 0092 · where this person's Submit takes the quote: a dispatcher's draft
-  // goes for correction, a manager's (or a corrected one) for approval; null
-  // while a dispatcher waits on the manager. An older API says nothing, so a
-  // draft falls back to the old label.
-  const submitTarget = permissions?.submit_target ?? (status === 'draft' ? 'pending_approval' : null);
-  const submitLabel = submitTarget ? QUOTE_SUBMIT_LABEL[submitTarget] : QUOTE_SUBMIT_LABEL.pending_approval;
 
   const totalCost = quote?.totals.total_cost ?? null;
   const nte = quote?.totals.nte ?? woQuery.data?.money?.nte ?? woQuery.data?.nte ?? null;
@@ -333,6 +330,10 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
     ? quoteTotalForNte({ grand_total: totals.grandTotal, option_totals: totals.options.map((o) => ({ grand_total: o.grandTotal })) })
     : null;
   const overNte = nte !== null && nteTotal !== null ? quoteOverNte(nteTotal, nte) : (quote?.permissions?.over_nte ?? false);
+  // 2026-12-03 (Elise) · under the NTE, an increase on site, or above it off
+  // site: read off the live figures while it is a draft, as the API will.
+  const path = effectiveQuotePath(status, quote?.correction_path, quotePathFor(nteTotal ?? 0, nte, quote?.on_site === true));
+  const submitLabel = quoteSubmitLabelFor(path);
   // 2026-11-16 (Elise) · an ATL sends up to their limit ($5,000 unless Admin ›
   // Users says otherwise); above it Send is theirs to watch and Submit for
   // approval hands the quote to a Team Lead. Live figures, as the API compares.
@@ -505,14 +506,10 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
 
   const submitMutation = useMutation({ mutationFn: () => flushThen(() => submitQuote(woNumber)) });
   const approveMutation = useMutation({
-    // UAT Wave C (M4): approving is the manager's internal yes and nothing
-    // more. Sending — the client-visible message, the status move to the
-    // "quote sent" status — is its own deliberate click, "Send to client".
+    // Mark as correct: the manager's internal yes and nothing more. Sending is
+    // its own click, Send to client (2026-12-03).
     mutationFn: () => flushThen(() => approveQuote(woNumber)),
   });
-  // 2026-10-27 (Elise): the manager's one click — Send to client approves a
-  // quote not yet approved and sends it (the API does both), so edits are
-  // flushed first.
   const sendMutation = useMutation({ mutationFn: () => flushThen(() => sendQuote(woNumber)) });
   const cancelMutation = useMutation({ mutationFn: () => runAction(() => cancelQuoteSubmission(woNumber)) });
   // 2026-11-10 (Elise) · the submitter takes the quote back to draft to edit.
@@ -848,37 +845,43 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
           ? primary(label, icon, run, needsValid)
           : lockedButton(label, roleTip, tipId);
 
-  /** Draft / pending correction / pending approval → approved and sent. */
+  /** A quote marked as correct, above the NTE → sent. */
   const sendToClient = () =>
-    // 2026-11-14 (Elise): a quote above the NTE is sent, with a warning — the
-    // client's approval of the higher amount sets the NTE.
-    overNte && nte !== null && nteTotal !== null ? (
-      <>
-        <span className="chip chip-warn chip-sm" role="note" title={quoteOverNteWarning(nteTotal, nte)}>
-          Above NTE
-        </span>
-        {gated('Send to client', 'send', canSend, sendLockTip, 'quote.send', () => sendMutation.mutate(), 'lockTipSend')}
-        {/* 2026-11-16: an NTE that follows Ecotrak is raised on Ecotrak. */}
-        {can('work_orders', 'edit') && woQuery.data?.nte_synced !== true && (
-          <NteIncreaseButton woNumber={woNumber} quoteTotal={nteTotal} quoteNumber={quote?.number ?? null} />
-        )}
-      </>
-    ) : (
-      gated('Send to client', 'send', canSend, sendLockTip, 'quote.send', () => sendMutation.mutate(), 'lockTipSend')
-    );
+    gated('Send to client', 'send', canSend, sendLockTip, 'quote.send', () => sendMutation.mutate(), 'lockTipSend', false);
+
+  const markCorrect = () =>
+    gated('Mark as correct', 'check', canApprove, QUOTE_CORRECTION_PENDING_TEXT, 'quote.approve', () => approveMutation.mutate(), 'lockTipCorrect');
+
+  const sendBack = () =>
+    canApprove && allows('quote.approve') ? (
+      <button type="button" className="btn btn-lg btn-danger" disabled={busy} onClick={() => setRejectOpen(true)}>
+        <Icon name="refresh" size={14} />
+        Send back to dispatcher
+      </button>
+    ) : null;
+
+  /** The client's yes sets the new NTE (or Ecotrak does, when it is synced). */
+  const aboveNteChip = () =>
+    path !== 'unte' && overNte && nte !== null && nteTotal !== null ? (
+      <span className="chip chip-warn chip-sm" role="note" title={quoteOverNteWarning(nteTotal, nte)}>
+        Above NTE
+      </span>
+    ) : null;
 
   /** The preview card's "Mark as sent to client": the Send to client act with
       the same gates, each refusal in the most specific words. */
-  const SENDABLE: string[] = ['draft', 'pending_correction', 'pending_approval', 'approved'];
-  const shareState: { ok: boolean; sent: boolean; reason: string } = !SENDABLE.includes(status)
+  const shareState: { ok: boolean; sent: boolean; reason: string } =
+    status === 'sent' || status === 'client_approved' || status === 'client_declined'
     ? { ok: false, sent: true, reason: 'This quote is already marked as sent to the client' }
+    : path === 'unte'
+      ? { ok: false, sent: false, reason: QUOTE_UNDER_NTE_TEXT }
+    : status !== 'approved'
+      ? { ok: false, sent: false, reason: QUOTE_NOT_CORRECTED_TEXT }
     : !canSend
       ? { ok: false, sent: false, reason: sendLockTip }
       : !allows('quote.send')
         ? { ok: false, sent: false, reason: blockedReason('quote.send') ?? 'Not allowed in this work-order status' }
-        : blocked && editable
-          ? { ok: false, sent: false, reason: problemChipText(problems.length) }
-          : { ok: true, sent: false, reason: '' };
+        : { ok: true, sent: false, reason: '' };
 
   const decisionButton = (sectionKey: string | null, compact: boolean) =>
     !allows('quote.client_decide')
@@ -1007,8 +1010,7 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
             <QuotePdfButton quote={quote} wo={wo} tpl={printTpl} small />
             {/* How a quote reaches the client is still to be decided, so for
                 now (Elise, 2026-11-13) this records the send and delivers
-                nothing: the same act as Send to client below (approved on the
-                way, status Sent, the "sent to the client" note, the work order
+                nothing: the same act as Send to client below (status Sent, the "sent to the client" note, the work order
                 to Waiting for Approval), so the rules after it can be tested
                 and quotes already sent outside OBI can be marked. */}
             {shareState.ok ? (
@@ -1105,7 +1107,7 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
             one row (Elise, 2026-11-03); on the work order the tools join it,
             so the whole band is one centred line. */}
         <div className="qpipe-row">
-          <QuotePipeline status={status} round={currentRound} />
+          <QuotePipeline status={status} path={path} round={currentRound} />
 
           <div className="ctas">
             {embedded && headTools}
@@ -1116,58 +1118,29 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
               </button>
             )}
 
-            {/* 2026-10-27 · a manager sends their own draft to the client in
-                one click (approved on the way); everyone else submits it. */}
+            {aboveNteChip()}
+
+            {/* 2026-12-03 (Elise) · a manager marks the quote as correct; sending
+                it to the client is the next click, and only above the NTE. */}
             {status === 'draft' &&
-              (canSend ? (
-                sendToClient()
-              ) : (
-                <>
-                  {lockedButton('Send to client', sendLockTip, 'lockTipSend')}
-                  {gated(submitLabel, 'send', canEdit, 'Needs the quote-edit permission', 'quote.submit', () => submitMutation.mutate(), 'lockTipSubmit')}
-                </>
-              ))}
+              (canApprove
+                ? markCorrect()
+                : gated(submitLabel, 'send', canEdit, 'Needs the quote-edit permission', 'quote.submit', () => submitMutation.mutate(), 'lockTipSubmit'))}
 
-            {/* 0092 · with a manager for correction: since 2026-11-15 (Elise)
-                they edit it in place, then send it back to the dispatcher or
-                on to the client; a dispatcher's Submit is locked here. */}
-            {status === 'pending_correction' && (
+            {(status === 'pending_correction' || status === 'pending_approval') && (
               <>
                 {retractButton()}
-                {canApprove && allows('quote.approve') && (
-                  <button type="button" className="btn btn-lg btn-danger" onClick={() => setRejectOpen(true)}>
-                    <Icon name="refresh" size={14} />
-                    Send back to dispatcher
-                  </button>
-                )}
-                {canSend
-                  ? sendToClient()
-                  : submitTarget
-                    ? (
-                      <>
-                        {/* 2026-11-16 · above the ATL's limit: reviewed here, sent by a TL. */}
-                        {overSendLimit && lockedButton('Send to client', sendLockTip, 'lockTipSend')}
-                        {gated('Submit for approval', 'send', canEdit, 'Needs the quote-edit permission', 'quote.submit', () => submitMutation.mutate(), 'lockTipSubmit')}
-                      </>
-                    )
-                    : lockedButton('Submit for approval', QUOTE_CORRECTION_PENDING_TEXT, 'lockTipSubmit')}
+                {sendBack()}
+                {markCorrect()}
               </>
             )}
 
-            {status === 'pending_approval' && (
+            {status === 'approved' && (
               <>
-                {retractButton()}
-                {canApprove && allows('quote.approve') && (
-                  <button type="button" className="btn btn-lg btn-danger" onClick={() => setRejectOpen(true)}>
-                    <Icon name="x" size={14} />
-                    Reject with note
-                  </button>
-                )}
-                {sendToClient()}
+                {sendBack()}
+                {path !== 'unte' && sendToClient()}
               </>
             )}
-
-            {status === 'approved' && sendToClient()}
 
             {status === 'sent' && (
               <>
@@ -1278,7 +1251,7 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
                 aria-disabled={rejectNote.trim() === '' ? true : undefined}
                 onClick={() => rejectNote.trim() !== '' && rejectMutation.mutate()}
               >
-                {status === 'pending_correction' ? 'Send back to dispatcher' : 'Reject with note'}
+                Send back to dispatcher
               </button>
             </div>
           </div>
