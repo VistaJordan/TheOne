@@ -7,8 +7,8 @@
 //   * the work order is in OBI → it takes the status ClickUp shows now;
 //   * it is not → it is created from the task: the status, and every field
 //     the sync's map sends to ClickUp read back the other way (the fill's own
-//     reading), the people ClickUp assigned, then Cost and the SharePoint Link
-//     through the inbound's own writers.
+//     reading), the people ClickUp assigned, then Cost through the
+//     inbound's own writer.
 // Nothing else is watched: a move between two live statuses, or into a
 // finished one, is dropped by the caller before any ClickUp read.
 //
@@ -55,8 +55,8 @@ export interface ReopenResult {
   outcome: ReopenOutcome;
   taskId: string | null;
   detail: string | null;
-  /** True when this call made the work order (the caller then reads Cost and
-      the SharePoint Link onto it). */
+  /** True when this call made the work order (the caller then reads Cost
+      onto it). */
   created: boolean;
 }
 
@@ -404,9 +404,9 @@ async function createFromTask(
 
   await markEverythingOnClickUp(taskId);
   {
-    // Its folder link is ClickUp's, like an imported work order's.
+    // Its folder was made from ClickUp, so OBI makes no second one.
     const { skipWorkOrderFolders } = await import('./sharepoint.js');
-    await skipWorkOrderFolders([taskId], 'Brought in from ClickUp: the link comes from ClickUp');
+    await skipWorkOrderFolders([taskId], 'Brought in from ClickUp: its folder was made there');
   }
   try {
     const { dispatchAutomations } = await import('./automations.js');

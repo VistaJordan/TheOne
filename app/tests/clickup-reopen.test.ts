@@ -85,7 +85,7 @@ describe('what keeps the rest as it was', () => {
   it('runs only behind the ClickUp → OBI switch, and only for a reopen move', () => {
     const at = inbound.indexOf('clickUpReopenMove(items)');
     expect(at).toBeGreaterThan(inbound.indexOf("integrationOnNow('clickup_inbound')"));
-    expect(inbound).toMatch(/if \(!costChanged && !linkChanged && !reopen\) \{\s*outcome = 'ignored';/);
+    expect(inbound).toMatch(/if \(!costChanged && !reopen\) \{\s*outcome = 'ignored';/);
     expect(inbound).toMatch(/if \(reopen\) \{/);
   });
   it('the automation entry point is untouched by it', () => {

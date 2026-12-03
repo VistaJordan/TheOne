@@ -2573,6 +2573,14 @@ back, and a blank never clears ClickUp's (`CLICKUP_NEVER_CLEARED_SOURCES`).
 The sweep no longer makes folders for Ecotrak-synced work orders
 (`cmms_wo_link`): those, like imported ones, take their link from ClickUp.
 
+**"ClickUp → OBI" takes no SharePoint Links** (Elise, 2026-12-03, no migration;
+`tests/clickup-inbound.test.ts`). This replaces the reads above: neither a
+`taskUpdated` naming the field, nor the automation's call, nor a reopened task
+brings the link, and `fillSharePointLinks` (the every-work-order back-fill) is
+gone. The switch takes Cost, Yoda's payments (with their technician) and
+reopened tasks. Still reading ClickUp's link: the SharePoint switch, for Ecotrak
+work orders (`fillEcotrakSharePointLinks`), and Import from ClickUp.
+
 **Never a second folder for a client** (migration 0192, Elise 2026-12-02;
 `matchClientFolder` / `matchWoFolder` in shared `sharepoint.ts`,
 `resolveClientFolder` in `services/sharepoint.ts`, `listFolderNames` in

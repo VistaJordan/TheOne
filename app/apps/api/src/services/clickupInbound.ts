@@ -346,8 +346,6 @@ export async function handleClickUpAutomation(body: unknown): Promise<{ outcome:
       else {
         await rememberCustomId(cuTaskId, task).catch(() => undefined);
         outcome = await takeCost(taskId, task);
-        // 0176 · the SharePoint Link rides the same read.
-        if ((await takeSharePoint(taskId, cuTaskId, task)) && outcome !== 'cost_updated') outcome = 'sharepoint_updated';
         const pay = await takePayments(taskId, cuTaskId);
         await watchForPayment(cuTaskId, taskId, pay.outcome === 'payments_filed');
         if (pay.outcome === 'payments_filed') outcome = 'payments_filed';
@@ -571,12 +569,10 @@ export async function handleClickUpDelivery(payload: unknown): Promise<{ outcome
     } else if (event === 'taskUpdated') {
       const items = d.history_items ?? [];
       const costChanged = items.some((h) => h.field === 'custom_field' && isClickUpCostField(h.custom_field?.name));
-      // 0176 · the SharePoint Link changed on the task.
-      const linkChanged = items.some((h) => h.field === 'custom_field' && isClickUpSharePointField(h.custom_field?.name));
       // 2026-12-02 · the task left a finished status for a live one: OBI
       // follows (the status, or the work order made when OBI lacks it).
       const reopen = clickUpReopenMove(items);
-      if (!costChanged && !linkChanged && !reopen) {
+      if (!costChanged && !reopen) {
         outcome = 'ignored';
       } else {
         const task = await getTask<TaskRead>(cuTaskId);
@@ -594,9 +590,8 @@ export async function handleClickUpDelivery(payload: unknown): Promise<{ outcome
         }
         if (!taskId) outcome = reopened ?? 'not_ours';
         else {
-          // A work order just made takes its Cost and SharePoint Link too.
+          // A work order just made takes its Cost too.
           outcome = costChanged || madeNow ? await takeCost(taskId, task) : 'ignored';
-          if ((linkChanged || madeNow) && (await takeSharePoint(taskId, cuTaskId, task)) && outcome !== 'cost_updated') outcome = 'sharepoint_updated';
           if (reopened && (reopened !== 'status_same' || outcome === 'ignored' || outcome === 'cost_same')) outcome = reopened;
         }
       }
@@ -625,6 +620,10 @@ export async function handleClickUpDelivery(payload: unknown): Promise<{ outcome
 }
 
 // ── The SharePoint Link (0176) ───────────────────────────────────────────────
+//
+// 2026-12-03 (Elise) · "ClickUp → OBI" no longer takes SharePoint Links: not
+// from a delivery, not from the automation's call, and nothing is back-filled.
+// What is left is the SharePoint switch's own read for Ecotrak work orders.
 
 /** ClickUp's `28. Sharepoint Link` onto the work order's own field (ClickUp
     wins; a blank on ClickUp clears ours). An ordinary audited change `via:
@@ -737,58 +736,3 @@ export async function fillEcotrakSharePointLinks(): Promise<{ read: number; upda
   return { read, updated };
 }
 const SHAREPOINT_RUN_MS = 20_000;
-
-/**
- * The back-fill: every work order with a ClickUp task (the sync's link, else a
- * task in the copy of the space whose custom id is our WO #) has its task read
- * once for the SharePoint Link, never-read work orders first, newest first, a
- * few a run; one ClickUp had no link for is read again a day later. Minute
- * cron, while "ClickUp → OBI" is on. Read only against ClickUp. Never throws.
- */
-export async function fillSharePointLinks(): Promise<{ read: number; updated: number }> {
-  let read = 0;
-  let updated = 0;
-  try {
-    if (!clickUpToken() || !(await integrationOnNow('clickup_inbound'))) return { read, updated };
-    const r = await query<{ task_id: string; cu_task_id: string | null }>(
-      `SELECT t.id AS task_id,
-              COALESCE(l.clickup_task_id,
-                       (SELECT r2.cu_task_id FROM clickup_recent_task r2
-                         WHERE upper(r2.custom_id) = upper(t.wo_number) LIMIT 1)) AS cu_task_id
-         FROM task t
-         LEFT JOIN clickup_link l ON l.task_id = t.id
-         LEFT JOIN clickup_sharepoint_read s ON s.task_id = t.id
-        WHERE t.deleted_at IS NULL
-          AND (s.task_id IS NULL OR (NOT s.found AND s.read_at < now() - interval '1 day'))
-          AND (l.clickup_task_id IS NOT NULL
-               OR EXISTS (SELECT 1 FROM clickup_recent_task r3 WHERE upper(r3.custom_id) = upper(t.wo_number)))
-        ORDER BY s.task_id IS NOT NULL, t.created_at DESC
-        LIMIT $1`,
-      [SHAREPOINT_READS_PER_RUN],
-    );
-    const started = Date.now();
-    for (const w of r.rows) {
-      if (!w.cu_task_id || Date.now() - started > SHAREPOINT_RUN_MS) break;
-      let task: TaskRead;
-      try {
-        task = await getTask<TaskRead>(w.cu_task_id);
-      } catch (e) {
-        if (e instanceof ClickUpError && e.status === 404) {
-          // The task is gone on ClickUp: noted, asked again a day later.
-          await query(
-            `INSERT INTO clickup_sharepoint_read (task_id, cu_task_id, found) VALUES ($1, $2, false)
-             ON CONFLICT (task_id) DO UPDATE SET found = false, read_at = now()`,
-            [w.task_id, w.cu_task_id],
-          ).catch(() => undefined);
-          continue;
-        }
-        break; // rate limit, network, auth: the next run carries on
-      }
-      read++;
-      if (await takeSharePoint(w.task_id, w.cu_task_id, task)) updated++;
-    }
-  } catch (e) {
-    console.warn('[clickup inbound] sharepoint links:', e instanceof Error ? e.message : e);
-  }
-  return { read, updated };
-}

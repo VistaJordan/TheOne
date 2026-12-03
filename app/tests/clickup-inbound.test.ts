@@ -249,14 +249,17 @@ describe('the SharePoint Link (0176)', () => {
     expect(read('packages/db/migrations/0176_sharepoint_link_from_clickup.sql')).toContain('retired_at = NULL');
   });
 
-  it('is read from ClickUp with GETs only, live and as a back-fill on the minute cron', () => {
+  it('is not taken by "ClickUp → OBI" (2026-12-03): only the SharePoint switch reads it, for Ecotrak work orders', () => {
     const svc = read('apps/api/src/services/clickupInbound.ts');
-    const fill = svc.slice(svc.indexOf('// ── The SharePoint Link (0176)'));
+    const at = svc.indexOf('// ── The SharePoint Link (0176)');
+    expect(at).toBeGreaterThan(0);
+    expect(svc.slice(0, at)).not.toMatch(/takeSharePoint\(/);
+    const fill = svc.slice(at);
     expect(fill).toMatch(/getTask</);
     expect(fill).not.toMatch(/updateTask|setField|clearField|createTask|postTaskComment/);
-    expect(fill).toMatch(/integrationOnNow\('clickup_inbound'\)/);
-    expect(read('apps/api/src/routes/webhooks.ts')).toMatch(/fillSharePointLinks\(\)/);
-    expect(read('apps/api/src/index.ts')).toMatch(/fillSharePointLinks\(\)/);
+    expect(fill).toMatch(/integrationOnNow\('sharepoint'\)/);
+    expect(fill).not.toMatch(/integrationOnNow\('clickup_inbound'\)/);
+    for (const f of ['apps/api/src/routes/webhooks.ts', 'apps/api/src/index.ts']) expect(read(f)).not.toMatch(/fillSharePointLinks/);
   });
 
   it('is drawn at the head of the Drive tab', () => {

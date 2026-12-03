@@ -6,7 +6,7 @@ import { buildApp } from './app.js';
 import { config, describeAuth } from './config.js';
 import { startAutomationScheduler } from './services/automations.js';
 import { runClickUpSync } from './services/clickup.js';
-import { fillEcotrakSharePointLinks, fillSharePointLinks, recheckClickUpPayments } from './services/clickupInbound.js';
+import { fillEcotrakSharePointLinks, recheckClickUpPayments } from './services/clickupInbound.js';
 import { runClickUpMonitor } from './services/clickupMonitor.js';
 import { sweepLateQuotes } from './services/lateQuote.js';
 
@@ -26,7 +26,6 @@ async function main(): Promise<void> {
       .then(() => runClickUpMonitor('timer'))
       .catch((e: unknown) => app.log.warn({ err: e }, 'ClickUp monitor failed'))
       .then(() => recheckClickUpPayments()) // 0174, never throws
-      .then(() => fillSharePointLinks()) // 0176, never throws
       .then(() => fillEcotrakSharePointLinks()); // 2026-12-02, never throws
   }, 60_000);
 
