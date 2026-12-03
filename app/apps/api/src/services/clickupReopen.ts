@@ -28,7 +28,7 @@
 //     OBI has no status for, a task answering to several work orders, a work
 //     order in Trash.
 
-import { ADDRESS_KEY, clickUpStatusKey, isClickUpFinishedStatus } from '@theone/shared';
+import { ADDRESS_KEY, clickUpStatusKey, clickUpTaskFm, isClickUpFinishedStatus } from '@theone/shared';
 import { query, withTransaction } from '../db.js';
 import { CLICKUP_PERSON_ALIASES, CLICKUP_STATUS_ALIASES, clickUpClientAlias } from '../lib/clickupValues.js';
 import { fillFromAddress } from './addressFill.js';
@@ -133,6 +133,9 @@ export async function takeReopenedTask(
   // moved again since (back to a finished status = nothing to follow).
   const cuNow = (task.status?.status ?? '').trim() || move.to;
   if (isClickUpFinishedStatus(cuNow)) return skip(`ClickUp shows "${cuNow}" again`);
+  // 0203 · only the FMs ticked in Admin › Integrations › ClickUp → OBI.
+  const fm = clickUpTaskFm(task.custom_fields);
+  if (((await getConfig()).reopen_fms_off ?? []).includes(fm.id)) return skip(`Not ticked in the FM list: ${fm.name}`);
   const target = await obiStatusFor(cuNow);
   if (!target) return skip(`OBI has no status for ClickUp's "${cuNow}"`);
 

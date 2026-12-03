@@ -18,6 +18,7 @@ import {
   makeClickUpAutomationLink,
   registerClickUpWebhook,
   removeClickUpWebhook,
+  setClickUpReopenFms,
 } from '../services/clickupInbound.js';
 import { requirePerm } from '../services/permissions.js';
 import { INTEGRATIONS_PERM_KEY } from '@theone/shared';
@@ -64,6 +65,7 @@ const monitorSettingsBody = z
     alert_differs: z.boolean().optional(),
   })
   .strict();
+const reopenFmsBody = z.object({ off: z.array(z.string().min(1).max(80)).max(500) }).strict();
 const clickUpDedupeBody = z.object({ days: z.number().int().min(0).max(90) }).strict();
 
 // 0078 · ClickUp's own panel under its row.
@@ -126,6 +128,12 @@ export default async function adminIntegrationRoutes(app: FastifyInstance): Prom
   app.get('/admin/integrations/clickup/inbound', async (req) => {
     requirePerm(realUser(req), INTEGRATIONS_PERM_KEY, 'view', 'Admin › Integrations is not available to you');
     return clickUpInboundState();
+  });
+  // 0203 · which FMs' reopened tasks come back to OBI.
+  app.put('/admin/integrations/clickup/reopen-fms', async (req) => {
+    const actor = realUser(req);
+    requirePerm(actor, INTEGRATIONS_PERM_KEY, 'edit', 'You cannot change Admin › Integrations');
+    return setClickUpReopenFms(actor.id, parse(reopenFmsBody, req.body).off);
   });
   app.post('/admin/integrations/clickup/webhook', async (req) => {
     if (!req.auth) throw new ApiError('UNAUTHORIZED', 'Sign in to continue');

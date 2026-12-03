@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { clickUpReopenMove, isClickUpFinishedStatus, CLICKUP_FINISHED_STATUS_NAMES } from '../packages/shared/src/clickupInbound.js';
+import { clickUpFmChoices, clickUpReopenMove, clickUpTaskFm, isClickUpFinishedStatus, CLICKUP_FINISHED_STATUS_NAMES } from '../packages/shared/src/clickupInbound.js';
 import { dueOnReceivedDay, obiStatusNameFor } from '../apps/api/src/services/clickupReopen.js';
 
 const ROOT = join(__dirname, '..');
@@ -104,5 +104,31 @@ describe("ClickUp's due date with no time of day", () => {
     expect(dueOnReceivedDay('2026-12-02T09:00', '2026-12-02T15:00')).toBeNull();
     expect(dueOnReceivedDay('2026-12-02', '2026-12-02')).toBeNull();
     expect(dueOnReceivedDay(null, undefined)).toBeNull();
+  });
+});
+
+describe('0203 · only the FMs ticked in Admin', () => {
+  const options = [{ id: 'b', name: 'PH', orderindex: 0 }, { id: 'a', name: 'Flynn', orderindex: 1 }];
+  const fm = (value: unknown) => [{ name: '22. FM', value, type_config: { options } }];
+
+  it('everything starts ticked, a new FM too; only the unticked are kept', () => {
+    expect(clickUpFmChoices([{ name: '22. FM', options }], ['b'])).toEqual([
+      { id: 'a', name: 'Flynn', on: true },
+      { id: 'b', name: 'PH', on: false },
+      { id: 'none', name: 'No FM on the task', on: true },
+    ]);
+    expect(clickUpFmChoices([{ name: 'Trade' }], [])).toEqual([]);
+  });
+
+  it("reads the task's FM by option id or by its place in the list", () => {
+    expect(clickUpTaskFm(fm('a'))).toEqual({ id: 'a', name: 'Flynn' });
+    expect(clickUpTaskFm(fm(0))).toEqual({ id: 'b', name: 'PH' });
+    for (const none of [fm(null), fm(''), [], undefined]) expect(clickUpTaskFm(none).id).toBe('none');
+  });
+
+  it('is asked before anything is moved or created', () => {
+    const s = read('apps/api/src/services/clickupReopen.ts');
+    expect(s.indexOf('reopen_fms_off')).toBeGreaterThan(0);
+    expect(s.indexOf('reopen_fms_off')).toBeLessThan(s.indexOf('await moveStatus('));
   });
 });

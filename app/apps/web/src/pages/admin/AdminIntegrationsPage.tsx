@@ -206,7 +206,7 @@ function IntegrationRow({ it, canEdit, busy, onFlip }: { it: IntegrationStatus; 
           )}
           {it.key === 'clickup_inbound' && (
             <div className="intg-extra">
-              <ClickUpInboundPanel enabled={it.enabled} />
+              <ClickUpInboundPanel enabled={it.enabled} canEdit={canEdit} />
             </div>
           )}
           {it.key === 'google_maps' && it.configured && (

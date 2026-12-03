@@ -8,7 +8,8 @@
 
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { getClickUpInbound, makeClickUpAutomationLink, registerClickUpWebhook, removeClickUpWebhook } from '../../api/client';
+import { getClickUpInbound, makeClickUpAutomationLink, registerClickUpWebhook, removeClickUpWebhook, saveClickUpReopenFms } from '../../api/client';
+import type { ClickUpFmChoice } from '@theone/shared';
 import { useAuth } from '../../auth/AuthProvider';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { Icon } from '../../components/Icon';
@@ -36,7 +37,7 @@ const OUTCOME: Record<string, string> = {
   failed: 'Failed',
 };
 
-export function ClickUpInboundPanel({ enabled }: { enabled: boolean }) {
+export function ClickUpInboundPanel({ enabled, canEdit }: { enabled: boolean; canEdit: boolean }) {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: KEY, queryFn: getClickUpInbound, retry: false });
   const [confirm, setConfirm] = useState(false);
@@ -168,6 +169,7 @@ export function ClickUpInboundPanel({ enabled }: { enabled: boolean }) {
           (ClickUp then sends every change to every task).
         </p>
       )}
+      <ReopenFms choices={d.reopen_fms} canEdit={canEdit} />
       {d.recent.length > 0 && (
         <ul className="intg-note">
           {d.recent.map((r, i) => (
@@ -221,5 +223,72 @@ export function ClickUpInboundPanel({ enabled }: { enabled: boolean }) {
         />
       )}
     </div>
+  );
+}
+
+/** 0203 · which FMs' reopened tasks come back to OBI. All start ticked. */
+function ReopenFms({ choices, canEdit }: { choices: ClickUpFmChoice[]; canEdit: boolean }) {
+  const qc = useQueryClient();
+  // The ids unticked on screen; null = nothing changed since the last save.
+  const [draft, setDraft] = useState<string[] | null>(null);
+  const saved = choices.filter((c) => !c.on).map((c) => c.id);
+  const off = draft ?? saved;
+  const changed = draft !== null && (draft.length !== saved.length || draft.some((id) => !saved.includes(id)));
+  const save = useMutation({
+    mutationFn: () => saveClickUpReopenFms(off),
+    onSuccess: (state) => {
+      qc.setQueryData(KEY, state);
+      setDraft(null);
+    },
+  });
+  const locked = !canEdit || save.isPending;
+  const ticked = choices.length - choices.filter((c) => off.includes(c.id)).length;
+
+  return (
+    <details className="cu-details">
+      <summary className="intg-note">
+        <b>FMs to sync when a task is reopened</b>
+        {choices.length > 0 && ` · ${ticked === choices.length ? 'all' : `${ticked} of ${choices.length}`}`}
+      </summary>
+      {choices.length === 0 ? (
+        <p className="intg-note">ClickUp’s FM list has not been read yet. Refresh it on the ClickUp row.</p>
+      ) : (
+        <>
+          <p className="intg-note">
+            When a finished task is reopened in ClickUp, OBI takes its new status, or creates the work order if it is
+            missing, only for the FMs ticked here. An FM added to ClickUp later starts ticked.
+          </p>
+          <div className="cu-line">
+            <button type="button" className="btn btn-sm" disabled={locked} onClick={() => setDraft([])}>
+              Tick all
+            </button>
+            <button type="button" className="btn btn-sm" disabled={locked} onClick={() => setDraft(choices.map((c) => c.id))}>
+              Untick all
+            </button>
+            <button type="button" className="btn btn-sm btn-primary" disabled={locked || !changed} onClick={() => save.mutate()}>
+              {save.isPending ? 'Saving…' : 'Save'}
+            </button>
+          </div>
+          {save.isError && (
+            <p className="cu-err" role="alert">
+              {errText(save.error, 'The FMs were not saved.')}
+            </p>
+          )}
+          <div className="cu-fms">
+            {choices.map((c) => (
+              <label key={c.id} className="cu-line cu-check">
+                <input
+                  type="checkbox"
+                  checked={!off.includes(c.id)}
+                  disabled={locked}
+                  onChange={(e) => setDraft(e.target.checked ? off.filter((id) => id !== c.id) : [...off, c.id])}
+                />
+                <span>{c.name}</span>
+              </label>
+            ))}
+          </div>
+        </>
+      )}
+    </details>
   );
 }
