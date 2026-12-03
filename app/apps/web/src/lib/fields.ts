@@ -149,10 +149,16 @@ export function money(n: number | null | undefined): string {
   });
 }
 
+/** A stored date as a Date. A bare day is read in the browser's own zone: the
+    plain parse takes it as UTC midnight, which is the day before in the US. */
+export function parseDay(iso: string): Date {
+  return new Date(/^\d{4}-\d{2}-\d{2}$/.test(iso) ? `${iso}T00:00` : iso);
+}
+
 /** 'Jul 21' — used by the aging cluster and date rows. */
 export function shortDate(iso: string | null | undefined): string | null {
   if (!iso) return null;
-  const d = new Date(iso);
+  const d = parseDay(iso);
   if (Number.isNaN(d.getTime())) return null;
   return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 }
@@ -175,7 +181,7 @@ export function shortDateTime(raw: string | null | undefined): string | null {
 /** '07-14' — the compact numeric form the comp uses in notes + date rows. */
 export function numericDate(iso: string | null | undefined): string | null {
   if (!iso) return null;
-  const d = new Date(iso);
+  const d = parseDay(iso);
   if (Number.isNaN(d.getTime())) return null;
   const mm = String(d.getMonth() + 1).padStart(2, '0');
   const dd = String(d.getDate()).padStart(2, '0');

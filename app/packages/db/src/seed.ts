@@ -460,7 +460,7 @@ const CURATED_FIELDS: CuratedField[] = [
   // stamped automatically when a work order is created (seed below; the
   // import path in apps/api woBulk.ts does the same for live creates).
   { key: 'Date Created',             label: 'Date Created',         type: 'datetime' },
-  { key: 'Due Date',                 label: 'Due Date',             type: 'datetime' },
+  { key: 'Due Date',                 label: 'Due Date',             type: 'date' }, // 0195: a day, no time
   // 0037 — rule 11.1.1's SLA: the client's SLA deadline, typed at intake.
   // The header and the Pulse already read this key; the row makes it editable.
   // (migration 0037 carries the SAME row for an already-seeded database.)

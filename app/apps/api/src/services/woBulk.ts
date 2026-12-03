@@ -642,9 +642,15 @@ export async function exportCsv(
     actor,
   );
 
+  // A custom date field is its day, whatever time an older value carries.
+  const days = new Set<string>();
+  for (const key of cols) if (key.startsWith('fields.') && (await resolveField(key)).type === 'date') days.add(key);
+
   const csv = toCsv(
     labels,
-    page.items.map((item) => cols.map((key) => cellFor(item, key))),
+    page.items.map((item) =>
+      cols.map((key) => (days.has(key) ? String(cellFor(item, key)).slice(0, 10) : cellFor(item, key))),
+    ),
   );
   return { csv, rows: page.items.length, columns: cols };
 }

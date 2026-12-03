@@ -71,7 +71,7 @@ export function displayValue(f: WoFieldDescriptor, raw: unknown): ReactNode {
     return n === null ? fieldValueToString(raw) : money(n);
   }
   if (f.type === 'date') {
-    const s = String(raw);
+    const s = String(raw).slice(0, 10);
     return shortDate(s) ?? fieldValueToString(raw);
   }
   if (f.type === 'datetime') {

@@ -4,7 +4,7 @@
 
 import type { WoFieldDescriptor } from '@theone/shared';
 import { CHECK_OUT_OUTCOME_LABEL, PERM_ACTION_LABELS, PERM_SNAPSHOT_KEYS, isCheckOutOutcome, permGrantWord, permMapChanges } from '@theone/shared';
-import { DASH, fieldValueToString, money } from './fields';
+import { DASH, fieldValueToString, money, parseDay } from './fields';
 
 /** New rows carry `{ value }`; rows written before woAudit.ts hold the bare
     scalar. Both read the same. */
@@ -224,7 +224,7 @@ export function formatValue(v: unknown, f: WoFieldDescriptor | undefined): strin
       return Number.isFinite(n) ? money(n) : String(v);
     }
     case 'date': {
-      const d = new Date(String(v));
+      const d = parseDay(String(v).slice(0, 10));
       return Number.isNaN(d.getTime())
         ? String(v)
         : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
