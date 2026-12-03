@@ -65,24 +65,16 @@ function mapVendor(r: VendorRow): Vendor {
   };
 }
 
-/** The digits `vendor_phone` keys a number by, when `raw` is a whole US
-    number ('4095550143' / '14095550143' → '14095550143'); else ''. */
-function wholePhone(raw: string): string {
-  const d = raw.replace(/\D/g, '');
-  if (d.length === 10) return `1${d}`;
-  return d.length === 11 && d.startsWith('1') ? d : '';
-}
-
 /**
  * Name or phone (any number the vendor answers on, 0057 vendor_phone).
  *
  * 0179 (Elise, 2026-12-01): a dispatcher finds only THEIR technicians — the
  * ones linked to their account (`vendor_dispatcher`: a payment requested, a
  * hire, a visit, the import) or filed under their name
- * (`vendor_dispatcher_name`) — plus anyone whose WHOLE phone number they
- * typed, which is how a technician another dispatcher works with is paid (the
- * request then adds them to this dispatcher's list). Everyone else searches
- * the whole list.
+ * (`vendor_dispatcher_name`), by name and by phone alike (Elise, 2026-12-03: a
+ * whole phone number no longer finds another dispatcher's). One typed in by
+ * hand whose phone is already on file is matched when the request is submitted
+ * and joins this dispatcher's list. Everyone else searches the whole list.
  */
 export async function searchPaymentVendors(
   q: string | null,
@@ -102,15 +94,12 @@ export async function searchPaymentVendors(
     );
   }
   if (actor && paymentVendorsOnlyTheirs(actor.role, actor.isSuperAdmin)) {
-    params.push(actor.id, actor.name.trim().toLowerCase(), wholePhone(q ?? ''));
-    const me = `$${params.length - 2}`;
-    const myName = `$${params.length - 1}`;
-    const whole = `$${params.length}`;
+    params.push(actor.id, actor.name.trim().toLowerCase());
+    const me = `$${params.length - 1}`;
+    const myName = `$${params.length}`;
     where.push(
       `(EXISTS (SELECT 1 FROM vendor_dispatcher d WHERE d.vendor_id = v.id AND d.principal_id = ${me}::uuid)
-        OR EXISTS (SELECT 1 FROM vendor_dispatcher_name n WHERE n.vendor_id = v.id AND n.name_key = ${myName}::text)
-        OR (${whole}::text <> '' AND EXISTS (
-              SELECT 1 FROM vendor_phone p WHERE p.vendor_id = v.id AND p.digits = ${whole}::text)))`,
+        OR EXISTS (SELECT 1 FROM vendor_dispatcher_name n WHERE n.vendor_id = v.id AND n.name_key = ${myName}::text))`,
     );
   }
   if (trade && trade.trim()) {

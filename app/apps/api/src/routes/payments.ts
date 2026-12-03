@@ -316,7 +316,7 @@ export default async function paymentRoutes(app: FastifyInstance): Promise<void>
   app.get('/payment-vendors', async (req) => {
     requirePerm(actingPrincipalFromRequest(req), 'payments', 'create', 'You cannot look up payees');
     const q = parse(vendorsQuerySchema, req.query);
-    // 0179: a dispatcher finds their own technicians (or a whole phone number).
+    // 0179: a dispatcher finds their own technicians only.
     return searchPaymentVendors(q.q ?? null, q.trade ?? null, q.limit, actingPrincipalFromRequest(req));
   });
 

@@ -4984,8 +4984,9 @@ nothing was deleted. The file's dispatchers are kept BY NAME in
 account exists) and, where the name is an account, also in `vendor_dispatcher`
 (source `import`). **Search:** `GET /payment-vendors` narrows a dispatcher (the
 three OM tiers, never a super admin) to technicians linked to them or filed
-under their display name; a WHOLE phone number finds anyone on file, which is
-how another dispatcher's technician is paid. Managers, AP and OP Admin search
+under their display name, by name and phone alike (2026-12-03: a whole phone
+number no longer finds another dispatcher's; one typed in by hand is matched by
+phone on submit and joins their list). Managers, AP and OP Admin search
 everything. **A request** (`createPaymentRequest` → `notePaymentTechnician`,
 in the payment's transaction) sets the technician's last method to the
 request's (not when the money goes to an alternate recipient) and adds the
