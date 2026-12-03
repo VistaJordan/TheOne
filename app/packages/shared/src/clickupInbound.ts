@@ -126,7 +126,8 @@ export function parsePprComment(text: string | null | undefined): PprPayment | n
   if (!Number.isFinite(amount) || amount <= 0) return null;
 
   const reference = parts[parts.length - 2];
-  const purposeM = /-\s*([JMAD])\s*$/i.exec(reference);
+  // Yoda numbers later payments on a job: J, then J1, J2, J0.5…
+  const purposeM = /-\s*([JMAD])(?:\d+(?:\.\d+)?)?\s*$/i.exec(reference);
   if (!purposeM) return null;
 
   const recipient = parts[0];

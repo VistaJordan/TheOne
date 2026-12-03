@@ -123,6 +123,12 @@ describe('reading a PPR comment', () => {
     });
   });
 
+  it('reads a numbered purpose (J1, A1, J0.5) as its letter', () => {
+    for (const [ref, purpose] of [['J1', 'J'], ['A1', 'A'], ['J0.5', 'J']]) {
+      expect(parsePprComment(`PPR: A B / (555) 555-0104 / ACH / 1-EMCOR-${ref} / $500`)).toMatchObject({ purpose, amount: 500 });
+    }
+  });
+
   it('reads the other methods, purposes and cents', () => {
     expect(parsePprComment('PPR: A B / (555) 555-0103 / Zelle / a@b.com / 1-X-M / $1,250.50')).toMatchObject({ method: 'zelle', purpose: 'M', amount: 1250.5 });
     expect(pprMethod('Cash App')).toBe('cashapp');
