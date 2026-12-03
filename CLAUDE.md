@@ -5087,6 +5087,21 @@ ClickUp automation entry point does not carry a status history and is unchanged.
 
 ## Verify
 
+**Updates of 2026-12-03** (Elise, no migration; `tests/updates-2026-12-03.test.ts`).
+**Notifications:** an ATL, TL or AM (`JOBS_ONLY_NOTICE_ROLES`) is notified about
+their own jobs only: By entity widens their lists and approvals, not the inbox
+(`seesAllNotices` in `woScope.ts`; After hours still does), and an approval
+reminder nobody on the job can decide goes to the other deciders. **Quotes due**
+go to the dispatcher in the Assignee seat alone (not TL, ATL or OP Admin); the
+inbox also hides the ones sent before, and the Pulse's `quote_owed`, from
+everyone else (`OWES_THE_QUOTE`). **Copy:** every field value has a copy button
+beside its pencil (`CopyValue` / `copyTextOf` in `fieldEdit.tsx`): the cards,
+All fields, and the Work Orders list and Incoming (`CellCopy`), editable or not.
+**Last Update** shows its first 3 lines in the list. **Search** lists a work
+order as Client WO # (else ours), dispatcher · client · status. **Total Cost** is
+required on a quote before Submit, Approve or Send from draft / pending
+correction (409 `QUOTE_COST_REQUIRED`, `assertTotalCost`); TBD does not count.
+
 ```
 npm run typecheck                     # from app/: tsc over shared, db, api, worker and web (tsc -b); 0 errors
 npm test                              # vitest over tests/**/*.test.ts, hermetic (tests/setup.ts), opens no database

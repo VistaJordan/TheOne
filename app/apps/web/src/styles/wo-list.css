@@ -989,8 +989,16 @@
   white-space: nowrap;
   vertical-align: bottom;
 }
-/* 2026-12-02 · Last Update keeps its line breaks in the list. */
-.cell-text.is-lines { white-space: pre-line; overflow-wrap: anywhere; min-width: 200px; }
+/* 2026-12-02 · Last Update keeps its line breaks in the list; its first 3 lines
+   (Elise, 2026-12-03), the rest on hover and on the work order. */
+.cell-text.is-lines {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  min-width: 200px;
+}
 
 /* ── Group headers ──────────────────────────────────────────────────────── */
 .ct tr.ct-group td {
@@ -1453,9 +1461,11 @@
   max-width: 100%;
   min-width: 0;
 }
+.cedit-acts { display: inline-flex; flex: none; }
 .cedit .cedit-pencil { flex: none; opacity: 0; }
 .ct tbody tr:hover .cedit .cedit-pencil,
 .cedit.is-open .cedit-pencil,
+.cedit .cedit-pencil.is-copied,
 .cedit .cedit-pencil:focus-visible { opacity: 1; }
 @media (hover: none) { .cedit .cedit-pencil { opacity: 0.6; } }
 .cedit-link {

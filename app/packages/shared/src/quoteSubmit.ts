@@ -115,3 +115,8 @@ export function quoteEditableBy(status: QuoteEditStatus, canEdit: boolean, canAp
 export const QUOTE_SUBMITTED_LOCKED_CODE = 'QUOTE_SUBMITTED_LOCKED';
 export const QUOTE_SUBMITTED_LOCKED_TEXT =
   'This quote was submitted, so it is locked. A manager can correct it while it waits for correction, or reject it back to draft with a note.';
+
+/** Elise, 2026-12-03 · the Money card's Total Cost is required before a quote is
+    submitted or sent to the client. TBD does not count as a cost. */
+export const QUOTE_COST_REQUIRED_CODE = 'QUOTE_COST_REQUIRED';
+export const QUOTE_COST_REQUIRED_TEXT = 'Fill in the Total Cost on the quote before submitting it';

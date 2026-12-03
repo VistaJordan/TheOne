@@ -80,6 +80,8 @@ import {
   blankOption,
   clearLocalDraft,
   draftTotalCost,
+  totalCostMissing,
+  TOTAL_COST_FIELD_ID,
   fromQuote,
   carryUnsavedLines,
   readLocalDraft,
@@ -316,7 +318,15 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
     },
     [draft, totalCost, otMult, taxApplies],
   );
-  const problems = useMemo(() => (draft ? quoteProblems(draft) : []), [draft]);
+  // 2026-12-03 (Elise) · the Total Cost is required too, while it can be typed.
+  const costMissing = !!draft && editable && totalCostMissing(draft);
+  const problems = useMemo(
+    () => [
+      ...(draft ? quoteProblems(draft) : []),
+      ...(costMissing ? [{ fieldId: TOTAL_COST_FIELD_ID, message: 'Total Cost is required' }] : []),
+    ],
+    [draft, costMissing],
+  );
   // Above the NTE (the dearest option, from the live figures, as the API
   // compares) the quote is sent with a warning since 2026-11-14.
   const nteTotal = totals
@@ -1698,6 +1708,7 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
             editable={editable}
             comp={wo?.billing_entity ?? null}
             isCostTbd={draft.is_cost_tbd}
+            costMissing={showErrors && costMissing}
             onCostTbdChange={(is_cost_tbd) => update({ ...draft, is_cost_tbd })}
             costText={draft.total_cost ?? ''}
             onCostTextChange={(total_cost) => update({ ...draft, total_cost })}

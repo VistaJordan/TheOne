@@ -31,6 +31,8 @@ import {
   QUOTE_MOVE_WHILE_ON_SITE_REASON,
   quoteSubmitTarget,
   QUOTE_CORRECTION_PENDING_CODE,
+  QUOTE_COST_REQUIRED_CODE,
+  QUOTE_COST_REQUIRED_TEXT,
   QUOTE_CORRECTION_PENDING_TEXT,
   QUOTE_SUBMIT_ACTION,
   QUOTE_SUBMITTED_LOCKED_CODE,
@@ -1472,6 +1474,8 @@ export interface QuoteListItem {
   id: string;
   task_id: string;
   wo_number: string;
+  /** The client's own WO number, the one the lists show. */
+  wo_ext_name: string | null;
   /** 0048 · the document number. */
   number: string | null;
   title: string | null;
@@ -1562,6 +1566,7 @@ export async function listQuotes(
       id: r.id,
       task_id: r.task_id,
       wo_number: r.wo_number,
+      wo_ext_name: r.ext_name,
       number: r.number,
       title: r.title,
       client: r.client,
@@ -2308,6 +2313,20 @@ async function withStatusMove(taskId: string, quote: Quote, event: QuoteEvent, a
   return { ...fresh, status_move };
 }
 
+/** Elise, 2026-12-03 · a quote leaves the people writing it only with its Total
+    Cost filled in (TBD does not count). Asked while it can still be typed; a
+    quote already past that is never stuck on it. */
+async function assertTotalCost(taskId: string, status: QuoteStatus): Promise<void> {
+  if (status !== 'draft' && status !== 'pending_correction') return;
+  const r = await query<{ missing: boolean }>(
+    `SELECT (total_cost IS NULL OR is_cost_tbd) AS missing FROM quote WHERE task_id = $1 LIMIT 1`,
+    [taskId],
+  );
+  if (r.rows[0]?.missing) {
+    throw new ApiError('CONFLICT', QUOTE_COST_REQUIRED_TEXT, { code: QUOTE_COST_REQUIRED_CODE });
+  }
+}
+
 /**
  * Submit (quotes:edit). Where it goes is `quoteSubmitTarget` (0092): a
  * dispatcher's draft → pending_correction ("Submit for correction"); a
@@ -2328,6 +2347,7 @@ export async function submitQuote(taskId: string, actor: ActingPrincipal): Promi
   if (!target) {
     throw forbidden(QUOTE_CORRECTION_PENDING_TEXT, { code: QUOTE_CORRECTION_PENDING_CODE, status: cur.status });
   }
+  await assertTotalCost(taskId, cur.status);
   const quote = await transition(taskId, [cur.status], target, QUOTE_SUBMIT_ACTION[target], actor, undefined,
     'submitted_by = $3, submitted_at = now()', [actor.id]);
   // 2026-11-16 (Elise): Submit for correction moves the work order to Quote
@@ -2353,6 +2373,8 @@ export async function approveQuote(taskId: string, actor: ActingPrincipal): Prom
   // to the client above the NTE and the client's yes sets the new NTE, which
   // then settles the override on its own (reconcileApprovalTasks).
   await assertWithinSendLimit(taskId, actor);
+  const cur = await currentStatus(taskId);
+  if (cur) await assertTotalCost(taskId, cur.status);
   return transition(
     taskId,
     QUOTE_APPROVABLE_FROM,

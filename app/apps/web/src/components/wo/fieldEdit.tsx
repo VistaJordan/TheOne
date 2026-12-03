@@ -16,6 +16,7 @@ import {
 } from '../../api/client';
 import { useAuth } from '../../auth/AuthProvider';
 import { DASH, FIELD, bool, fieldValueToString, money, num, shortDate, shortDateTime } from '../../lib/fields';
+import { CopyButton } from '../CopyButton';
 import { Icon } from '../Icon';
 import { MessageLines } from '../MessageLines';
 import { AvailabilityPanel } from './AssigneeAvailability';
@@ -112,6 +113,25 @@ export function draftOf(f: WoFieldDescriptor, raw: unknown): string {
   return String(raw);
 }
 
+/** Elise, 2026-12-03 · what copying a value puts on the clipboard: the text as
+    read, dates in full. '' = nothing to copy (empty, or a checkbox). */
+export function copyTextOf(f: WoFieldDescriptor | undefined, raw: unknown): string {
+  if (raw === null || raw === undefined || typeof raw === 'boolean' || f?.type === 'boolean') return '';
+  if (String(raw).trim() === '') return '';
+  if (f?.type === 'money') {
+    const n = num(raw);
+    if (n !== null) return money(n);
+  }
+  if (f?.type === 'date' || f?.type === 'datetime') return draftOf(f, raw).replace(/T00:00$/, '').replace('T', ' ');
+  return fieldValueToString(raw);
+}
+
+/** The copy button beside a field's value, wherever the pencil sits. */
+export function CopyValue({ text, label, className = '' }: { text: string; label: string; className?: string }) {
+  if (text === '') return null;
+  return <CopyButton value={text} label={`Copy ${label}`} size={12} className={`afp-act ${className}`.trim()} />;
+}
+
 /** The field catalogue as a by-key map — every tab shares the one query. */
 export function useWoCatalogue(): Map<string, WoFieldDescriptor> {
   const catalogue = useQuery({
@@ -174,6 +194,8 @@ interface InlineFieldProps {
   /** Accessible name for the pencil ("Edit <label>"); defaults to the field label. */
   label?: string;
   className?: string;
+  /** The text to copy when the value shown is not the stored one. */
+  copyText?: string;
 }
 
 /**
@@ -183,7 +205,7 @@ interface InlineFieldProps {
  * principal lacks edit_wo_fields, when the field is not in the catalogue, or
  * when it is computed (formula/attachment). Booleans render as a live checkbox.
  */
-export function InlineField({ wo, fieldKey, children, label, className }: InlineFieldProps) {
+export function InlineField({ wo, fieldKey, children, label, className, copyText }: InlineFieldProps) {
   const canEdit = useCanEditField(fieldKey);
   const byKey = useWoCatalogue();
   const [editing, setEditing] = useState(false);
@@ -193,6 +215,7 @@ export function InlineField({ wo, fieldKey, children, label, className }: Inline
   const f = byKey.get(fieldKey);
   const jsonKey = fieldKey.startsWith('fields.') ? fieldKey.slice('fields.'.length) : fieldKey;
   const raw = (wo.fields ?? {})[jsonKey];
+  const copy = copyText ?? copyTextOf(f, raw);
 
   // The visit log's mirrored keys (0021) and the computed Quote Due Date
   // (0024) are shown wherever they sit, never typed — the API refuses them.
@@ -201,7 +224,14 @@ export function InlineField({ wo, fieldKey, children, label, className }: Inline
     // 2026-11-16: an NTE that follows Ecotrak is the sync's alone.
     (wo.nte_synced === true && fieldKey === `fields.${FIELD.nte}`);
   if (!canEdit || readOnly) {
-    return <span className={className}>{children ?? (f ? displayValue(f, raw) : DASH)}</span>;
+    const shown = children ?? (f ? displayValue(f, raw) : DASH);
+    if (copy === '') return <span className={className}>{shown}</span>;
+    return (
+      <span className={['ife', className].filter(Boolean).join(' ')}>
+        {shown}
+        <CopyValue text={copy} label={label ?? f?.label ?? jsonKey} className="ife-pencil" />
+      </span>
+    );
   }
 
   if (f.type === 'boolean') {
@@ -251,6 +281,7 @@ export function InlineField({ wo, fieldKey, children, label, className }: Inline
       >
         <Icon name="pencil" size={12} />
       </button>
+      <CopyValue text={copy} label={label ?? f.label} className="ife-pencil" />
     </span>
   );
 }

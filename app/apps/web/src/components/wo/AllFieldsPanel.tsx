@@ -64,7 +64,7 @@ import { Icon } from '../Icon';
 
 import { CicoCard } from './CicoCard';
 import { SignoffPanel } from './SignoffPanel';
-import { FieldEditor, displayValue as display, draftOf, woCompForPicker } from './fieldEdit';
+import { CopyValue, FieldEditor, copyTextOf, displayValue as display, draftOf, woCompForPicker } from './fieldEdit';
 import { FieldHistory } from './FieldHistory';
 
 const ORDER_PREF_KEY = 'wo.fields.order';
@@ -390,6 +390,7 @@ export function AllFieldsPanel({ wo, detailKey }: AllFieldsPanelProps) {
                     <Icon name="pencil" size={12} />
                   </button>
                 )}
+                <CopyValue text={copyTextOf(f, raw)} label={f.label} />
                 {canHistory && (
                   <button
                     type="button"
@@ -474,6 +475,7 @@ export function AllFieldsPanel({ wo, detailKey }: AllFieldsPanelProps) {
           />
         </label>
         {compField && renderBarSelect(compField, 'Comp')}
+        {compField && <CopyValue text={copyTextOf(compField, valueOf(compField))} label="Comp" className="is-shown" />}
         <div className="seg afp-order" role="group" aria-label="Field order">
           <OrderButton mode="default" current={pref.mode} onSelect={setMode}>Default</OrderButton>
           <OrderButton mode="alpha" current={pref.mode} onSelect={setMode}>A–Z</OrderButton>

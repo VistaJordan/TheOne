@@ -494,6 +494,8 @@ export interface QuoteListItem {
   id: string;
   task_id: string;
   wo_number: string;
+  /** The client's own WO number, the one the lists show. */
+  wo_ext_name?: string | null;
   /** 0048 · the document number (Q-SFM-2026-0001). */
   number: string | null;
   title: string | null;

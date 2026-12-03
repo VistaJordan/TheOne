@@ -884,7 +884,7 @@ export async function actOnRequest(id: string, action: PrAction, note: string | 
       await set('approved', 'Only a draft can be submitted', ', submitted_at = now(), requested_by = COALESCE(requested_by, $4), decided_by = NULL, decided_at = now(), decision_note = $5', [actor.id, `Under $${APPROVAL_NOT_NEEDED_UNDER} — approved as submitted`]);
     } else {
       await set('submitted', 'Only a draft can be submitted', ', submitted_at = now(), requested_by = COALESCE(requested_by, $4), decided_by = NULL, decided_at = NULL, decision_note = NULL', [actor.id]);
-      await notify(await holders(PURCHASING_PERM.requests, 'approve'), { kind: 'purchasing', title: `${cur.pr_number} needs approval`, body: `${cur.title} — about $${cur.estimate.toFixed(2)}${cur.task ? ` · ${cur.task.wo_number}` : ''}.`, link, actorId: actor.id });
+      await notify(await holders(PURCHASING_PERM.requests, 'approve'), { kind: 'purchasing', title: `${cur.pr_number} needs approval`, body: `${cur.title} — about $${cur.estimate.toFixed(2)}${cur.task ? ` · ${cur.task.wo_number}` : ''}.`, link, taskId: cur.task?.id ?? null, actorId: actor.id });
     }
     await logWo(cur.task?.id ?? null, actor, 'Purchase request', autoApproved ? `${cur.pr_number} submitted and approved (under ${APPROVAL_NOT_NEEDED_UNDER})` : `${cur.pr_number} submitted for approval`);
   } else if (action === 'approve' || action === 'reject') {

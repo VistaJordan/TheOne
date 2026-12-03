@@ -7,6 +7,8 @@
 // the day bands the list is drawn in. The API sends the raw `kind`; the page
 // and the API's filters agree on what a type is through these tables.
 
+import { DISPATCHER_ROLE_CODES } from './access';
+
 /** A Pulse ping's kind on the inbox: `pulse.<rule_key>`. */
 export const PULSE_NOTICE_PREFIX = 'pulse.';
 
@@ -225,7 +227,12 @@ export const ASSIGNED_SEAT_KEYS = ['Assignee', 'Support Trainee', 'TL', 'ATL', '
 
 /** Kinds shown whoever holds the work order: someone asked for this person by
     name (a mention), or it answers their own request. */
-export const NOTICE_KINDS_ALWAYS_SHOWN: readonly string[] = ['wo_mention', 'request_decided', 'payment_rejected', 'approval_reminder', 'quote_due'];
+export const NOTICE_KINDS_ALWAYS_SHOWN: readonly string[] = ['wo_mention', 'request_decided', 'payment_rejected', 'approval_reminder'];
+
+/** Elise, 2026-12-03 · these roles are notified about their own jobs only (an
+    assigned seat), whatever their work-order scope: By entity widens their
+    lists and approvals, not their notifications. After hours still does. */
+export const JOBS_ONLY_NOTICE_ROLES: readonly string[] = ['atl', 'tl', 'am'];
 
 /** True when `name` sits in one of the assigned seats of this bag (each seat
     is a comma-joined list of display names). The pure twin of the SQL in
@@ -256,11 +263,13 @@ export const QUOTE_DUE_NOTICE_KIND = 'quote_due';
 export const QUOTE_DUE_STATUS_NAME = 'Waiting for Quote';
 export const QUOTE_DUE_AFTER_HOURS = 48;
 
-/** Who is reminded (Elise, 2026-11-16): the OM in the Assignee seat and the
-    work order's TL and ATL, plus every OP Admin (`oa`), who is on no seat —
-    which is why `quote_due` is in NOTICE_KINDS_ALWAYS_SHOWN. */
-export const QUOTE_DUE_SEAT_KEYS = ['Assignee', 'TL', 'ATL'] as const;
-export const QUOTE_DUE_ROLE_CODES = ['oa'] as const;
+/** Who is reminded (Elise, 2026-12-03): only the dispatcher who owes the
+    quote — a dispatcher role, in the work order's Assignee seat. Not the TL,
+    the ATL or OP Admin, and not while After hours is on. */
+export const QUOTE_DUE_SEAT_KEYS = ['Assignee'] as const;
+export const QUOTE_DUE_ROLE_CODES = DISPATCHER_ROLE_CODES;
+/** The same reminder's two kinds: ours, and the Pulse's "Quote owed". */
+export const QUOTE_DUE_INBOX_KINDS: readonly string[] = [QUOTE_DUE_NOTICE_KIND, `${PULSE_NOTICE_PREFIX}quote_owed`];
 
 export type QuoteDueState = 'not_yet' | 'due_today' | 'overdue';
 

@@ -8,6 +8,7 @@
 import type { QuoteRates } from '@theone/shared';
 import type { QuoteTotals } from '../../lib/quoteTotals';
 import { NTE_WARN_PCT, OT_MULTIPLIER, parseTax, usd, usd0 } from '../../lib/quoteTotals';
+import { TOTAL_COST_FIELD_ID } from '../../lib/quoteDraft';
 import { Icon } from '../Icon';
 import { QuoteTerms } from './QuoteTerms';
 
@@ -20,6 +21,8 @@ interface MoneyRailProps {
   onCostTbdChange: (v: boolean) => void;
   /** Our cost as typed (Elise, 2026-12-01): a figure, or TBD. */
   costText?: string;
+  /** 2026-12-03 · a Submit was tried with no cost: the box turns red. */
+  costMissing?: boolean;
   onCostTextChange?: (v: string) => void;
   /** 0046 · the rates the quote is priced with, and the contract they came from. */
   rates?: QuoteRates | null;
@@ -36,6 +39,7 @@ export function MoneyRail({
   isCostTbd,
   onCostTbdChange,
   costText = '',
+  costMissing = false,
   onCostTextChange,
   rates,
   taxApplies = true,
@@ -162,23 +166,25 @@ export function MoneyRail({
         <div className="kvblock">
           <div className="kvrow">
             <dt>
-              Total Cost
+              Total Cost{editable && <span className="req" aria-hidden="true"> *</span>}
               {editable && (
                 <label className="ck" style={{ marginLeft: 8 }}>
-                  <input type="checkbox" checked={isCostTbd} onChange={(e) => onCostTbdChange(e.target.checked)} />
+                  <input id={isCostTbd ? TOTAL_COST_FIELD_ID : undefined} type="checkbox" checked={isCostTbd} onChange={(e) => onCostTbdChange(e.target.checked)} />
                   <span>TBD</span>
                 </label>
               )}
             </dt>
             <dd className={totals.totalCost == null ? 'is-none' : undefined}>
               {isCostTbd ? (
-                'TBD'
+                costMissing ? <span style={{ color: 'var(--danger)' }}>TBD — a cost is required to submit</span> : 'TBD'
               ) : editable && onCostTextChange ? (
                 <input
-                  className="fld fld-sm num"
+                  id={TOTAL_COST_FIELD_ID}
+                  className={`fld fld-sm num${costBad || costMissing ? ' is-err' : ''}`}
                   aria-label="Total Cost"
-                  aria-invalid={costBad || undefined}
-                  title={costBad ? 'Type an amount, e.g. 1250.00' : undefined}
+                  aria-required="true"
+                  aria-invalid={costBad || costMissing || undefined}
+                  title={costBad ? 'Type an amount, e.g. 1250.00' : costMissing ? 'Total Cost is required' : undefined}
                   inputMode="decimal"
                   placeholder="$0.00"
                   style={{ width: 110, textAlign: 'right' }}

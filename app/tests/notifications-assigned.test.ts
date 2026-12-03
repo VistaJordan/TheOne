@@ -49,7 +49,7 @@ describe('who is on the job', () => {
   });
 
   it('a mention and the answer to your own request always show', () => {
-    expect([...NOTICE_KINDS_ALWAYS_SHOWN].sort()).toEqual(['approval_reminder', 'payment_rejected', 'quote_due', 'request_decided', 'wo_mention']);
+    expect([...NOTICE_KINDS_ALWAYS_SHOWN].sort()).toEqual(['approval_reminder', 'payment_rejected', 'request_decided', 'wo_mention']);
   });
 });
 
@@ -84,14 +84,14 @@ describe('the inbox and the badge', () => {
   });
   it('the badge counts what the page shows by default (wide while on call, 2026-11-17)', () => {
     expect(svc).toContain('[principalId, withPulse, allWorkOrders, name],');
-    expect(read('apps/api/src/routes/notices.ts')).toContain('seesWholeScope(me)');
+    expect(read('apps/api/src/routes/notices.ts')).toContain('seesAllNotices(me)');
   });
 });
 
 describe('After hours', () => {
   it('the wide view is decided on the server, from the on-call shift and the logged presses', () => {
     const notices = read('apps/api/src/routes/notices.ts');
-    expect(notices).toContain('const all = seesWholeScope(me);');
+    expect(notices).toContain('const all = seesAllNotices(me);');
     const approvals = read('apps/api/src/routes/approvals.ts');
     expect(approvals).toContain('listApprovalTasks(actor, 500, { allWorkOrders: actor.afterHoursWide === true })');
     const svc = read('apps/api/src/services/afterHours.ts');
@@ -147,17 +147,19 @@ describe('quotes due', () => {
     expect(quoteDueNoticeTitle('WO-9', 'overdue', '2026-11-18')).toBe('Quote overdue on WO-9 (was due Nov 18)');
   });
 
-  it('one reminder per work order per day, to its OM, TL, ATL and every OP Admin, while no quote is on its way', () => {
-    expect([...QUOTE_DUE_SEAT_KEYS]).toEqual(['Assignee', 'TL', 'ATL']);
-    expect([...QUOTE_DUE_ROLE_CODES]).toEqual(['oa']);
-    expect(NOTICE_KINDS_ALWAYS_SHOWN).toContain('quote_due');
+  it('one reminder per work order per day, to the dispatcher in its Assignee seat alone, while no quote is on its way', () => {
+    expect([...QUOTE_DUE_SEAT_KEYS]).toEqual(['Assignee']);
+    expect([...QUOTE_DUE_ROLE_CODES]).toEqual(['om_probation', 'om', 'senior_om']);
+    expect(NOTICE_KINDS_ALWAYS_SHOWN).not.toContain('quote_due');
     const svc = read('apps/api/src/services/notices.ts');
     expect(svc).toContain('dedupeKey: `quote_due:${r.task_id}:${r.entered_at.getTime()}:${today}`');
     // 2026-11-19: the list is shared with Late Quote (QUOTE_ON_ITS_WAY_STATUSES).
     expect(svc).toContain('q.status = ANY($3::text[])');
     expect(svc).toContain('[...QUOTE_ON_ITS_WAY_STATUSES]');
-    expect(svc).toContain("unnest(ARRAY[${QUOTE_DUE_SEAT_SQL}]) AS seat(k)");
-    expect(svc).toContain('OR p.role = ANY($2::text[])');
+    expect(svc).toContain("${assignedToSql('p.display_name', 't', QUOTE_DUE_SEAT_KEYS)}");
+    expect(svc).toContain('AND p.role = ANY($2::text[])');
+    // Reminders sent before 2026-12-03 leave the other inboxes as well.
+    expect(svc).toContain("AND ${OWES_THE_QUOTE('n.kind')}");
     expect(read('apps/api/src/routes/webhooks.ts')).toContain('await raiseQuoteDueNotifications(true)');
   });
 });

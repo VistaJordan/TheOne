@@ -529,6 +529,14 @@ export function draftTotalCost(draft: DraftQuote): number | null | undefined {
   return Number.isNaN(n) ? undefined : n;
 }
 
+/** The Total Cost box (its TBD tick while that is on), for the error chip. */
+export const TOTAL_COST_FIELD_ID = 'quote-total-cost';
+
+/** Elise, 2026-12-03 · no Submit or Send without a Total Cost; TBD is not one. */
+export function totalCostMissing(draft: DraftQuote): boolean {
+  return draft.is_cost_tbd || typeof draftTotalCost(draft) !== 'number';
+}
+
 function costInput(draft: DraftQuote): { total_cost?: number | null } {
   if (draft.is_cost_tbd) return {};
   const n = draftTotalCost(draft);

@@ -21,6 +21,7 @@ import {
   approvalSectionOf,
   approvalSectionPermKey,
   isAssignedTo,
+  JOBS_ONLY_NOTICE_ROLES,
   mayRemindApprovals,
   nextReminderAt,
   nteRequestsLink,
@@ -206,8 +207,10 @@ async function reminderRecipients(r: Raw, bag: Record<string, unknown>): Promise
   }
   const onJob = people.filter((p) => isAssignedTo(bag, p.name));
   if (onJob.length > 0) return onJob.map((p) => p.id);
-  const managers = people.filter((p) => !p.is_super_admin);
-  return (managers.length > 0 ? managers : people).map((p) => p.id);
+  // Nobody on the job can decide it. An ATL, TL or AM hears about their own
+  // jobs only (Elise, 2026-12-03), so it goes to the other deciders.
+  const managers = people.filter((p) => !p.is_super_admin && !JOBS_ONLY_NOTICE_ROLES.includes(p.role ?? ''));
+  return (managers.length > 0 ? managers : people.filter((p) => p.is_super_admin)).map((p) => p.id);
 }
 
 export async function sendApprovalReminder(

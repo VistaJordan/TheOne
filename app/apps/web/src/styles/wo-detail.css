@@ -2373,6 +2373,8 @@ a.chip-folder:hover { border-color: var(--accent); color: var(--accent-text); }
 .afp-act.is-on,
 .afp-editor .afp-act { opacity: 1; }
 
+.afp-act.is-shown, .afp-act.is-copied { opacity: 1; }
+.afp-act.is-copied { color: var(--accent-text); }
 .afp-act:hover { color: var(--ink); background: var(--chip); }
 .afp-act.is-on { color: var(--accent-text); }
 .afp-act.is-save { color: var(--accent-text); }

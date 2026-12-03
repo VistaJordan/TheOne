@@ -59,7 +59,7 @@ export function MoneyCard({ wo }: MoneyCardProps) {
 
       <div className="nte-row">
         <span className="nte-k">Client NTE</span>
-        <InlineField wo={wo} fieldKey={`fields.${FIELD.nte}`} label="Client NTE" className="nte-v">
+        <InlineField wo={wo} fieldKey={`fields.${FIELD.nte}`} label="Client NTE" className="nte-v" copyText={m.nte == null ? '' : money(m.nte)}>
           {money(m.nte)}
         </InlineField>
       </div>
@@ -203,7 +203,7 @@ function MoneyRow({
           .join(' ') || undefined}
         title={overNte ? 'Cost is above the client NTE' : title}
       >
-        <InlineField wo={wo} fieldKey={fieldKey} label={label}>
+        <InlineField wo={wo} fieldKey={fieldKey} label={label} copyText={value == null ? '' : money(value)}>
           {value == null ? DASH : money(value)}
         </InlineField>
       </dd>

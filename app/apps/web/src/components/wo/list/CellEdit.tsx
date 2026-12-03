@@ -12,7 +12,7 @@ import { Icon } from '../../Icon';
 import { MessageLines } from '../../MessageLines';
 import { FIELD, bool } from '../../../lib/fields';
 import type { WoFieldDescriptor } from '@theone/shared';
-import { FieldEditor, draftOf, fieldNeverTyped, useCanEditField, useWoFieldSave, type FieldEditContext } from '../fieldEdit';
+import { CopyValue, FieldEditor, copyTextOf, draftOf, fieldNeverTyped, useCanEditField, useWoFieldSave, type FieldEditContext } from '../fieldEdit';
 
 /** The promoted list columns that are a field's mirror: editing the column
     edits the field (the API keeps the column in step). `date_received` is left
@@ -62,6 +62,18 @@ const quiet = {
   onMouseDown: (e: React.MouseEvent) => e.stopPropagation(),
 };
 
+/** Elise, 2026-12-03 · the value copied straight from the list, beside the
+    pencil when the field can be edited and on its own when it cannot. */
+export function CellCopy({ text, label, children }: { text: string; label: string; children: ReactNode }) {
+  if (text === '') return <>{children}</>;
+  return (
+    <span className="cedit">
+      {children}
+      <span {...quiet}><CopyValue text={text} label={label} className="cedit-pencil" /></span>
+    </span>
+  );
+}
+
 export function CellEdit({ woId, fieldKey, field: f, raw, context, children, trigger, className }: CellEditProps) {
   const canEdit = useCanEditField(fieldKey);
   const btnRef = useRef<HTMLButtonElement>(null);
@@ -69,7 +81,8 @@ export function CellEdit({ woId, fieldKey, field: f, raw, context, children, tri
 
   if (!canEdit || !f || fieldNeverTyped(f, fieldKey)) {
     // A "fill this" link with nothing to open is plain text.
-    return <>{children ?? trigger}</>;
+    if (children === undefined) return <>{trigger}</>;
+    return <CellCopy text={copyTextOf(f, raw)} label={f?.label ?? 'value'}>{children}</CellCopy>;
   }
 
   const toggle = () => {
@@ -85,7 +98,7 @@ export function CellEdit({ woId, fieldKey, field: f, raw, context, children, tri
   return (
     <span className={['cedit', at ? 'is-open' : '', className].filter(Boolean).join(' ')}>
       {children}
-      <span {...quiet}>
+      <span className="cedit-acts" {...quiet}>
         <button
           type="button"
           ref={btnRef}
@@ -97,6 +110,7 @@ export function CellEdit({ woId, fieldKey, field: f, raw, context, children, tri
         >
           {trigger ?? <Icon name="pencil" size={12} />}
         </button>
+        {!trigger && <CopyValue text={copyTextOf(f, raw)} label={f.label} className="cedit-pencil" />}
       </span>
       {at &&
         createPortal(

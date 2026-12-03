@@ -77,7 +77,7 @@ describe('videos', () => {
 
 describe('Last Update', () => {
   it('keeps its line breaks in the list, the tracker and the email', () => {
-    expect(src('apps/web/src/styles/wo-list.css')).toContain('.cell-text.is-lines { white-space: pre-line;');
+    expect(src('apps/web/src/styles/wo-list.css')).toMatch(/\.cell-text\.is-lines \{[^}]*white-space: pre-line;/);
     expect(src('apps/web/src/styles/client-updates.css')).toContain('white-space: pre-line;');
     expect(src('apps/api/src/lib/clientUpdateEmail.ts')).toMatch(/escapeHtml\(c\)\.replace\(.{1,12}'<br>'\)/);
   });

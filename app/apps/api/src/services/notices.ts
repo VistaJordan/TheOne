@@ -10,6 +10,7 @@ import {
   NOTICE_KINDS_ALWAYS_SHOWN,
   PULSE_NOTICE_PREFIX,
   QUOTE_DUE_AFTER_HOURS,
+  QUOTE_DUE_INBOX_KINDS,
   QUOTE_DUE_NOTICE_KIND,
   QUOTE_DUE_ROLE_CODES,
   QUOTE_DUE_SEAT_KEYS,
@@ -160,14 +161,13 @@ export async function raiseExpiryNotifications(force = false): Promise<void> {
 // A work order in Waiting for Quote owes its quote QUOTE_DUE_AFTER_HOURS
 // working hours after it got there (weekends and holidays skipped, as the
 // quote clock does). From that Chicago day on, while it still sits there with
-// no quote on its way (a draft or a declined one still owes it), the OM in its Assignee seat, its TL and ATL and every OP Admin get one reminder a day:
+// no quote on its way (a draft or a declined one still owes it), the dispatcher
+// in its Assignee seat (nobody else, Elise 2026-12-03) gets one reminder a day:
 // "due today" on the day, "overdue" after. The dedupe key (work order, the
 // time it entered the status, the day) makes every later sweep that day a
 // no-op, and a work order sent back to Waiting for Quote starts a new clock.
 // Raised on the inbox's own reads (at most every few minutes per process) and
 // by the hourly cron, so nobody has to open the page for it to be written.
-
-const QUOTE_DUE_SEAT_SQL = QUOTE_DUE_SEAT_KEYS.map((k) => `'${k.replace(/'/g, "''")}'`).join(', ');
 
 let lastQuoteSweep = 0;
 const QUOTE_SWEEP_EVERY_MS = 5 * 60 * 1000;
@@ -190,14 +190,8 @@ export async function raiseQuoteDueNotifications(force = false, now = new Date()
               ARRAY(
                 SELECT p.id::text FROM principal p
                  WHERE p.kind = 'human' AND p.status <> 'disabled' AND btrim(p.display_name) <> ''
-                   AND (
-                     -- The OM in the Assignee seat, and the work order's TL and ATL.
-                     lower(btrim(p.display_name)) IN (
-                       SELECT lower(btrim(nm))
-                         FROM unnest(ARRAY[${QUOTE_DUE_SEAT_SQL}]) AS seat(k),
-                              unnest(string_to_array(COALESCE(t.fields ->> seat.k, ''), ',')) AS nm)
-                     -- Every OP Admin, whoever is on the job (Elise, 2026-11-16).
-                     OR p.role = ANY($2::text[]))
+                   AND p.role = ANY($2::text[])
+                   AND ${assignedToSql('p.display_name', 't', QUOTE_DUE_SEAT_KEYS)}
               ) AS people
          FROM task t JOIN status s ON s.id = t.status_id
         WHERE t.deleted_at IS NULL AND s.name = $1
@@ -316,6 +310,14 @@ export async function pruneNotifications(principalId: string): Promise<void> {
 const ON_THE_JOB = (alias: string) => `($3::boolean OR ${assignedToSql('$4::text', alias)})`;
 const ALWAYS_SHOWN = NOTICE_KINDS_ALWAYS_SHOWN.map((k) => `'${k}'`).join(', ');
 
+// Elise 2026-12-03 · a quote due shows only to the dispatcher who owes it, so
+// the reminders already sent to TLs, ATLs and OP Admins leave their inboxes
+// too, and one follows the work order when it is reassigned.
+const sqlList = (xs: readonly string[]) => xs.map((x) => `'${x}'`).join(', ');
+const OWES_THE_QUOTE = (kind: string) => `(${kind} NOT IN (${sqlList(QUOTE_DUE_INBOX_KINDS)})
+       OR (EXISTS (SELECT 1 FROM principal me WHERE me.id = $1 AND me.role IN (${sqlList(QUOTE_DUE_ROLE_CODES)}))
+           AND ${assignedToSql('$4::text', 't', QUOTE_DUE_SEAT_KEYS)}))`;
+
 const INBOX_CTE = `WITH inbox AS (
   SELECT 'notice'::text AS source, n.id::text AS id, n.kind, n.title, n.body, n.link,
          n.actor_id, NULL::text AS wo_number, NULL::int AS tier, n.read_at, n.created_at
@@ -323,6 +325,7 @@ const INBOX_CTE = `WITH inbox AS (
     LEFT JOIN task t ON t.id = n.task_id
    WHERE n.principal_id = $1 AND n.created_at >= ${HISTORY_START_SQL}
      AND (n.task_id IS NULL OR t.id IS NULL OR n.kind IN (${ALWAYS_SHOWN}) OR ${ON_THE_JOB('t')})
+     AND ${OWES_THE_QUOTE('n.kind')}
   UNION ALL
   SELECT 'pulse', n.id::text, '${PULSE_NOTICE_PREFIX}' || o.rule_key, n.title, n.body, NULL,
          NULL, n.wo_number, n.tier, n.read_at, n.created_at
@@ -330,6 +333,7 @@ const INBOX_CTE = `WITH inbox AS (
     LEFT JOIN task t ON t.id = o.task_id
    WHERE $2::boolean AND n.principal_id = $1 AND n.created_at >= ${HISTORY_START_SQL}
      AND (t.id IS NULL OR ${ON_THE_JOB('t')})
+     AND ${OWES_THE_QUOTE(`('${PULSE_NOTICE_PREFIX}' || o.rule_key)`)}
 )`;
 
 export interface InboxOptions {
