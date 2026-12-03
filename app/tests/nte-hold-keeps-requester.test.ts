@@ -4,9 +4,7 @@ import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { expect, it } from 'vitest';
 
-const read = (p: string) => readFileSync(join(resolve(__dirname, '..'), p), 'utf8').replace(/
-/g, '
-');
+const read = (p: string) => readFileSync(join(resolve(__dirname, '..'), p), 'utf8');
 
 it('a rule refresh keeps the payment hold, and moves only its figures', () => {
   const src = read('apps/api/src/services/approvals.ts');
