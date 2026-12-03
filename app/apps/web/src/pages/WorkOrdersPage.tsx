@@ -185,6 +185,11 @@ export function WorkOrdersPage() {
   });
   const fields = fieldsQuery.data?.fields ?? [];
   const fieldByKey = useMemo(() => new Map(fields.map((f) => [f.key, f])), [fields]);
+  // A column whose field this person may not see (Cost, for a dispatcher) is not drawn.
+  const shownColumns = useMemo(
+    () => (fieldByKey.size === 0 ? view.columns : view.columns.filter((k) => k === 'clock' || k === 'wo_number' || fieldByKey.has(k))),
+    [view.columns, fieldByKey],
+  );
   const opsByType = fieldsQuery.data?.ops_by_type ?? {
     text: [],
     select: [],
@@ -646,7 +651,7 @@ export function WorkOrdersPage() {
                 </ToolButton>
                 <ColumnsMenu
                   fields={fields}
-                  columns={view.columns}
+                  columns={shownColumns}
                   onChange={(columns) => setView({ ...view, columns })}
                 />
               </div>
@@ -656,7 +661,7 @@ export function WorkOrdersPage() {
 
         <WorkOrdersTable
           items={items}
-          columns={view.columns}
+          columns={shownColumns}
           fields={fields}
           loading={woQuery.isLoading || fieldsQuery.isLoading}
           error={

@@ -48,6 +48,7 @@ import {
   Params,
   compileFilters,
   compileGroupExpr,
+  groupRankSql,
   compileSort,
   resolveField,
   type FilterSet,
@@ -239,7 +240,7 @@ async function groupCounts(
     `SELECT ${expr} AS gkey, COUNT(*)::int AS n
        ${WO_FROM} ${whereSql}
       GROUP BY 1
-      ORDER BY 1 ASC NULLS LAST`,
+      ORDER BY ${[...groupRankSql(f.group_by as string).map((r) => `min(${r})`), '1 ASC NULLS LAST'].join(', ')}`,
     p.values,
   );
   return res.rows.map((r) => ({
@@ -377,7 +378,9 @@ export async function listWorkOrders(
     interleave), the breach toggle, then the requested sort. Shared by the
     list and "select every row that matches" so both read in one order. */
 async function listOrderSql(f: Omit<ListFilters, 'limit' | 'offset'>, p: Params, breachSort: boolean): Promise<string> {
-  const groupOrder = f.group_by ? `${await compileGroupExpr(f.group_by, p)} ASC NULLS LAST, ` : '';
+  const groupOrder = f.group_by
+    ? `${[...groupRankSql(f.group_by), `${await compileGroupExpr(f.group_by, p)} ASC NULLS LAST`].join(', ')}, `
+    : '';
   const breachOrder = breachSort ? `(ob.tier IS NULL) ASC, ob.tier DESC, ob.due_at ASC, ` : '';
   return groupOrder + breachOrder + (await compileSort(f.sort ?? null, p));
 }
@@ -399,7 +402,7 @@ async function marginOrderedIds(
   const rp = new Params();
   for (const v of whereParams) rp.add(v);
   const leaders: string[] = [];
-  if (f.group_by) leaders.push(`${await compileGroupExpr(f.group_by, rp)} ASC NULLS LAST`);
+  if (f.group_by) leaders.push(...groupRankSql(f.group_by), `${await compileGroupExpr(f.group_by, rp)} ASC NULLS LAST`);
   if (breachJoin) leaders.push('(ob.tier IS NULL) ASC', 'ob.tier DESC', 'ob.due_at ASC');
   const rankSql = leaders.length ? `dense_rank() OVER (ORDER BY ${leaders.join(', ')})` : '1';
   const rankRes = await query<{ id: string; rank: number | string }>(

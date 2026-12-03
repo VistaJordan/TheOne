@@ -385,3 +385,24 @@ export const QUOTE_DECLINE_KIND_LABEL: Record<QuoteDeclineKind, string> = {
 export function quoteDeclineEvent(kind: QuoteDeclineKind): QuoteEvent {
   return kind === 'bfi' ? 'client_declined_bfi' : 'client_declined';
 }
+
+// ── The status groups of the Work Orders list ────────────────────────────────
+
+/** The order of the groups when a list is grouped by status (Elise,
+    2026-12-03): what needs a dispatcher first. Statuses not named here follow,
+    in their own order (status.position). Matched by name, case folded. */
+export const STATUS_GROUPING_ORDER = [
+  'Open',
+  'Waiting for Quote',
+  'Return Trip Needed',
+  'Approved',
+  'On Site (Assessment)',
+  'On Site (Job)',
+  'Assessment Sched',
+  'Job Sched',
+  'Waiting for Parts',
+  'Waiting for Approval',
+  'Waiting for Advice',
+  'Quote Ready',
+  'Done / Incurred',
+] as const;

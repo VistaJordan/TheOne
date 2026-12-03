@@ -15,7 +15,7 @@
 // `t.fields->>$n` with the key BOUND AS A PARAMETER, so a field key containing
 // a quote is data, not syntax. Filter values are always parameters.
 
-import { AGE_BANDS } from '@theone/shared';
+import { AGE_BANDS, STATUS_GROUPING_ORDER } from '@theone/shared';
 import { query } from '../db.js';
 import { ApiError } from '../errors.js';
 import { CLIENT_FIELD_KEY, DISPATCHER_ROLE_CODES, ROLE_LIMITED_PERSON_FIELDS, SCREEN_HIDDEN_FIELD_KEYS, defaultClientSafe, seatRoleForField } from '@theone/shared';
@@ -176,13 +176,16 @@ const CORE_BY_KEY = new Map(CORE_FIELDS.map((f) => [f.key, f]));
 /** The columns the table shows before anybody has chosen anything. */
 export const DEFAULT_COLUMNS = [
   'wo_number',
+  'fields.Due Date',
   'client',
-  'trade',
-  'status',
+  'city',
+  'state',
+  'fields.20. Last Update',
   'nte',
-  'home_list',
-  'age_days',
-];
+  'fields.34. Cost',
+  'trade',
+  'fields.35. WO Description',
+]; // DEFAULT_VIEW in apps/web/src/lib/woView.ts says the same: keep in step.
 
 // ── Custom fields ────────────────────────────────────────────────────────────
 // `field_def.type` is the 13-value ClickUp-derived enum; the list only needs to
@@ -836,6 +839,15 @@ export async function compileSort(sort: SortSpec | null, p: Params): Promise<str
 export async function compileGroupExpr(key: string, p: Params): Promise<string> {
   const f = await resolveField(key);
   return `(${exprFor(f, p, true)})::text`;
+}
+
+/** What the groups are ordered by before their own name. Only Status has an
+    order of its own (STATUS_GROUPING_ORDER, then the status's position); every
+    other field's groups read alphabetically. */
+export function groupRankSql(key: string): string[] {
+  if (key !== 'status') return [];
+  const names = STATUS_GROUPING_ORDER.map((n) => `'${n.toLowerCase()}'`).join(', ');
+  return [`COALESCE(array_position(ARRAY[${names}]::text[], lower(btrim(s.name))), 1000)`, 's.position'];
 }
 
 /**
