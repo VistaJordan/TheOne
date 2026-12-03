@@ -5127,6 +5127,12 @@ missing moves there by itself (`autoOpsCompleted`: after those acts and every mi
 covers Done too. Request NTE increase is no longer offered; its Approvals lane shows only while an
 old request is open.
 
+**PDF on the Quote tab** (Elise, 2026-12-03, no migration; `saveBeforePdf` in
+`QuoteBuilderPage.tsx`, `tests/quote-pdf-tab.test.ts`). The client's document
+downloads from the work order's Quote tab too (`QuotePdfButton` in `headTools`),
+for anyone with `quotes` view, whatever the quote's status; unsaved edits are
+saved first (`beforeStart`), and a failed save stops the download.
+
 ## Verify
 
 **Updates of 2026-12-03** (Elise, no migration; `tests/updates-2026-12-03.test.ts`).

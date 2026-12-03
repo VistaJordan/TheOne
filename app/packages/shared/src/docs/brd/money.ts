@@ -41,6 +41,7 @@ export const MONEY_PART: DocPart = {
             { label: 'Client chose this', does: 'Records the client\'s yes on one option (on the option card when several are offered): the option is approved, every section of the round locks, the other options of the round are retired, and the comment "Client approved Option X for $Y" is posted. Optional on-site flag. Needs a note saying how the client approved or a file on the work order (Client’s approval on file) — UAT M6, 400 CLIENT_APPROVAL_EVIDENCE; moves the work order to Approved (UAT M5).' },
             { label: 'Client declined', does: 'Records the client\'s no with their reason (on one option or the whole round); the round locks and keeps the reason on each option; the work order goes back to Waiting for Quote (UAT M5).' },
             { label: 'Add additional quote / Re-quote', does: 'After the client decided, opens the next round as a draft: the approved work becomes incurred for the new round, and new options are built on top.' },
+            { label: 'PDF', does: 'Saves the document the client gets straight to a .pdf file: on the Quote tab of the work order and above the builder, for anyone who can see the quote, whatever its status. What was just typed is saved first.' },
             { label: 'Print / PDF', does: 'The printable document with the default template\'s letterhead and terms.' },
           ],
           rules: [

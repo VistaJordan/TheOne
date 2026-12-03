@@ -78,6 +78,10 @@ describe('only work orders created after the switch went on (2026-12-02)', () =>
     const i = sp.indexOf('// 3. Files:');
     expect(sp.slice(i, sp.indexOf('const failed', i))).not.toMatch(/sharepoint_folder/);
   });
+  it('the hourly run signs its log lines, and a file already uploaded is never uploaded again', () => {
+    expect(sp).not.toMatch(/\[\s*actorId,/);
+    expect(sp).toMatch(/if \(row\.item_id\) \{\s*await query\(`UPDATE sharepoint_file SET status = 'copied'/);
+  });
   it('the link back-fill reads only work orders created since', () => {
     const i = sp.indexOf('const unlinked');
     expect(sp.slice(i, i + 700)).toMatch(/t\.created_at >= COALESCE\(\$2::timestamptz, 'infinity'::timestamptz\)/);

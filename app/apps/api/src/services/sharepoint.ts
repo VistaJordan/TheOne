@@ -446,7 +446,7 @@ async function attemptFolder(
       `INSERT INTO activity_log (actor_principal_id, entity_type, entity_id, action, field, before, after)
        VALUES ($1, $2, $3, 'sharepoint_folder_created', 'sharepoint:folder', NULL, $4::jsonb)`,
       [
-        actorId,
+        actorId ?? (await serviceActorId('SharePoint', 'SP')),
         row.kind === 'work_order' ? 'task' : 'client',
         row.entity_id,
         JSON.stringify({ name: row.entity_name, path: row.path, web_url: item.webUrl, kind: row.kind }),
@@ -657,6 +657,7 @@ interface FileRow {
   status: SharePointFileStatus;
   error: string | null;
   attempts: number;
+  item_id: string | null;
 }
 
 interface AttachmentBytes {
@@ -714,11 +715,18 @@ export async function fileAttachment(attachmentId: string, actorId: string | nul
          ON CONFLICT (attachment_id) DO UPDATE
            SET file_name = EXCLUDED.file_name,
                status = CASE WHEN sharepoint_file.status = 'copied' THEN 'copied' ELSE 'pending' END
-         RETURNING attachment_id::text AS attachment_id, task_id::text AS task_id, file_name, status, error, attempts`,
+         RETURNING attachment_id::text AS attachment_id, task_id::text AS task_id, file_name, status, error, attempts, item_id`,
         [a.id, a.task_id, a.file_name],
       )
     ).rows[0];
     if (row.status === 'copied') return;
+    // 2026-12-03 · it has a SharePoint id, so it is already there (a run with no
+    // person behind it used to fail on the log line AFTER the upload, and every
+    // retry added a duplicate).
+    if (row.item_id) {
+      await query(`UPDATE sharepoint_file SET status = 'copied', error = NULL WHERE attachment_id = $1::uuid`, [a.id]);
+      return;
+    }
     await attemptFile(s, row, a, actorId);
   } catch (e) {
     console.error('[sharepoint] fileAttachment failed', attachmentId, e);
@@ -764,7 +772,7 @@ async function attemptFile(s: SharePointSettings, row: FileRow, a: AttachmentByt
     await query(
       `INSERT INTO activity_log (actor_principal_id, entity_type, entity_id, action, field, before, after)
        VALUES ($1, 'task', $2, 'sharepoint_file_copied', $3, NULL, $4::jsonb)`,
-      [actorId, a.task_id, `attachment:${a.id}`, JSON.stringify({ file_name: item.name, path: `${folder.path}/${item.name}`, web_url: item.webUrl })],
+      [actorId ?? (await serviceActorId('SharePoint', 'SP')), a.task_id, `attachment:${a.id}`, JSON.stringify({ file_name: item.name, path: `${folder.path}/${item.name}`, web_url: item.webUrl })],
     );
   } catch (e) {
     await mark('failed', errText(e));

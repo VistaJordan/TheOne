@@ -113,6 +113,7 @@ export function QuotePdfButton({
   primary = false,
   small = false,
   fileSuffix,
+  beforeStart,
 }: {
   quote: Quote;
   wo: WoDetail | undefined;
@@ -122,7 +123,11 @@ export function QuotePdfButton({
   small?: boolean;
   /** Added to the file name (a history version's date). */
   fileSuffix?: string;
+  /** Runs before the document is drawn (the builder saves what was just
+      typed); a thrown error stops the download and is shown. */
+  beforeStart?: () => Promise<void>;
 }) {
+  const [preparing, setPreparing] = useState(false);
   const [busy, setBusy] = useState(autoStart);
   const [error, setError] = useState<string | null>(null);
   const holder = useRef<HTMLDivElement>(null);
@@ -149,17 +154,32 @@ export function QuotePdfButton({
       cancelAnimationFrame(raf);
     };
   }, [busy, quote.number, quote.wo_number, fileSuffix]);
+  const start = async () => {
+    setError(null);
+    if (beforeStart) {
+      setPreparing(true);
+      try {
+        await beforeStart();
+      } catch (e) {
+        setError(e instanceof Error ? e.message : 'The PDF could not be made');
+        return;
+      } finally {
+        setPreparing(false);
+      }
+    }
+    setBusy(true);
+  };
   return (
     <>
       <button
         type="button"
         className={`btn${primary ? ' btn-primary' : ''}${small ? ' btn-sm' : ''}`}
-        onClick={() => setBusy(true)}
-        disabled={busy}
+        onClick={() => void start()}
+        disabled={busy || preparing}
         title={error ?? 'Save the client’s document as a PDF file'}
       >
         <Icon name="download" size={small ? 12 : 14} />
-        {busy ? 'Making the PDF…' : small ? 'PDF' : 'Download PDF'}
+        {busy || preparing ? 'Making the PDF…' : small ? 'PDF' : 'Download PDF'}
       </button>
       {error && <span className="hint" role="alert">{error}</span>}
       {busy &&
