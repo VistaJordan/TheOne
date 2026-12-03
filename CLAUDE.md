@@ -5146,7 +5146,9 @@ still only reads Not fully paid). seed.ts carries the field — keep in step.
 kind `client` is copied into `SHAREPOINT_FROM_CLIENT_FOLDER` ("From client")
 inside the work order's SharePoint folder (`attemptFile`), made with the first
 such file; files copied before stay where they are. **Dates** read created,
-received, due (`FIELD_SECTIONS`, the Add work order "when" section). **Incoming
+received, due (`FIELD_SECTIONS`, the Add work order "when" section; that form
+and a draft show Date Created read only, `components/DateCreatedField.tsx`: the
+server stamps it). **Incoming
 tables:** both draw `INCOMING_COLUMNS` (shared `unassigned.ts`) through
 `components/IncomingCell.tsx`, after the WO #; FM is the Client field; the
 queue's values ride on `intake_values` (acceptance rows, fields the viewer may

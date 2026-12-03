@@ -62,6 +62,7 @@ import { IncomingTabs } from '../components/IncomingTabs';
 import { AddWorkOrderButton } from '../components/wo/list/AddWorkOrderButton';
 import { ImportFromClickUpButton } from '../components/wo/list/ImportFromClickUpButton';
 import { useAddressFill } from '../lib/addressFill';
+import { DateCreatedField } from '../components/DateCreatedField';
 import { AddressInput } from '../components/AddressInput';
 import { AssigneeSelect } from '../components/wo/AssigneeAvailability';
 import { useWoCatalogue } from '../components/wo/fieldEdit';
@@ -687,6 +688,7 @@ function DraftForm({ id }: { id: string }) {
                 disabled={busy}
               />
             </div>
+            <DateCreatedField id="intake-created" />
             {INTAKE_FORM_FIELDS.map((f) => (
               <div
                 key={f.key}
