@@ -41,7 +41,8 @@ import {
 import { config } from '../config.js';
 import { query, withTransaction } from '../db.js';
 import { badRequest, conflict } from '../errors.js';
-import { readSheetRows } from '../lib/googleSheets.js';
+import { gmailAccessToken } from '../lib/gmailApi.js';
+import { readSheetRows, serviceAccountReader, type SheetReader } from '../lib/googleSheets.js';
 import { logAdminEvent } from './adminAudit.js';
 import type { ActingPrincipal } from './activity.js';
 
@@ -110,6 +111,30 @@ export interface OnCallSyncResult {
   unmatched: { row: number; text: string }[];
 }
 
+/** Its own key in the access-token cache: a mailbox's token cannot read sheets. */
+export const onCallTokenKey = (email: string) => `on-call-sheet:${email}`;
+
+async function connectedGoogle(): Promise<{ email: string; refresh_token_enc: string } | null> {
+  const res = await query<{ value: { email: string; refresh_token_enc: string } }>(`SELECT value FROM on_call_setting WHERE key = 'google'`);
+  return res.rows[0]?.value ?? null;
+}
+
+/** The connected Google account, else the server's service account. */
+async function sheetReader(): Promise<SheetReader> {
+  const g = await connectedGoogle();
+  if (g) {
+    return {
+      email: g.email,
+      token: () =>
+        gmailAccessToken(onCallTokenKey(g.email), g.refresh_token_enc).catch((e: Error) => {
+          throw new Error(`${e.message}. If this keeps happening, connect ${g.email} again.`);
+        }),
+    };
+  }
+  if (config.mail.gmail) return serviceAccountReader(config.mail.gmail);
+  throw new Error('No Google account is connected. Press Connect Google account.');
+}
+
 let running: Promise<OnCallSyncResult> | null = null;
 
 async function lastSync(): Promise<OnCallSyncResult | null> {
@@ -149,9 +174,7 @@ async function doSync(actor: ActingPrincipal | null): Promise<OnCallSyncResult> 
   let result: OnCallSyncResult;
   try {
     if (!settings.sheet_id) throw new Error('No on-call sheet is set yet.');
-    const creds = config.mail.gmail;
-    if (!creds) throw new Error('The Google service account is not set up on the server (GMAIL_SERVICE_ACCOUNT_JSON).');
-    const rows = await readSheetRows(creds, settings.sheet_id, { tab: settings.tab, gid: settings.gid });
+    const rows = await readSheetRows(await sheetReader(), settings.sheet_id, { tab: settings.tab, gid: settings.gid });
     const people = await query<{ id: string; name: string; email: string | null; role: string | null }>(
       `SELECT id::text AS id, display_name AS name, email, role FROM principal
         WHERE kind = 'human' AND status <> 'disabled' AND role = ANY($1::text[])`,
@@ -205,6 +228,8 @@ async function syncIfStale(): Promise<void> {
 
 export interface OnCallOverview {
   settings: OnCallSettings;
+  /** The Google account the sheet is read as, once connected. */
+  google_account: string | null;
   service_account: string | null;
   last_sync: OnCallSyncResult | null;
   /** Today and the next 13 days, by day. */
@@ -228,6 +253,7 @@ export async function onCallOverview(): Promise<OnCallOverview> {
   }
   return {
     settings: await getOnCallSettings(),
+    google_account: (await connectedGoogle())?.email ?? null,
     service_account: config.mail.gmail?.clientEmail ?? null,
     last_sync: await lastSync(),
     upcoming: [...byDay.entries()].map(([day, people]) => ({ day, people })),

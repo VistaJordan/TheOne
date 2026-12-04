@@ -25,7 +25,7 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { NOTICE_PAGE_SIZE, PULSE_PERM_KEY, adminPermKey, permAllows } from '@theone/shared';
-import { parse } from '../errors.js';
+import { ApiError, parse } from '../errors.js';
 import {
   afterHoursLog,
   afterHoursState,
@@ -34,6 +34,7 @@ import {
   setAfterHours,
   syncOnCall,
 } from '../services/afterHours.js';
+import { disconnectOnCallGoogle, startOnCallConnect } from '../services/onCallGoogle.js';
 import { requirePerm } from '../services/permissions.js';
 import { actingPrincipalFromRequest } from '../services/activity.js';
 import { entityOnlyScope, seesAllNotices } from '../services/woScope.js';
@@ -172,6 +173,24 @@ export default async function noticeRoutes(app: FastifyInstance): Promise<void> 
     const actor = actingPrincipalFromRequest(req);
     requirePerm(actor, adminPermKey('settings'), 'edit', 'You cannot make changes in Admin › settings');
     await syncOnCall(actor);
+    return onCallOverview();
+  });
+
+  // The Google account the sheet is read with (2026-12-04): the person signed
+  // in connects their own, never while viewing as. Google sends them back to
+  // /integrations/gmail/callback (routes/adminIntegrations.ts).
+  app.post('/admin/on-call/google', async (req) => {
+    if (!req.auth) throw new ApiError('UNAUTHORIZED', 'Sign in to continue');
+    if (req.auth.isImpersonating) throw new ApiError('FORBIDDEN', 'Stop viewing as someone else to connect a Google account');
+    const { origin } = parse(z.object({ origin: z.string().min(1).max(300) }), req.body);
+    const host = String(req.headers['x-forwarded-host'] ?? req.headers.host ?? '').split(',')[0].trim() || null;
+    return startOnCallConnect(req.auth.user, { origin, host });
+  });
+
+  app.delete('/admin/on-call/google', async (req) => {
+    if (!req.auth) throw new ApiError('UNAUTHORIZED', 'Sign in to continue');
+    if (req.auth.isImpersonating) throw new ApiError('FORBIDDEN', 'Stop viewing as someone else to disconnect a Google account');
+    await disconnectOnCallGoogle(req.auth.user);
     return onCallOverview();
   });
 

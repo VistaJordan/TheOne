@@ -3723,6 +3723,7 @@ export const getAfterHoursLog = (): Promise<{ items: AfterHoursLogRow[] }> => re
 
 export interface OnCallOverview {
   settings: OnCallSettings;
+  google_account: string | null;
   service_account: string | null;
   last_sync: { ok: boolean; at: string; error: string | null; shifts: number; unmatched: { row: number; text: string }[] } | null;
   upcoming: { day: string; people: { id: string; name: string; role: string | null }[] }[];
@@ -3730,6 +3731,9 @@ export interface OnCallOverview {
 export const getOnCall = (): Promise<OnCallOverview> => request<OnCallOverview>('/admin/on-call');
 export const saveOnCall = (body: { sheet: string | null; tab: string | null; start_hour: number; end_hour: number }): Promise<OnCallOverview> =>
   request<OnCallOverview>('/admin/on-call', { method: 'PUT', body: JSON.stringify(body) });
+/** Google's sign-in link for the on-call sheet; the browser goes there. */
+export const connectOnCallGoogle = (): Promise<{ url: string }> => post('/admin/on-call/google', { origin: window.location.origin });
+export const disconnectOnCallGoogle = (): Promise<OnCallOverview> => request<OnCallOverview>('/admin/on-call/google', { method: 'DELETE' });
 export const syncOnCallNow = (): Promise<OnCallOverview> => post<OnCallOverview>('/admin/on-call/sync', {});
 
 // 0172 · the guided tour: is it due for me, I finished / skipped it, and the

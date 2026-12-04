@@ -5292,6 +5292,15 @@ release, ask Elise before posting one** (never post without a yes), once it is
 live: `npx tsx scripts/post-update.mts --prod --by <email> --file update.json`
 (`--yes` posts; it rings `live_change`, so open screens show it in seconds).
 
+**The on-call sheet is read as a connected Google account** (Elise, 2026-12-04, no
+migration; `services/onCallGoogle.ts`, `tests/on-call.test.ts`). **Connect Google
+account** on Admin › Settings › On call (`POST|DELETE /admin/on-call/google`,
+`admin/settings` edit, never while viewing as) signs in with the Connect mailbox
+OAuth client and callback (the signed state's `for: 'on_call'` tells them apart),
+scope `spreadsheets.readonly`; the sealed refresh token is the `on_call_setting`
+row `google`. It comes first; the service account (0155) is the fallback. The
+Google Sheets API must be on in the OBI Cloud project.
+
 ## Verify
 
 **Updates of 2026-12-03** (Elise, no migration; `tests/updates-2026-12-03.test.ts`).

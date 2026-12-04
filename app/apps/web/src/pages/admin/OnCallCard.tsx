@@ -8,12 +8,13 @@
 
 import { OBI_TIME_ZONE, easternDate } from '@theone/shared';
 import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { adminPermKey, hourLabel } from '@theone/shared';
 import { Icon } from '../../components/Icon';
 import { AfterHoursLog } from '../../components/AfterHoursToggle';
 import { useAuth } from '../../auth/AuthProvider';
-import { ApiRequestError, getOnCall, saveOnCall, syncOnCallNow } from '../../api/client';
+import { ApiRequestError, connectOnCallGoogle, disconnectOnCallGoogle, getOnCall, saveOnCall, syncOnCallNow } from '../../api/client';
 
 const ROLE_LABEL: Record<string, string> = { am: 'AM', tl: 'TL', atl: 'ATL', oa: 'OP Admin' };
 
@@ -61,11 +62,17 @@ export function OnCallCard() {
     onError: fail,
   });
   const sync = useMutation({ mutationFn: syncOnCallNow, onSuccess: done, onError: fail });
-  const busy = save.isPending || sync.isPending;
+  const connect = useMutation({ mutationFn: connectOnCallGoogle, onSuccess: ({ url }) => window.location.assign(url), onError: fail });
+  const disconnect = useMutation({ mutationFn: disconnectOnCallGoogle, onSuccess: done, onError: fail });
+  // Google sends the person back here with what went wrong, if anything did.
+  const [params] = useSearchParams();
+  const connectError = params.get('on_call_error');
+  const shownError = error ?? (o?.google_account ? null : connectError);
+  const busy = save.isPending || sync.isPending || connect.isPending || disconnect.isPending;
   const last = o?.last_sync;
 
   return (
-    <section className="card adm-cico sp-card">
+    <section id="on-call" className="card adm-cico sp-card">
       <div className="card-head">
         <Icon name="moon" size={14} />
         <h3 className="card-title">On call</h3>
@@ -84,10 +91,10 @@ export function OnCallCard() {
 
       {q.isLoading && <div className="empty-flat">Loading…</div>}
       {q.isError && <div className="empty-flat">Could not load the on-call settings.</div>}
-      {error && (
+      {shownError && (
         <div className="callout adm-cico-err" role="alert">
           <Icon name="alert" size={14} />
-          <span>{error}</span>
+          <span>{shownError}</span>
         </div>
       )}
 
@@ -96,13 +103,25 @@ export function OnCallCard() {
           <dl className="set-list sp-conn">
             <div className="set-row">
               <dt>Google account</dt>
-              <dd className={o.service_account ? 'is-ok' : 'is-warn'}>
-                {o.service_account ? (
+              <dd className={o.google_account || o.service_account ? 'is-ok' : 'is-warn'}>
+                {o.google_account ? (
+                  <>Reads the sheet as {o.google_account} </>
+                ) : o.service_account ? (
                   <>
-                    Share the sheet with <code>{o.service_account}</code> as a Viewer
+                    Share the sheet with <code>{o.service_account}</code> as a Viewer{' '}
                   </>
                 ) : (
-                  'Not set — the Google service account (GMAIL_SERVICE_ACCOUNT_JSON) is not on the server'
+                  'Not connected yet '
+                )}
+                {canEdit && (
+                  <button type="button" className="btn btn-sm" disabled={busy} onClick={() => connect.mutate()}>
+                    {connect.isPending ? 'Opening Google…' : o.google_account ? 'Change account' : 'Connect Google account'}
+                  </button>
+                )}{' '}
+                {canEdit && o.google_account && (
+                  <button type="button" className="btn btn-sm" disabled={busy} onClick={() => disconnect.mutate()}>
+                    Disconnect
+                  </button>
                 )}
               </dd>
             </div>

@@ -110,6 +110,26 @@ describe('reading the sheet', () => {
   });
 });
 
+describe('read as a connected Google account (2026-12-04)', () => {
+  it('asks to read spreadsheets only, and never carries a mailbox grant', () => {
+    const lib = read('apps/api/src/lib/gmailApi.ts');
+    const fn = lib.slice(lib.indexOf('export function sheetsConsentUrl'), lib.indexOf('async function timed('));
+    expect(lib).toContain("SHEETS_READ_SCOPE = 'https://www.googleapis.com/auth/spreadsheets.readonly'");
+    expect(fn).not.toContain('include_granted_scopes');
+    expect(fn).not.toContain('GMAIL_INTAKE_SCOPE');
+  });
+
+  it('the mailbox sign-in and this one refuse each other’s state', () => {
+    expect(read('apps/api/src/services/emailIntake.ts')).toContain('if (!st || st.for || st.uid !== user.id)');
+    expect(read('apps/api/src/services/onCallGoogle.ts')).toContain('st.for !== ON_CALL_STATE || st.uid !== user.id');
+  });
+
+  it('the token never reaches the browser', () => {
+    const svc = read('apps/api/src/services/afterHours.ts');
+    expect(svc).toContain('google_account: (await connectedGoogle())?.email ?? null');
+  });
+});
+
 describe('the shift', () => {
   it('defaults to 12 AM – 3 PM Eastern', () => {
     expect(ON_CALL_DEFAULT_SETTINGS.start_hour).toBe(0);

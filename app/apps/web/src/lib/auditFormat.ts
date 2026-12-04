@@ -487,6 +487,8 @@ export const ACTION_LABELS: Record<string, string> = {
   after_hours_closed: 'After hours: my jobs',
   on_call_settings_updated: 'On-call sheet settings changed',
   on_call_synced: 'On-call sheet read',
+  on_call_google_connected: 'On-call Google account connected',
+  on_call_google_disconnected: 'On-call Google account disconnected',
   // 0172 · the guided tour.
   tour_settings_updated: 'Guided tour switched on or off',
   tour_finished: 'Finished the guided tour',

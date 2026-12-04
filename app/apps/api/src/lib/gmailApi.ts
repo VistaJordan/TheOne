@@ -84,6 +84,23 @@ export function gmailConsentUrl(redirectUri: string, state: string, loginHint: s
   return u.toString();
 }
 
+/** Reading spreadsheets, nothing else (Admin › Settings › On call, 2026-12-04). */
+export const SHEETS_READ_SCOPE = 'https://www.googleapis.com/auth/spreadsheets.readonly';
+
+/** Google's sign-in for the on-call sheet. No include_granted_scopes: this
+    token must not also carry a mailbox the same account connected. */
+export function sheetsConsentUrl(redirectUri: string, state: string): string {
+  const u = new URL(AUTH_URL);
+  u.searchParams.set('client_id', oauth().clientId);
+  u.searchParams.set('redirect_uri', redirectUri);
+  u.searchParams.set('response_type', 'code');
+  u.searchParams.set('scope', `${SHEETS_READ_SCOPE} openid email`);
+  u.searchParams.set('access_type', 'offline');
+  u.searchParams.set('prompt', 'consent select_account');
+  u.searchParams.set('state', state);
+  return u.toString();
+}
+
 async function timed(url: string, init: RequestInit): Promise<Response> {
   try {
     return await fetch(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) });
@@ -92,7 +109,7 @@ async function timed(url: string, init: RequestInit): Promise<Response> {
   }
 }
 
-async function tokenCall(params: Record<string, string>): Promise<{ access_token: string; refresh_token?: string; scope?: string; expires_in?: number }> {
+async function tokenCall(params: Record<string, string>): Promise<{ access_token: string; refresh_token?: string; id_token?: string; scope?: string; expires_in?: number }> {
   const { clientId, clientSecret } = oauth();
   const res = await timed(TOKEN_URL, {
     method: 'POST',
@@ -104,7 +121,7 @@ async function tokenCall(params: Record<string, string>): Promise<{ access_token
     const why = String(body.error_description ?? body.error ?? `HTTP ${res.status}`);
     throw new GmailError(`Google refused the sign-in: ${why}`, res.status);
   }
-  return body as { access_token: string; refresh_token?: string; scope?: string; expires_in?: number };
+  return body as { access_token: string; refresh_token?: string; id_token?: string; scope?: string; expires_in?: number };
 }
 
 /** The code Google sent back → the mailbox's address and its refresh token. */
@@ -119,6 +136,25 @@ export async function exchangeGmailCode(code: string, redirectUri: string): Prom
   const email = String(profile.emailAddress ?? '').trim().toLowerCase();
   if (!email) throw new GmailError('Google did not say which mailbox this is', 0);
   return { email, refreshToken: t.refresh_token, scope };
+}
+
+/** The code Google sent back → whose account it is and its refresh token. */
+export async function exchangeSheetsCode(code: string, redirectUri: string): Promise<{ email: string; refreshToken: string }> {
+  const t = await tokenCall({ code, redirect_uri: redirectUri, grant_type: 'authorization_code' });
+  if (!t.refresh_token) throw new GmailError('Google sent no refresh token; remove OBI from the account\'s third-party access and connect again', 0);
+  if (!(t.scope ?? '').split(/\s+/).includes(SHEETS_READ_SCOPE)) {
+    throw new GmailError('Access to Google Sheets was not granted: tick its box on Google\'s screen and connect again', 0);
+  }
+  // Straight from Google's token endpoint over TLS, so the claims need no signature check.
+  let email = '';
+  try {
+    const claims = JSON.parse(Buffer.from(String(t.id_token).split('.')[1], 'base64url').toString('utf8')) as { email?: string };
+    email = String(claims.email ?? '').trim().toLowerCase();
+  } catch {
+    /* said below */
+  }
+  if (!email) throw new GmailError('Google did not say which account this is', 0);
+  return { email, refreshToken: t.refresh_token };
 }
 
 const accessCache = new Map<string, { token: string; until: number }>();

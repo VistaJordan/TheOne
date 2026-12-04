@@ -49,6 +49,7 @@ import {
   setSourceMailbox,
   startGmailConnect,
 } from '../services/emailIntake.js';
+import { finishOnCallConnect, isOnCallState } from '../services/onCallGoogle.js';
 // 0171 · Email intake.
 const sourceParams = z.object({ source: z.string().min(1).max(40) });
 const intakeMessageParams = z.object({ source: z.string().min(1).max(40), id: z.string().uuid() });
@@ -198,7 +199,9 @@ export default async function adminIntegrationRoutes(app: FastifyInstance): Prom
   });
   app.get('/integrations/gmail/callback', async (req, reply) => {
     if (!req.auth) throw new ApiError('UNAUTHORIZED', 'Sign in to continue');
-    const to = await finishGmailConnect(req.auth.user, parse(callbackQuery, req.query));
+    const q = parse(callbackQuery, req.query);
+    // The on-call sheet's Connect Google account comes back here too.
+    const to = isOnCallState(q.state) ? await finishOnCallConnect(req.auth.user, q) : await finishGmailConnect(req.auth.user, q);
     return reply.redirect(to);
   });
 

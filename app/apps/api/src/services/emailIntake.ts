@@ -648,22 +648,23 @@ function stateKey(): Buffer {
   return Buffer.from(createHmac('sha256', 'obi-gmail-oauth-state').update(config.gmailOAuth.clientSecret).digest());
 }
 
-function signState(payload: Record<string, unknown>): string {
+export function signState(payload: Record<string, unknown>): string {
   const body = Buffer.from(JSON.stringify(payload)).toString('base64url');
   const mac = createHmac('sha256', stateKey()).update(body).digest('base64url');
   return `${body}.${mac}`;
 }
 
-function readState(state: string): { uid: string; origin: string; exp: number } | null {
+/** `for` names another flow on the same callback (services/onCallGoogle.ts); absent = Connect mailbox. */
+export function readState(state: string): { uid: string; origin: string; exp: number; for?: string } | null {
   const [body, mac] = state.split('.');
   if (!body || !mac) return null;
   const want = createHmac('sha256', stateKey()).update(body).digest();
   const got = Buffer.from(mac, 'base64url');
   if (got.length !== want.length || !timingSafeEqual(got, want)) return null;
   try {
-    const p = JSON.parse(Buffer.from(body, 'base64url').toString('utf8')) as { uid?: string; origin?: string; exp?: number };
+    const p = JSON.parse(Buffer.from(body, 'base64url').toString('utf8')) as { uid?: string; origin?: string; exp?: number; for?: string };
     if (typeof p.uid !== 'string' || typeof p.origin !== 'string' || typeof p.exp !== 'number' || p.exp < Date.now()) return null;
-    return { uid: p.uid, origin: p.origin, exp: p.exp };
+    return { uid: p.uid, origin: p.origin, exp: p.exp, for: p.for };
   } catch {
     return null;
   }
@@ -698,7 +699,7 @@ export async function finishGmailConnect(user: Admin, input: { code?: string; st
   const back = (qs: Record<string, string>) => `/admin/integrations?${new URLSearchParams(qs).toString()}#email-intake`;
   if (input.error) return back({ mailbox_error: input.error === 'access_denied' ? 'Google sign-in was cancelled.' : `Google said: ${input.error}` });
   const st = input.state ? readState(input.state) : null;
-  if (!st || st.uid !== user.id) return back({ mailbox_error: 'That sign-in link expired or was started by someone else. Press Connect mailbox again.' });
+  if (!st || st.for || st.uid !== user.id) return back({ mailbox_error: 'That sign-in link expired or was started by someone else. Press Connect mailbox again.' });
   try {
     requireEdit(user);
     if (!input.code) return back({ mailbox_error: 'Google sent no code back.' });
