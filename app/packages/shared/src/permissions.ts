@@ -670,7 +670,7 @@ export function buildPermissionTree(
       // never widens what its cards count: they are scoped to the viewer like
       // every other query, so sharing spreads the QUESTION, not the rows.
       actions: ['view', 'create'],
-      note: 'Create = build a dashboard of your own and share it with other roles.',
+      note: 'View = open the section and build dashboards of their own. Create = share them with other roles and people.',
       children: [
         {
           key: DASH_BOARDS_PERM_ROOT,

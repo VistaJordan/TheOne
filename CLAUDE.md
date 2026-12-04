@@ -5217,6 +5217,25 @@ only. **Problem Type Other** asks "What is the problem?" on Add work order
 longer makes clients from their old work orders; 0205 removes the client cards
 that were only theirs. Their work orders, invoices and payments are untouched.
 
+**The Dashboard for everyone** (migration 0206, Elise 2026-12-04; shared `mainDashboard.ts`,
+`dashboardView.ts`, `dashboardStack.ts`, `relativeDates.ts`, all pure;
+`tests/main-dashboard.test.ts`). Replaces what 0042 / 0050 and "Version 2" say where they
+clash. The section left `VERSION_TWO_SECTIONS` and is the first tab. **Who opens what:** 0206
+gives every role `dashboard` view and `dashboard/boards/main`, nothing else; role `admin` every
+board we ship (super admins all; AI usage theirs alone). **Main Dashboard** is a shipped board
+(`system_key = 'main'`), the team's ClickUp cards on OBI's fields; KpiRow and the old personal
+cards are gone (0206 turned those cards into the person's view). **My view:** each person hides,
+changes, adds and moves cards and keeps their filters and period, on any board they do not own:
+user_pref `dashboard.view.<ref>`, merged over the shared cards by `applyDashboardView` in the
+browser AND in `readDashboardData` (each card checked by `configSchema`,
+`services/dashboardConfig.ts`); not audited. A super admin's **Everyone's view** edits the
+shared cards. **Building** needs only `dashboard` view; **sharing** needs create. Other people's
+private boards are listed to nobody. **Card kind `stacked`** (columns split by `stack_field`,
+`average_line`; 8 parts + the rest, one colour per value across a board, `stackSlots`); a new
+field a card reads must join `widgetNamedFields`. **Dates that move:** a date filter takes
+`today±n` or `month±n` (first day of a month), on the Chicago day, offered by the filter menu
+everywhere. A card's click carries the board's filters and period to the list.
+
 ## Verify
 
 **Updates of 2026-12-03** (Elise, no migration; `tests/updates-2026-12-03.test.ts`).

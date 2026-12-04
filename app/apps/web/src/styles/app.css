@@ -1681,7 +1681,33 @@ a.bd-row:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; 
 }
 
 .dash-widget .card-title { font-size: 12.5px; }
-.dash-widget-tools { display: inline-flex; gap: 10px; }
+.dash-widget-tools { display: inline-flex; align-items: center; gap: 10px; }
+/* The card's tools stay out of the way of its figures until it is pointed at
+   or reached with the keyboard; a touch screen always shows them. */
+@media (hover: hover) {
+  .dash-widget .dash-widget-tools { opacity: 0; }
+  .dash-widget:hover .dash-widget-tools,
+  .dash-widget:focus-within .dash-widget-tools { opacity: 1; }
+}
+.dash-grip {
+  display: inline-flex;
+  padding: 2px;
+  border: 0;
+  background: none;
+  color: var(--ink-3);
+  cursor: grab;
+}
+.dash-grip:hover { color: var(--ink); }
+.dash-widget.is-drop { outline: 2px solid var(--accent); outline-offset: 2px; }
+.dash-unhide { width: 100%; justify-content: space-between; border: 0; background: none; text-align: left; cursor: pointer; }
+.dash-unhide b { color: var(--accent-text); font-weight: 600; }
+.dash-card-filter { display: flex; align-items: center; gap: 10px; }
+.chart-tip.is-stack { display: flex; flex-direction: column; align-items: stretch; gap: 3px; }
+.chart-tip-row { display: flex; align-items: center; gap: 6px; }
+.chart-tip-row .chart-tip-val { margin-left: auto; padding-left: 14px; }
+.chart-legend.is-inline { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 6px 0 8px; }
+.chart-legend.is-inline li { display: inline-flex; align-items: center; gap: 6px; }
+.chart-legend-dash { width: 14px; border-top: 2px dashed var(--ink-2); }
 
 /* The card's body keeps the same inset as every other card (.card-pad): the
    chart, its legend, the table and the total under them never touch the

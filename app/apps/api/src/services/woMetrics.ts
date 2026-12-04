@@ -22,6 +22,9 @@ import { query } from '../db.js';
 import { ApiError } from '../errors.js';
 import {
   LINE_DEFAULT_LIMIT,
+  foldStack,
+  type StackRow,
+  type WidgetStack,
   PERIOD_FIELD,
   WIDGET_DEFAULT_LIMIT,
   WIDGET_MAX_LIMIT,
@@ -288,6 +291,7 @@ export interface WidgetAnswer {
   total: number;
   buckets: WidgetBucket[];
   other: number;
+  stack?: WidgetStack;
   /** 0073 · duration only: how many records had a complete span. */
   count?: number;
 }
@@ -590,6 +594,25 @@ export async function metricWidget(
     tp.values,
   );
   const total = Number(totalRes.rows[0]?.n ?? 0);
+
+  // Columns split by a second field: one row per (column, part), folded in
+  // shared so a column always adds up whatever is not drawn.
+  if (config.stack_field) {
+    if (metric === 'avg') throw new ApiError('BAD_REQUEST', 'Stacked columns need a count or a total');
+    const p = new Params();
+    const agg = await aggFor(p);
+    const x = overTime
+      ? await compileDateTruncExpr(config.time_field as string, config.bucket ?? 'month', p)
+      : await compileGroupExpr(config.group_field ?? 'status', p);
+    const s = await compileGroupExpr(config.stack_field, p);
+    const where = await whereFor(p);
+    const res = await query<StackRow>(
+      `SELECT ${x} AS x, ${s} AS s, ${agg} AS n ${WO_FROM} WHERE ${where}${overTime ? ` AND ${x} IS NOT NULL` : ''} GROUP BY 1, 2`,
+      p.values,
+    );
+    const { other, ...stack } = foldStack(res.rows.map((r) => ({ ...r, n: Number(r.n ?? 0) })), { limit, overTime });
+    return { total, buckets: [], other, stack };
+  }
 
   // A line cuts by WHEN, and reads in date order — a trend sorted biggest
   // first is not a trend.
