@@ -28,6 +28,15 @@ describe('who searches only their technicians', () => {
   });
 });
 
+describe('the visit’s Technician box', () => {
+  it('narrows a dispatcher to their own technicians and those hired on the work order', () => {
+    const map = read('apps/api/src/services/vendorMap.ts');
+    expect(read('apps/api/src/routes/vendors.ts')).toContain('searchTechs(taskId, q.q, actingPrincipalFromRequest(req))');
+    expect(map).toContain('theirTechniciansSql(actor, params)');
+    expect(map).toContain('AND (${theirs} OR ${hiredHere})');
+  });
+});
+
 describe('the file', () => {
   it('loads every technician with id, phone, name, method and dispatchers', () => {
     const rows = migration.split('\n').filter((l) => /^\('\d+',/.test(l));

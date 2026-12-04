@@ -22,7 +22,7 @@
 //   POST   /work-orders/:id/technicians          hire  { vendor_id, note? }
 //   DELETE /work-orders/:id/technicians/:vendorId   release
 //   POST   /work-orders/:id/technicians/new      add a technician from the map
-//   GET    /work-orders/:id/tech-search          any technician, for a visit
+//   GET    /work-orders/:id/tech-search          technicians for a visit (a dispatcher's own)
 //
 // Admin › Vendors & map
 //   GET    /admin/vendors

@@ -66,6 +66,21 @@ function mapVendor(r: VendorRow): Vendor {
   };
 }
 
+/** The technicians (`vendor v`) a dispatcher finds: linked to their account or
+    filed under their name. Null = this person searches everyone. Request
+    payment and the visit's Technician box both ask it. */
+export function theirTechniciansSql(
+  actor: Pick<ActingPrincipal, 'id' | 'name' | 'role' | 'isSuperAdmin'>,
+  params: unknown[],
+): string | null {
+  if (!paymentVendorsOnlyTheirs(actor.role, actor.isSuperAdmin)) return null;
+  params.push(actor.id, actor.name.trim().toLowerCase());
+  const me = `$${params.length - 1}`;
+  const myName = `$${params.length}`;
+  return `(EXISTS (SELECT 1 FROM vendor_dispatcher d WHERE d.vendor_id = v.id AND d.principal_id = ${me}::uuid)
+        OR EXISTS (SELECT 1 FROM vendor_dispatcher_name n WHERE n.vendor_id = v.id AND n.name_key = ${myName}::text))`;
+}
+
 /**
  * Name or phone (any number the vendor answers on, 0057 vendor_phone).
  *
@@ -95,15 +110,8 @@ export async function searchPaymentVendors(
           SELECT 1 FROM vendor_phone p WHERE p.vendor_id = v.id AND p.digits LIKE '%' || ${digits} || '%')))`,
     );
   }
-  if (actor && paymentVendorsOnlyTheirs(actor.role, actor.isSuperAdmin)) {
-    params.push(actor.id, actor.name.trim().toLowerCase());
-    const me = `$${params.length - 1}`;
-    const myName = `$${params.length}`;
-    where.push(
-      `(EXISTS (SELECT 1 FROM vendor_dispatcher d WHERE d.vendor_id = v.id AND d.principal_id = ${me}::uuid)
-        OR EXISTS (SELECT 1 FROM vendor_dispatcher_name n WHERE n.vendor_id = v.id AND n.name_key = ${myName}::text))`,
-    );
-  }
+  const theirs = actor ? theirTechniciansSql(actor, params) : null;
+  if (theirs) where.push(theirs);
   if (trade && trade.trim()) {
     params.push(trade.trim());
     where.push(`$${params.length} = ANY(v.trades)`);

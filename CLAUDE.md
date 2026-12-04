@@ -1321,8 +1321,10 @@ Postgres cannot type a bound parameter the statement never uses, so the map
 query binds the state only for roles that see statewide vendors.
 *Hiring:* `wo_technician` (the People tab's Technicians card); Call goes
 through the Quo `CallDialog` (`preset`). The visit forms' Technician box is
-`TechPicker`: free text as before, with any technician on file underneath
-(hired ones first, whoever owns them).
+`TechPicker`: free text as before, with the technicians on file underneath,
+hired ones first; a dispatcher finds only their own plus those hired on the
+work order (Elise, 2026-12-04; `theirTechniciansSql`, shared with Request
+payment).
 *The map canvas* is MapLibre GL over OpenFreeMap (Positron by day, Dark at
 night), lazy-loaded in its own chunk; marker colours are the `--map-*` tokens
 read off `:root`; vendors sharing a city centre are fanned out by

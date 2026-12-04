@@ -89,6 +89,7 @@ import {
   loadExpiries,
 } from './vendors.js';
 import { clientNameFilter } from './woFieldScope.js';
+import { theirTechniciansSql } from './paymentVendors.js';
 import { hiddenVendorBrands, vendorBrandSql } from './woScope.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -501,7 +502,7 @@ export async function releaseTechnician(taskId: string, vendorId: string, actor:
   return listTechnicians(taskId, actor);
 }
 
-/** Any technician or vendor, whoever owns it — a visit may name anyone. */
+/** The technicians a visit's Technician box lists; any name may still be typed. */
 export async function searchTechs(taskId: string, q: string, actor: ActingPrincipal): Promise<TechSearchHit[]> {
   const text = q.trim();
   const params: unknown[] = [taskId];
@@ -515,13 +516,17 @@ export async function searchTechs(taskId: string, q: string, actor: ActingPrinci
       parts.push(`EXISTS (SELECT 1 FROM vendor_phone ph WHERE ph.vendor_id = v.id AND ph.digits LIKE $${params.length})`);
     }
   }
+  // Elise, 2026-12-04: a dispatcher finds only their own technicians, plus
+  // whoever is hired on this work order. An empty box lists the hired ones.
+  const hiredHere = `EXISTS (SELECT 1 FROM wo_technician w WHERE w.vendor_id = v.id AND w.task_id = $1 AND w.released_at IS NULL)`;
+  const theirs = parts.length > 0 ? theirTechniciansSql(actor, params) : null;
   const res = await query<TechSearchHit>(
     `SELECT v.id::text AS id, v.kind, v.name, v.phone, v.primary_trade, v.city, v.state, v.blacklisted,
-            EXISTS (SELECT 1 FROM wo_technician w
-                     WHERE w.vendor_id = v.id AND w.task_id = $1 AND w.released_at IS NULL) AS hired
+            ${hiredHere} AS hired
        FROM vendor v
       WHERE v.deleted_at IS NULL AND ${vendorBrandSql(actor)}
-        AND (${parts.length > 0 ? parts.join(' OR ') : `EXISTS (SELECT 1 FROM wo_technician w WHERE w.vendor_id = v.id AND w.task_id = $1 AND w.released_at IS NULL)`})
+        AND (${parts.length > 0 ? parts.join(' OR ') : hiredHere})
+        ${theirs ? `AND (${theirs} OR ${hiredHere})` : ''}
       ORDER BY hired DESC, v.blacklisted, lower(v.name)
       LIMIT 15`,
     params,

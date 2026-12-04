@@ -741,9 +741,9 @@ export interface AdminVendorsResponse {
 
 // ── Pure helpers ─────────────────────────────────────────────────────────────
 
-/** 0179 (Elise, 2026-12-01) · on Request payment a dispatcher's search lists
- *  only THEIR technicians (the ones they have paid, hired or logged a visit
- *  with); a full phone number still finds anyone on file. Everyone else (the
+/** 0179 (Elise, 2026-12-01) · on Request payment, and on a visit's Technician
+ *  box (2026-12-04), a dispatcher's search lists only THEIR technicians (the
+ *  ones they have paid, hired or logged a visit with). Everyone else (the
  *  managers, AP, a super admin) searches the whole list. */
 export function paymentVendorsOnlyTheirs(role: string | null | undefined, isSuperAdmin: boolean): boolean {
   if (isSuperAdmin) return false;
