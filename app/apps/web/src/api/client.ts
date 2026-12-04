@@ -3741,6 +3741,17 @@ export const getTourOverview = (): Promise<import('@theone/shared').TourOverview
 export const setTourEnabled = (enabled: boolean): Promise<import('@theone/shared').TourOverview> =>
   request('/admin/tour', { method: 'PUT', body: JSON.stringify({ enabled }) });
 
+// 0209 · OBI updates: the popup, Notifications › OBI updates, and the admin card.
+type UpdateInput = import('@theone/shared').AppUpdateInput;
+type AdminUpdates = { items: import('@theone/shared').AdminAppUpdate[] };
+export const getAppUpdates = (): Promise<{ items: import('@theone/shared').AppUpdate[] }> => request('/updates');
+export const markAppUpdatesSeen = (ids: string[]): Promise<{ ok: boolean }> =>
+  request('/updates/seen', { method: 'POST', body: JSON.stringify({ ids }) });
+export const getAdminUpdates = (): Promise<AdminUpdates> => request('/admin/updates');
+export const saveAdminUpdate = (id: string | null, body: UpdateInput): Promise<AdminUpdates> =>
+  request(id ? `/admin/updates/${id}` : '/admin/updates', { method: id ? 'PUT' : 'POST', body: JSON.stringify(body) });
+export const removeAdminUpdate = (id: string): Promise<AdminUpdates> => request(`/admin/updates/${id}`, { method: 'DELETE' });
+
 export function getNoticeInbox(p: NoticeInboxParams): Promise<NoticeInboxResponse> {
   const qs = new URLSearchParams({ show: p.show });
   if (p.kinds?.length) qs.set('kinds', p.kinds.join(','));

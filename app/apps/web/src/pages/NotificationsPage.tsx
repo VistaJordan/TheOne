@@ -33,6 +33,7 @@ import {
 import { getNoticeInbox, markNotices } from '../api/client';
 import { useAfterHours } from '../components/AfterHoursToggle';
 import { AppShell } from '../components/AppShell';
+import { AppUpdatesList } from '../components/AppUpdates';
 import { Icon } from '../components/Icon';
 import { errText } from '../components/ui/Sheet';
 import { useNow } from '../hooks/useNow';
@@ -58,6 +59,8 @@ export function NotificationsPage() {
   const [sp, setSp] = useSearchParams();
   const show = (SHOWS.find((s) => s.id === sp.get('show'))?.id ?? 'unread') as NoticeReadFilter;
   const type = sp.get('type');
+  // 0209 · what changed in OBI: its own section, not a type of notification.
+  const updates = sp.get('view') === 'updates';
   const group = (NOTICE_GROUPS.find((g) => g.id === sp.get('group'))?.id ?? null) as NoticeGroupId | null;
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -70,6 +73,7 @@ export function NotificationsPage() {
     if ('type' in next || 'group' in next) {
       put('type', next.type ?? null);
       put('group', next.group ?? null);
+      put('view', null);
     }
     setSp(p, { replace: true });
     setSelected(new Set());
@@ -161,8 +165,9 @@ export function NotificationsPage() {
         </div>
 
         <div className="ntf-layout">
-          <TypeRail types={types} type={type} group={group} total={total} unread={unread} onPick={(t, g) => setFilter({ type: t, group: g })} />
+          <TypeRail types={types} type={type} group={group} total={total} unread={unread} updates={updates} onUpdates={() => setSp({ view: 'updates' }, { replace: true })} onPick={(t, g) => setFilter({ type: t, group: g })} />
 
+          {updates ? <AppUpdatesList /> : (
           <section className="ntf-main">
             <div className="ntf-toolbar">
               <div className="seg" role="tablist" aria-label="Read state">
@@ -269,18 +274,21 @@ export function NotificationsPage() {
             )}
             <p className="ntf-foot">Read notifications are cleared after 60 days; unread ones stay until they are read.</p>
           </section>
+          )}
         </div>
       </div>
     </AppShell>
   );
 }
 
-function TypeRail({ types, type, group, total, unread, onPick }: {
+function TypeRail({ types, type, group, total, unread, updates, onUpdates, onPick }: {
   types: NoticeTypeCount[];
   type: string | null;
   group: NoticeGroupId | null;
   total: number;
   unread: number;
+  updates: boolean;
+  onUpdates: () => void;
   onPick: (type: string | null, group: NoticeGroupId | null) => void;
 }) {
   const groups = NOTICE_GROUPS.map((g) => {
@@ -293,10 +301,14 @@ function TypeRail({ types, type, group, total, unread, onPick }: {
 
   return (
     <nav className="card ntf-rail" aria-label="Notification types">
-      <button type="button" className={`ntf-rail-item is-top${!type && !group ? ' is-on' : ''}`} onClick={() => onPick(null, null)}>
+      <button type="button" className={`ntf-rail-item is-top${!type && !group && !updates ? ' is-on' : ''}`} onClick={() => onPick(null, null)}>
         <Icon name="bell" size={14} />
         <span className="ntf-rail-label">All notifications</span>
         <Counts unread={unread} total={total} />
+      </button>
+      <button type="button" className={`ntf-rail-item is-top${updates ? ' is-on' : ''}`} onClick={onUpdates}>
+        <Icon name="info" size={14} />
+        <span className="ntf-rail-label">OBI updates</span>
       </button>
       {groups.length === 0 && <p className="ntf-rail-empty">Types show here as notifications arrive.</p>}
       {groups.map((g) => (

@@ -5256,6 +5256,20 @@ files and folders) has its own cron, `/api/webhooks/sharepoint-run`, instead of
 riding the hourly client-updates one; `MAX_ATTEMPTS` 36. A cron run leaves files
 approved in the last 5 minutes to their own copy, so none is uploaded twice.
 
+**OBI updates** (migration 0209, Elise 2026-12-04; shared `appUpdates.ts`,
+`services/appUpdates.ts`, `routes/appUpdates.ts`, `components/AppUpdates.tsx`,
+`pages/admin/AppUpdatesCard.tsx`, `scripts/post-update.mts`,
+`tests/app-updates.test.ts`). What changed, told to users: the **What's new in
+OBI** popup (`AppShell`, every page; only OK closes it, several at once) and
+Notifications › **OBI updates** (`?view=updates`), its own table `app_update`,
+not `app_notice` rows, so it is never pruned and new people can read it.
+`roles` empty = everyone, else those roles and super admins. No popup past 30
+days, for an update older than the account, while viewing as, or during the
+guided tour. Super admins post / edit / remove in Admin › Settings. **After a
+release, ask Elise before posting one** (never post without a yes), once it is
+live: `npx tsx scripts/post-update.mts --prod --by <email> --file update.json`
+(`--yes` posts; it rings `live_change`, so open screens show it in seconds).
+
 ## Verify
 
 **Updates of 2026-12-03** (Elise, no migration; `tests/updates-2026-12-03.test.ts`).

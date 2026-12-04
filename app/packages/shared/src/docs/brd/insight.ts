@@ -101,6 +101,15 @@ export const INSIGHT_PART: DocPart = {
           rules: ['Every route reads the acting person\'s own rows; no route takes another person\'s id. Pulse pings join only with work_orders/pulse view. Read notices older than 60 days are pruned; unread ones stay.'],
           since: '0059',
         },
+        {
+          name: 'OBI updates',
+          what: 'What changed in OBI, told to the people who use it. A popup, What’s new in OBI, stays until the person clicks OK (several missed updates show together); the OBI updates section of Notifications keeps every update. A super admin posts one in Admin › Settings › OBI updates: Title, What changed, Who sees it (Everyone or Some roles), Post; each can be edited or removed and shows how many people clicked OK.',
+          value: 'A change people did not hear about is a change they do not use.',
+          rules: ['An update for some roles is shown to those roles and to super admins. One older than 30 days, or posted before the person\'s account existed, does not pop up but can be read in Notifications. Editing does not show it again to whoever clicked OK. Nothing pops up while viewing as someone.'],
+          permissions: ['Reading: anyone signed in', 'Posting, editing, removing: super admins'],
+          since: '0209',
+          audit: ['app_update_posted', 'app_update_edited', 'app_update_removed'],
+        },
       ],
     },
     {

@@ -21,6 +21,7 @@ import { initialsOf, roleLabel } from '../lib/actor';
 import { isVersionTwo } from '../lib/versionTwo';
 import { navAllows, navTourId } from '../lib/navPerm';
 import { GuidedTour } from './GuidedTour';
+import { AppUpdatesPopup } from './AppUpdates';
 import { startTour } from '../lib/tourStore';
 
 /** The pages of the top bar, in the order the sidebar had them (kept on
@@ -589,6 +590,8 @@ export function AppShell({ children, total, breadcrumb, active = 'Work Orders', 
       {changingPassword && <ChangePasswordDialog onClose={() => setChangingPassword(false)} />}
       {/* 0172 · the guided tour, when it is due (or asked for). */}
       <GuidedTour />
+      {/* 0209 · what's new in OBI, until the person clicks OK. */}
+      <AppUpdatesPopup />
     </div>
   );
 }

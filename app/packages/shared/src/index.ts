@@ -2479,6 +2479,7 @@ export * from './quoteTax';
 export * from './notices';
 export * from './onCall';
 export * from './tour';
+export * from './appUpdates';
 export * from './woImport';
 export * from './clickupInbound';
 export * from './clickupImport';

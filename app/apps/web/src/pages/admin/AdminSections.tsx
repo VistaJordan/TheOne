@@ -10,6 +10,7 @@ import { FinanceSetupCards } from './FinanceSetupCards';
 import { SharePointCard } from './SharePointCard';
 import { OnCallCard } from './OnCallCard';
 import { GuidedTourCard } from './GuidedTourCard';
+import { AppUpdatesCard } from './AppUpdatesCard';
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -164,6 +165,8 @@ export function AdminSettingsPage() {
       <OnCallCard />
       {/* 0172 · the walk-through for dispatchers, ATL, TL and AM. */}
       <GuidedTourCard />
+      {/* 0209 · post what changed: the popup and Notifications › OBI updates. */}
+      <AppUpdatesCard />
       {/* 0071 · folders in the team's SharePoint library per client and work order. */}
       <SharePointCard />
       {/* 0063 · what each trade can be narrowed to on "Add work order". */}

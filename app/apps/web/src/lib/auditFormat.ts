@@ -491,6 +491,9 @@ export const ACTION_LABELS: Record<string, string> = {
   tour_settings_updated: 'Guided tour switched on or off',
   tour_finished: 'Finished the guided tour',
   tour_skipped: 'Skipped the guided tour',
+  app_update_posted: 'OBI update posted',
+  app_update_edited: 'OBI update changed',
+  app_update_removed: 'OBI update removed',
   // Admin › Integrations (0074): every switch flip; ClickUp's setup (0078).
   integration_turned_on: 'Integration turned on',
   integration_turned_off: 'Integration turned off',
@@ -531,6 +534,7 @@ export const ENTITY_LABELS: Record<string, string> = {
   export: 'Export',
   after_hours: 'After hours',
   on_call: 'On call',
+  app_update: 'OBI update',
   webhook: 'Webhook',
   intake_draft: 'Intake draft',
   contract: 'Contract',
