@@ -364,6 +364,7 @@ export interface WoMessagesResponse {
   items: WoMessage[];
   client_system: ClientSystem | null;
   quo: MessagesResponse;
+  storage_ready: boolean;
 }
 
 export interface ListWorkOrdersParams {
@@ -732,12 +733,42 @@ export function getWorkOrderMessages(idOrNumber: string): Promise<WoMessagesResp
     client-visible; the latter needs the "Message the client" grant. */
 export function postWorkOrderMessage(
   idOrNumber: string,
-  input: { body: string; client_visible: boolean; mentions?: string[] },
+  input: { body: string; client_visible: boolean; mentions?: string[]; files?: MessageFileRef[] },
 ): Promise<WoMessageResponse> {
   return request<WoMessageResponse>(
     `/work-orders/${encodeURIComponent(idOrNumber)}/messages`,
     { method: 'POST', body: JSON.stringify(input) },
   );
+}
+
+/** 0205 · a file already put in the store, on its way into a message. */
+export interface MessageFileRef {
+  file_name: string;
+  storage_key: string;
+  ticket: string;
+}
+
+export function startMessageFileUpload(idOrNumber: string, input: AttachmentUploadStart): Promise<AttachmentUploadTicket> {
+  return request(`/work-orders/${encodeURIComponent(idOrNumber)}/messages/upload-start`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+export function messageFileUrl(idOrNumber: string, messageId: string, fileId: string): string {
+  return `/api/work-orders/${encodeURIComponent(idOrNumber)}/messages/${messageId}/files/${fileId}`;
+}
+
+/** 0205 · delete one's own internal message; react to one. */
+export function deleteWorkOrderMessage(idOrNumber: string, messageId: string): Promise<WoMessageResponse> {
+  return request(`/work-orders/${encodeURIComponent(idOrNumber)}/messages/${messageId}`, { method: 'DELETE' });
+}
+
+export function reactToWorkOrderMessage(idOrNumber: string, messageId: string, emoji: string): Promise<WoMessageResponse> {
+  return request(`/work-orders/${encodeURIComponent(idOrNumber)}/messages/${messageId}/reaction`, {
+    method: 'POST',
+    body: JSON.stringify({ emoji }),
+  });
 }
 
 /** PATCH /api/work-orders/:id/messages/:messageId — edit one's own unsent
@@ -2079,6 +2110,7 @@ export function reorderAdminFields(ids: string[]): Promise<{ items: AdminFieldIt
 export interface TrashItem {
   id: string;
   wo_number: string;
+  ext_name: string | null;
   title: string;
   client: string | null;
   status: string;
@@ -2244,11 +2276,14 @@ export function getDashboardData(
   period?: { from?: string | null; to?: string | null },
   /** 0049 · the board's filter bar, ANDed into every work-order card. */
   filters?: WoFilterSet | null,
+  /** The shared cards as they are, without this person's own view. */
+  shared = false,
 ): Promise<{ results: WidgetResult[] }> {
   const q = new URLSearchParams();
   if (period?.from) q.set('from', period.from);
   if (period?.to) q.set('to', period.to);
   if (filters && filters.rules.length > 0) q.set('filters', JSON.stringify(filters));
+  if (shared) q.set('shared', '1');
   const qs = q.toString();
   return request(`/dashboards/${id}/data${qs ? `?${qs}` : ''}`);
 }
@@ -2323,6 +2358,10 @@ export function updateDashboardWidget(
     method: 'PATCH',
     body: JSON.stringify(input),
   });
+}
+
+export function reorderDashboardWidgets(dashboardId: string, ids: string[]): Promise<{ dashboard: Dashboard }> {
+  return request(`/dashboards/${dashboardId}/order`, { method: 'PUT', body: JSON.stringify({ ids }) });
 }
 
 export function deleteDashboardWidget(widgetId: string): Promise<void> {
@@ -3701,6 +3740,17 @@ export const finishTour = (outcome: 'finished' | 'skipped', step: number | null)
 export const getTourOverview = (): Promise<import('@theone/shared').TourOverview> => request('/admin/tour');
 export const setTourEnabled = (enabled: boolean): Promise<import('@theone/shared').TourOverview> =>
   request('/admin/tour', { method: 'PUT', body: JSON.stringify({ enabled }) });
+
+// 0209 · OBI updates: the popup, Notifications › OBI updates, and the admin card.
+type UpdateInput = import('@theone/shared').AppUpdateInput;
+type AdminUpdates = { items: import('@theone/shared').AdminAppUpdate[] };
+export const getAppUpdates = (): Promise<{ items: import('@theone/shared').AppUpdate[] }> => request('/updates');
+export const markAppUpdatesSeen = (ids: string[]): Promise<{ ok: boolean }> =>
+  request('/updates/seen', { method: 'POST', body: JSON.stringify({ ids }) });
+export const getAdminUpdates = (): Promise<AdminUpdates> => request('/admin/updates');
+export const saveAdminUpdate = (id: string | null, body: UpdateInput): Promise<AdminUpdates> =>
+  request(id ? `/admin/updates/${id}` : '/admin/updates', { method: id ? 'PUT' : 'POST', body: JSON.stringify(body) });
+export const removeAdminUpdate = (id: string): Promise<AdminUpdates> => request(`/admin/updates/${id}`, { method: 'DELETE' });
 
 export function getNoticeInbox(p: NoticeInboxParams): Promise<NoticeInboxResponse> {
   const qs = new URLSearchParams({ show: p.show });

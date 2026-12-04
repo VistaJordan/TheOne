@@ -17,6 +17,7 @@
 // planned work was said yes to when the schedule was made, and it carries
 // its dispatcher already.
 
+import { easternDay } from '@theone/shared';
 import {
   PM_PERM_KEY,
   PM_START_STATUS_NAME,
@@ -362,7 +363,7 @@ export async function deleteSchedule(id: string, actor: ActingPrincipal): Promis
 // ── The raise ────────────────────────────────────────────────────────────────
 
 function today(): string {
-  return new Date().toISOString().slice(0, 10);
+  return easternDay();
 }
 
 /** First meaningful line, the way the import and the intake title a work order. */

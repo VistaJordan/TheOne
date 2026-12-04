@@ -9,6 +9,7 @@
 //   POST   /dashboards/:id/widgets      add a card
 //   PATCH  /dashboards/widgets/:id      edit a card
 //   DELETE /dashboards/widgets/:id      remove a card
+//   PUT    /dashboards/:id/order        put its cards in another order
 //
 // Sharing decides who may open a dashboard; the rows its cards count are
 // always scoped to the viewer (0026), so none of this can widen what anyone
@@ -16,7 +17,7 @@
 
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { DURATION_STATS, TIME_BUCKETS, WIDGET_KINDS, WIDGET_METRICS, WIDGET_SOURCES, WIDGET_WIDTHS } from '@theone/shared';
+import { WIDGET_KINDS, WIDGET_WIDTHS } from '@theone/shared';
 import { parse } from '../errors.js';
 import { actingPrincipalFromRequest } from '../services/activity.js';
 import {
@@ -26,11 +27,13 @@ import {
   deleteWidget,
   listDashboards,
   previewWidget,
+  reorderWidgets,
   readDashboardData,
   shareOptions,
   updateDashboard,
   updateWidget,
 } from '../services/dashboards.js';
+import { configSchema } from '../services/dashboardConfig.js';
 import { filterSetSchema } from './views.js';
 
 const idParams = z.object({ id: z.string().uuid() });
@@ -42,6 +45,8 @@ const periodQuery = z.object({
   to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   // 0049 · the board's filter bar, as the JSON of a filter set.
   filters: z.string().max(4000).optional(),
+  // The shared cards as they are, without the reader's own view of them.
+  shared: z.literal('1').optional(),
 });
 
 /** The filter bar arrives as JSON in a query string; anything malformed is
@@ -54,43 +59,6 @@ function pageFiltersOf(raw: string | undefined) {
     return null;
   }
 }
-
-// 0073 · one end of a "time between" span.
-const legSchema = z
-  .object({
-    kind: z.enum(['event', 'date']),
-    field: z.string().min(1).max(200),
-    value: z.string().max(200).nullable().optional(),
-  })
-  .strict();
-
-const configSchema = z
-  .object({
-    metric: z.enum(WIDGET_METRICS).default('count'),
-    value_field: z.string().min(1).max(200).optional(),
-    group_field: z.string().min(1).max(200).optional(),
-    time_field: z.string().min(1).max(200).optional(),
-    bucket: z.enum(TIME_BUCKETS).optional(),
-    // 0073
-    from: legSchema.optional(),
-    to: legSchema.optional(),
-    stat: z.enum(DURATION_STATS).optional(),
-    filters: filterSetSchema.optional(),
-    limit: z.number().int().min(1).max(50).optional(),
-    // 0049
-    source: z.enum(WIDGET_SOURCES).optional(),
-    source_status: z.array(z.string().min(1).max(40)).max(20).optional(),
-    source_overdue: z.boolean().optional(),
-    target: z.number().min(0).max(1_000_000_000).optional(),
-    refresh_seconds: z.number().int().min(1).max(3600).optional(),
-    text: z.string().max(4000).optional(),
-    url: z.string().max(2000).optional(),
-    button_label: z.string().max(80).optional(),
-    // 0068 · the tab and the group a card sits in.
-    tab: z.string().trim().max(40).optional(),
-    section: z.string().trim().max(60).optional(),
-  })
-  .strict();
 
 const previewSchema = z
   .object({
@@ -134,8 +102,16 @@ export default async function dashboardRoutes(app: FastifyInstance): Promise<voi
 
   app.get('/dashboards/:id/data', async (req) => {
     const { id } = parse(idParams, req.params);
-    const { from, to, filters } = parse(periodQuery, req.query);
-    return readDashboardData(id, actingPrincipalFromRequest(req), { from, to }, pageFiltersOf(filters));
+    const { from, to, filters, shared } = parse(periodQuery, req.query);
+    return readDashboardData(id, actingPrincipalFromRequest(req), { from, to }, pageFiltersOf(filters),
+      // A view is a preference, so it is the signed-in person's (services/prefs.ts).
+      shared ? null : (req.auth?.user.id ?? null));
+  });
+
+  app.put('/dashboards/:id/order', async (req) => {
+    const { id } = parse(idParams, req.params);
+    const { ids } = parse(z.object({ ids: z.array(z.string().uuid()).min(1).max(200) }).strict(), req.body);
+    return { dashboard: await reorderWidgets(id, ids, actingPrincipalFromRequest(req)) };
   });
 
   app.post('/dashboards/preview', async (req) => {

@@ -42,7 +42,7 @@ import { logAdminEvent, type Snapshot } from './adminAudit.js';
 import { integrationOn } from './integrations.js';
 import { aiGate, aiSettingFor, aiUsedToday, recordAiUse, type AiResponseUsage } from './aiUsage.js';
 import { allowFor, requirePerm } from './permissions.js';
-import { STATIC_INSTRUCTIONS, buildQuestion, buildReference, chicagoToday, describeAbilities } from '../lib/assistantPrompt.js';
+import { STATIC_INSTRUCTIONS, buildQuestion, buildReference, easternToday, describeAbilities } from '../lib/assistantPrompt.js';
 import type { RefField, RefNote, RefStatus } from '../lib/assistantPrompt.js';
 import { ASSISTANT_TOOLS, LookupInputError, planLookup, shapeResult } from '../lib/assistantTools.js';
 import type { FetchedPart } from '../lib/assistantTools.js';
@@ -385,7 +385,7 @@ export async function ask(app: FastifyInstance, a: Asker, input: AssistantAskInp
   history.push({
     role: 'user',
     content: buildQuestion(input.question, {
-      ...chicagoToday(),
+      ...easternToday(),
       askerName: a.actingAs.name,
       askerRole: a.actingAs.roleLabel ?? a.actingAs.role,
       page,

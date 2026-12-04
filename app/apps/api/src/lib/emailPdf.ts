@@ -62,7 +62,7 @@ export async function emailToPdf(input: { subject: string; from: string; receive
     }
   };
 
-  const when = input.receivedAt.toLocaleString('en-US', { timeZone: 'America/Chicago', dateStyle: 'medium', timeStyle: 'short' }) + ' CT';
+  const when = input.receivedAt.toLocaleString('en-US', { timeZone: 'America/New_York', dateStyle: 'medium', timeStyle: 'short' }) + ' ET';
   draw(lineText(input.subject) || '(no subject)', bold, 13);
   y -= 4;
   draw(`From: ${lineText(input.from)}`, font, 9, rgb(0.35, 0.35, 0.35));

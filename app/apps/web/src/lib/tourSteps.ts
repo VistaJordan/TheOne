@@ -35,6 +35,11 @@ const navTarget = (label: string): string[] => [
 /** The top-bar pages after Work Orders, in the bar's order, with what each is for. */
 const PAGES: { label: string; route: string; body: (dispatcher: boolean) => string }[] = [
   {
+    label: 'Dashboard',
+    route: '/dashboard',
+    body: () => 'Work orders received, who has them and what is waiting. Add, hide or move cards and set the filters: the change is yours alone.',
+  },
+  {
     label: 'Vendors',
     route: '/vendors',
     body: () => 'The vendors and technicians on file: their trades, where they work, their paperwork and notes.',

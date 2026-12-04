@@ -1,3 +1,4 @@
+import { join } from 'node:path';
 // 2026-12-02 (Elise) · never a second SharePoint folder for a client, and a
 // work order's folder found by its number when it is already there.
 import { readFileSync } from 'node:fs';
@@ -78,6 +79,12 @@ describe('only work orders created after the switch went on (2026-12-02)', () =>
     const i = sp.indexOf('// 3. Files:');
     expect(sp.slice(i, sp.indexOf('const failed', i))).not.toMatch(/sharepoint_folder/);
   });
+  it('the retry run has its own cron, every 10 minutes, open to it in the auth guard', () => {
+    const at = (f: string) => readFileSync(join(__dirname, '..', f), 'utf8');
+    expect(JSON.parse(at('vercel.json')).crons).toContainEqual({ path: '/api/webhooks/sharepoint-run', schedule: '*/10 * * * *' });
+    expect(at('apps/api/src/plugins/authGuard.ts')).toContain("'/api/webhooks/sharepoint-run'");
+  });
+
   it('the hourly run signs its log lines, and a file already uploaded is never uploaded again', () => {
     expect(sp).not.toMatch(/\[\s*actorId,/);
     expect(sp).toMatch(/if \(row\.item_id\) \{\s*await query\(`UPDATE sharepoint_file SET status = 'copied'/);

@@ -27,7 +27,10 @@ import {
   MENTION_NOTICE_KIND,
   MESSAGE_PERM_KEY,
   clientMessageTarget,
+  MESSAGE_DELETED_TEXT,
+  describeMessageFiles,
   mentionsInBody,
+  messageDeletableBy,
   messageEditableBy,
   messageWatcherNames,
   messageIsSent,
@@ -40,7 +43,9 @@ import type {
   FeedActor,
   MentionCandidate,
   MessageDelivery,
+  MessageFile,
   MessageMention,
+  MessageReaction,
   WoMessage,
   WoMessagesResponse,
 } from '@theone/shared';
@@ -48,6 +53,7 @@ import { actingFromPrincipal, type ActingPrincipal } from './activity.js';
 import { PRINCIPAL_COLUMNS, PRINCIPAL_FROM, toPrincipal, type PrincipalRow } from './auth.js';
 import { allowFor, type Allow } from './permissions.js';
 import { getMessages as getQuoMessages } from './messages.js';
+import { claimMessageFile, storageReady, streamStoredFile } from './attachments.js';
 import { notify } from './notices.js';
 import { Params } from './woFields.js';
 import { woScopeSql } from './woScope.js';
@@ -115,6 +121,9 @@ interface MessageRow {
   created_at: string;
   deliveries: MessageDelivery[] | string | null;
   mentions: MessageMention[] | string | null;
+  deleted_at: string | null;
+  reactions: MessageReaction[] | null;
+  files: MessageFile[] | null;
 }
 
 const MESSAGE_SELECT = `
@@ -147,7 +156,17 @@ const MESSAGE_SELECT = `
              FROM comment_mention m
              JOIN principal mp ON mp.id = m.principal_id
             WHERE m.comment_id = c.id
-         ), '[]'::jsonb)           AS mentions
+         ), '[]'::jsonb)           AS mentions,
+         ${ISO('c.deleted_at')}    AS deleted_at,
+         (SELECT jsonb_agg(jsonb_build_object('emoji', g.emoji, 'people', g.people) ORDER BY g.first_at)
+            FROM (SELECT r.emoji, min(r.created_at) AS first_at,
+                         jsonb_agg(jsonb_build_object('id', rp.id::text, 'name', rp.display_name) ORDER BY r.created_at) AS people
+                    FROM comment_reaction r JOIN principal rp ON rp.id = r.principal_id
+                   WHERE r.comment_id = c.id GROUP BY r.emoji) g) AS reactions,
+         (SELECT jsonb_agg(jsonb_build_object('id', f.id::text, 'file_name', f.file_name,
+                                              'content_type', f.content_type, 'byte_size', f.byte_size) ORDER BY f.position)
+            FROM comment_file f
+           WHERE f.comment_id = c.id AND c.deleted_at IS NULL) AS files
     FROM comment c
     LEFT JOIN principal p ON p.id = c.author_principal_id
 `;
@@ -168,7 +187,7 @@ function toMentions(v: MessageRow['mentions']): MessageMention[] {
   return [];
 }
 
-function mapRow(r: MessageRow, actor: ActingPrincipal, mayEdit: boolean): WoMessage {
+function mapRow(r: MessageRow, actor: ActingPrincipal, allow: Allow): WoMessage {
   const author: FeedActor | null =
     r.author_id && r.author_name
       ? { id: r.author_id, name: r.author_name, kind: r.author_kind ?? 'human' }
@@ -184,12 +203,16 @@ function mapRow(r: MessageRow, actor: ActingPrincipal, mayEdit: boolean): WoMess
     created_at: r.created_at,
     edited_at: r.edited_at,
     deliveries,
+    deleted_at: r.deleted_at,
   };
   return {
     ...base,
     sent: messageIsSent(deliveries),
-    editable: messageEditableBy(base, actor.id, mayEdit),
+    editable: messageEditableBy(base, actor.id, allow(MESSAGE_PERM_KEY, 'edit')),
+    deletable: messageDeletableBy(base, actor.id, allow(MESSAGE_PERM_KEY, 'create')),
     mentions: toMentions(r.mentions),
+    reactions: r.reactions ?? [],
+    files: r.files ?? [],
   };
 }
 
@@ -200,7 +223,6 @@ export async function listMessages(
   actor: ActingPrincipal,
   allow: Allow,
 ): Promise<WoMessagesResponse> {
-  const mayEdit = allow(MESSAGE_PERM_KEY, 'edit');
   // 0142 · without the client path's view the client conversation is not
   // there at all: its messages never leave the API.
   const internalOnly = mayViewClientMessages(allow) ? '' : ' AND NOT c.client_visible';
@@ -211,9 +233,10 @@ export async function listMessages(
   const link = await loadLink(taskId);
   const quo = await getQuoMessages(taskId);
   return {
-    items: res.rows.map((r) => mapRow(r, actor, mayEdit)),
+    items: res.rows.map((r) => mapRow(r, actor, allow)),
     client_system: describeSystem(link?.target ?? null),
     quo,
+    storage_ready: storageReady(),
   };
 }
 
@@ -229,7 +252,7 @@ async function loadMessage(
   );
   const r = res.rows[0];
   if (r && r.client_visible === true && !mayViewClientMessages(allow)) return null; // 0142
-  return r ? mapRow(r, actor, allow(MESSAGE_PERM_KEY, 'edit')) : null;
+  return r ? mapRow(r, actor, allow) : null;
 }
 
 // ── Who can be @mentioned (0089) ─────────────────────────────────────────────
@@ -388,6 +411,8 @@ export interface PostMessageInput {
   client_visible: boolean;
   /** 0089 · the people picked from the @ list; see resolveMentions. */
   mentions?: string[];
+  /** 0205 · photos, videos and files already in the store (internal only). */
+  files?: { file_name: string; storage_key: string; ticket: string }[];
 }
 
 /** Post a message. One transaction: the comment row, its pending delivery
@@ -403,6 +428,10 @@ export async function postMessage(
   const link = await loadLink(taskId);
   const target = input.client_visible ? (link?.target ?? null) : null;
   const mentioned = await resolveMentions(taskId, input.body, input.mentions, input.client_visible);
+  const files: Awaited<ReturnType<typeof claimMessageFile>>[] = [];
+  for (const f of input.files ?? []) files.push(await claimMessageFile(taskId, actor.id, f));
+  // What the notices say when the message is only photos or videos.
+  const said = input.body || describeMessageFiles(files);
   let commentId: string | null = null;
 
   await withTransaction(async (tx) => {
@@ -420,6 +449,14 @@ export async function postMessage(
          SELECT $1, unnest($2::uuid[])
          ON CONFLICT DO NOTHING`,
         [commentId, mentioned.map((m) => m.id)],
+      );
+    }
+
+    for (const [i, f] of files.entries()) {
+      await tx.query(
+        `INSERT INTO comment_file (comment_id, file_name, content_type, byte_size, storage_key, position)
+         VALUES ($1, $2, $3, $4, $5, $6)`,
+        [commentId, f.file_name, f.content_type, f.byte_size, f.storage_key, i],
       );
     }
 
@@ -445,6 +482,7 @@ export async function postMessage(
           client_visible: input.client_visible,
           source: 'staff',
           ...(target ? { delivery: target } : {}),
+          ...(files.length > 0 ? { files: files.map((f) => f.file_name) } : {}),
           ...(mentioned.length > 0 ? { mentions: mentioned.map((m) => ({ id: m.id, name: m.name })) } : {}),
         }),
       ],
@@ -453,12 +491,104 @@ export async function postMessage(
 
   if (!commentId) throw new ApiError('INTERNAL', 'Message insert produced no row');
   await deliverPendingMessage(commentId);
-  await notifyMentioned(taskId, commentId, input.body, mentioned, actor);
-  await notifyWatchers(taskId, commentId, input.body, input.client_visible, mentioned, actor);
+  await notifyMentioned(taskId, commentId, said, mentioned, actor);
+  await notifyWatchers(taskId, commentId, said, input.client_visible, mentioned, actor);
 
   const item = await loadMessage(taskId, commentId, actor, allow);
   if (!item) throw new ApiError('INTERNAL', 'Message vanished after insert');
   return item;
+}
+
+// ── Deleting and reacting (0205) ─────────────────────────────────────────────
+
+/** A person deletes their own internal message. The row stays, its body empty,
+ *  so the thread still shows that a message was there; what it said is in the
+ *  activity log. Notifications that quoted it say it was deleted. */
+export async function deleteMessage(taskId: string, messageId: string, actor: ActingPrincipal, allow: Allow): Promise<WoMessage> {
+  const current = await loadMessage(taskId, messageId, actor, allow);
+  if (!current) throw new ApiError('NOT_FOUND', 'Message not found');
+  if (current.deleted_at) return current;
+  if (current.client_visible) throw new ApiError('FORBIDDEN', 'A message the client can see cannot be deleted');
+  if (!messageDeletableBy(current, actor.id, allow(MESSAGE_PERM_KEY, 'create'))) {
+    throw new ApiError('FORBIDDEN', 'Only the person who wrote a message can delete it');
+  }
+  await withTransaction(async (tx) => {
+    // The text logged is the one this statement removed, not the one read before.
+    const gone = await tx.query<{ body: string }>(
+      `UPDATE comment c SET body = '', deleted_at = now(), deleted_by = $2
+         FROM (SELECT id, body FROM comment WHERE id = $1 AND deleted_at IS NULL AND NOT client_visible FOR UPDATE) old
+        WHERE c.id = old.id RETURNING old.body`,
+      [messageId, actor.id],
+    );
+    if (!gone.rows[0]) throw new ApiError('CONFLICT', 'The message changed while it was being deleted — try again');
+    await tx.query(
+      `INSERT INTO activity_log (actor_principal_id, entity_type, entity_id, action, field, before, after)
+       VALUES ($1, 'task', $2, 'message_deleted', NULL, $3::jsonb, NULL)`,
+      [actor.id, taskId, JSON.stringify({
+        task_id: taskId,
+        comment_id: messageId,
+        body: gone.rows[0].body,
+        client_visible: false,
+        ...(current.files.length > 0 ? { files: current.files.map((f) => ({ id: f.id, file_name: f.file_name })) } : {}),
+      })],
+    );
+    await tx.query(
+      `UPDATE app_notice SET body = $2, read_at = COALESCE(read_at, now())
+        WHERE task_id = $1 AND right(COALESCE(link, ''), length($3)) = $3`,
+      [taskId, MESSAGE_DELETED_TEXT, `&msg=${messageId}`],
+    );
+  });
+  return (await loadMessage(taskId, messageId, actor, allow))!;
+}
+
+/** React to an internal message: one reaction per person, the same one again
+ *  takes it back. */
+export async function reactToMessage(
+  taskId: string,
+  messageId: string,
+  emoji: string,
+  actor: ActingPrincipal,
+  allow: Allow,
+): Promise<WoMessage> {
+  const current = await loadMessage(taskId, messageId, actor, allow);
+  if (!current) throw new ApiError('NOT_FOUND', 'Message not found');
+  if (current.deleted_at) throw new ApiError('CONFLICT', 'This message was deleted', { code: 'MESSAGE_DELETED' });
+  if (current.client_visible) throw new ApiError('BAD_REQUEST', 'Reactions are for internal messages');
+  const had = current.reactions.find((r) => r.people.some((p) => p.id === actor.id))?.emoji ?? null;
+  const now = had === emoji ? null : emoji;
+  await withTransaction(async (tx) => {
+    if (now === null) {
+      await tx.query(`DELETE FROM comment_reaction WHERE comment_id = $1 AND principal_id = $2`, [messageId, actor.id]);
+    } else {
+      await tx.query(
+        `INSERT INTO comment_reaction (comment_id, principal_id, emoji) VALUES ($1, $2, $3)
+         ON CONFLICT (comment_id, principal_id) DO UPDATE SET emoji = EXCLUDED.emoji, created_at = now()`,
+        [messageId, actor.id, now],
+      );
+    }
+    await tx.query(
+      `INSERT INTO activity_log (actor_principal_id, entity_type, entity_id, action, field, before, after)
+       VALUES ($1, 'task', $2, 'message_reaction', NULL, $3::jsonb, $4::jsonb)`,
+      [actor.id, taskId, JSON.stringify({ comment_id: messageId, emoji: had }), JSON.stringify({ comment_id: messageId, emoji: now })],
+    );
+  });
+  return (await loadMessage(taskId, messageId, actor, allow))!;
+}
+
+/** One file of a message. A deleted message's files open from the Logs tab
+ *  only, for whoever may read it. */
+export async function readMessageFile(taskId: string, messageId: string, fileId: string, allow: Allow) {
+  const res = await query<{ file_name: string; content_type: string; storage_key: string; client_visible: boolean; deleted: boolean }>(
+    `SELECT f.file_name, f.content_type, f.storage_key, c.client_visible, c.deleted_at IS NOT NULL AS deleted
+       FROM comment_file f JOIN comment c ON c.id = f.comment_id
+      WHERE f.id = $1 AND c.id = $2 AND c.task_id = $3`,
+    [fileId, messageId, taskId],
+  );
+  const f = res.rows[0];
+  if (!f || (f.client_visible && !mayViewClientMessages(allow)) || (f.deleted && !allow(tabPermKey('audit'), 'view'))) {
+    throw new ApiError('NOT_FOUND', 'No such file');
+  }
+  return { fileName: f.file_name, contentType: f.content_type, stream: await streamStoredFile(f.storage_key) };
 }
 
 // ── Editing ──────────────────────────────────────────────────────────────────
@@ -487,6 +617,7 @@ export async function editMessage(
   if (current.source !== 'staff' || !current.author || current.author.id !== actor.id) {
     throw new ApiError('FORBIDDEN', 'Only the person who wrote a message can edit it');
   }
+  if (current.deleted_at) throw new ApiError('CONFLICT', 'This message was deleted', { code: 'MESSAGE_DELETED' });
   if (current.sent) {
     throw new ApiError('CONFLICT', 'This message has been sent to the client and can no longer be edited', {
       code: 'MESSAGE_SENT',
@@ -500,6 +631,12 @@ export async function editMessage(
 
   const body = input.body ?? current.body;
   const clientVisible = input.client_visible ?? current.client_visible;
+  // 0205 · photos and videos sent in a message stay with the team.
+  if (clientVisible && !current.client_visible && current.files.length > 0) {
+    throw new ApiError('CONFLICT', 'A message with photos or files stays internal. Post the text as a client message instead.', {
+      code: 'MESSAGE_HAS_FILES',
+    });
+  }
 
   // 0089 · who it mentions after the edit, and the difference from before.
   const mentioned: MessageMention[] =

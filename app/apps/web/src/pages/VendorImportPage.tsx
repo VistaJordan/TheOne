@@ -11,6 +11,7 @@
    Nothing is guessed: a cell that cannot be read is reported beside its row,
    and duplicates follow the rule picked in step 3. */
 
+import { OBI_TIME_ZONE, easternDate } from '@theone/shared';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -298,7 +299,7 @@ export function VendorImportPage() {
                 <tbody>
                   {history.data!.imports.map((i) => (
                     <tr key={i.id}>
-                      <td>{new Date(i.created_at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</td>
+                      <td>{easternDate(i.created_at).toLocaleString('en-US', { timeZone: OBI_TIME_ZONE, month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</td>
                       <td>{i.file_name} <span className="chip chip-sm">{VENDOR_KIND_LABELS[i.kind]}s</span></td>
                       <td>{i.uploaded_by?.name ?? '—'}</td>
                       <td className="num">{i.total_rows}</td>

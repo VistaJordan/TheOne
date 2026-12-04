@@ -3,7 +3,7 @@
 // (INCOMING_COLUMNS in shared), each edited in place by the work order's own
 // editor for whoever may edit the field.
 import type { ReactNode } from 'react';
-import { clickUpLinkValue, type IncomingColumn, type WoFieldDescriptor } from '@theone/shared';
+import { clickUpLinkValue, nearDayWord, type IncomingColumn, type WoFieldDescriptor } from '@theone/shared';
 import { DASH, money, num, numericDate, str } from '../lib/fields';
 import { CellEdit } from './wo/list/CellEdit';
 
@@ -40,7 +40,7 @@ export function IncomingCell({ column, woId, values, catalogue, editable = true,
       DASH
     );
   } else {
-    const value = column.id === 'in_due' ? numericDate(text) : column.id === 'in_nte' ? (num(raw) == null ? null : money(num(raw))) : text;
+    const value = column.id === 'in_due' ? (nearDayWord(text) ?? numericDate(text)) : column.id === 'in_nte' ? (num(raw) == null ? null : money(num(raw))) : text;
     const span = (
       <span className={`in-cell${column.id === 'in_description' || column.id === 'in_address' ? ' is-long' : ''}`} title={text ?? undefined}>
         {value ?? DASH}

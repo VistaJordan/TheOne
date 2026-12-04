@@ -81,7 +81,7 @@ describe('the dashboards we ship', () => {
       if (widgetIsFigure(w.kind) || !widgetAsksQuestion(w.kind)) continue;
       // A line cuts by WHEN; every other chart cuts by a category. Neither
       // can draw without one, which is what this guards.
-      const cutBy = w.kind === 'line' ? w.config.time_field : w.config.group_field;
+      const cutBy = w.kind === 'line' ? w.config.time_field : (w.config.group_field ?? (w.kind === 'stacked' ? w.config.time_field : undefined));
       expect(cutBy, `${w.dashboard} › ${w.label}`).toBeTruthy();
     }
   });

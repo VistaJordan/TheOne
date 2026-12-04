@@ -9,6 +9,7 @@
  *                      orders, and what hangs on this one
  */
 
+import { OBI_TIME_ZONE, easternDate } from '@theone/shared';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { GEOFENCE_RESULT_LABELS, formatFeet, formatMinutes } from '@theone/shared';
@@ -21,7 +22,7 @@ import { errText, usd, useRecordWrite } from './RecordParts';
 
 interface TabProps { woId: string; woNumber: string; record: WoRecord }
 
-const stamp = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '—');
+const stamp = (iso: string | null | undefined) => (iso ? easternDate(iso).toLocaleString('en-US', { timeZone: OBI_TIME_ZONE, month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '—');
 
 // ═══ Checklist ═══════════════════════════════════════════════════════════════
 

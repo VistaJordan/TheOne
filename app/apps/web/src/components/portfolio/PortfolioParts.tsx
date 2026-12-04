@@ -3,6 +3,7 @@
  * how a warranty and a condition stand, the work-order list and the change
  * history. */
 
+import { OBI_TIME_ZONE, easternDate } from '@theone/shared';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
@@ -41,7 +42,7 @@ import { Icon } from '../Icon';
 export const errText = (e: unknown, fallback: string) => (e instanceof ApiRequestError ? e.message : e instanceof Error ? e.message : fallback);
 
 export const day = (iso: string | null | undefined) =>
-  iso ? new Date(iso.length === 10 ? `${iso}T12:00:00` : iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '—';
+  iso ? easternDate(iso.length === 10 ? `${iso}T12:00:00` : iso).toLocaleDateString('en-US', { timeZone: OBI_TIME_ZONE, month: 'short', day: 'numeric', year: 'numeric' }) : '—';
 
 // ── Chips ────────────────────────────────────────────────────────────────────
 

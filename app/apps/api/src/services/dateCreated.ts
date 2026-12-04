@@ -9,7 +9,7 @@
 // backdated import and keeps its value). The Ecotrak sync carries Ecotrak's
 // own creation date instead — see modules/integrations/ecotrak/ingest.ts.
 //
-// The value is the Chicago wall clock to the minute, zoneless — the same shape
+// The value is the Eastern wall clock to the minute, zoneless — the same shape
 // the datetime editor writes ('YYYY-MM-DDTHH:MM', woFieldValues.ts), so a
 // stamped value and a typed value read, filter and round-trip identically.
 

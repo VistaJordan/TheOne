@@ -59,11 +59,11 @@ describe('notice types', () => {
 
 describe('day bands and the cursor', () => {
   const now = new Date(2026, 10, 4, 15, 0);
-  it('bands on the viewer’s own calendar', () => {
-    expect(noticeDayBand(new Date(2026, 10, 4, 0, 5).toISOString(), now)).toBe('Today');
-    expect(noticeDayBand(new Date(2026, 10, 3, 23, 59).toISOString(), now)).toBe('Yesterday');
-    expect(noticeDayBand(new Date(2026, 10, 1, 12).toISOString(), now)).toBe('Earlier this week');
-    expect(noticeDayBand(new Date(2026, 9, 20).toISOString(), now)).toBe('Earlier');
+  it('bands on the Eastern calendar', () => {
+    expect(noticeDayBand('2026-11-04T05:05:00Z', now)).toBe('Today');
+    expect(noticeDayBand('2026-11-04T04:59:00Z', now)).toBe('Yesterday');
+    expect(noticeDayBand('2026-11-01T17:00:00Z', now)).toBe('Earlier this week');
+    expect(noticeDayBand('2026-10-20T05:00:00Z', now)).toBe('Earlier');
   });
 
   it('round-trips, microseconds included, and refuses anything else', () => {

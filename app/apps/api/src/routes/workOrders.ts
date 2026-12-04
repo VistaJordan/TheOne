@@ -14,6 +14,7 @@
 //
 // (Registered under the /api prefix in index.ts.)
 
+import { easternDay } from '@theone/shared';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import {
@@ -21,7 +22,9 @@ import {
   CLIENT_MESSAGE_PERM_KEY,
   mayViewClientMessages,
   MENTION_MAX,
+  MESSAGE_FILES_MAX,
   MESSAGE_PERM_KEY,
+  MESSAGE_REACTIONS,
   TECH_HUB_TAB,
   STATUS_PERM_KEY,
   WO_MESSAGE_MAX,
@@ -60,7 +63,15 @@ import { planApprovedMove } from '../services/quotes.js';
 import { getFieldTimes } from '../services/woMetrics.js';
 import { getFeed } from '../services/feed.js';
 import { getMessages as getQuoMessages, resolveConversationId, sendMessage } from '../services/messages.js';
-import { editMessage, listMessages, mentionCandidates, postMessage } from '../services/woMessages.js';
+import {
+  deleteMessage,
+  editMessage,
+  listMessages,
+  mentionCandidates,
+  postMessage,
+  reactToMessage,
+  readMessageFile,
+} from '../services/woMessages.js';
 import { improveMessage } from '../services/aiImprove.js';
 import { evaluateForTask } from '../services/obligations.js';
 import { listWorkOrderNotices } from '../services/notices.js';
@@ -91,6 +102,7 @@ import {
   readAttachment,
   removeAttachment,
   reviewAttachment,
+  startMessageFileUpload,
   storageReady,
 } from '../services/attachments.js';
 import { connectionOf, fileWorkOrderNow, getSharePointSettings, workOrderFolder } from '../services/sharepoint.js';
@@ -341,11 +353,28 @@ function patchKeys(patch: z.output<typeof bulkPatchSchema>): string[] {
 // 0089: `mentions` = the people picked from the @ list (ids).
 const mentionIdsSchema = z.array(z.string().uuid()).max(MENTION_MAX);
 
-const messageBodySchema = z.object({
-  body: z.string().trim().min(1).max(WO_MESSAGE_MAX),
-  client_visible: z.boolean(),
-  mentions: mentionIdsSchema.optional(),
-});
+// 0205: an internal message may be photos, videos or files alone.
+const messageBodySchema = z
+  .object({
+    body: z.string().trim().max(WO_MESSAGE_MAX),
+    client_visible: z.boolean(),
+    mentions: mentionIdsSchema.optional(),
+    files: z
+      .array(
+        z.object({
+          file_name: z.string().trim().min(1).max(200),
+          storage_key: z.string().min(1).max(500),
+          ticket: z.string().min(1).max(200),
+        }),
+      )
+      .max(MESSAGE_FILES_MAX)
+      .optional(),
+  })
+  .refine((v) => v.body !== '' || (v.files ?? []).length > 0, { message: 'Write a message', path: ['body'] })
+  .refine((v) => !v.client_visible || (v.files ?? []).length === 0, {
+    message: 'Photos and files go on internal messages only',
+    path: ['files'],
+  });
 
 // 0138 · Improve message: the draft, how to change it, and which tab it is for.
 const improveBodySchema = z
@@ -437,7 +466,7 @@ export default async function workOrdersRoutes(app: FastifyInstance): Promise<vo
     const q = parse(listCriteriaSchema, req.query);
     const criteria = criteriaOf(q);
     const { csv, rows, columns } = await exportCsv(criteria, visibleColumns(allow, q.columns) ?? [], p);
-    const stamp = new Date().toISOString().slice(0, 10);
+    const stamp = easternDay();
     // Rule 1.2.1: a download is a button. Logged before the bytes leave so a
     // failed log cannot follow a file that already went out.
     await logExport(p.id, 'work_orders_exported', {
@@ -548,7 +577,7 @@ export default async function workOrdersRoutes(app: FastifyInstance): Promise<vo
     const { p } = acting(req);
     requireWoCreate(p);
     const q = parse(checkQuerySchema, req.query);
-    return checkWoNumber(q.wo_number, { store: q.store ?? null, trade: q.trade ?? null, site_id: q.site_id ?? null, asset_id: q.asset_id ?? null });
+    return checkWoNumber(q.wo_number, { store: q.store ?? null, trade: q.trade ?? null, site_id: q.site_id ?? null, asset_id: q.asset_id ?? null }, actingPrincipalFromRequest(req));
   });
 
   // The forms complete City and State from a ZIP the address carries alone
@@ -961,6 +990,52 @@ export default async function workOrdersRoutes(app: FastifyInstance): Promise<vo
     const taskId = await resolveTaskId(id, p);
     if (!taskId) throw notFound('Work order not found');
     return improveMessage(taskId, input, req.auth!.user.id);
+  });
+
+  // 0205 · files of an internal message: where to put one, then its bytes.
+  app.post('/work-orders/:id/messages/upload-start', async (req) => {
+    const { p } = acting(req);
+    requirePerm(p, MESSAGE_PERM_KEY, 'create', 'You cannot post messages');
+    const { id } = parse(idParamsSchema, req.params);
+    const taskId = await resolveTaskId(id, p);
+    if (!taskId) throw notFound('Work order not found');
+    const body = parse(attachmentStartSchema, req.body);
+    const wo = await query<{ wo_number: string }>('SELECT wo_number FROM task WHERE id = $1', [taskId]);
+    return startMessageFileUpload(taskId, wo.rows[0]?.wo_number ?? id, body, p.id);
+  });
+
+  app.get('/work-orders/:id/messages/:messageId/files/:fileId', async (req, reply) => {
+    const { p, allow } = requireView(req);
+    requirePerm(p, tabPermKey('messages'), 'view', 'You cannot view messages');
+    const { id, messageId, fileId } = parse(messageParamsSchema.extend({ fileId: z.string().uuid() }), req.params);
+    const taskId = await resolveTaskId(id, p);
+    if (!taskId) throw notFound('Work order not found');
+    const file = await readMessageFile(taskId, messageId, fileId, allow);
+    return reply
+      .header('Content-Type', file.contentType)
+      .header('Content-Disposition', `inline; filename="${file.fileName.replace(/"/g, '')}"`)
+      .header('Cache-Control', 'private, max-age=300')
+      .send(file.stream);
+  });
+
+  // 0205 · delete one's own internal message; react to one.
+  app.delete('/work-orders/:id/messages/:messageId', async (req) => {
+    const { p, allow } = requireView(req);
+    requirePerm(p, MESSAGE_PERM_KEY, 'create', 'You cannot delete messages');
+    const { id, messageId } = parse(messageParamsSchema, req.params);
+    const taskId = await resolveTaskId(id, p);
+    if (!taskId) throw notFound('Work order not found');
+    return { item: await deleteMessage(taskId, messageId, p, allow) };
+  });
+
+  app.post('/work-orders/:id/messages/:messageId/reaction', async (req) => {
+    const { p, allow } = requireView(req);
+    requirePerm(p, MESSAGE_PERM_KEY, 'create', 'You cannot react to messages');
+    const { id, messageId } = parse(messageParamsSchema, req.params);
+    const { emoji } = parse(z.object({ emoji: z.enum(MESSAGE_REACTIONS) }), req.body);
+    const taskId = await resolveTaskId(id, p);
+    if (!taskId) throw notFound('Work order not found');
+    return { item: await reactToMessage(taskId, messageId, emoji, p, allow) };
   });
 
   // 0052 · edit one's own message while no client system has accepted it

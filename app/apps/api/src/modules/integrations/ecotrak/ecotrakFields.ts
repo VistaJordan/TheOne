@@ -90,7 +90,7 @@ export function ecotrakInstant(raw: string | null | undefined): Date | null {
   return Number.isNaN(d.getTime()) ? null : d;
 }
 
-/** The bag's datetime shape ('YYYY-MM-DDTHH:MM', Chicago wall time). */
+/** The bag's datetime shape ('YYYY-MM-DDTHH:MM', Eastern wall time). */
 export function ecotrakWallTime(raw: string | null | undefined): string | null {
   const d = ecotrakInstant(raw);
   return d ? wallStamp(d) : null;

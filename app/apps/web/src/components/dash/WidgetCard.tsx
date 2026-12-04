@@ -10,6 +10,7 @@
  *   gauge      the figure against a target (0049)
  *   live       the figure, re-read on a timer (0049)
  *   bar        one row per bucket, biggest first
+ *   stacked    one column per day (or value), split by a second field
  *   donut      the same buckets as a share of the whole, with a legend
  *   table      the same buckets as rows — the accessible reading of any chart,
  *              and the better choice when the labels matter more than the shape
@@ -20,17 +21,17 @@
  * the library.
  */
 
-import { Suspense, lazy, useMemo } from 'react';
+import { Suspense, lazy, useMemo, useState, type DragEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { useLinkNav } from '../../lib/linkNav';
 import type { Clickish } from '../../lib/linkNav';
-import type { WidgetConfig, WidgetResult, DashboardWidget, WoFilterSet } from '@theone/shared';
-import { SOURCE_DRILL_PATH, WIDGET_SOURCE_NOUNS, formatBucket, widgetSubtitle } from '@theone/shared';
+import type { WidgetConfig, WidgetResult, DashboardWidget, TimeBucket, WoFilterRule } from '@theone/shared';
+import { SOURCE_DRILL_PATH, WIDGET_SOURCE_NOUNS, andFilters, bucketRule, formatBucket, stackSlots, widgetSubtitle } from '@theone/shared';
 import { Icon } from '../Icon';
 import { filterUrl } from '../../lib/woView';
-import { formatDuration } from '../../lib/dashCards';
+import { formatDuration } from '../../lib/duration';
 import { useAuth } from '../../auth/AuthProvider';
-import { CHART_OTHER, EVERYTHING_ELSE, colorFor, type ChartDatum } from './chartPalette';
+import { CHART_OTHER, EVERYTHING_ELSE, colorAt, colorFor, type ChartDatum, type StackedChart } from './chartPalette';
 
 /** A drill-through, or the same content standing still (0072): a person who
     may not open the list the card leads to — the sales team, who have the
@@ -43,6 +44,7 @@ function Drill({ to, enabled, className, children }: { to: string; enabled: bool
 const Charts = {
   Bars: lazy(() => import('./WidgetCharts').then((m) => ({ default: m.WidgetBars }))),
   Donut: lazy(() => import('./WidgetCharts').then((m) => ({ default: m.WidgetDonut }))),
+  Stacked: lazy(() => import('./WidgetCharts').then((m) => ({ default: m.WidgetStacked }))),
   Line: lazy(() => import('./WidgetCharts').then((m) => ({ default: m.WidgetLine }))),
 };
 
@@ -53,9 +55,33 @@ interface WidgetCardProps {
   /** 0049 · the largest plain figure on the board — a gauge with no target
       of its own reads against it. */
   boardMax?: number;
-  /** Shown only to someone who may edit this dashboard. */
-  onEdit?: () => void;
-  onRemove?: () => void;
+  /** The board's filters and period, carried onto the list a card opens. */
+  narrowing: WoFilterRule[];
+  /** The parts of every card split by this one's field, for shared colours. */
+  stacks?: (string | null)[][];
+  onEdit: () => void;
+  onRemove: () => void;
+  removeLabel: string;
+  /** A shared card this person changed: back to the team's. */
+  onPutBack?: () => void;
+  moving: {
+    onGrab: () => void;
+    onLetGo: () => void;
+    accepts: boolean;
+    onDrop: () => void;
+    onStep: (by: -1 | 1) => void;
+  };
+}
+
+/** The days one point of a timeline covers, as list filters. */
+function timeRules(field: string, from: string, bucket: TimeBucket = 'month'): WoFilterRule[] {
+  const end = new Date(`${from}T00:00:00Z`);
+  if (bucket === 'month') end.setUTCMonth(end.getUTCMonth() + 1);
+  else end.setUTCDate(end.getUTCDate() + (bucket === 'week' ? 7 : 1));
+  return [
+    { field, op: 'gte', value: from },
+    { field, op: 'lt', value: end.toISOString().slice(0, 10) },
+  ];
 }
 
 /** Money reads as money, counts read as counts, and an average keeps one
@@ -78,22 +104,17 @@ function formatter(config: WidgetConfig): (n: number) => string {
   };
 }
 
-/** The list this card's rows live in: the card's own filters, plus the bucket
-    the person clicked. A card over the money records opens its queue. */
-function drillUrl(config: WidgetConfig, bucket?: { raw: string | null }): string {
+/** The list this card's rows live in: its own filters, what the board is
+    narrowed to, and the part that was clicked. A card over the money records
+    opens its queue. */
+function drillUrl(config: WidgetConfig, narrowing: WoFilterRule[], clicked: WoFilterRule[]): string {
   if (config.source && config.source !== 'work_orders') return SOURCE_DRILL_PATH[config.source];
-  const base: WoFilterSet = config.filters ?? { match: 'all', rules: [] };
-  if (!bucket || !config.group_field) return filterUrl(base);
-  const rules = [...base.rules];
-  rules.push(
-    bucket.raw === null
-      ? { field: config.group_field, op: 'is_not_set' }
-      : { field: config.group_field, op: 'eq', value: bucket.raw },
-  );
-  return filterUrl({ match: base.match, rules });
+  return filterUrl(andFilters(config.filters, [...narrowing, ...clicked]));
 }
 
-export function WidgetCard({ widget, result, loading, boardMax = 0, onEdit, onRemove }: WidgetCardProps) {
+export function WidgetCard({
+  widget, result, loading, boardMax = 0, narrowing, stacks, onEdit, onRemove, removeLabel, onPutBack, moving,
+}: WidgetCardProps) {
   const { go } = useLinkNav();
   const { can } = useAuth();
   const fmt = useMemo(() => formatter(widget.config), [widget.config]);
@@ -114,7 +135,8 @@ export function WidgetCard({ widget, result, loading, boardMax = 0, onEdit, onRe
       name: overTime ? formatBucket(b.value ?? '', widget.config.bucket) : (b.value ?? 'Not set'),
       value: b.n,
       raw: b.value,
-      color: overTime ? 'var(--chart-1)' : colorFor(i, b.value),
+      // Nor are more bars than there are hues: their names say which is which.
+      color: overTime || (widget.kind === 'bar' && buckets.length > 8 && b.value !== null) ? 'var(--chart-1)' : colorFor(i, b.value),
     }));
     if (!overTime && (result?.other ?? 0) > 0) {
       rows.push({
@@ -125,36 +147,109 @@ export function WidgetCard({ widget, result, loading, boardMax = 0, onEdit, onRe
       });
     }
     return rows;
-  }, [result, overTime, widget.config.bucket]);
+  }, [result, overTime, widget.kind, widget.config.bucket]);
 
+  const url = (clicked: WoFilterRule[] = []) => drillUrl(widget.config, narrowing, clicked);
+  // "Everything else" has no single value to filter on, so it opens the
+  // card's own list rather than pretending to be a bucket.
+  const bucketUrl = (d: ChartDatum) => {
+    const { time_field, group_field, bucket, metric } = widget.config;
+    if (d.name === EVERYTHING_ELSE) return url();
+    if (time_field) return d.raw && metric !== 'duration' ? url(timeRules(time_field, d.raw, bucket)) : url();
+    return group_field ? url([bucketRule(group_field, d.raw)]) : url();
+  };
   const pick = (d: ChartDatum, e?: Clickish) => {
     if (!drillable) return;
-    // "Everything else" has no single value to filter on, so it opens the
-    // card's own list rather than pretending to be a bucket.
-    go(d.name === EVERYTHING_ELSE ? drillUrl(widget.config) : drillUrl(widget.config, d), e);
+    go(bucketUrl(d), e);
   };
 
-  const tools = (onEdit || onRemove) && (
+  // Columns split by a second field, in the board's shared colours.
+  const stack: StackedChart | null = useMemo(() => {
+    if (!result?.stack) return null;
+    const { series, columns } = result.stack;
+    const { time_field, bucket, average_line } = widget.config;
+    const slots = stackSlots(series, stacks ?? [series]);
+    const parts = series.map((v, i) => ({ name: v ?? 'Not set', raw: v, color: colorAt(slots[i]), rest: false }));
+    if (columns.some((c) => c.parts[series.length] > 0)) {
+      parts.push({ name: EVERYTHING_ELSE, raw: null, color: CHART_OTHER, rest: true });
+    }
+    return {
+      parts,
+      columns: columns.map((c) => ({
+        name: time_field ? formatBucket(c.value ?? '', bucket) : (c.value ?? 'Not set'),
+        raw: c.value,
+        total: c.n,
+        values: c.parts,
+      })),
+      flat: Boolean(time_field),
+      average: average_line && columns.length > 1 ? columns.reduce((n, c) => n + c.n, 0) / columns.length : null,
+    };
+  }, [result, stacks, widget.config]);
+  const pickStack = (column: string | null, part: StackedChart['parts'][number], e?: Clickish) => {
+    const { time_field, group_field, stack_field, bucket } = widget.config;
+    const rules: WoFilterRule[] = [];
+    if (time_field && column) rules.push(...timeRules(time_field, column, bucket));
+    else if (group_field) rules.push(bucketRule(group_field, column));
+    if (stack_field && !part.rest) rules.push(bucketRule(stack_field, part.raw));
+    go(url(rules), e);
+  };
+
+  const tools = (
     <span className="dash-widget-tools">
-      {onEdit && (
-        <button type="button" className="linkbtn" onClick={onEdit}>
-          Edit
+      {onPutBack && (
+        <button type="button" className="linkbtn" title="Use the team’s version of this card again" onClick={onPutBack}>
+          Put back
         </button>
       )}
-      {onRemove && (
-        <button type="button" className="linkbtn" onClick={onRemove}>
-          Remove
-        </button>
-      )}
+      <button type="button" className="linkbtn" onClick={onEdit}>Edit</button>
+      <button type="button" className="linkbtn" onClick={onRemove}>{removeLabel}</button>
+      <button
+        type="button"
+        className="dash-grip"
+        aria-label={`Move ${widget.label}: drag it, or use the arrow keys`}
+        title="Drag to move (or use the arrow keys)"
+        draggable
+        onDragStart={(e) => {
+          e.dataTransfer.effectAllowed = 'move';
+          e.dataTransfer.setData('text/plain', widget.label);
+          moving.onGrab();
+        }}
+        onDragEnd={moving.onLetGo}
+        onKeyDown={(e) => {
+          const by = e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : null;
+          if (by === null) return;
+          e.preventDefault();
+          moving.onStep(by);
+        }}
+      >
+        <Icon name="grip" size={14} />
+      </button>
     </span>
   );
+  // Another card may be dropped on this one, to take its place.
+  const [over, setOver] = useState(false);
+  const frame = {
+    className: `card dash-widget is-${widget.width} is-${widget.kind}${over && moving.accepts ? ' is-drop' : ''}`,
+    onDragOver: (e: DragEvent) => {
+      if (!moving.accepts) return;
+      e.preventDefault();
+      setOver(true);
+    },
+    onDragLeave: () => setOver(false),
+    onDrop: (e: DragEvent) => {
+      setOver(false);
+      if (!moving.accepts) return;
+      e.preventDefault();
+      moving.onDrop();
+    },
+  };
 
   // ── Furniture: no question, no result ─────────────────────────────────────
   if (furniture) {
     const url = (widget.config.url ?? '').trim();
     const external = /^https?:\/\//i.test(url);
     return (
-      <section className={`card dash-widget is-${widget.width} is-${widget.kind}`}>
+      <section {...frame}>
         <div className="card-head">
           <h3 className="card-title">{widget.label}</h3>
           <span className="card-meta">{tools}</span>
@@ -200,7 +295,7 @@ export function WidgetCard({ widget, result, loading, boardMax = 0, onEdit, onRe
   const share = target > 0 ? Math.min(100, Math.max(0, (total / target) * 100)) : 0;
 
   return (
-    <section className={`card dash-widget is-${widget.width} is-${widget.kind}`}>
+    <section {...frame}>
       <div className="card-head">
         <h3 className="card-title">
           {widget.label}
@@ -217,8 +312,10 @@ export function WidgetCard({ widget, result, loading, boardMax = 0, onEdit, onRe
         </p>
       ) : loading ? (
         <p className="hint">Working it out…</p>
+      ) : !result ? (
+        <p className="hint">This card could not be read. Try again in a moment.</p>
       ) : figure ? (
-        <Drill className="dash-figure" enabled={drillable} to={drillUrl(widget.config)}>
+        <Drill className="dash-figure" enabled={drillable} to={url()}>
           <span className="dash-figure-n">{fmt(total)}</span>
           <span className="dash-figure-sub">
             {widgetSubtitle(widget.config)}{spanNote}
@@ -234,7 +331,7 @@ export function WidgetCard({ widget, result, loading, boardMax = 0, onEdit, onRe
             </span>
           )}
         </Drill>
-      ) : data.length === 0 ? (
+      ) : data.length === 0 && !stack?.columns.length ? (
         <p className="hint">Nothing matches this card yet.</p>
       ) : widget.kind === 'table' ? (
         <table className="ct dash-table">
@@ -243,7 +340,7 @@ export function WidgetCard({ widget, result, loading, boardMax = 0, onEdit, onRe
               <tr key={d.name}>
                 <td className="dash-table-rank">{i + 1}</td>
                 <td>
-                  <Drill enabled={drillable} to={d.name === EVERYTHING_ELSE ? drillUrl(widget.config) : drillUrl(widget.config, d)}>
+                  <Drill enabled={drillable} to={bucketUrl(d)}>
                     {d.name}
                   </Drill>
                 </td>
@@ -254,10 +351,12 @@ export function WidgetCard({ widget, result, loading, boardMax = 0, onEdit, onRe
         </table>
       ) : (
         <Suspense fallback={<p className="hint">Drawing…</p>}>
-          {widget.kind === 'bar' ? (
+          {stack ? (
+            <Charts.Stacked chart={stack} fmt={fmt} onPick={drillable ? pickStack : undefined} />
+          ) : widget.kind === 'bar' ? (
             <Charts.Bars data={data} fmt={fmt} onPick={pick} />
           ) : widget.kind === 'line' ? (
-            <Charts.Line data={data} fmt={fmt} onPick={(_d, e) => drillable && go(drillUrl(widget.config), e)} />
+            <Charts.Line data={data} fmt={fmt} onPick={pick} />
           ) : (
             <Charts.Donut data={data} fmt={fmt} onPick={pick} />
           )}
@@ -266,9 +365,10 @@ export function WidgetCard({ widget, result, loading, boardMax = 0, onEdit, onRe
 
       {/* The total under a chart is the figure the card would show as a
           number, so the two readings of the same question always agree. */}
-      {!figure && !result?.error && data.length > 0 && (
-        <Drill className="dash-widget-total" enabled={drillable} to={drillUrl(widget.config)}>
+      {!figure && !result?.error && (data.length > 0 || Boolean(stack?.columns.length)) && (
+        <Drill className="dash-widget-total" enabled={drillable} to={url()}>
           {widgetSubtitle(widget.config)}: <strong>{fmt(total)}</strong>{spanNote}
+          {stack && (result?.other ?? 0) > 0 && ` · ${fmt(result?.other ?? 0)} in columns not shown`}
         </Drill>
       )}
     </section>

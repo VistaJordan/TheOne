@@ -340,8 +340,17 @@ tied to no work order and asks for one on save; Add work order offers and
 accepts only their Comps (a draft's Submit too); Clients lists only the
 clients filed under their entity (an account team or check-in row there, the
 record's billing entity, or a work order of it — `clientInEntitySql`), and a
-client's teams and check-in rows only their entity's. Sites and vendors are
-not entity-bound and are unchanged.
+client's teams and check-in rows only their entity's. **Nothing of another entity on
+any page** (Elise, 2026-12-04; `entityTaskSql` / `siteInEntitySql` in
+`woScope.ts`, `services/woFieldScope.ts`): the Client, FM and Comp filters and
+pickers (`GET /wo-fields`) offer only theirs; a dashboard set to Everything does
+not lift the limit (`withDashboardScope`); a client filed under an entity (record,
+team, check-in row) is judged by that filing, work orders decide only for one
+filed nowhere; sites and assets, Trash, Admin › Audit, drafts, Client Updates,
+notices, budgets, vendor notes / jobs / preferred clients, form layouts, a
+person's clients in Admin › Users and check-in methods follow it too. Vendors
+themselves, Roles and After hours (on call) are not narrowed. A new screen that
+lists records or client names must ask `entityTaskSql` or `clientNameFilter`.
 
 **Visits** (migration 0021, `services/visits.ts`, `components/wo/CicoCard.tsx`)
 replaced the three check-in/out fields with a log: one `wo_visit` row per
@@ -2347,6 +2356,14 @@ work order keeps its switch-on baseline), and before each update
 change is stamped `via` ecotrak / clickup / migration (`backgroundSources`)
 is taken as already in ClickUp, never sent. A task OBI itself creates still
 gets every mapped field except the flag.
+**Rule 5: ClickUp is never emptied on OBI's own account** (Elise, 2026-12-04,
+no migration; `emptiedByPeople` in `lib/clickupValues.ts`, `leaveAsItIs` in
+`services/clickup.ts`, `tests/clickup-sync-rules.test.ts`). A restore from
+Trash on 2026-12-03 sent OBI's blanks and deleted Client Quote and Cost on two
+tasks. An empty OBI field now clears ClickUp's only when the audit trail since
+the last push says a person emptied it (not a sync, rule, import or
+migration), and a work order back from the Trash sends only fields changed
+around then, never its old values.
 **The task is named by the client's number** (migration 0186, Elise
 2026-12-01; `tests/client-wo-number-on-create.test.ts`): the name is the
 Client WO # (`ext_name`), else our WO #, never the title. Add work order and a
@@ -5191,6 +5208,84 @@ rule on every Cost change, losing `requested_by`, `reason` and
 `payment_request_id` (so Approvals showed no name, and approving it no longer
 approved the payment). The refresh now keeps them and moves only the figures;
 0204 put them back on the open ones, from their `approval_task_updated` rows.
+
+**Updates of 2026-12-04** (migration 0205, Elise; `tests/updates-2026-12-04.test.ts`).
+**Notifications clear themselves:** `settleNotices` (`services/noticeSettle.ts`,
+on the inbox and badge reads) marks read the notices whose subject is no longer
+waiting (`STILL_WAITING`, one SQL test per kind; a new notice that asks for
+something needs its row there) and Pulse pings whose clock is resolved;
+`settled_at` = done once, so Mark unread sticks. Clicking a notice anywhere
+marks it read (`useReadNotice`). **Internal messages** (`services/woMessages.ts`):
+**Delete** (own, internal only) blanks `comment.body` and sets `deleted_at`; the
+text and files are in the `message_deleted` row, which Logs and Admin › Audit
+print; **React** (`comment_reaction`, one per person, `MESSAGE_REACTIONS`);
+photos, videos and files ride in the message (`comment_file`, up to 10, posting
+grant only, own upload ticket) and are NOT Drive files; a message with files
+cannot become client-visible; the Client visible tab still uploads to Drive.
+A query that reads `comment.body` must allow '' . **Due date** reads Yesterday /
+Today / Tomorrow (`nearDayWord`) on the work order, the list and Incoming.
+**Material ETA** = the `Parts Arrival Date` field, on the Parts tab, editable by
+the dispatchers. **POP QTY** is 1 to 9 (`POP_QTY_MAX`), asked of changed requests
+only. **Problem Type Other** asks "What is the problem?" on Add work order
+(`applyProblemTypeRule`). **Dispatchers** never untick Is Recall
+(`mayClearRecall`, 403 `RECALL_CLEAR_FORBIDDEN`) nor edit the Sign-Off Link.
+**Payment boxes** take digits only. **AF, TPM, EDS** (and RF) are
+`CLOSED_ENTITIES`: never offered in a picker, and `adoptClientsFromRecords` no
+longer makes clients from their old work orders; 0205 removes the client cards
+that were only theirs. Their work orders, invoices and payments are untouched.
+
+**Eastern time everywhere** (migration 0207, Elise 2026-12-04;
+`packages/shared/src/easternTime.ts`, `tests/eastern-time.test.ts`). OBI's one
+time zone is `America/New_York`, whatever the computer is set to; every
+"Chicago" / "CT" in the paragraphs above now reads Eastern, with the same clock
+figures (business hours 8 to 18, on call 12 AM to 3 PM, email schedules). A stored
+time with no zone is an Eastern clock reading, one with a zone is that moment:
+read both with `easternDate`, never `new Date`, print with `timeZone:
+OBI_TIME_ZONE`, fill and read datetime boxes with `easternInput` /
+`fromEasternInput`, take "today" from `easternDay()`. 0207 also sets the
+database's own time zone, so `CURRENT_DATE` is the Eastern day. Two exceptions:
+the email intake reads a store's own clock by its state, and a day with no time
+still goes to ClickUp as midnight Central (another moment would resend every
+date). The ClickUp sync and monitor wait until 0207 has run.
+
+**The Dashboard for everyone** (migration 0206, Elise 2026-12-04; shared `mainDashboard.ts`,
+`dashboardView.ts`, `dashboardStack.ts`, `relativeDates.ts`, all pure;
+`tests/main-dashboard.test.ts`). Replaces what 0042 / 0050 and "Version 2" say where they
+clash. The section left `VERSION_TWO_SECTIONS` and is the first tab. **Who opens what:** 0206
+gives every role `dashboard` view and `dashboard/boards/main`, nothing else; role `admin` every
+board we ship (super admins all; AI usage theirs alone). **Main Dashboard** is a shipped board
+(`system_key = 'main'`), the team's ClickUp cards on OBI's fields; KpiRow and the old personal
+cards are gone (0206 turned those cards into the person's view). **My view:** each person hides,
+changes, adds and moves cards and keeps their filters and period, on any board they do not own:
+user_pref `dashboard.view.<ref>`, merged over the shared cards by `applyDashboardView` in the
+browser AND in `readDashboardData` (each card checked by `configSchema`,
+`services/dashboardConfig.ts`); not audited. A super admin's **Everyone's view** edits the
+shared cards. **Building** needs only `dashboard` view; **sharing** needs create. Other people's
+private boards are listed to nobody. **Card kind `stacked`** (columns split by `stack_field`,
+`average_line`; 8 parts + the rest, one colour per value across a board, `stackSlots`); a new
+field a card reads must join `widgetNamedFields`. **Dates that move:** a date filter takes
+`today±n` or `month±n` (first day of a month), on the Eastern day, offered by the filter menu
+everywhere. A card's click carries the board's filters and period to the list.
+
+**SharePoint retries every 10 minutes** (Elise, 2026-12-04, no migration): an
+approved file is copied as it is approved; `sweepSharePoint` (missed and failed
+files and folders) has its own cron, `/api/webhooks/sharepoint-run`, instead of
+riding the hourly client-updates one; `MAX_ATTEMPTS` 36. A cron run leaves files
+approved in the last 5 minutes to their own copy, so none is uploaded twice.
+
+**OBI updates** (migration 0209, Elise 2026-12-04; shared `appUpdates.ts`,
+`services/appUpdates.ts`, `routes/appUpdates.ts`, `components/AppUpdates.tsx`,
+`pages/admin/AppUpdatesCard.tsx`, `scripts/post-update.mts`,
+`tests/app-updates.test.ts`). What changed, told to users: the **What's new in
+OBI** popup (`AppShell`, every page; only OK closes it, several at once) and
+Notifications › **OBI updates** (`?view=updates`), its own table `app_update`,
+not `app_notice` rows, so it is never pruned and new people can read it.
+`roles` empty = everyone, else those roles and super admins. No popup past 30
+days, for an update older than the account, while viewing as, or during the
+guided tour. Super admins post / edit / remove in Admin › Settings. **After a
+release, ask Elise before posting one** (never post without a yes), once it is
+live: `npx tsx scripts/post-update.mts --prod --by <email> --file update.json`
+(`--yes` posts; it rings `live_change`, so open screens show it in seconds).
 
 ## Verify
 

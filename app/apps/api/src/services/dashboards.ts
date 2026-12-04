@@ -25,8 +25,12 @@
 // it, and the change sticks.
 
 import {
+  applyDashboardView,
   dashboardPermKey,
   dashboardRef,
+  dashboardViewPref,
+  MAIN_DASHBOARD_KEY,
+  normalizeDashboardView,
   permAllows,
   withDashboardScope,
   type PermDashboardInfo,
@@ -60,6 +64,8 @@ import { testAccountAdminRefusal } from './testAccounts.js';
 import { logAdminEvent, snapshotsDiffer, type Snapshot } from './adminAudit.js';
 import { WIDGET_NOT_AVAILABLE, widgetNamedFields } from '@theone/shared';
 import { allowFor, canViewField } from './permissions.js';
+import { configSchema } from './dashboardConfig.js';
+import { getPref } from './prefs.js';
 
 const PERM_KEY = 'dashboard';
 
@@ -80,10 +86,11 @@ export function boardViewer(p: ActingPrincipal, ref: string): ActingPrincipal {
   return { ...p, perms: withDashboardScope(p.perms, ref) };
 }
 
-/** Building and sharing a dashboard is a create grant on the same path. */
+/** Anyone who opens the section builds dashboards of their own (Elise,
+    2026-12-04); sharing one writes role grants, so it needs the create grant. */
 export function requireDashboardCreate(p: ActingPrincipal): void {
   requireDashboardView(p);
-  requirePerm(p, PERM_KEY, 'create', 'You cannot build dashboards');
+  requirePerm(p, PERM_KEY, 'create', 'You cannot share dashboards');
 }
 
 // ── Reading ──────────────────────────────────────────────────────────────────
@@ -189,6 +196,7 @@ async function applySharing(
   if (!rolesAsked && input.shared_people === undefined) return;
   // UAT T1: sharing writes role grants and per-person overrides — a user /
   // role change a test account never makes, whatever its role grants.
+  requireDashboardCreate(viewer);
   if (viewer.isTestAccount) throw testAccountAdminRefusal();
   const ref = refOf(row);
   const key = dashboardPermKey(ref);
@@ -260,7 +268,13 @@ export async function listDashboardPermInfo(): Promise<PermDashboardInfo[]> {
        FROM dashboard d
        LEFT JOIN dashboard_folder f ON f.id = d.folder_id
        LEFT JOIN principal p ON p.id = d.owner_id
+      -- The Main Dashboard has its own row; a private one is nobody else's to tick.
+      WHERE d.system_key IS DISTINCT FROM $1
+        AND (d.system_key IS NOT NULL
+             OR EXISTS (SELECT 1 FROM role r WHERE r.permissions #>> ARRAY['dashboard/boards/' || d.id, 'view'] = 'true')
+             OR EXISTS (SELECT 1 FROM principal o WHERE o.permission_overrides ? ('dashboard/boards/' || d.id)))
       ORDER BY f.position NULLS LAST, d.position, d.name`,
+    [MAIN_DASHBOARD_KEY],
   );
   return res.rows.map((r) => ({
     ref: refOf(r),
@@ -289,7 +303,9 @@ function widgetOf(r: WidgetRow): DashboardWidget {
   };
 }
 
-export async function listDashboards(viewer: ActingPrincipal): Promise<DashboardsResponse> {
+/** `everything`: also other people's private dashboards, for a super admin who
+    has just edited one. The page lists only those shared with someone. */
+export async function listDashboards(viewer: ActingPrincipal, everything = false): Promise<DashboardsResponse> {
   requireDashboardView(viewer);
   await ensureSystemDashboards();
 
@@ -340,7 +356,12 @@ export async function listDashboards(viewer: ActingPrincipal): Promise<Dashboard
     widgets: byDash.get(r.id) ?? [],
   }));
 
-  return { folders: folders.rows, items };
+  return {
+    folders: folders.rows,
+    items: items.filter(
+      (d) => everything || d.system_key || !d.owner || d.owner.id === viewer.id || d.shared_roles.length > 0 || d.shared_people.length > 0,
+    ),
+  };
 }
 
 async function rowById(id: string): Promise<DashRow> {
@@ -376,6 +397,8 @@ export async function readDashboardData(
   period?: { from?: string | null; to?: string | null },
   /** 0049 · the board's filter bar, applied to every work-order card. */
   page?: WoFilterSet | null,
+  /** Whose own view of the cards to answer; null = the shared cards. */
+  viewOf?: string | null,
 ): Promise<{ results: WidgetResult[] }> {
   requireDashboardView(viewer);
   const row = await rowById(id);
@@ -388,12 +411,19 @@ export async function readDashboardData(
        FROM dashboard_widget WHERE dashboard_id = $1 ORDER BY position, created_at`,
     [id],
   );
+  const shared = widgets.rows.map(widgetOf);
+  const cards = viewOf
+    ? applyDashboardView(
+        id,
+        shared,
+        normalizeDashboardView(await getPref(viewOf, dashboardViewPref(refOf(row))), (c) => configSchema.safeParse(c).success),
+      )
+    : shared;
 
   // One bad widget must not take the page down: a card whose field was since
   // deleted reports its own error and the rest still draw.
   const results = await Promise.all(
-    widgets.rows.map(async (w): Promise<WidgetResult> => {
-      const widget = widgetOf(w);
+    cards.map(async (widget): Promise<WidgetResult> => {
       // 0049 · text, a picture or a button asks nothing of the records.
       if (!widgetAsksQuestion(widget.kind)) {
         return { widget_id: widget.id, total: 0, buckets: [], other: 0 };
@@ -499,7 +529,7 @@ export async function createDashboard(
   input: DashboardInput,
   viewer: ActingPrincipal,
 ): Promise<Dashboard> {
-  requireDashboardCreate(viewer);
+  requireDashboardView(viewer);
   const name = (input.name ?? '').trim();
   if (name.length === 0) throw badRequest('A dashboard needs a name');
 
@@ -533,7 +563,7 @@ export async function updateDashboard(
   input: DashboardInput,
   viewer: ActingPrincipal,
 ): Promise<Dashboard> {
-  requireDashboardCreate(viewer);
+  requireDashboardView(viewer);
   const row = await rowById(id);
   if (!canEdit(row, viewer)) {
     throw new ApiError('FORBIDDEN', 'This dashboard belongs to someone else');
@@ -565,7 +595,7 @@ export async function updateDashboard(
 }
 
 export async function deleteDashboard(id: string, viewer: ActingPrincipal): Promise<void> {
-  requireDashboardCreate(viewer);
+  requireDashboardView(viewer);
   const row = await rowById(id);
   if (!canEdit(row, viewer)) {
     throw new ApiError('FORBIDDEN', 'This dashboard belongs to someone else');
@@ -614,7 +644,7 @@ function assertWidget(input: WidgetInput): void {
   if (cfg && cfg.source !== undefined && !(WIDGET_SOURCES as readonly string[]).includes(cfg.source)) {
     throw badRequest(`Unknown source "${cfg.source}"`);
   }
-  if (cfg && cfg.metric !== 'count' && !cfg.value_field) {
+  if (cfg && (cfg.metric === 'sum' || cfg.metric === 'avg') && !cfg.value_field) {
     throw badRequest('Totalling and averaging both need a field to work on');
   }
   // A card over the money records may only name the columns the source has.
@@ -635,6 +665,13 @@ function assertWidget(input: WidgetInput): void {
   if (cfg && kind === 'line' && !cfg.time_field) {
     throw badRequest('A line needs a date field to run along');
   }
+  if (cfg && kind === 'stacked') {
+    if (!cfg.stack_field) throw badRequest('Stacked columns need a field to split them by');
+    if (!cfg.time_field && !cfg.group_field) throw badRequest('Stacked columns need a date or a field to run along');
+    if (cfg.source && cfg.source !== 'work_orders') throw badRequest('Stacked columns count work orders');
+    if (cfg.metric !== 'count' && cfg.metric !== 'sum') throw badRequest('Stacked columns need a count or a total');
+    return;
+  }
   const figure = kind === 'number' || kind === 'gauge' || kind === 'live';
   if (cfg && kind && !figure && kind !== 'line' && !cfg.group_field) {
     throw badRequest('This card needs a field to group by');
@@ -652,7 +689,7 @@ export async function addWidget(
   input: WidgetInput,
   viewer: ActingPrincipal,
 ): Promise<Dashboard> {
-  requireDashboardCreate(viewer);
+  requireDashboardView(viewer);
   const row = await rowById(dashboardId);
   if (!canEdit(row, viewer)) {
     throw new ApiError('FORBIDDEN', 'This dashboard belongs to someone else');
@@ -689,7 +726,7 @@ export async function updateWidget(
   input: WidgetInput,
   viewer: ActingPrincipal,
 ): Promise<Dashboard> {
-  requireDashboardCreate(viewer);
+  requireDashboardView(viewer);
   const owner = await query<{ dashboard_id: string }>(
     `SELECT dashboard_id::text AS dashboard_id FROM dashboard_widget WHERE id = $1`,
     [widgetId],
@@ -735,7 +772,7 @@ export async function updateWidget(
 }
 
 export async function deleteWidget(widgetId: string, viewer: ActingPrincipal): Promise<void> {
-  requireDashboardCreate(viewer);
+  requireDashboardView(viewer);
   const owner = await query<{ dashboard_id: string }>(
     `SELECT dashboard_id::text AS dashboard_id FROM dashboard_widget WHERE id = $1`,
     [widgetId],
@@ -756,8 +793,26 @@ export async function deleteWidget(widgetId: string, viewer: ActingPrincipal): P
   }
 }
 
+/** Put a dashboard's cards in another order, as one act and one audit row. */
+export async function reorderWidgets(dashboardId: string, ids: string[], viewer: ActingPrincipal): Promise<Dashboard> {
+  requireDashboardView(viewer);
+  const row = await rowById(dashboardId);
+  if (!canEdit(row, viewer)) throw new ApiError('FORBIDDEN', 'This dashboard belongs to someone else');
+  await query(
+    `UPDATE dashboard_widget w SET position = o.at::int
+       FROM unnest($2::uuid[]) WITH ORDINALITY AS o(id, at)
+      WHERE w.id = o.id AND w.dashboard_id = $1`,
+    [dashboardId, ids],
+  );
+  await logAdminEvent({
+    actorId: viewer.id, entity: 'dashboard', entityId: dashboardId, action: 'dashboard_cards_reordered',
+    after: { name: row.name, cards: ids.length },
+  });
+  return getOne(dashboardId, viewer);
+}
+
 async function getOne(id: string, viewer: ActingPrincipal): Promise<Dashboard> {
-  const all = await listDashboards(viewer);
+  const all = await listDashboards(viewer, true);
   const found = all.items.find((d) => d.id === id);
   if (!found) throw notFound('No such dashboard');
   return found;

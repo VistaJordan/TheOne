@@ -156,6 +156,6 @@ describe('Add work order: the SLA is required for a Corrigo client only', () => 
   });
   it('the form and the API both lay it over the form', () => {
     expect(read('apps', 'web', 'src', 'components', 'wo', 'list', 'CreateWorkOrderDialog.tsx')).toContain('applyCorrigoSlaRule(applyRecallRule(');
-    expect(read('apps', 'api', 'src', 'services', 'woCreate.ts')).toContain('const form = applyCorrigoSlaRule(');
+    expect(read('apps', 'api', 'src', 'services', 'woCreate.ts')).toContain('applyCorrigoSlaRule(');
   });
 });

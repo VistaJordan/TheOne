@@ -15,7 +15,7 @@
 // `t.fields->>$n` with the key BOUND AS A PARAMETER, so a field key containing
 // a quote is data, not syntax. Filter values are always parameters.
 
-import { AGE_BANDS, STATUS_GROUPING_ORDER } from '@theone/shared';
+import { AGE_BANDS, RELATIVE_DATE_RE, STATUS_GROUPING_ORDER } from '@theone/shared';
 import { query } from '../db.js';
 import { ApiError } from '../errors.js';
 import { CLIENT_FIELD_KEY, DISPATCHER_ROLE_CODES, ROLE_LIMITED_PERSON_FIELDS, SCREEN_HIDDEN_FIELD_KEYS, defaultClientSafe, seatRoleForField } from '@theone/shared';
@@ -80,7 +80,7 @@ const GROUP_OPTIONS: FieldOption[] = [
 
 // ── 0055 · computed columns ──────────────────────────────────────────────────
 // Constants like every other core `sql`. Dates are read in the business time
-// zone so "completed on" is the day Chicago saw it happen.
+// zone so "completed on" is the day Eastern saw it happen.
 
 const LOCATION_SQL = `NULLIF(concat_ws(', ', NULLIF(btrim(t.city), ''), NULLIF(btrim(t.state), '')), '')`;
 
@@ -88,7 +88,7 @@ const LOCATION_SQL = `NULLIF(concat_ws(', ', NULLIF(btrim(t.city), ''), NULLIF(b
     into them after its last move out. NULL while it is still open, and for a
     row that was imported already closed (no status history to read). */
 const COMPLETED_ON_SQL = `(CASE WHEN t.status_group IN ('done', 'closed') THEN (
-    SELECT (min(a.created_at) AT TIME ZONE 'America/Chicago')::date
+    SELECT (min(a.created_at) AT TIME ZONE 'America/New_York')::date
       FROM activity_log a
       JOIN status sd ON sd.id::text = a.after->>'status_id'
      WHERE a.entity_type = 'task' AND a.entity_id = t.id::text AND a.action = 'status_changed'
@@ -125,10 +125,10 @@ const LAST_CLIENT_MESSAGE_SQL = `(SELECT c.body FROM comment c
     ORDER BY c.created_at DESC LIMIT 1)`;
 
 /** The last day the work order went out in a client update email (0055). */
-const LAST_SENT_TO_CLIENT_SQL = `(SELECT (max(a.created_at) AT TIME ZONE 'America/Chicago')::date FROM activity_log a
+const LAST_SENT_TO_CLIENT_SQL = `(SELECT (max(a.created_at) AT TIME ZONE 'America/New_York')::date FROM activity_log a
     WHERE a.entity_type = 'task' AND a.entity_id = t.id::text AND a.action = 'client_update_sent')`;
 
-const LAST_CLIENT_MESSAGE_AT_SQL = `(SELECT (max(c.created_at) AT TIME ZONE 'America/Chicago')::date FROM comment c
+const LAST_CLIENT_MESSAGE_AT_SQL = `(SELECT (max(c.created_at) AT TIME ZONE 'America/New_York')::date FROM comment c
     WHERE c.task_id = t.id AND c.client_visible)`;
 
 /** 2026-11-30 · who raised the work order: the signer of its `created` row,
@@ -613,10 +613,14 @@ function exprFor(f: ResolvedField, p: Params, forceText = false): string {
     case 'datetime':
       // Full precision, so sorting keeps the time; a date-only value casts to
       // midnight. Filters go through dateExpr, which truncates back to days.
+      // A stamp with its own zone ('…Z') compares as its Eastern clock time.
       // A time Postgres could not read after a real day counts as midnight.
       return realDayGuard(
         raw,
-        `CASE WHEN ${raw} ~ '${DATETIME_TAIL_RE}' THEN ${raw}::timestamp ELSE substring(${raw} from 1 for 10)::timestamp END`,
+        `CASE WHEN ${raw} ~ '${DATETIME_TAIL_RE}' 
+           THEN CASE WHEN ${raw} ~ '[0-9]{2}:[0-9]{2}.*(Z|[+-][0-9]{2}(:?[0-9]{2})?)$'
+                     THEN ${raw}::timestamptz AT TIME ZONE 'America/New_York' ELSE ${raw}::timestamp END
+           ELSE substring(${raw} from 1 for 10)::timestamp END`,
       );
     case 'boolean':
       return `CASE WHEN lower(${raw}) IN ('true','yes','1') THEN true
@@ -675,6 +679,9 @@ function toList(v: unknown): unknown[] {
 function escapeLike(s: string): string {
   return s.replace(/[\\%_]/g, (c) => '\\' + c);
 }
+
+/** Today, the Eastern day. */
+const TODAY_SQL = `(now() AT TIME ZONE 'America/New_York')::date`;
 
 /** Compile one rule into a boolean SQL fragment. */
 function compileRule(f: ResolvedField, rule: FilterRule, p: Params): string {
@@ -756,13 +763,16 @@ function compileRule(f: ResolvedField, rule: FilterRule, p: Params): string {
   const e = f.type === 'date' || f.type === 'datetime' ? dateExpr(f, p) : exprFor(f, p);
   // 0049 · a date rule may say `today`, `today+7` or `today-1` instead of a
   // literal day, so a saved card ("past SLA") stays true tomorrow. Resolved
-  // in SQL, on the database's clock, so every card on a board agrees.
+  // in SQL, on the Eastern day, so every card on a board agrees. `month` is
+  // the first day of this month (relativeDates.ts).
   const relative =
     (f.type === 'date' || f.type === 'datetime') && typeof rule.value === 'string'
-      ? /^today([+-]\d{1,3})?$/.exec(rule.value.trim())
+      ? RELATIVE_DATE_RE.exec(rule.value.trim())
       : null;
   const hole = relative
-    ? `(CURRENT_DATE + ${p.add(Number(relative[1] ?? 0))}::int)`
+    ? relative[1] === 'month'
+      ? `(date_trunc('month', ${TODAY_SQL}::timestamp) + make_interval(months => ${p.add(Number(relative[2] ?? 0))}::int))::date`
+      : `(${TODAY_SQL} + ${p.add(Number(relative[2] ?? 0))}::int)`
     : p.add(coerce(f, rule.value));
   switch (rule.op) {
     case 'eq':

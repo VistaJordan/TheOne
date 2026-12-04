@@ -17,6 +17,7 @@
 // hand-picked vendors as before and, only when Admin switched `cascade_auto`
 // on, the automatic picks after them.
 
+import { easternDay } from '@theone/shared';
 import { VENDOR_MAP_PERM_KEY, complianceWarning, normalizeState, preferredRuleScore, preferredRuleText, rankSuggestions } from '@theone/shared';
 import type { DispatchCandidate, MapReach, SuggestCandidate, SuggestedVendorsResponse, TriState, VendorKind, VendorMapScope } from '@theone/shared';
 import { query } from '../db.js';
@@ -27,7 +28,7 @@ import { getVendorSettings, mapScope } from './vendorMap.js';
 import { listPreferred, loadExpiries } from './vendors.js';
 import { getSuggestSettings } from './vendorSuggestSettings.js';
 
-const today = (): string => new Date().toISOString().slice(0, 10);
+const today = (): string => easternDay();
 
 /** The cascade has no viewer: it may consider every vendor on file. */
 const SYSTEM_SCOPE: VendorMapScope = { open: true, hire: false, allTechs: true, vr: true, statewide: true, nationwide: true, subcontractors: true, add: false };

@@ -85,7 +85,7 @@ export interface SignoffSheetData {
 
 export interface SignoffSignedData {
   manager_name: string;
-  /** The day it was signed, as printed ("Nov 17, 2026", Chicago). */
+  /** The day it was signed, as printed ("Nov 17, 2026", Eastern). */
   date_label: string;
   closeout_number?: string | null;
   /** The manager's rating of the work, 1 to 5 stars. */
@@ -115,7 +115,7 @@ export interface SignoffFormView {
   address: string | null;
   /** The EMCOR sheet asks for the closeout number too. */
   closeout_required: boolean;
-  /** Today, as the sheet will print it (Chicago). */
+  /** Today, as the sheet will print it (Eastern). */
   date_label: string;
   /** Set once the form was submitted; the page then says so and takes no more. */
   signed: { name: string; at: string } | null;

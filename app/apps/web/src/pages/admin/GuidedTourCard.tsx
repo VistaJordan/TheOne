@@ -5,6 +5,7 @@
 // and super admins never get it. Below the switch: who has finished or
 // skipped it since it was turned on.
 
+import { OBI_TIME_ZONE, easternDate } from '@theone/shared';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { adminPermKey } from '@theone/shared';
@@ -12,7 +13,7 @@ import { Icon } from '../../components/Icon';
 import { useAuth } from '../../auth/AuthProvider';
 import { ApiRequestError, getTourOverview, setTourEnabled } from '../../api/client';
 
-const when = (iso: string) => new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+const when = (iso: string) => easternDate(iso).toLocaleString('en-US', { timeZone: OBI_TIME_ZONE, month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
 export function GuidedTourCard() {
   const qc = useQueryClient();

@@ -11,6 +11,7 @@
 // The client is still plain text on the task, so matching is by name. The
 // portfolio batch promotes it to a record; the matching here moves with it.
 
+import { easternDay } from '@theone/shared';
 import {
   CONTRACT_PERM_KEY,
   CONTRACT_KINDS,
@@ -102,7 +103,7 @@ const SELECT = `
     LEFT JOIN principal p ON p.id = c.created_by`;
 
 function today(): string {
-  return new Date().toISOString().slice(0, 10);
+  return easternDay();
 }
 
 function mapRow(r: Row, rates: ContractRate[]): Contract {
@@ -181,10 +182,10 @@ export interface ContractMatch {
 }
 
 /** M30: the day a work order is priced as of — when it was RECEIVED (else
-    created, Chicago day); a rate card edited later does not re-price it. */
+    created, Eastern day); a rate card edited later does not re-price it. */
 async function taskAsOf(taskId: string): Promise<string> {
   const res = await query<{ d: string | null }>(
-    `SELECT to_char(COALESCE(t.date_received, (t.created_at AT TIME ZONE 'America/Chicago')::date), 'YYYY-MM-DD') AS d
+    `SELECT to_char(COALESCE(t.date_received, (t.created_at AT TIME ZONE 'America/New_York')::date), 'YYYY-MM-DD') AS d
        FROM task t WHERE t.id = $1`,
     [taskId],
   );
@@ -196,7 +197,7 @@ async function taskAsOf(taskId: string): Promise<string> {
 async function versionedContract(c: Contract, asOf: string): Promise<Contract> {
   const res = await query<{ effective_from: string | null; rates: ContractRate[] }>(
     `SELECT CASE WHEN effective_from = '-infinity'::timestamptz THEN NULL
-                 ELSE to_char((effective_from AT TIME ZONE 'America/Chicago'), 'YYYY-MM-DD') END AS effective_from,
+                 ELSE to_char((effective_from AT TIME ZONE 'America/New_York'), 'YYYY-MM-DD') END AS effective_from,
             rates
        FROM contract_rate_version WHERE contract_id = $1
       ORDER BY effective_from ASC, created_at ASC`,

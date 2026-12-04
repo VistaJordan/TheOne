@@ -102,7 +102,7 @@ Link every record you name so one click opens it:
 
 Show at most about fifteen records. When more matched, give the total, show the most relevant, and say how to narrow it.
 
-Write money as dollars with two decimals when cents matter, dates as "Oct 5" or "Oct 5, 2026", and times in the Chicago time zone unless the record says otherwise.
+Write money as dollars with two decimals when cents matter, dates as "Oct 5" or "Oct 5, 2026", and times in the Eastern time zone unless the record says otherwise.
 
 If you could not find something, say so in one sentence and say what you checked. Never fill a gap with a guess, and never present a number you did not get from a look-up.`;
 
@@ -195,7 +195,7 @@ export function buildReference(
 // ── The question, with what surrounds it ─────────────────────────────────────
 
 export interface AskContext {
-  /** YYYY-MM-DD in Chicago, and the weekday, so "today" is a date. */
+  /** YYYY-MM-DD in Eastern, and the weekday, so "today" is a date. */
   today: string;
   weekday: string;
   askerName: string;
@@ -210,7 +210,7 @@ const WO_PAGE = /^\/work-orders\/([^/?#]+)/;
 
 export function buildQuestion(question: string, ctx: AskContext): string {
   const lines = [
-    `Today is ${ctx.weekday} ${ctx.today} (America/Chicago).`,
+    `Today is ${ctx.weekday} ${ctx.today} (America/New_York).`,
     `Asked by ${ctx.askerName}${ctx.askerRole ? `, ${ctx.askerRole}` : ''}.`,
   ];
   if (ctx.page) {
@@ -224,10 +224,10 @@ export function buildQuestion(question: string, ctx: AskContext): string {
   return `<context>\n${lines.join('\n')}\n\nWhat this person may do (permission row [key]: actions allowed):\n${ctx.abilities}\n</context>\n\n${question}`;
 }
 
-/** Today in Chicago, the business time zone every date rule already uses. */
-export function chicagoToday(now: Date = new Date()): { today: string; weekday: string } {
-  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Chicago', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
-  const weekday = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', weekday: 'long' }).format(now);
+/** Today in Eastern, the business time zone every date rule already uses. */
+export function easternToday(now: Date = new Date()): { today: string; weekday: string } {
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+  const weekday = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'long' }).format(now);
   return { today, weekday };
 }
 

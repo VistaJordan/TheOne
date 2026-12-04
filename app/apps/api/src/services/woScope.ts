@@ -66,7 +66,9 @@ export function entityColumnSql(actor: ActingPrincipal, p: Params, col: string, 
 /**
  * 2026-12-01 · the clients a By-entity person sees: a client filed under one
  * of their entities (an account team or a check-in row under that Comp, or
- * the record's own billing entity) or with a work order of that entity.
+ * the record's own billing entity), or assigned to them in Admin › Users.
+ * 2026-12-04 · work orders decide only for a client filed under NO entity: one
+ * work order tagged with the wrong Comp used to show a BKR client to SFM.
  * `alias` is the client row; null when the person is not limited.
  */
 export function clientInEntitySql(actor: ActingPrincipal, p: Params, alias = 'c'): string | null {
@@ -77,8 +79,36 @@ export function clientInEntitySql(actor: ActingPrincipal, p: Params, alias = 'c'
   return `(upper(btrim(COALESCE(${alias}.billing_entity, ''))) IN (${list})
      OR EXISTS (SELECT 1 FROM client_team ct WHERE ct.client_id = ${alias}.id AND upper(btrim(ct.billing_entity)) IN (${list}))
      OR EXISTS (SELECT 1 FROM client_cico_method cm WHERE cm.client_id = ${alias}.id AND upper(btrim(cm.billing_entity)) IN (${list}))
-     OR EXISTS (SELECT 1 FROM task te WHERE te.deleted_at IS NULL AND lower(btrim(te.client)) = lower(btrim(${alias}.name))
-                AND upper(btrim(COALESCE(te.billing_entity, ''))) IN (${list})))`;
+     ${actor.hasClients ? `OR EXISTS (SELECT 1 FROM principal_client pcl WHERE pcl.client_id = ${alias}.id AND pcl.principal_id = ${p.add(actor.id)})` : ''}
+     OR (btrim(COALESCE(${alias}.billing_entity, '')) = ''
+         AND NOT EXISTS (SELECT 1 FROM client_team ct WHERE ct.client_id = ${alias}.id)
+         AND NOT EXISTS (SELECT 1 FROM client_cico_method cm WHERE cm.client_id = ${alias}.id)
+         AND EXISTS (SELECT 1 FROM task te WHERE te.deleted_at IS NULL AND lower(btrim(te.client)) = lower(btrim(${alias}.name))
+                AND upper(btrim(COALESCE(te.billing_entity, ''))) IN (${list}))))`;
+}
+
+/** 2026-12-04 · the work-order predicate for places that show everyone
+    everything (Trash, Admin › Audit, vendor histories, counts) except a
+    By-entity person. Null when the person is not limited. */
+export function entityTaskSql(actor: ActingPrincipal, p: Params, alias = 't'): string | null {
+  return entityOnlyScope(actor) ? woScopeSql({ ...actor, assignedOnly: false }, p, alias) : null;
+}
+
+/** 2026-12-04 · the sites a By-entity person sees (`col` is a site id): filed
+    under their entity, or, with no entity of its own, a site of one of their
+    clients, or (the client not on file) one with a work order of theirs. */
+export function siteInEntitySql(actor: ActingPrincipal, p: Params, col: string): string | null {
+  const ents = entityOnlyScope(actor);
+  if (!ents) return null;
+  if (ents.length === 0) return 'FALSE';
+  const list = ents.map((e) => p.add(e)).join(', ');
+  const sameClient = `ec.deleted_at IS NULL AND lower(btrim(ec.name)) = lower(btrim(es.client))`;
+  return `${col} IN (SELECT es.id FROM site es
+     WHERE upper(btrim(COALESCE(es.billing_entity, ''))) IN (${list})
+        OR (btrim(COALESCE(es.billing_entity, '')) = '' AND (
+              EXISTS (SELECT 1 FROM client ec WHERE ${sameClient} AND ${clientInEntitySql(actor, p, 'ec')})
+           OR (NOT EXISTS (SELECT 1 FROM client ec WHERE ${sameClient})
+               AND EXISTS (SELECT 1 FROM task ts WHERE ts.site_id = es.id AND ts.deleted_at IS NULL AND ${entityTaskSql(actor, p, 'ts')})))))`;
 }
 
 /** Whether one billing entity is inside the person's By-entity list (always

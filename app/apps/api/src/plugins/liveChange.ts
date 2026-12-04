@@ -21,6 +21,8 @@ const QUIET_PREFIXES = [
   '/api/notices/',
   // 0172 · finishing the guided tour changes nobody else's screen.
   '/api/tour/',
+  // 0209 · OK on the OBI updates popup is the person's own.
+  '/api/updates/seen',
   '/api/assistant/',
   '/api/activity/',
   '/api/webhooks/clickup-sync',

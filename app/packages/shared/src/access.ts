@@ -217,13 +217,14 @@ export function widgetNamedFields(config: {
   value_field?: string;
   group_field?: string;
   time_field?: string;
+  stack_field?: string;
   filters?: { rules?: { field: string }[] } | null;
   from?: { kind: string; field: string } | null;
   to?: { kind: string; field: string } | null;
 }): string[] {
   if (config.source && config.source !== 'work_orders') return [];
   const out = new Set<string>();
-  for (const k of [config.value_field, config.group_field, config.time_field]) if (k) out.add(k);
+  for (const k of [config.value_field, config.group_field, config.time_field, config.stack_field]) if (k) out.add(k);
   for (const r of config.filters?.rules ?? []) if (r?.field) out.add(r.field);
   for (const leg of [config.from, config.to]) if (leg?.field) out.add(leg.field);
   // The span's own end is not a field (SPAN_END_FIELD in dashboards.ts).

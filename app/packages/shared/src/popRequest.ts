@@ -64,11 +64,21 @@ export function isPopRequestText(text: unknown): boolean {
     /^\s*\d{1,2}\s*-\s*(?:POP|Part Name)\s*:/im.test(String(text));
 }
 
+/** Elise, 2026-12-04: a request asks for 9 of a part at most. */
+export const POP_QTY_MAX = 9;
+
 /** Elise, 2026-11-17: QTY is a whole number, the phone a US number. */
 export function popQtyProblem(raw: string): string | null {
   const t = raw.trim();
   if (t === '') return null;
-  return /^\d{1,6}$/.test(t) && Number(t) > 0 ? null : 'QTY takes a whole number';
+  return /^\d{1,6}$/.test(t) && Number(t) > 0 && Number(t) <= POP_QTY_MAX ? null : `QTY takes a whole number from 1 to ${POP_QTY_MAX}`;
+}
+
+/** What the QTY box keeps of a keystroke: one digit, 1 to 9. Null = refuse the
+    keystroke (a second digit), so "12" never quietly becomes 1. */
+export function popQtyInputValue(raw: string): string | null {
+  const t = raw.replace(/\D/g, '').replace(/^0+/, '');
+  return t.length <= 1 ? t : null;
 }
 
 /** Elise, 2026-11-19: Estimated Total Cost is a number — dollars, up to two

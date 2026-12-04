@@ -9,6 +9,8 @@
  *   portal       the jobs they hold: answer an offer, give an ETA, leave a note
  */
 
+import { easternDate } from '@theone/shared';
+import { OBI_TIME_ZONE, easternInput } from '@theone/shared';
 import { useState, type ReactNode } from 'react';
 import { useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -18,7 +20,7 @@ import { ApiRequestError, addPortalNote, answerPortalOffer, getVendorPortal, set
 import { Icon, IconSprite } from '../components/Icon';
 import { ObiLogo } from '../components/ObiLogo';
 
-const WHEN = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+const WHEN = new Intl.DateTimeFormat('en-US', { timeZone: OBI_TIME_ZONE, month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 const when = (iso: string | null) => (iso ? WHEN.format(new Date(iso)) : '—');
 const errText = (e: unknown, fallback: string) => (e instanceof ApiRequestError ? e.message : e instanceof Error ? e.message : fallback);
 
@@ -132,9 +134,7 @@ function JobFacts({ job }: { job: PortalJob }) {
 
 /** This minute, as a datetime-local value: the earliest ETA the picker offers. */
 function nowLocalInput(): string {
-  const d = new Date();
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  return easternInput(new Date());
 }
 
 function Job({ token, job, onDone }: { token: string; job: PortalJob; onDone: (v: PortalView) => void }) {
@@ -142,7 +142,7 @@ function Job({ token, job, onDone }: { token: string; job: PortalJob; onDone: (v
   const [note, setNote] = useState('');
   const [error, setError] = useState<string | null>(null);
   const fail = (fallback: string) => (e: unknown) => setError(errText(e, fallback));
-  const saveEta = useMutation({ mutationFn: () => setPortalEta(token, job.ref, new Date(eta).toISOString()), onSuccess: (res) => { onDone(res); setEta(''); setError(null); }, onError: fail('Could not save the ETA.') });
+  const saveEta = useMutation({ mutationFn: () => setPortalEta(token, job.ref, easternDate(eta).toISOString()), onSuccess: (res) => { onDone(res); setEta(''); setError(null); }, onError: fail('Could not save the ETA.') });
   const saveNote = useMutation({ mutationFn: () => addPortalNote(token, job.ref, note.trim()), onSuccess: (res) => { onDone(res); setNote(''); setError(null); }, onError: fail('Could not send the note.') });
   return (
     <article className="vp-job">
@@ -155,7 +155,7 @@ function Job({ token, job, onDone }: { token: string; job: PortalJob; onDone: (v
       {error && <p className="vp-err" role="alert"><Icon name="alert-circle" size={14} /> {error}</p>}
       <form className="vp-row" onSubmit={(e) => { e.preventDefault(); if (eta) saveEta.mutate(); }}>
         <label>When will you be there?<input className="fld" type="datetime-local" min={nowLocalInput()} value={eta} onChange={(e) => setEta(e.target.value)} /></label>
-        <button type="submit" className="btn" disabled={!eta || etaInPast(new Date(eta)) || saveEta.isPending} title={eta && etaInPast(new Date(eta)) ? ETA_IN_PAST_MESSAGE : undefined}>{job.eta_at ? 'Change ETA' : 'Give ETA'}</button>
+        <button type="submit" className="btn" disabled={!eta || etaInPast(easternDate(eta)) || saveEta.isPending} title={eta && etaInPast(easternDate(eta)) ? ETA_IN_PAST_MESSAGE : undefined}>{job.eta_at ? 'Change ETA' : 'Give ETA'}</button>
       </form>
       {job.notes.length > 0 && (
         <ul className="vp-notes">{job.notes.map((n, i) => <li key={i}><small>{when(n.created_at)}</small>{n.body}</li>)}</ul>

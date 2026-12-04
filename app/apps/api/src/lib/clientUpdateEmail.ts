@@ -53,13 +53,13 @@ export function escapeHtml(s: string): string {
 
 function when(d: Date): string {
   return new Intl.DateTimeFormat('en-US', {
-    timeZone: 'America/Chicago',
+    timeZone: 'America/New_York',
     month: 'long',
     day: 'numeric',
     year: 'numeric',
     hour: 'numeric',
     minute: '2-digit',
-  }).format(d) + ' CT';
+  }).format(d) + ' ET';
 }
 
 /** Split rows into sections by one column's value, keeping first-seen order. */

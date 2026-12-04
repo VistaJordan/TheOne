@@ -13,6 +13,7 @@
 
 import { query } from '../db.js';
 import { ACTOR_NAME_SQL } from '../lib/actorName.js';
+import { MESSAGE_DELETED_TEXT } from '@theone/shared';
 import type { FeedItem, FeedResponse, FeedActor } from '@theone/shared';
 import { HISTORY_START_SQL } from '../lib/historyStart.js';
 
@@ -77,7 +78,9 @@ const FEED_SQL = `
   SELECT * FROM (
     SELECT 'comment'::text                AS type,
            c.id::text                     AS id,
-           c.body                         AS body,
+           CASE WHEN c.deleted_at IS NOT NULL THEN '${MESSAGE_DELETED_TEXT}'
+                WHEN c.body = '' THEN 'Sent photos or files'
+                ELSE c.body END           AS body,
            c.client_visible               AS client_visible,
            c.source                       AS source,
            c.external_author              AS external_author,

@@ -2,6 +2,7 @@
    dates, parts, flags and the soft-close checklist. Kept out of the components
    so each card stays a pure renderer and the null-handling lives in one place. */
 
+import { easternDate } from '@theone/shared';
 import type { WorkOrderAttachment, WorkOrderDetailV2, Money } from '../api/client';
 import {
   DASH,
@@ -207,7 +208,7 @@ export interface DateRow {
 export function deriveDates(wo: WorkOrderDetailV2): DateRow[] {
   const f = wo.fields ?? {};
   const sla = dateVal(field(f, FIELD.slaDue));
-  const slaOverdue = sla != null && Date.parse(sla) < Date.now();
+  const slaOverdue = sla != null && easternDate(sla).getTime() < Date.now();
 
   return [
     { key: 'Received', value: numericDate(wo.date_received ?? dateVal(field(f, FIELD.dateReceived))), always: true },

@@ -14,7 +14,8 @@
 
 import { ATTACHMENT_ALLOWED_TYPES, VIDEO_TYPE_BY_EXTENSION } from '@theone/shared';
 import type { Attachment, AttachmentUpload } from '@theone/shared';
-import { startAttachmentUpload, uploadAttachment } from '../api/client';
+import type { AttachmentUploadTicket } from '@theone/shared';
+import { startAttachmentUpload, startMessageFileUpload, uploadAttachment, type MessageFileRef } from '../api/client';
 
 /** Past this, the store takes the file in parts. */
 const MULTIPART_FROM_BYTES = 50 * 1024 * 1024;
@@ -68,6 +69,36 @@ export async function uploadFile(
     content_type: contentType,
     byte_size: file.size,
   });
+  await putInStore(start, file, contentType, onProgress);
+  return uploadAttachment(woId, {
+    ...extras,
+    file_name: file.name,
+    content_type: contentType,
+    storage_key: start.pathname,
+    ticket: start.ticket,
+  });
+}
+
+/** 0205 · one photo, video or file for an internal message: put in the store,
+    then named in the message's own POST. */
+export async function uploadMessageFile(woId: string, file: File): Promise<MessageFileRef> {
+  if (file.size === 0) throw new Error(`${file.name} is empty`);
+  const contentType = fileContentType(file);
+  const start = await startMessageFileUpload(woId, {
+    file_name: file.name,
+    content_type: contentType,
+    byte_size: file.size,
+  });
+  await putInStore(start, file, contentType);
+  return { file_name: file.name, storage_key: start.pathname, ticket: start.ticket };
+}
+
+async function putInStore(
+  start: AttachmentUploadTicket,
+  file: File,
+  contentType: string,
+  onProgress?: (percent: number) => void,
+): Promise<void> {
   const { put } = await import('@vercel/blob/client');
   try {
     await put(start.pathname, file, {
@@ -81,11 +112,4 @@ export async function uploadFile(
     const why = e instanceof Error && e.message ? ` (${e.message.replace(/^Vercel Blob:\s*/i, '')})` : '';
     throw new Error(`${file.name} could not be uploaded${why}. Try again.`);
   }
-  return uploadAttachment(woId, {
-    ...extras,
-    file_name: file.name,
-    content_type: contentType,
-    storage_key: start.pathname,
-    ticket: start.ticket,
-  });
 }

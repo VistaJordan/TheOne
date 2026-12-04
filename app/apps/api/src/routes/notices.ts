@@ -36,7 +36,7 @@ import {
 } from '../services/afterHours.js';
 import { requirePerm } from '../services/permissions.js';
 import { actingPrincipalFromRequest } from '../services/activity.js';
-import { seesAllNotices } from '../services/woScope.js';
+import { entityOnlyScope, seesAllNotices } from '../services/woScope.js';
 import {
   inboxUnread,
   listInbox,
@@ -100,12 +100,13 @@ export default async function noticeRoutes(app: FastifyInstance): Promise<void> 
       withPulse: pulse,
       name: me.name,
       allWorkOrders: all,
+      entities: entityOnlyScope(me),
     });
   });
 
   app.get('/notices/count', async (req) => {
     const me = actingPrincipalFromRequest(req);
-    return { unread: await inboxUnread(me.id, await withPulse(req), me.name, seesAllNotices(me)) };
+    return { unread: await inboxUnread(me.id, await withPulse(req), me.name, seesAllNotices(me), entityOnlyScope(me)) };
   });
 
   app.post('/notices/mark', async (req) => {
@@ -113,7 +114,7 @@ export default async function noticeRoutes(app: FastifyInstance): Promise<void> 
     const body = parse(markSchema, req.body);
     const pulse = await withPulse(req);
     const changed = await markInbox(me.id, pulse, body);
-    return { changed, unread: await inboxUnread(me.id, pulse, me.name, seesAllNotices(me)) };
+    return { changed, unread: await inboxUnread(me.id, pulse, me.name, seesAllNotices(me), entityOnlyScope(me)) };
   });
 
   // Elise 2026-11-14: the Messages tab calls this with the messages it shows,
@@ -125,7 +126,7 @@ export default async function noticeRoutes(app: FastifyInstance): Promise<void> 
       req.body,
     );
     const changed = await markMessageNoticesSeen(me.id, body.wo_number, body.message_ids);
-    return { changed, unread: await inboxUnread(me.id, await withPulse(req), me.name, seesAllNotices(me)) };
+    return { changed, unread: await inboxUnread(me.id, await withPulse(req), me.name, seesAllNotices(me), entityOnlyScope(me)) };
   });
 
   // ── After hours (Elise, 2026-11-16; the header button since 2026-11-17) ──

@@ -22,8 +22,14 @@ import { query } from '../db.js';
 import { CREATED_AT_SQL } from './activity.js';
 import { AFTER_WITH_REQUESTER_SQL, VIEWING_AS_NAME_SQL } from '../lib/actorName.js';
 import { toCsv } from './woBulk.js';
+import type { ActingPrincipal } from './activity.js';
+import { Params } from './woFields.js';
+import { entityOnlyScope, entityTaskSql } from './woScope.js';
 import { HISTORY_START_SQL } from '../lib/historyStart.js';
 import { activityValuesVisible, redactActivityValues, type Allow } from './permissions.js';
+
+/** Audit rows that belong to no entity (a By-entity reader still sees them). */
+const ENTITY_FREE_TYPES = ['principal', 'role', 'status', 'status_group', 'field_def', 'holiday', 'approval_tier', 'integration'] as const;
 
 export interface AuditLogFilters {
   /** Inclusive start / end days, 'YYYY-MM-DD'. */
@@ -38,6 +44,8 @@ export interface AuditLogFilters {
   /** 0173 · true = also the rows before the fresh start (super admins only;
       the route drops it for anyone else). */
   all_history?: boolean;
+  /** Who is reading: a By-entity person sees their entity's rows only. */
+  viewer?: ActingPrincipal;
   limit: number;
   offset: number;
 }
@@ -120,6 +128,16 @@ export function buildAuditWhere(
         OR a.entity_type ILIKE ${h}
         OR (${valueSearchable} AND (COALESCE(a.before::text, '') ILIKE ${h} OR COALESCE(a.after::text, '') ILIKE ${h})))`,
     );
+  }
+  if (f.viewer && entityOnlyScope(f.viewer)) {
+    const p = new Params();
+    p.values.push(...params);
+    // Work orders of their entity; of the rest only what names no client's
+    // business (accounts, roles, configuration).
+    where.push(
+      `((a.entity_type = 'task' AND t.id IS NOT NULL AND ${entityTaskSql(f.viewer, p)}) OR a.entity_type = ANY(${p.add([...ENTITY_FREE_TYPES])}::text[]))`,
+    );
+    return { sql: `WHERE ${where.join(' AND ')}`, params: p.values };
   }
   return { sql: `WHERE ${where.join(' AND ')}`, params };
 }

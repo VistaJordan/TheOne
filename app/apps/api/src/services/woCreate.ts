@@ -24,6 +24,7 @@
 // its 13 fields before this work order can be assigned or accepted, so a
 // coordinator can raise one from a phone call with nothing but the number.
 
+import { easternDay } from '@theone/shared';
 import {
   WO_CREATE_MISSING_CODE,
   WO_CREATE_SECTIONS,
@@ -58,6 +59,7 @@ import {
   ORIGINAL_WO_NOT_FOUND_CODE,
   RECALL_KEY,
   applyCorrigoSlaRule,
+  applyProblemTypeRule,
   applyRecallRule,
   recallTicked,
 } from '@theone/shared';
@@ -73,7 +75,9 @@ import { INTAKE_START_STATUS_NAME } from './intake.js';
 import { dispatchAutomations } from './automations.js';
 import { assertCompletionAssignees, assertDispatchers, assertSupportTrainees, assertOaSeat } from './dataRules.js';
 import { addressWritten, fillFromAddress } from './addressFill.js';
-import { assertEntityAllowed, entityOnlyScope } from './woScope.js';
+import { assertEntityAllowed, entityOnlyScope, entityTaskSql, entityVisible } from './woScope.js';
+import { clientNameFilter } from './woFieldScope.js';
+import { Params } from './woFields.js';
 
 const PERM_KEY = 'work_orders';
 
@@ -128,6 +132,9 @@ export async function getCreateForm(actor?: ActingPrincipal): Promise<WoCreateFo
 
   // #11 (Wave D): the Client is picked from the client RECORDS, the list the
   // API checks it against — not the field's old dropdown vocabulary.
+  // 2026-12-04 · By entity: their entity's clients, teams and layouts.
+  const seesClient = await clientNameFilter(actor);
+  const seesEntity = (e: string | null) => only === null || only.includes((e ?? '').trim().toUpperCase());
   {
     const clients = await query<{ name: string }>(
       `SELECT name FROM client WHERE deleted_at IS NULL AND is_active ORDER BY lower(name)`,
@@ -135,7 +142,7 @@ export async function getCreateForm(actor?: ActingPrincipal): Promise<WoCreateFo
     for (const f of fields) {
       if (f.key === 'Client') {
         f.type = 'dropdown';
-        f.options = clients.rows.map((c) => c.name);
+        f.options = clients.rows.map((c) => c.name).filter(seesClient);
       }
     }
   }
@@ -157,10 +164,10 @@ export async function getCreateForm(actor?: ActingPrincipal): Promise<WoCreateFo
   return {
     fields,
     subcategories,
-    layouts: await loadFormLayouts(true),
+    layouts: (await loadFormLayouts(true)).filter((l) => seesClient(l.client)),
     storage_ready: storageReady(),
-    client_teams: await teamsForForm(),
-    client_portal_types: await portalTypesForForm(),
+    client_teams: (await teamsForForm()).filter((t) => seesEntity(t.billing_entity)),
+    client_portal_types: (await portalTypesForForm()).filter((t) => seesClient(t.client) && (!t.billing_entity || seesEntity(t.billing_entity))),
   };
 }
 
@@ -184,10 +191,11 @@ export async function listFormLayoutsAdmin(actor: ActingPrincipal): Promise<{ la
   requirePerm(actor, LAYOUT_KEY, 'view', 'You cannot open Admin › Settings');
   const [layouts, form, clients] = await Promise.all([
     loadFormLayouts(false),
-    getCreateForm(),
+    getCreateForm(actor),
     query<{ v: string }>(`SELECT DISTINCT btrim(client) AS v FROM task WHERE deleted_at IS NULL AND btrim(COALESCE(client, '')) <> '' ORDER BY 1`),
   ]);
-  return { layouts, form: { fields: form.fields }, clients: clients.rows.map((r) => r.v) };
+  const seesClient = await clientNameFilter(actor);
+  return { layouts: layouts.filter((l) => seesClient(l.client)), form: { fields: form.fields }, clients: clients.rows.map((r) => r.v).filter(seesClient) };
 }
 
 export async function saveFormLayout(id: string | null, input: WoFormLayoutInput, actor: ActingPrincipal): Promise<{ layouts: WoFormLayout[]; form: WoCreateForm; clients: string[] }> {
@@ -275,6 +283,7 @@ async function resolveOriginalWo(raw: string): Promise<string> {
 export async function checkWoNumber(
   raw: string,
   context: { store?: string | null; trade?: string | null; site_id?: string | null; asset_id?: string | null } = {},
+  viewer?: ActingPrincipal,
 ): Promise<WoNumberCheck> {
   const woNumber = raw.trim();
   const normalized = normalizeWoNumber(woNumber);
@@ -347,6 +356,19 @@ export async function checkWoNumber(
     );
     add(res.rows, 'asset', true);
   }
+  // 2026-12-04 · a By-entity person learns only that a number is taken, never
+  // what another entity's work order says.
+  if (viewer && entityOnlyScope(viewer)) {
+    const p = new Params();
+    const numbers = p.add([...near.map((n) => n.wo_number), ...(existing ? [existing.wo_number] : [])]);
+    const mine = await query<{ wo_number: string }>(
+      `SELECT t.wo_number FROM task t WHERE t.wo_number = ANY(${numbers}::text[]) AND ${entityTaskSql(viewer, p)}`,
+      p.values,
+    );
+    const ok = new Set(mine.rows.map((r) => r.wo_number));
+    near = near.filter((n) => ok.has(n.wo_number));
+    if (existing && !ok.has(existing.wo_number)) existing = { ...existing, title: '', client: null, store: null, trade: null, status: '' };
+  }
   near = near.slice(0, 8);
 
   return { wo_number: woNumber, taken: existing !== null, existing, near };
@@ -385,10 +407,8 @@ function num(v: unknown): number | null {
 function day(v: unknown): string | null {
   const s = str(v);
   if (!s) return null;
-  const m = /^(\d{4}-\d{2}-\d{2})/.exec(s);
-  if (m) return m[1];
-  const d = new Date(s);
-  return Number.isNaN(d.getTime()) ? null : d.toISOString().slice(0, 10);
+  // The Eastern day: 01:00Z is still the evening before.
+  return easternDay(s) || null;
 }
 
 /** The bag key of the Assignee seat — written after the insert, through the
@@ -420,13 +440,17 @@ export async function createWorkOrder(
   // 0130 · and the recall rule: Original WO only (and then required) when the
   // recall box is ticked.
   // 2026-11-16 · and the SLA: required for a Corrigo client, never for others.
-  const form = applyCorrigoSlaRule(
-    applyRecallRule(
-      applyFormLayout(
-        configured,
-        pickFormLayout(configured.layouts ?? [], str(input.fields?.['Client']), str(input.fields?.['Trade'])),
+  // 2026-12-04 · and what the problem is, when its type is Other.
+  const form = applyProblemTypeRule(
+    applyCorrigoSlaRule(
+      applyRecallRule(
+        applyFormLayout(
+          configured,
+          pickFormLayout(configured.layouts ?? [], str(input.fields?.['Client']), str(input.fields?.['Trade'])),
+        ),
+        recallTicked(input.fields?.[RECALL_KEY]),
       ),
-      recallTicked(input.fields?.[RECALL_KEY]),
+      input.fields ?? {},
     ),
     input.fields ?? {},
   );
@@ -483,7 +507,7 @@ export async function createWorkOrder(
   const originalWo = str(bag[ORIGINAL_WO_KEY]);
   if (originalWo) bag[ORIGINAL_WO_KEY] = await resolveOriginalWo(originalWo);
 
-  const check = await checkWoNumber(woNumber);
+  const check = await checkWoNumber(woNumber, {}, actor);
   if (check.existing) {
     const where = check.existing.deleted ? ' (in the trash)' : '';
     throw conflict(`A work order numbered ${check.existing.wo_number} already exists${where}`, {
@@ -566,7 +590,7 @@ export async function createWorkOrder(
   // first, then the assignment as this person's ordinary field edit.
   await dispatchAutomations({ taskId, kind: 'created' });
   // 0071 · its SharePoint folder, when that switch is on. Bounded, never
-  // throws: a failure is written on the folder row and retried hourly.
+  // throws: a failure is written on the folder row and retried every 10 minutes.
   {
     const { fileWorkOrder } = await import('./sharepoint.js');
     await fileWorkOrder(taskId, actor.id);
@@ -647,7 +671,12 @@ export async function listCreateTemplates(actor: ActingPrincipal): Promise<WoCre
       ORDER BY t.shared DESC, lower(t.name)`,
     [actor.id],
   );
-  return res.rows.map((r) => ({
+  const seesClient = await clientNameFilter(actor);
+  const seesTemplate = (r: TemplateRow) => {
+    const comp = String(r.fields?.['21. Comp'] ?? '').trim();
+    return seesClient(String(r.fields?.Client ?? '')) && (comp === '' || entityVisible(actor, comp));
+  };
+  return res.rows.filter(seesTemplate).map((r) => ({
     id: r.id,
     name: r.name,
     description: r.description,

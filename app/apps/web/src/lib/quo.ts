@@ -2,6 +2,7 @@
    pure and null-tolerant: the Quo mirror is an EXTERNAL feed, so any column can
    arrive empty and the panel must still look intentional rather than broken. */
 
+import { OBI_TIME_ZONE, easternDay } from '@theone/shared';
 import type { ThreadItem, ThreadMessage } from '../api/client';
 import { DASH } from './fields';
 
@@ -15,12 +16,12 @@ export function callDuration(seconds: number | null | undefined): string {
   return `${m}m ${String(s).padStart(2, '0')}s`;
 }
 
-/** Local calendar day key ('2026-07-15') used to decide where day dividers go. */
+/** Eastern calendar day key ('2026-07-15') used to decide where day dividers go. */
 export function dayKey(iso: string | null | undefined): string | null {
   if (!iso) return null;
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return null;
-  return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+  return easternDay(d);
 }
 
 /** 'Wed · Jul 16' — the comp's day-divider label. */
@@ -28,8 +29,8 @@ export function dayLabel(iso: string | null | undefined): string {
   if (!iso) return DASH;
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return DASH;
-  const wd = d.toLocaleDateString('en-US', { weekday: 'short' });
-  const md = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  const wd = d.toLocaleDateString('en-US', { timeZone: OBI_TIME_ZONE, weekday: 'short' });
+  const md = d.toLocaleDateString('en-US', { timeZone: OBI_TIME_ZONE, month: 'short', day: 'numeric' });
   return `${wd} · ${md}`;
 }
 

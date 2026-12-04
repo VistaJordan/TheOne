@@ -34,9 +34,9 @@ describe('Late Quote ticks itself (clock: Waiting for Quote + 48 working hours, 
     expect(shouldMarkLateQuote({ ...base, touchedSinceEntered: true }, now)).toBe(false);
     expect(shouldMarkLateQuote({ ...base, ticked: true }, now)).toBe(false);
   });
-  it('the description names the due time in Central time', () => {
+  it('the description names the due time in Eastern time', () => {
     expect(lateQuoteDescription('2026-11-19T10:31:00Z')).toContain('Nov 19, 2026');
-    expect(lateQuoteDescription('2026-11-19T10:31:00Z')).toContain('CT');
+    expect(lateQuoteDescription('2026-11-19T10:31:00Z')).toContain('ET');
     expect(lateQuoteDescription('2026-11-19T10:31:00Z')).toContain('48 working hours of Waiting for Quote');
   });
   it('the sweep uses the Quote due notices\' clock and test, and runs on the hourly cron', () => {

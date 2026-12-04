@@ -134,6 +134,15 @@ export function mayClearEmergency(roleCode: string | null | undefined, isSuperAd
   return isSuperAdmin || !isDispatcherRole(roleCode);
 }
 
+// Elise, 2026-12-04: the same for "Is this WO a recall?" — a dispatcher may
+// tick it, only someone else takes the tick off.
+export const RECALL_CLEAR_CODE = 'RECALL_CLEAR_FORBIDDEN';
+export const RECALL_CLEAR_SENTENCE = 'A dispatcher cannot remove the recall tick — ask a TL, ATL or AM.';
+
+export function mayClearRecall(roleCode: string | null | undefined, isSuperAdmin: boolean): boolean {
+  return isSuperAdmin || !isDispatcherRole(roleCode);
+}
+
 /** A checkbox value that reads as ticked (stored true, or typed in bulk / CSV). */
 export function flagTicked(v: unknown): boolean {
   if (v === true || v === 1) return true;

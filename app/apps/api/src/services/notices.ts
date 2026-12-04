@@ -39,6 +39,7 @@ import { addWorkingHours, wallStamp } from '../lib/businessDays.js';
 import { holidayDays } from './holidays.js';
 import { STATUS_SINCE_SQL } from './obligations.js';
 import { assignedToSql } from './woScope.js';
+import { settleNotices } from './noticeSettle.js';
 import { HISTORY_START_SQL } from '../lib/historyStart.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -161,7 +162,7 @@ export async function raiseExpiryNotifications(force = false): Promise<void> {
 //
 // A work order in Waiting for Quote owes its quote QUOTE_DUE_AFTER_HOURS
 // working hours after it got there (weekends and holidays skipped, as the
-// quote clock does). From that Chicago day on, while it still sits there with
+// quote clock does). From that Eastern day on, while it still sits there with
 // no quote on its way (a draft or a declined one still owes it), the dispatcher
 // in its Assignee seat (nobody else, Elise 2026-12-03) gets one reminder a day:
 // "due today" on the day, "overdue" after. The dedupe key (work order, the
@@ -314,8 +315,13 @@ export async function pruneNotifications(principalId: string): Promise<void> {
 // is ON that work order (an assigned seat, `assignedToSql`), unless After
 // hours is on ($3) — a mention, or the answer to their own request, always
 // shows. Parameters: $1 the person, $2 with the Pulse, $3 every work order,
-// $4 their display name; the filters start at $5.
+// $4 their display name; $5 their entities; the filters start at $6.
 const ON_THE_JOB = (alias: string) => `($3::boolean OR ${assignedToSql('$4::text', alias)})`;
+// Elise 2026-12-04 · a By-entity person ($5, their entities; null = not
+// limited) gets nothing about another entity's work order, whatever its kind.
+const IN_ENTITY = `($5::text[] IS NULL OR t.id IS NULL OR upper(btrim(COALESCE(t.billing_entity, ''))) = ANY($5::text[])
+       OR EXISTS (SELECT 1 FROM principal_client pc JOIN client pcc ON pcc.id = pc.client_id AND pcc.deleted_at IS NULL
+                   WHERE pc.principal_id = $1 AND lower(btrim(pcc.name)) = lower(btrim(COALESCE(t.client, '')))))`;
 const ALWAYS_SHOWN = NOTICE_KINDS_ALWAYS_SHOWN.map((k) => `'${k}'`).join(', ');
 
 // Elise 2026-12-03 · a quote due shows only to the dispatcher who owes it, so
@@ -334,6 +340,7 @@ const INBOX_CTE = `WITH inbox AS (
    WHERE n.principal_id = $1 AND n.created_at >= ${HISTORY_START_SQL}
      AND (n.task_id IS NULL OR t.id IS NULL OR n.kind IN (${ALWAYS_SHOWN}) OR ${ON_THE_JOB('t')})
      AND ${OWES_THE_QUOTE('n.kind')}
+     AND ${IN_ENTITY}
   UNION ALL
   SELECT 'pulse', n.id::text, '${PULSE_NOTICE_PREFIX}' || o.rule_key, n.title, n.body, NULL,
          NULL, n.wo_number, n.tier, n.read_at, n.created_at
@@ -342,6 +349,7 @@ const INBOX_CTE = `WITH inbox AS (
    WHERE $2::boolean AND n.principal_id = $1 AND n.created_at >= ${HISTORY_START_SQL}
      AND (t.id IS NULL OR ${ON_THE_JOB('t')})
      AND ${OWES_THE_QUOTE(`('${PULSE_NOTICE_PREFIX}' || o.rule_key)`)}
+     AND ${IN_ENTITY}
 )`;
 
 export interface InboxOptions {
@@ -356,6 +364,8 @@ export interface InboxOptions {
   name: string;
   /** After hours: every work order, not only the person's own jobs. */
   allWorkOrders: boolean;
+  /** By entity: their entities, upper-cased; null = not limited. */
+  entities: string[] | null;
 }
 
 type InboxRow = {
@@ -379,7 +389,7 @@ function likePattern(q: string): string {
   return `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 }
 
-/** The filter half every inbox query shares, from parameter `$5` on. */
+/** The filter half every inbox query shares, from parameter `$6` on. */
 function inboxFilter(o: Pick<InboxOptions, 'read' | 'kinds' | 'q'>, params: unknown[]): string {
   const where: string[] = [];
   if (o.read === 'unread') where.push('read_at IS NULL');
@@ -399,7 +409,8 @@ function inboxFilter(o: Pick<InboxOptions, 'read' | 'kinds' | 'q'>, params: unkn
 export async function listInbox(principalId: string, o: InboxOptions): Promise<NoticeInboxResponse> {
   await raiseExpiryNotifications();
   await raiseQuoteDueNotifications();
-  const base: unknown[] = [principalId, o.withPulse, o.allWorkOrders, o.name];
+  await settleNotices(principalId);
+  const base: unknown[] = [principalId, o.withPulse, o.allWorkOrders, o.name, o.entities];
 
   const listParams = [...base];
   let where = inboxFilter(o, listParams);
@@ -469,12 +480,13 @@ export async function listInbox(principalId: string, o: InboxOptions): Promise<N
 /** The sidebar badge: every unread row of the inbox as the page shows it by
     default — the person's own jobs, or every work order while they are on
     call with After hours on (2026-11-17). */
-export async function inboxUnread(principalId: string, withPulse: boolean, name: string, allWorkOrders = false): Promise<number> {
+export async function inboxUnread(principalId: string, withPulse: boolean, name: string, allWorkOrders = false, entities: string[] | null = null): Promise<number> {
   await raiseExpiryNotifications();
   await raiseQuoteDueNotifications();
+  await settleNotices(principalId);
   const res = await query<{ n: number }>(
     `${INBOX_CTE} SELECT count(*)::int AS n FROM inbox WHERE read_at IS NULL`,
-    [principalId, withPulse, allWorkOrders, name],
+    [principalId, withPulse, allWorkOrders, name, entities],
   );
   return res.rows[0]?.n ?? 0;
 }

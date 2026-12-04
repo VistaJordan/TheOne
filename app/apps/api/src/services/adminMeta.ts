@@ -9,6 +9,9 @@ import { query, withTransaction } from '../db.js';
 import { deleteStoredFiles } from './attachments.js';
 import { config } from '../config.js';
 import { ApiError } from '../errors.js';
+import type { ActingPrincipal } from './activity.js';
+import { Params } from './woFields.js';
+import { entityTaskSql } from './woScope.js';
 
 // ── Custom fields ────────────────────────────────────────────────────────────
 
@@ -98,20 +101,25 @@ export async function listWorkflow(): Promise<WorkflowItem[]> {
 export interface TrashItem {
   id: string;
   wo_number: string;
+  /** The Client WO #: what the team searches by. */
+  ext_name: string | null;
   title: string;
   client: string | null;
   status: string;
   deleted_at: string;
 }
 
-export async function listTrash(): Promise<TrashItem[]> {
+export async function listTrash(viewer: ActingPrincipal): Promise<TrashItem[]> {
+  const p = new Params();
+  const scope = entityTaskSql(viewer, p);
   const res = await query<TrashItem>(
-    `SELECT t.id, t.wo_number, t.title, t.client, s.name AS status,
+    `SELECT t.id, t.wo_number, t.ext_name, t.title, t.client, s.name AS status,
             to_char((t.deleted_at AT TIME ZONE 'UTC'), 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS deleted_at
        FROM task t
        JOIN status s ON s.id = t.status_id
-      WHERE t.deleted_at IS NOT NULL
+      WHERE t.deleted_at IS NOT NULL ${scope ? `AND ${scope}` : ''}
       ORDER BY t.deleted_at DESC`,
+    p.values,
   );
   return res.rows;
 }
@@ -199,7 +207,8 @@ export async function purgeTasks(
         );
         const files = await tx.query<{ k: string }>(
           `SELECT storage_key AS k FROM attachment WHERE task_id = $1 AND storage_key IS NOT NULL
-           UNION SELECT storage_key FROM wo_signoff WHERE task_id = $1 AND storage_key IS NOT NULL`,
+           UNION SELECT storage_key FROM wo_signoff WHERE task_id = $1 AND storage_key IS NOT NULL
+           UNION SELECT f.storage_key FROM comment_file f JOIN comment c ON c.id = f.comment_id WHERE c.task_id = $1`,
           [id],
         );
         await tx.query(`UPDATE task SET parent_task_id = NULL WHERE parent_task_id = $1`, [id]);

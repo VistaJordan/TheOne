@@ -2,7 +2,7 @@ import type { WorkOrderDetailV2 } from '../../api/client';
 import { FIELD } from '../../lib/fields';
 import { deriveParts } from '../../lib/woDerive';
 import { Icon } from '../Icon';
-import { TECH_BUYS_PARTS_KEY, TECH_BUYS_PARTS_LABEL, techBuysTicked } from '@theone/shared';
+import { PARTS_ARRIVAL_KEY, TECH_BUYS_PARTS_KEY, TECH_BUYS_PARTS_LABEL, techBuysTicked } from '@theone/shared';
 import { InlineField, useCanEditField, useWoFieldSave } from './fieldEdit';
 import { PopRequestBlock } from './PopRequestBlock';
 
@@ -60,6 +60,17 @@ export function PartsCard({ wo }: PartsCardProps) {
         <PopRequestBlock wo={wo} />
       </div>
       <TechBuysTick wo={wo} />
+      {/* 2026-12-04 · when the material lands: the same date Due Today's
+          "Parts arriving" reads. */}
+      <div className="parts">
+        <span className="parts-ic" aria-hidden="true"><Icon name="clock" /></span>
+        <span>
+          <span className="parts-sub">Material ETA</span>
+          <span className="parts-main">
+            <InlineField wo={wo} fieldKey={`fields.${PARTS_ARRIVAL_KEY}`} label="Material ETA" />
+          </span>
+        </span>
+      </div>
       <div className="parts">
         <span className="parts-ic" aria-hidden="true"><Icon name="package" /></span>
         <InlineField wo={wo} fieldKey={`fields.${FIELD.orderTracking}`} label="Order and tracking details">

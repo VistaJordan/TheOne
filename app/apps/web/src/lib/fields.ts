@@ -4,6 +4,7 @@
    Every reader returns null rather than throwing — most of the 28 seeded WOs
    are archived with a sparse bag and the page must still look intentional. */
 
+import { OBI_TIME_ZONE, easternDate, easternDay } from '@theone/shared';
 export type Fields = Record<string, unknown>;
 
 /** Canonical field keys used by the detail page. */
@@ -149,10 +150,10 @@ export function money(n: number | null | undefined): string {
   });
 }
 
-/** A stored date as a Date. A bare day is read in the browser's own zone: the
-    plain parse takes it as UTC midnight, which is the day before in the US. */
+/** A stored date as a Date. Read in Eastern time, whatever the computer is
+    set to (a bare day is that day there). Print it with OBI_TIME_ZONE. */
 export function parseDay(iso: string): Date {
-  return new Date(/^\d{4}-\d{2}-\d{2}$/.test(iso) ? `${iso}T00:00` : iso);
+  return easternDate(iso);
 }
 
 /** 'Jul 21' — used by the aging cluster and date rows. */
@@ -160,7 +161,7 @@ export function shortDate(iso: string | null | undefined): string | null {
   if (!iso) return null;
   const d = parseDay(iso);
   if (Number.isNaN(d.getTime())) return null;
-  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  return d.toLocaleDateString('en-US', { timeZone: OBI_TIME_ZONE, month: 'short', day: 'numeric' });
 }
 
 /** 'Jul 21, 2:30 PM' — datetime field values. A date-only value (no time part,
@@ -170,11 +171,11 @@ export function shortDateTime(raw: string | null | undefined): string | null {
   if (!raw) return null;
   const s = String(raw);
   const hasTime = /T\d{2}:\d{2}/.test(s) && !/T00:00(:00)?$/.test(s);
-  const d = new Date(s);
+  const d = easternDate(s);
   if (Number.isNaN(d.getTime())) return null;
-  const day = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  const day = d.toLocaleDateString('en-US', { timeZone: OBI_TIME_ZONE, month: 'short', day: 'numeric' });
   if (!hasTime) return day;
-  const time = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  const time = d.toLocaleTimeString('en-US', { timeZone: OBI_TIME_ZONE, hour: 'numeric', minute: '2-digit' });
   return `${day}, ${time}`;
 }
 
@@ -183,25 +184,23 @@ export function numericDate(iso: string | null | undefined): string | null {
   if (!iso) return null;
   const d = parseDay(iso);
   if (Number.isNaN(d.getTime())) return null;
-  const mm = String(d.getMonth() + 1).padStart(2, '0');
-  const dd = String(d.getDate()).padStart(2, '0');
-  return `${mm}-${dd}`;
+  return easternDay(d).slice(5);
 }
 
 /** 'Jul 21 · 09:40' — the feed timestamp. */
 export function feedTime(iso: string | null | undefined): string {
   if (!iso) return DASH;
-  const d = new Date(iso);
+  const d = easternDate(iso);
   if (Number.isNaN(d.getTime())) return DASH;
-  const day = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-  const time = d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: false });
+  const day = d.toLocaleDateString('en-US', { timeZone: OBI_TIME_ZONE, month: 'short', day: 'numeric' });
+  const time = d.toLocaleTimeString('en-US', { timeZone: OBI_TIME_ZONE, hour: '2-digit', minute: '2-digit', hour12: false });
   return `${day} · ${time}`;
 }
 
 /** Whole days between an ISO date and now (negative = in the future). */
 export function daysSince(iso: string | null | undefined): number | null {
   if (!iso) return null;
-  const then = new Date(iso);
+  const then = easternDate(iso);
   if (Number.isNaN(then.getTime())) return null;
   const ms = Date.now() - then.getTime();
   return Math.floor(ms / 86_400_000);

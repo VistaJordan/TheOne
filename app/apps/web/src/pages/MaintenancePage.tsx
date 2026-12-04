@@ -10,6 +10,7 @@
  * in the URL as ?tab=.
  */
 
+import { easternDay } from '@theone/shared';
 import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -421,7 +422,7 @@ function ServiceDialog({ service, meta, onClose }: { service: ServiceItem | null
 
 // ═══ Time tracker ════════════════════════════════════════════════════════════
 
-const isoDay = (d: Date) => d.toLocaleDateString('en-CA');
+const isoDay = (d: Date) => easternDay(d);
 
 function TimeTab() {
   const [range, setRange] = useState(() => { const to = new Date(); const from = new Date(); from.setDate(from.getDate() - 6); return { from: isoDay(from), to: isoDay(to) }; });

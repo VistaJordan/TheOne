@@ -24,6 +24,7 @@
 //                             or open that door; a tracker whose owner is gone
 //                             or disabled shares nothing.
 
+import { easternDay } from '@theone/shared';
 import { randomBytes } from 'node:crypto';
 import {
   AGE_BANDS,
@@ -82,6 +83,7 @@ import { toCsv } from './woBulk.js';
 import { Params, compileFilters, resolveField, type FilterSet } from './woFields.js';
 import { metricBreakdown } from './woMetrics.js';
 import { woScopeSql } from './woScope.js';
+import { clientNameFilter } from './woFieldScope.js';
 import { listWorkOrders } from './workOrders.js';
 import { CLIENT_UNSAFE_COLUMNS_CODE } from '@theone/shared';
 import { loadPrincipalById } from './auth.js';
@@ -191,21 +193,24 @@ function mapRow(r: Row, revealToken: boolean): ClientUpdate {
   };
 }
 
-async function rowById(id: string): Promise<Row | null> {
+/** With an actor: null too for a tracker of a client outside their entity. */
+async function rowById(id: string, actor?: ActingPrincipal): Promise<Row | null> {
   const res = await query<Row>(`${SELECT} WHERE c.id = $1`, [id]);
-  return res.rows[0] ?? null;
+  const row = res.rows[0] ?? null;
+  return row && (await clientNameFilter(actor))(row.client) ? row : null;
 }
 
 export async function listClientUpdates(actor: ActingPrincipal): Promise<ClientUpdatesResponse> {
   requireClientUpdatesView(actor);
   const res = await query<Row>(`${SELECT} ORDER BY c.client NULLS LAST, c.name`);
   const reveal = canShare(actor);
-  return { items: res.rows.map((r) => mapRow(r, reveal)), mail: mailStatus() };
+  const seesClient = await clientNameFilter(actor);
+  return { items: res.rows.filter((r) => seesClient(r.client)).map((r) => mapRow(r, reveal)), mail: mailStatus() };
 }
 
 export async function getClientUpdate(id: string, actor: ActingPrincipal): Promise<ClientUpdate> {
   requireClientUpdatesView(actor);
-  const r = await rowById(id);
+  const r = await rowById(id, actor);
   if (!r) throw notFound('No such client update');
   return mapRow(r, canShare(actor));
 }
@@ -395,7 +400,7 @@ export async function createClientUpdate(input: ClientUpdateInput, actor: Acting
 
 export async function updateClientUpdate(id: string, input: ClientUpdateInput, actor: ActingPrincipal): Promise<ClientUpdate> {
   requireClientUpdatesEdit(actor, 'edit');
-  const r = await rowById(id);
+  const r = await rowById(id, actor);
   if (!r) throw notFound('No such client update');
   const before = mapRow(r, true);
   const c = await clean(input, before);
@@ -430,7 +435,7 @@ export async function updateClientUpdate(id: string, input: ClientUpdateInput, a
 
 export async function deleteClientUpdate(id: string, actor: ActingPrincipal): Promise<void> {
   requireClientUpdatesEdit(actor, 'delete');
-  const r = await rowById(id);
+  const r = await rowById(id, actor);
   if (!r) throw notFound('No such client update');
   const before = mapRow(r, true);
   await query(`DELETE FROM client_update WHERE id = $1`, [id]);
@@ -454,7 +459,7 @@ export interface ShareLinkInput {
 
 export async function setShareLink(id: string, input: ShareLinkInput, actor: ActingPrincipal): Promise<ClientUpdate> {
   requireClientUpdatesShare(actor);
-  const r = await rowById(id);
+  const r = await rowById(id, actor);
   if (!r) throw notFound('No such client update');
   const token = input.enabled && (!r.share_token || input.regenerate) ? newToken() : r.share_token;
   const origin = cleanOrigin(input.origin) ?? r.share_origin;
@@ -684,7 +689,7 @@ function csvOf(v: BuiltView): string {
 
 export function csvFilename(name: string, client: string | null): string {
   const base = `${client ? `${client} ` : ''}${name}`.replace(/[^A-Za-z0-9 _-]+/g, '').trim().replace(/\s+/g, '-') || 'client-update';
-  return `${base}-${new Date().toISOString().slice(0, 10)}.csv`;
+  return `${base}-${easternDay()}.csv`;
 }
 
 export async function publicCsv(token: string): Promise<{ csv: string; filename: string }> {
@@ -695,7 +700,7 @@ export async function publicCsv(token: string): Promise<{ csv: string; filename:
 /** The client columns as a CSV, downloaded from our page (logged like any export). */
 export async function clientCsv(id: string, actor: ActingPrincipal): Promise<{ csv: string; filename: string }> {
   requireClientUpdatesShare(actor);
-  const r = await rowById(id);
+  const r = await rowById(id, actor);
   if (!r) throw notFound('No such client update');
   const v = await buildView(r);
   await logAdminEvent({
@@ -753,7 +758,7 @@ function renderEmail(r: Row, v: BuiltView, subjectOverride?: string | null, intr
 
 export async function emailPreview(id: string, actor: ActingPrincipal) {
   requireClientUpdatesShare(actor);
-  const r = await rowById(id);
+  const r = await rowById(id, actor);
   if (!r) throw notFound('No such client update');
   const v = await buildView(r);
   const { subject, html } = renderEmail(r, v);
@@ -819,6 +824,7 @@ function mapDelivery(d: DeliveryRow): ClientUpdateDelivery {
 
 export async function listDeliveries(id: string, actor: ActingPrincipal): Promise<ClientUpdateDelivery[]> {
   requireClientUpdatesView(actor);
+  if (!(await rowById(id, actor))) throw notFound('No such client update');
   const res = await query<DeliveryRow>(`${DELIVERY_SELECT} WHERE d.client_update_id = $1 ORDER BY d.created_at DESC LIMIT 100`, [id]);
   return res.rows.map(mapDelivery);
 }
@@ -924,7 +930,7 @@ async function sendRow(r: Row, input: SendInput, actorId: string, actorEmail: st
 export async function sendClientUpdate(id: string, input: SendInput, actor: ActingPrincipal): Promise<ClientUpdateDelivery> {
   requireClientUpdatesShare(actor);
   if (input.trigger === 'scheduled') throw badRequest('Only the scheduler sends scheduled updates');
-  const r = await rowById(id);
+  const r = await rowById(id, actor);
   if (!r) throw notFound('No such client update');
   return sendRow(r, input, actor.id, await principalEmail(actor.id));
 }

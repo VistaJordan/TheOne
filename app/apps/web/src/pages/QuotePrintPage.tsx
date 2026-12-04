@@ -26,6 +26,7 @@
  * box, a tear-off client approval stub). Both end with a client acceptance
  * block (name, signature, date). Any other Comp prints as before. */
 
+import { easternDay } from '@theone/shared';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { lineBillsOt, optionDisplayLabel, signoffLayoutFor, visibleScopeLines } from '@theone/shared';
@@ -206,7 +207,7 @@ export function QuoteDocument({ quote, wo, tpl }: { quote: Quote; wo: WoDetail |
   const site = wo ? deriveSite(wo) : null;
   const title = QUOTE_DOCUMENT_TYPE_LABELS[quote.document_type] ?? 'Quote';
   const entity = wo?.billing_entity ?? '';
-  const issued = (quote.sent_at ?? quote.updated_at).slice(0, 10);
+  const issued = easternDay(quote.sent_at ?? quote.updated_at);
   const incurred = quote.sections.find((s) => s.kind === 'incurred') ?? null;
   // 0076 · rounds: an option the client approved is work already performed;
   // the document offers only the current round's undecided options.

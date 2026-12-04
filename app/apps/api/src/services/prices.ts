@@ -26,6 +26,7 @@ import { allowFor, requirePerm } from './permissions.js';
 import { logAdminEvent, snapshotsDiffer, type Snapshot } from './adminAudit.js';
 import type { ActingPrincipal } from './activity.js';
 import { assertEntityAllowed, entityOnlyScope } from './woScope.js';
+import { clientNameFilter } from './woFieldScope.js';
 
 
 interface CardRow {
@@ -190,12 +191,13 @@ export async function listPrices(actor: ActingPrincipal): Promise<PricesResponse
   const only = entityOnlyScope(actor);
   const mine = (e: string) => only === null || only.includes(e.trim().toUpperCase());
   entities = entities.filter(mine);
+  const seesClient = await clientNameFilter(actor);
   return {
     cards: cards.filter((c) => mine(c.billing_entity)),
     entities,
     trades,
-    clients: clients.rows.map((r) => r.name),
-    clients_by_entity: byEntity,
+    clients: clients.rows.map((r) => r.name).filter(seesClient),
+    clients_by_entity: Object.fromEntries(Object.entries(byEntity).filter(([e]) => mine(e))),
     can: {
       create: allow(PRICES_PERM_KEY, 'create'),
       edit: allow(PRICES_PERM_KEY, 'edit'),

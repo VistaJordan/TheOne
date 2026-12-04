@@ -68,31 +68,31 @@ describe('combining a tracker filter with a drill', () => {
   });
 });
 
-describe('schedules run on Chicago time', () => {
+describe('schedules run on Eastern time', () => {
   const weekly: ClientUpdateSchedule = { enabled: true, frequency: 'weekly', weekdays: [1], day_of_month: 1, time: '08:00' };
 
-  it('8:00 on a Monday is 13:00 UTC in summer and 14:00 UTC in winter', () => {
-    // Tue 2026-09-29 → next Monday 2026-10-05 (CDT, UTC-5).
-    expect(nextRunAt(weekly, new Date('2026-09-29T15:00:00Z'))?.toISOString()).toBe('2026-10-05T13:00:00.000Z');
-    // After DST ends (Nov 1): Monday 2026-11-02 (CST, UTC-6).
-    expect(nextRunAt(weekly, new Date('2026-10-28T15:00:00Z'))?.toISOString()).toBe('2026-11-02T14:00:00.000Z');
+  it('8:00 on a Monday is 12:00 UTC in summer and 13:00 UTC in winter', () => {
+    // Tue 2026-09-29 → next Monday 2026-10-05 (EDT, UTC-4).
+    expect(nextRunAt(weekly, new Date('2026-09-29T15:00:00Z'))?.toISOString()).toBe('2026-10-05T12:00:00.000Z');
+    // After DST ends (Nov 1): Monday 2026-11-02 (EST, UTC-5).
+    expect(nextRunAt(weekly, new Date('2026-10-28T15:00:00Z'))?.toISOString()).toBe('2026-11-02T13:00:00.000Z');
   });
 
   it('is strictly after: at the exact minute it moves to the next occurrence', () => {
     const daily: ClientUpdateSchedule = { ...weekly, frequency: 'daily' };
-    expect(nextRunAt(daily, new Date('2026-09-29T13:00:00Z'))?.toISOString()).toBe('2026-09-30T13:00:00.000Z');
-    expect(nextRunAt(daily, new Date('2026-09-29T12:59:00Z'))?.toISOString()).toBe('2026-09-29T13:00:00.000Z');
+    expect(nextRunAt(daily, new Date('2026-09-29T12:00:00Z'))?.toISOString()).toBe('2026-09-30T12:00:00.000Z');
+    expect(nextRunAt(daily, new Date('2026-09-29T11:59:00Z'))?.toISOString()).toBe('2026-09-29T12:00:00.000Z');
   });
 
   it('weekdays skips the weekend', () => {
     const wd: ClientUpdateSchedule = { ...weekly, frequency: 'weekdays', time: '17:30' };
-    // Fri 2026-10-02 after 17:30 CT → Mon 2026-10-05 17:30 CDT = 22:30Z.
-    expect(nextRunAt(wd, new Date('2026-10-02T23:00:00Z'))?.toISOString()).toBe('2026-10-05T22:30:00.000Z');
+    // Fri 2026-10-02 after 17:30 ET → Mon 2026-10-05 17:30 EDT = 21:30Z.
+    expect(nextRunAt(wd, new Date('2026-10-02T23:00:00Z'))?.toISOString()).toBe('2026-10-05T21:30:00.000Z');
   });
 
   it('monthly fires on its day, and off / malformed never fires', () => {
     const m: ClientUpdateSchedule = { ...weekly, frequency: 'monthly', day_of_month: 1 };
-    expect(nextRunAt(m, new Date('2026-09-29T15:00:00Z'))?.toISOString()).toBe('2026-10-01T13:00:00.000Z');
+    expect(nextRunAt(m, new Date('2026-09-29T15:00:00Z'))?.toISOString()).toBe('2026-10-01T12:00:00.000Z');
     expect(nextRunAt({ ...weekly, enabled: false }, new Date())).toBeNull();
     expect(nextRunAt({ ...weekly, time: '25:00' }, new Date())).toBeNull();
     expect(nextRunAt(null, new Date())).toBeNull();
@@ -104,7 +104,7 @@ describe('schedules run on Chicago time', () => {
   });
 
   it('reads back in words', () => {
-    expect(describeSchedule(weekly)).toBe('Every Mon at 8:00 AM CT');
+    expect(describeSchedule(weekly)).toBe('Every Mon at 8:00 AM ET');
     expect(describeSchedule({ ...weekly, enabled: false })).toBe('Not scheduled');
   });
 });

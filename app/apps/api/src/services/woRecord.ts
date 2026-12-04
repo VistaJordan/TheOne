@@ -17,6 +17,7 @@
 //   · money is read through the existing services, each with its own gate; a
 //     viewer without quotes / payments / invoicing sees those parts empty.
 
+import { easternDay } from '@theone/shared';
 import {
   CANCEL_BILLED_CODE,
   ETA_IN_PAST_CODE,
@@ -79,7 +80,7 @@ const num = (v: unknown): number | null => {
   return Number.isFinite(n) ? n : null;
 };
 const can = (a: ActingPrincipal, key: string, action: PermAction): boolean => permAllows(a.perms, key, action, a.isSuperAdmin);
-const today = (): string => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Chicago' });
+const today = (): string => easternDay();
 const NTE_APPROVAL_KEY = approvalSectionPermKey('nte');
 
 function requireEdit(a: ActingPrincipal): void {
@@ -188,11 +189,11 @@ const bagText = (t: TaskRow, key: string): string | null => {
 /**
  * When the work order's clock starts (Elise, 2026-11-16, UAT #16). It used to
  * be the received DAY at midnight UTC — 6 or 7 pm the evening before in
- * Chicago — so a work order made at lunchtime read "open for 18 hours". Now:
+ * Eastern — so a work order made at lunchtime read "open for 18 hours". Now:
  * the Received on moment itself (`Date-Time Received`, a stamp), when it is
  * not in the future; else, when the received day is the day it was created
- * (Chicago), the moment it was created; else midnight of the received day in
- * Chicago (an older work order loaded with only a day).
+ * (Eastern), the moment it was created; else midnight of the received day in
+ * Eastern (an older work order loaded with only a day).
  */
 function receivedStart(t: TaskRow, now: Date): Date {
   const stamp = bagText(t, 'Date-Time Received');
@@ -575,7 +576,7 @@ async function loadMoney(taskId: string, t: TaskRow, actor: ActingPrincipal): Pr
             total: quote.totals.grand_total,
           }
         : null,
-      invoices: invoices.map((i) => line(`Invoice ${i.number}`, i.issued_at ? `sent ${i.issued_at.toISOString().slice(0, 10)}` : null, Number(i.total), i.status, null)),
+      invoices: invoices.map((i) => line(`Invoice ${i.number}`, i.issued_at ? `sent ${easternDay(i.issued_at)}` : null, Number(i.total), i.status, null)),
       payables: (payments?.items ?? []).map((p) => line(p.payee.name ?? 'Payee', p.purpose, p.amount, p.status, null)),
       vendor_bills: bills.map((b) => line(b.vendor_name, b.bill_number ? `bill ${b.bill_number}` : null, b.total, b.status, null)),
       revenue,

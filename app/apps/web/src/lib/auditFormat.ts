@@ -2,6 +2,7 @@
    Audit trail tab and by Admin › Audit log, so the same change reads the same
    in both places. Row shapes are documented in api/services/woAudit.ts. */
 
+import { OBI_TIME_ZONE, easternDate } from '@theone/shared';
 import type { WoFieldDescriptor } from '@theone/shared';
 import { CHECK_OUT_OUTCOME_LABEL, PERM_ACTION_LABELS, PERM_SNAPSHOT_KEYS, isCheckOutOutcome, permGrantWord, permMapChanges } from '@theone/shared';
 import { DASH, fieldValueToString, money, parseDay } from './fields';
@@ -118,13 +119,13 @@ function snapOf(blob: unknown): VisitSnap | null {
   return blob && typeof blob === 'object' && !Array.isArray(blob) ? (blob as VisitSnap) : null;
 }
 
-/** '07:04:12 on Jul 15' — a stamp inside a sentence, in the viewer's local time. */
+/** '07:04:12 on Jul 15' — a stamp inside a sentence, in Eastern time. */
 export function visitStampText(v: unknown): string {
   if (typeof v !== 'string' || !v) return DASH;
-  const d = new Date(v);
+  const d = easternDate(v);
   if (Number.isNaN(d.getTime())) return String(v);
-  const time = d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
-  const day = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  const time = d.toLocaleTimeString('en-US', { timeZone: OBI_TIME_ZONE, hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+  const day = d.toLocaleDateString('en-US', { timeZone: OBI_TIME_ZONE, month: 'short', day: 'numeric' });
   return `${time} on ${day}`;
 }
 
@@ -229,18 +230,18 @@ export function formatValue(v: unknown, f: WoFieldDescriptor | undefined): strin
       const d = parseDay(String(v).slice(0, 10));
       return Number.isNaN(d.getTime())
         ? String(v)
-        : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+        : d.toLocaleDateString('en-US', { timeZone: OBI_TIME_ZONE, month: 'short', day: 'numeric', year: 'numeric' });
     }
     case 'datetime': {
       // 'Sep 7, 2026, 8:02:43 AM' — the check-in/out stamps are to the second,
       // and a history row is exactly where the second matters.
       const s = String(v).replace(' ', 'T');
-      const d = new Date(s);
+      const d = easternDate(s);
       if (Number.isNaN(d.getTime())) return String(v);
-      const day = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+      const day = d.toLocaleDateString('en-US', { timeZone: OBI_TIME_ZONE, month: 'short', day: 'numeric', year: 'numeric' });
       if (!/T\d{2}:\d{2}/.test(s)) return day;
       const secs = /T\d{2}:\d{2}:\d{2}/.test(s);
-      return `${day}, ${d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', ...(secs ? { second: '2-digit' } : {}) })}`;
+      return `${day}, ${d.toLocaleTimeString('en-US', { timeZone: OBI_TIME_ZONE, hour: 'numeric', minute: '2-digit', ...(secs ? { second: '2-digit' } : {}) })}`;
     }
     case 'boolean':
       return v === true || v === 'true' ? 'checked' : 'unchecked';
@@ -283,6 +284,8 @@ export const ACTION_LABELS: Record<string, string> = {
   client_update_link_regenerated: 'Client link replaced',
   client_update_exported: 'Client update downloaded',
   message_edited: 'Message edited',
+  message_deleted: 'Message deleted',
+  message_reaction: 'Message reaction',
   client_message_sent: 'Sent to client',
   client_message_failed: 'Send to client failed',
   client_message_received: 'Message from client',
@@ -488,6 +491,9 @@ export const ACTION_LABELS: Record<string, string> = {
   tour_settings_updated: 'Guided tour switched on or off',
   tour_finished: 'Finished the guided tour',
   tour_skipped: 'Skipped the guided tour',
+  app_update_posted: 'OBI update posted',
+  app_update_edited: 'OBI update changed',
+  app_update_removed: 'OBI update removed',
   // Admin › Integrations (0074): every switch flip; ClickUp's setup (0078).
   integration_turned_on: 'Integration turned on',
   integration_turned_off: 'Integration turned off',
@@ -528,6 +534,7 @@ export const ENTITY_LABELS: Record<string, string> = {
   export: 'Export',
   after_hours: 'After hours',
   on_call: 'On call',
+  app_update: 'OBI update',
   webhook: 'Webhook',
   intake_draft: 'Intake draft',
   contract: 'Contract',

@@ -23,6 +23,7 @@
    form does not draw (AM, TL, Problem Type…): they are listed read-only under
    the form and go onto the work order with the rest at Submit. */
 
+import { OBI_TIME_ZONE, easternInput } from '@theone/shared';
 import { useEffect, useMemo, useState, type MouseEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useLinkNav } from '../lib/linkNav';
@@ -81,25 +82,20 @@ function when(iso: string | null | undefined): string {
   if (!iso) return DASH;
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return String(iso);
-  return d.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  return d.toLocaleString('en-US', { timeZone: OBI_TIME_ZONE, month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 }
 
-/** An ISO stamp → what a datetime-local input takes, in the viewer's zone. */
+/** A stored stamp → what a datetime-local input takes, on an Eastern clock. */
 function toLocalInput(raw: unknown): string {
   if (raw === null || raw === undefined || raw === '') return '';
   const s = String(raw);
-  const d = new Date(s);
-  if (Number.isNaN(d.getTime())) return s.length >= 16 ? s.slice(0, 16) : s;
-  const two = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}T${two(d.getHours())}:${two(d.getMinutes())}`;
+  return easternInput(s) || (s.length >= 16 ? s.slice(0, 16) : s);
 }
 
-/** What a datetime-local input holds → an ISO stamp (UTC), the shape the
-    work-order editor writes; blank → null. */
+/** What a datetime-local input holds → the Eastern stamp the work-order
+    editor writes ('YYYY-MM-DDTHH:MM'); blank → null. */
 function fromLocalInput(s: string): string | null {
-  if (!s) return null;
-  const d = new Date(s);
-  return Number.isNaN(d.getTime()) ? null : d.toISOString();
+  return easternInput(s) || null;
 }
 
 function str(raw: unknown): string {

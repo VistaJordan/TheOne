@@ -645,6 +645,8 @@ export interface WoMessagesResponse {
   /** The client CMMS this work order is linked to, or null. */
   client_system: ClientSystem | null;
   quo: MessagesResponse;
+  /** 0205 · photos and videos can be sent (file storage is set up and on). */
+  storage_ready: boolean;
 }
 
 /** POST (201) / PATCH (200) /api/work-orders/:id/messages[/:messageId]. */
@@ -1474,7 +1476,7 @@ export type ObligationTier = 0 | 1 | 2 | 3;
 /** Resolution is EVIDENCE-ONLY: the engine resolves, nobody dismisses. */
 export type ObligationState = 'open' | 'snoozed' | 'resolved';
 
-/** Business clocks pause outside Mon–Fri 08:00–18:00 CT; emergencies do not. */
+/** Business clocks pause outside Mon–Fri 08:00–18:00 ET; emergencies do not. */
 export type ObligationClock = 'business' | '24x7';
 
 /** What the clock is about: the work order, a quote, or a payment request. */
@@ -2099,6 +2101,8 @@ export interface ApiError {
 // ── Permissions (0015) ───────────────────────────────────────────────────────
 export * from './permissions';
 export * from './permDiff';
+export * from './easternTime';
+export * from './closedEntities';
 export * from './messaging';
 export * from './addressParts';
 export * from './addressSuggest';
@@ -2215,7 +2219,7 @@ export function isQuoteOwed(statusName: string | null | undefined, phase: Phase 
 }
 
 /** Business time zone for "today" and the quote clock (rule 2.3.2). */
-export const BUSINESS_TIME_ZONE = 'America/Chicago';
+export const BUSINESS_TIME_ZONE = 'America/New_York';
 
 /** 'YYYY-MM-DD' of `now` in the business time zone. */
 export function businessDay(now: Date = new Date()): string {
@@ -2226,6 +2230,15 @@ export function businessDay(now: Date = new Date()): string {
     month: '2-digit',
     day: '2-digit',
   }).format(now);
+}
+
+/** Elise, 2026-12-04 · a due date reads as its day's name when it is yesterday,
+    today or tomorrow (business day); null for any other date. */
+export function nearDayWord(value: unknown, today: string = businessDay()): 'Yesterday' | 'Today' | 'Tomorrow' | null {
+  const day = String(value ?? '').slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return null;
+  const apart = Math.round((Date.parse(`${day}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000);
+  return apart === 0 ? 'Today' : apart === -1 ? 'Yesterday' : apart === 1 ? 'Tomorrow' : null;
 }
 
 /** One row of the System_Holiday_Table (rule 2.3.2), Admin › Settings. */
@@ -2376,6 +2389,10 @@ export * from './invoices';
 export * from './attachments';
 // 0042: dashboards as records — widgets, sharing, and the ones we ship.
 export * from './dashboards';
+export * from './dashboardStack';
+export * from './dashboardView';
+export * from './mainDashboard';
+export * from './relativeDates';
 // 0046: contracts and labor rates — what a client has agreed the work costs.
 export * from './contracts';
 // 0051: planned maintenance — schedules that raise work orders by the calendar.
@@ -2462,6 +2479,7 @@ export * from './quoteTax';
 export * from './notices';
 export * from './onCall';
 export * from './tour';
+export * from './appUpdates';
 export * from './woImport';
 export * from './clickupInbound';
 export * from './clickupImport';

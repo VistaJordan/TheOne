@@ -15,6 +15,7 @@ import {
   permAllows,
   CLIENT_TEAM_SEAT_ROLE,
   formatUsPhone,
+  isClosedEntity,
   usPhoneProblem,
   sharePointSafeName,
 } from '@theone/shared';
@@ -47,7 +48,7 @@ import { notify } from './notices.js';
 import { requirePerm } from './permissions.js';
 import { assertSiteAccess, createAsset, getAsset, listSites, siteAccessSql, updateAsset } from './portfolio.js';
 import { Params } from './woFields.js';
-import { assertEntityAllowed, clientInEntitySql, entityVisible, woScopeSql } from './woScope.js';
+import { assertEntityAllowed, clientInEntitySql, entityOnlyScope, entityVisible, woScopeSql } from './woScope.js';
 import { HISTORY_START_SQL } from '../lib/historyStart.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -197,7 +198,7 @@ export async function listClients(q: ClientListQuery, actor: ActingPrincipal): P
     total: rows.rows.length,
     people: people.rows.map(({ role: _role, ...p }) => p),
     account_managers: people.rows.filter((p) => p.role === CLIENT_TEAM_SEAT_ROLE.am).map(({ role: _role, ...p }) => p),
-    billing_entities: entities.rows.map((r) => r.v).filter((e) => entityVisible(actor, e)),
+    billing_entities: entities.rows.map((r) => r.v).filter((e) => entityVisible(actor, e) && !isClosedEntity(e)),
     can: { create: can(actor, CLIENTS_PERM_KEY, 'create'), edit: can(actor, CLIENTS_PERM_KEY, 'edit'), delete: can(actor, CLIENTS_PERM_KEY, 'delete') },
   };
 }
@@ -225,8 +226,8 @@ async function loadClient(id: string, actor: ActingPrincipal): Promise<ClientDet
         ORDER BY COALESCE(t.date_received, t.created_at::date) DESC, t.created_at DESC LIMIT 50`,
       wp.values,
     ),
-    query<{ id: string; name: string; active: boolean; ends_on: string | null }>(
-      `SELECT id::text AS id, name, active, to_char(ends_on, 'YYYY-MM-DD') AS ends_on FROM contract
+    query<{ id: string; name: string; active: boolean; ends_on: string | null; billing_entity: string | null }>(
+      `SELECT id::text AS id, name, active, to_char(ends_on, 'YYYY-MM-DD') AS ends_on, billing_entity FROM contract
         WHERE lower(btrim(client)) = lower(btrim($1)) ORDER BY active DESC, lower(name)`,
       [r.name],
     ),
@@ -241,7 +242,7 @@ async function loadClient(id: string, actor: ActingPrincipal): Promise<ClientDet
     sharepoint_folder: r.sharepoint_folder,
     site_list: sites.items,
     recent_work_orders: recent,
-    contracts: contracts.rows.map((c) => ({ id: c.id, name: c.name, status: c.active ? (c.ends_on ? `until ${c.ends_on}` : 'active') : 'inactive' })),
+    contracts: contracts.rows.filter((c) => !c.billing_entity?.trim() || entityVisible(actor, c.billing_entity)).map((c) => ({ id: c.id, name: c.name, status: c.active ? (c.ends_on ? `until ${c.ends_on}` : 'active') : 'inactive' })),
     updated_at: iso(r.updated_at)!,
     can: { edit: can(actor, CLIENTS_PERM_KEY, 'edit'), delete: can(actor, CLIENTS_PERM_KEY, 'delete') },
   };
@@ -426,6 +427,10 @@ export async function deleteClient(id: string, actor: ActingPrincipal): Promise<
 export async function clientHistory(id: string, actor: ActingPrincipal): Promise<PortfolioHistoryEntry[]> {
   requireClientsView(actor);
   if (!UUID_RE.test(id)) throw notFound('Client not found');
+  // 2026-12-04 · By entity: the client must be theirs, and a team or check-in
+  // row of another entity stays out of its history.
+  if (entityOnlyScope(actor)) await loadClient(id, actor);
+  const shown = (v: unknown) => typeof v !== 'string' || !v.trim() || entityVisible(actor, v);
   const res = await query<{ id: string; action: string; a_id: string | null; a_name: string | null; a_kind: 'human' | 'service' | null; before: Record<string, unknown> | null; after: Record<string, unknown> | null; created_at: Date }>(
     `SELECT a.id::text AS id, a.action, p.id::text AS a_id, ${ACTOR_NAME_SQL} AS a_name, p.kind AS a_kind, a.before, a.after, a.created_at
        FROM activity_log a LEFT JOIN principal p ON p.id = a.actor_principal_id
@@ -433,7 +438,7 @@ export async function clientHistory(id: string, actor: ActingPrincipal): Promise
       ORDER BY a.created_at DESC, a.id DESC LIMIT 200`,
     [id],
   );
-  return res.rows.map((r) => ({ id: r.id, action: r.action, actor: actorOf(r.a_id, r.a_name, r.a_kind), before: r.before, after: r.after, created_at: iso(r.created_at)! }));
+  return res.rows.filter((r) => shown(r.before?.billing_entity) && shown(r.after?.billing_entity)).map((r) => ({ id: r.id, action: r.action, actor: actorOf(r.a_id, r.a_name, r.a_kind), before: r.before, after: r.after, created_at: iso(r.created_at)! }));
 }
 
 // ═══ Asset management requests ═══════════════════════════════════════════════

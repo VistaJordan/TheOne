@@ -405,7 +405,7 @@ describe('our client records', () => {
 });
 
 describe('the work order a parsed email gives', () => {
-  it('fills the fields as Chicago wall times, Comp SFM, nothing blank', () => {
+  it('fills the fields as Eastern wall times, Comp SFM, nothing blank', () => {
     const p = parseCorrigo(
       email({
         subject: 'The new work order #W1 received from WKS Restaurant Group',
@@ -423,9 +423,9 @@ describe('the work order a parsed email gives', () => {
       'Zip Code': '78701',
       Trade: 'Plumbing',
       '35. WO Description': 'Leak',
-      'Date-Time Received': '2026-11-30T09:00',
-      'Due Date': '2026-12-01T14:00',
-      'SLA Due Date': '2026-12-01T14:00',
+      'Date-Time Received': '2026-11-30T10:00',
+      'Due Date': '2026-12-01T15:00',
+      'SLA Due Date': '2026-12-01T15:00',
     });
     expect('16. Client NTE 🔴' in bag).toBe(false);
     expect('✅ Client AFM' in bag).toBe(false);

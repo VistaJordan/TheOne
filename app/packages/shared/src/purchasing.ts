@@ -407,7 +407,7 @@ export function poIssueNeedsBand(order: { subtotal: number; approved_estimate: n
 }
 
 /** Elise, 2026-11-09: "Needed by" is today or later. Both sides pass the
-    Chicago day (businessDay()), so browser and API agree. */
+    Eastern day (businessDay()), so browser and API agree. */
 export const NEEDED_BY_PAST_MESSAGE = 'The date it is needed by cannot be in the past.';
 export function neededByInPast(neededBy: string | null | undefined, today: string): boolean {
   return Boolean(neededBy) && neededBy! < today;

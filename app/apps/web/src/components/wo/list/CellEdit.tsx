@@ -12,7 +12,7 @@ import { Icon } from '../../Icon';
 import { MessageLines } from '../../MessageLines';
 import { FIELD, bool } from '../../../lib/fields';
 import type { WoFieldDescriptor } from '@theone/shared';
-import { CopyValue, FieldEditor, copyTextOf, draftOf, fieldNeverTyped, useCanEditField, useWoFieldSave, type FieldEditContext } from '../fieldEdit';
+import { CopyValue, FieldEditor, copyTextOf, draftOf, fieldNeverTyped, useCanEditField, useTickLock, useWoFieldSave, type FieldEditContext } from '../fieldEdit';
 
 /** The promoted list columns that are a field's mirror: editing the column
     edits the field (the API keeps the column in step). `date_received` is left
@@ -145,6 +145,7 @@ function Panel({
   const qc = useQueryClient();
   const panelRef = useRef<HTMLDivElement>(null);
   const [draft, setDraft] = useState(() => draftOf(f, raw));
+  const tickLock = useTickLock(fieldKey, raw);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
   const save = useWoFieldSave(woId, () => {
@@ -186,11 +187,11 @@ function Panel({
     >
       <span className="cedit-label">{f.label}</span>
       {f.type === 'boolean' ? (
-        <label className="afp-check">
+        <label className="afp-check" title={tickLock ?? undefined}>
           <input
             type="checkbox"
             checked={bool(raw)}
-            disabled={save.isPending}
+            disabled={save.isPending || tickLock !== null}
             onChange={(e) => save.mutate({ key: fieldKey, value: e.target.checked })}
           />
           <span>{bool(raw) ? 'Yes' : 'No'}</span>

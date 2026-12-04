@@ -18,6 +18,7 @@
 // The gate is applied per-route rather than at registration so each 403 can say
 // which permission was missing.
 
+import { easternDay } from '@theone/shared';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import {
@@ -60,6 +61,8 @@ import {
   renameStatusGroup,
   updateStatus,
 } from '../services/statusAdmin.js';
+import { assertIdsInScope, entityOnlyScope } from '../services/woScope.js';
+import { clientNameFilter, fieldsForActor } from '../services/woFieldScope.js';
 import { listAuditLog, exportAuditCsv } from '../services/auditLog.js';
 import { deleteCicoMethod, listCicoMethods, setCicoMethod } from '../services/visits.js';
 import { deleteHoliday, listHolidays, setHoliday } from '../services/holidays.js';
@@ -71,7 +74,7 @@ import {
   listApprovalTiers,
   updateApprovalTier,
 } from '../services/approvalTiers.js';
-import { APPROVAL_TIER_KINDS, MONEY_MAX, TRASH_RESTORE_REFUSED, mayRestoreFromTrash } from '@theone/shared';
+import { APPROVAL_TIER_KINDS, MONEY_MAX, isClosedEntity, TRASH_RESTORE_REFUSED, mayRestoreFromTrash } from '@theone/shared';
 import { logAdminEvent, logExport } from '../services/adminAudit.js';
 import {
   createAutomation,
@@ -218,7 +221,9 @@ export default async function adminRoutes(app: FastifyInstance): Promise<void> {
   // ── Users ──────────────────────────────────────────────────────────────────
   app.get('/admin/users', async (req) => {
     requireAdmin(req, 'users');
-    return { items: await listUsers() };
+    // By entity: a person's clients from another entity are not named.
+    const sees = await clientNameFilter(permissionSubject(req));
+    return { items: (await listUsers()).map((u) => ({ ...u, clients: u.clients.filter((c) => sees(c.name)) })) };
   });
 
   // W4-1 · `is_super_admin` is accepted from a super admin only — the person
@@ -271,7 +276,10 @@ export default async function adminRoutes(app: FastifyInstance): Promise<void> {
   app.get('/admin/users/:id/clients', async (req) => {
     requireAdmin(req, 'users');
     const { id } = parse(idParams, req.params);
-    return getUserClients(id);
+    const sees = await clientNameFilter(permissionSubject(req));
+    const r = await getUserClients(id);
+    const clients = r.clients.filter((c) => sees(c.name));
+    return { user: { ...r.user, clients }, clients };
   });
 
   app.put('/admin/users/:id/clients', async (req) => {
@@ -281,7 +289,12 @@ export default async function adminRoutes(app: FastifyInstance): Promise<void> {
       z.object({ client_ids: z.array(z.string().uuid()).max(2000) }).strict(),
       req.body,
     );
-    return setUserClients(id, client_ids, actorId, isActingSuperAdmin(req));
+    // By entity: the clients this editor cannot see stay on the person's list.
+    const sees = await clientNameFilter(permissionSubject(req));
+    const hidden = (await getUserClients(id)).clients.filter((c) => !sees(c.name)).map((c) => c.id);
+    const r = await setUserClients(id, [...client_ids, ...hidden], actorId, isActingSuperAdmin(req));
+    const clients = r.clients.filter((c) => sees(c.name));
+    return { user: { ...r.user, clients }, clients };
   });
 
   // 0167 · a password for a person with no Byblos Vista account. The REAL
@@ -356,7 +369,7 @@ export default async function adminRoutes(app: FastifyInstance): Promise<void> {
     for (const key of ['billing_entity', 'fields.21. Comp']) {
       for (const o of cat.fields.find((f) => f.key === key)?.options ?? []) {
         const v = String(o.value ?? '').trim();
-        if (v) entities.add(v);
+        if (v && !isClosedEntity(v)) entities.add(v);
       }
     }
     return {
@@ -556,7 +569,7 @@ export default async function adminRoutes(app: FastifyInstance): Promise<void> {
   // ── Trash ──────────────────────────────────────────────────────────────────
   app.get('/admin/trash', async (req) => {
     requireAdmin(req, 'trash');
-    return { items: await listTrash() };
+    return { items: await listTrash(permissionSubject(req)) };
   });
 
   app.post('/admin/trash/:id/restore', async (req) => {
@@ -569,6 +582,7 @@ export default async function adminRoutes(app: FastifyInstance): Promise<void> {
     }
     const actorId = subject.id;
     const { id } = parse(idParams, req.params);
+    if (entityOnlyScope(subject)) await assertIdsInScope(subject, [id]);
     return { item: await restoreTask(id, actorId) };
   });
 
@@ -585,6 +599,7 @@ export default async function adminRoutes(app: FastifyInstance): Promise<void> {
       throw new ApiError('FORBIDDEN', TRASH_RESTORE_REFUSED, { code: 'TRASH_RESTORE_FORBIDDEN', required_permission: 'work_orders:delete' });
     }
     const { ids } = parse(trashIdsSchema, req.body);
+    if (entityOnlyScope(subject)) await assertIdsInScope(subject, ids);
     return restoreTasks([...new Set(ids)], subject.id);
   });
 
@@ -619,7 +634,7 @@ export default async function adminRoutes(app: FastifyInstance): Promise<void> {
   // 0173 · history before the fresh start is a super admin's to open.
   const auditFilters = (req: FastifyRequest) => {
     const { all_history, ...f } = parse(auditQuerySchema, req.query);
-    return { ...f, all_history: Boolean(all_history) && permissionSubject(req).isSuperAdmin };
+    return { ...f, all_history: Boolean(all_history) && permissionSubject(req).isSuperAdmin, viewer: permissionSubject(req) };
   };
 
   app.get('/admin/audit', async (req) => {
@@ -635,12 +650,12 @@ export default async function adminRoutes(app: FastifyInstance): Promise<void> {
     const actorId = requireAdmin(req, 'audit');
     const { limit: _l, offset: _o, ...filters } = auditFilters(req);
     const { csv, rows } = await exportAuditCsv(filters, allowFor(permissionSubject(req)));
-    const stamp = new Date().toISOString().slice(0, 10);
+    const stamp = easternDay();
     // Rule 1.2.1: the audit log records its own export, like any other button.
     await logExport(actorId, 'audit_log_exported', {
       name: `audit-log-${stamp}.csv`,
       rows,
-      filters: filters as Record<string, unknown>,
+      filters: { ...filters, viewer: undefined } as Record<string, unknown>,
     });
     return reply
       .header('Content-Type', 'text/csv; charset=utf-8')
@@ -654,7 +669,12 @@ export default async function adminRoutes(app: FastifyInstance): Promise<void> {
   // it rides on the Custom fields grant.
   app.get('/admin/cico-methods', async (req) => {
     requireAdmin(req, 'fields');
-    return { items: await listCicoMethods() };
+    const items = await listCicoMethods();
+    const subject = permissionSubject(req);
+    if (!entityOnlyScope(subject)) return { items };
+    const fm = (await fieldsForActor(subject, (await getFieldCatalogue()).fields)).find((f) => f.key === 'fields.22. FM');
+    const mine = new Set((fm?.options ?? []).map((o) => String(o.value ?? '').trim().toLowerCase()));
+    return { items: items.filter((m) => mine.has(m.fm.trim().toLowerCase())) };
   });
 
   app.put('/admin/cico-methods/:fm', async (req) => {

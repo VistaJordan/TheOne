@@ -25,6 +25,7 @@
 //     `po_limit` in purchasing_setting, default $5,000) is approved by a
 //     second person (Approve over limit) before it can be issued.
 
+import { easternDay } from '@theone/shared';
 import {
   NEEDED_BY_PAST_MESSAGE,
   businessDay,
@@ -93,7 +94,8 @@ import { notify } from './notices.js';
 import { requirePerm } from './permissions.js';
 import { logTaskChanges } from './woAudit.js';
 import { Params } from './woFields.js';
-import { entityOnlyScope, woScopeSql } from './woScope.js';
+import { entityOnlyScope, woScopeSql, entityTaskSql } from './woScope.js';
+import { clientNameFilter } from './woFieldScope.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -310,16 +312,19 @@ export async function listTaxRates(actor: ActingPrincipal): Promise<{ tax_rates:
 export async function purchasingMeta(actor: ActingPrincipal): Promise<PurchasingMeta> {
   const seeBudgets = can(actor, PURCHASING_PERM.budgets, 'view');
   const [cc, afes, rates] = await Promise.all([
-    query<{ id: string; code: string; name: string }>(`SELECT id::text AS id, code, name FROM cost_center WHERE is_active ORDER BY lower(code)`),
+    query<{ id: string; code: string; name: string; client: string | null }>(`SELECT id::text AS id, code, name, client FROM cost_center WHERE is_active ORDER BY lower(code)`),
     query<{ id: string; afe_number: string; title: string; cost_center_id: string | null }>(
       `SELECT id::text AS id, afe_number, title, cost_center_id::text AS cost_center_id FROM afe WHERE status = 'open' ORDER BY lower(afe_number)`,
     ),
     taxRates(true),
   ]);
+  const limited = entityOnlyScope(actor) !== null;
+  const seesClient = await clientNameFilter(actor);
+  const centers = cc.rows.filter((c) => !limited || (Boolean(c.client?.trim()) && seesClient(c.client)));
   const grant = (key: string) => ({ view: can(actor, key, 'view'), create: can(actor, key, 'create'), edit: can(actor, key, 'edit'), approve: can(actor, key, 'approve') });
   return {
-    cost_centers: cc.rows,
-    afes: afes.rows,
+    cost_centers: centers.map(({ client: _client, ...c }) => c),
+    afes: afes.rows.filter((a) => !limited || centers.some((c) => c.id === a.cost_center_id)),
     tax_rates: rates,
     po_limit: await poLimit(),
     can: { requests: grant(PURCHASING_PERM.requests), rfqs: grant(PURCHASING_PERM.rfqs), orders: grant(PURCHASING_PERM.orders), budgets: { view: seeBudgets, edit: can(actor, PURCHASING_PERM.budgets, 'edit') } },
@@ -493,19 +498,24 @@ const OPEN_PO = `('issued', 'partially_received', 'received', 'closed')`;
 /** Received value of a purchase order, its tax share included. */
 const PO_RECEIVED_SQL = `(SELECT COALESCE(sum(l.received_qty * l.unit_cost), 0) FROM purchase_order_line l WHERE l.po_id = po.id) * (1 + po.tax_pct / 100)`;
 
-async function afeRows(): Promise<Afe[]> {
+async function afeRows(actor?: ActingPrincipal): Promise<Afe[]> {
+  const p = new Params();
+  const scope = actor ? entityTaskSql(actor, p) : null;
+  const seesClient = scope ? await clientNameFilter(actor) : null;
   const res = await query<{
     id: string; afe_number: string; title: string; cc_id: string | null; cc_code: string | null; cc_name: string | null;
-    amount: string; status: 'open' | 'closed'; valid_from: string | null; valid_to: string | null; note: string | null; used: string;
+    amount: string; status: 'open' | 'closed'; valid_from: string | null; valid_to: string | null; note: string | null; used: string; cc_client: string | null;
   }>(
-    `SELECT a.id::text AS id, a.afe_number, a.title, c.id::text AS cc_id, c.code AS cc_code, c.name AS cc_name, a.amount, a.status,
+    `SELECT a.id::text AS id, a.afe_number, a.title, c.id::text AS cc_id, c.code AS cc_code, c.name AS cc_name, c.client AS cc_client, a.amount, a.status,
             to_char(a.valid_from, 'YYYY-MM-DD') AS valid_from, to_char(a.valid_to, 'YYYY-MM-DD') AS valid_to, a.note,
-            COALESCE((SELECT sum(${COST_SQL}) FROM task t WHERE t.afe_id = a.id AND t.deleted_at IS NULL), 0)
+            COALESCE((SELECT sum(${COST_SQL}) FROM task t WHERE t.afe_id = a.id AND t.deleted_at IS NULL ${scope ? `AND ${scope}` : ''}), 0)
               + COALESCE((SELECT sum(po.total) FROM purchase_order po WHERE po.afe_id = a.id AND po.task_id IS NULL AND po.status IN ${OPEN_PO}), 0) AS used
        FROM afe a LEFT JOIN cost_center c ON c.id = a.cost_center_id
       ORDER BY a.status, lower(a.afe_number)`,
+    p.values,
   );
-  return res.rows.map((r) => {
+  // 2026-12-04 · By entity: only budgets of one of their clients.
+  return res.rows.filter((r) => !seesClient || (Boolean(r.cc_client?.trim()) && seesClient(r.cc_client))).map((r) => {
     const amount = Number(r.amount);
     const used = round2(Number(r.used));
     return {
@@ -528,6 +538,11 @@ async function afeRows(): Promise<Afe[]> {
 export async function budgetsView(actor: ActingPrincipal, yearRaw?: number): Promise<BudgetsResponse> {
   requirePerm(actor, PURCHASING_PERM.budgets, 'view', 'You cannot open budgets');
   const year = yearRaw && yearRaw >= 2000 && yearRaw <= 2100 ? Math.round(yearRaw) : new Date().getFullYear();
+  const p = new Params();
+  p.values.push(year);
+  const scope = entityTaskSql(actor, p);
+  const only = scope ? `AND ${scope}` : '';
+  const seesClient = await clientNameFilter(actor);
   const [rows, afes, clients] = await Promise.all([
     query<{
       id: string; code: string; name: string; client: string | null; description: string | null; is_active: boolean;
@@ -535,9 +550,9 @@ export async function budgetsView(actor: ActingPrincipal, yearRaw?: number): Pro
     }>(
       `SELECT c.id::text AS id, c.code, c.name, c.client, c.description, c.is_active,
               (SELECT b.amount FROM budget b WHERE b.cost_center_id = c.id AND b.year = $1) AS budget,
-              COALESCE((SELECT sum(${COST_SQL}) FROM task t WHERE t.cost_center_id = c.id AND t.deleted_at IS NULL
+              COALESCE((SELECT sum(${COST_SQL}) FROM task t WHERE t.cost_center_id = c.id AND t.deleted_at IS NULL ${only}
                          AND EXTRACT(YEAR FROM COALESCE(t.date_received, t.created_at::date)) = $1), 0) AS wo_cost,
-              (SELECT count(*)::int FROM task t WHERE t.cost_center_id = c.id AND t.deleted_at IS NULL
+              (SELECT count(*)::int FROM task t WHERE t.cost_center_id = c.id AND t.deleted_at IS NULL ${only}
                  AND EXTRACT(YEAR FROM COALESCE(t.date_received, t.created_at::date)) = $1) AS work_orders,
               COALESCE((SELECT sum(${PO_RECEIVED_SQL}) FROM purchase_order po WHERE po.cost_center_id = c.id AND po.task_id IS NULL AND po.status IN ${OPEN_PO}
                          AND EXTRACT(YEAR FROM COALESCE(po.order_date, po.created_at::date)) = $1), 0) AS po_received,
@@ -545,12 +560,12 @@ export async function budgetsView(actor: ActingPrincipal, yearRaw?: number): Pro
                          AND EXTRACT(YEAR FROM COALESCE(po.order_date, po.created_at::date)) = $1), 0) AS committed
          FROM cost_center c
         ORDER BY c.is_active DESC, lower(c.code)`,
-      [year],
+      p.values,
     ),
-    afeRows(),
+    afeRows(actor),
     query<{ name: string }>(`SELECT DISTINCT client AS name FROM task WHERE client IS NOT NULL AND btrim(client) <> '' AND deleted_at IS NULL ORDER BY 1 LIMIT 500`),
   ]);
-  const out: BudgetRow[] = rows.rows.map((r) => {
+  const out: BudgetRow[] = rows.rows.filter((r) => !scope || (Boolean(r.client?.trim()) && seesClient(r.client))).map((r) => {
     const budget = numOrNull(r.budget);
     const wo = round2(num(r.wo_cost));
     const received = round2(num(r.po_received));
@@ -573,7 +588,7 @@ export async function budgetsView(actor: ActingPrincipal, yearRaw?: number): Pro
     rows: out,
     afes,
     cost_centers: out.map((r) => r.cost_center),
-    clients: clients.rows.map((c) => c.name),
+    clients: clients.rows.map((c) => c.name).filter(seesClient),
     totals: { budget: round2(out.reduce((s, r) => s + (r.budget ?? 0), 0)), actual: round2(out.reduce((s, r) => s + r.actual, 0)), committed: round2(out.reduce((s, r) => s + r.committed, 0)) },
     can: { edit: can(actor, PURCHASING_PERM.budgets, 'edit') },
   };
@@ -1323,7 +1338,7 @@ async function hydrateOrders(rows: PoRow[], viewer: ActingPrincipal): Promise<Pu
     listApprovalTiers(),
     approvedEstimates({ query }, rows.flatMap((r) => (r.request_id ? [r.request_id] : []))),
   ]);
-  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Chicago' });
+  const today = easternDay();
   return rows.map((r) => {
     const mine: PurchaseLine[] = lines.rows.filter((l) => l.po_id === r.id).map((l) => ({ id: l.id, description: l.description, qty: Number(l.qty), unit: l.unit, unit_cost: Number(l.unit_cost), received_qty: Number(l.received_qty) }));
     const total = Number(r.total);

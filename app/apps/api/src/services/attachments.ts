@@ -307,6 +307,63 @@ export async function startAttachmentUpload(
   return { pathname, client_token: clientToken, ticket: uploadTicket(blobToken, taskId, actor.id, pathname) };
 }
 
+// ── Files sent in a message (0205) ───────────────────────────────────────────
+//
+// The same direct upload, for the Messages tab. The route has already asked the
+// posting grant; the ticket is signed for a message ("message:<person>"), so it
+// cannot register a Drive file, nor a Drive ticket a message's.
+
+export async function startMessageFileUpload(
+  taskId: string,
+  woNumber: string,
+  input: AttachmentUploadStart,
+  actorId: string,
+): Promise<AttachmentUploadTicket> {
+  const blobToken = requireStorage();
+  const contentType = contentTypeOf(input.content_type);
+  if (!ATTACHMENT_ALLOWED_TYPES.includes(contentType)) {
+    throw badRequest(`Files of type "${contentType || 'unknown'}" cannot be sent in a message`);
+  }
+  const pathname = uploadPathname(woNumber, safeName(input.file_name));
+  const clientToken = await generateClientTokenFromReadWriteToken({
+    token: blobToken,
+    pathname,
+    allowedContentTypes: [contentType],
+    addRandomSuffix: false,
+    allowOverwrite: false,
+    validUntil: Date.now() + UPLOAD_TOKEN_MINUTES * 60_000,
+  });
+  return { pathname, client_token: clientToken, ticket: uploadTicket(blobToken, taskId, `message:${actorId}`, pathname) };
+}
+
+/** What the store holds for a file a message is about to carry. */
+export async function claimMessageFile(
+  taskId: string,
+  actorId: string,
+  f: { file_name: string; storage_key: string; ticket: string },
+): Promise<{ file_name: string; storage_key: string; content_type: string; byte_size: number }> {
+  const blobToken = requireStorage();
+  if (!ticketMatches(blobToken, taskId, `message:${actorId}`, f.storage_key, f.ticket)) {
+    throw badRequest('That upload was not started on this work order — add the file again');
+  }
+  let stored: { size: number; contentType: string };
+  try {
+    stored = await head(f.storage_key, { token: blobToken });
+  } catch {
+    throw badRequest(`${f.file_name} did not reach storage — add it again`);
+  }
+  const contentType = contentTypeOf(stored.contentType);
+  if (!(stored.size > 0) || !ATTACHMENT_ALLOWED_TYPES.includes(contentType)) throw badRequest(`${f.file_name} cannot be sent`);
+  return { file_name: safeName(f.file_name), storage_key: f.storage_key, content_type: contentType, byte_size: stored.size };
+}
+
+/** The bytes of a stored file; the caller has checked who may read it. */
+export async function streamStoredFile(storageKey: string): Promise<ReadableStream> {
+  const blob = await get(storageKey, { access: 'private', token: requireStorage() });
+  if (!blob || blob.statusCode !== 200 || !blob.stream) throw notFound('That file is no longer in storage');
+  return blob.stream;
+}
+
 export async function addAttachment(
   taskId: string,
   woNumber: string,

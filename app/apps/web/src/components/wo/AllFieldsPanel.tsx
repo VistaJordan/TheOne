@@ -32,8 +32,11 @@ import {
   SYSTEM_MONEY_KEYS,
   VISIT_HIDDEN_KEYS,
   VISIT_OWNED_KEYS,
+  RECALL_CLEAR_SENTENCE,
+  RECALL_KEY,
   createdByText,
   createdSourceLabel,
+  mayClearRecall,
   fieldPermKey,
   isViewLevelField,
   type ActivityEntry,
@@ -95,7 +98,7 @@ interface AllFieldsPanelProps {
 // card can reuse them — this panel keeps the ordering, search and history.
 
 export function AllFieldsPanel({ wo, detailKey }: AllFieldsPanelProps) {
-  const { can } = useAuth();
+  const { can, actingAs } = useAuth();
   const canEdit = can('work_orders', 'edit');
   const canHistory = can('work_orders/history', 'view');
 
@@ -246,6 +249,9 @@ export function AllFieldsPanel({ wo, detailKey }: AllFieldsPanelProps) {
   // 0133: the header flags and QC Date need only `work_orders` view, as on the API.
   const baseFor = (key: string) => canEdit || (isViewLevelField(key) && can('work_orders', 'view'));
   const mayWrite = (f: WoFieldDescriptor) => baseFor(f.key) && can(fieldPermKey(f.key), 'edit');
+  // 2026-12-04 · a dispatcher may set the recall tick, not take it off.
+  const tickLocked = (f: WoFieldDescriptor, raw: unknown) =>
+    f.key === `fields.${RECALL_KEY}` && bool(raw) && !mayClearRecall(actingAs?.role, !!actingAs?.is_super_admin);
   const savingField = (f: WoFieldDescriptor) => save.isPending && save.variables?.key === f.key;
 
   const startEdit = (f: WoFieldDescriptor) => {
@@ -324,7 +330,8 @@ export function AllFieldsPanel({ wo, detailKey }: AllFieldsPanelProps) {
                 <input
                   type="checkbox"
                   checked={bool(raw)}
-                  disabled={!mayWrite(f) || savingField(f)}
+                  disabled={!mayWrite(f) || savingField(f) || tickLocked(f, raw)}
+                  title={tickLocked(f, raw) ? RECALL_CLEAR_SENTENCE : undefined}
                   onChange={(e) => save.mutate({ key: f.key, value: e.target.checked })}
                 />
                 <span>{bool(raw) ? 'Yes' : 'No'}</span>

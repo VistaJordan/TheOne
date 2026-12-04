@@ -7,6 +7,7 @@
  * a bar narrows the rows, and the other charts recount what is left.
  */
 
+import { OBI_TIME_ZONE } from '@theone/shared';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -21,7 +22,7 @@ import { CuChartGrid, CuTiles, NOT_SET } from '../components/cu/CuInsights';
 import { ObiLogo } from '../components/ObiLogo';
 
 const WHEN = new Intl.DateTimeFormat('en-US', {
-  timeZone: 'America/Chicago',
+  timeZone: OBI_TIME_ZONE,
   month: 'long',
   day: 'numeric',
   year: 'numeric',
@@ -205,7 +206,7 @@ function PublicTracker({ view, token }: { view: ClientUpdatePublicView; token: s
         <div>
           <h1 className="cu-pub-title">{view.client ? `${view.client} · ${view.name}` : view.name}</h1>
           <p className="cu-meta">
-            <span>Live as of {WHEN.format(new Date(view.generated_at))} CT</span>
+            <span>Live as of {WHEN.format(new Date(view.generated_at))} ET</span>
             <span>{view.rows.length} work orders</span>
           </p>
         </div>

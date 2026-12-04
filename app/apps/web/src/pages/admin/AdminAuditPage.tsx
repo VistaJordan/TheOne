@@ -305,7 +305,7 @@ function adminHref(e: AuditLogEntry): string | null {
     case 'fm_cico_method':
       return '/admin/fields';
     case 'saved_view':
-      return '/work-orders';
+      return '/';
     case 'intake_draft':
       return `/incoming/drafts/${encodeURIComponent(e.entity_id)}`;
     case 'pm_schedule':
@@ -435,6 +435,10 @@ function changeOf(
     }
     case 'created':
       return { field: DASH, value: e.after?.source === 'import' ? 'via import' : DASH };
+    case 'message_deleted':
+      return { field: 'internal', value: String(e.before?.body || 'photos or files') };
+    case 'message_reaction':
+      return { field: 'internal', value: e.after?.emoji ? String(e.after.emoji) : `${String(e.before?.emoji ?? '')} taken back` };
     // 0052 · the work order's own thread and its outbox.
     case 'message_edited':
       return {

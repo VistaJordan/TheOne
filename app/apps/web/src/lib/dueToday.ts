@@ -50,7 +50,7 @@ export const DUE_SECTIONS: { key: DueSection; label: string; hint: string }[] = 
   },
   { key: 'scheduled', label: 'Scheduled', hint: 'Scheduled Date is the day' },
   { key: 'quote', label: 'Quote', hint: 'Quote due on the day (today: or overdue), and still not Quote Ready' },
-  { key: 'parts', label: 'Parts arriving', hint: 'Parts Arrival Date is the day' },
+  { key: 'parts', label: 'Parts arriving', hint: 'Material ETA is the day' },
 ];
 
 /** The four dates lead, after the row's identity. */

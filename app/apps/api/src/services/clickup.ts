@@ -22,7 +22,7 @@
 //      List with everything mapped; otherwise compute every mapped value,
 //      compare with what was last pushed (`pushed`), and send only what
 //      differs: one PUT for the task's own fields, one call per custom field.
-// Four rules bound all of it (Elise, 2026-12-01; written out in
+// Five rules bound all of it (Elise, 2026-12-01 and 12-04; written out in
 // lib/clickupValues.ts, pinned by tests/clickup-sync-rules.test.ts): the flag
 // is never sent; a due date is never removed; a task is never created while
 // ClickUp holds one for the work order, nor created again once deleted there;
@@ -91,6 +91,8 @@ import {
   toCuFieldValue,
   CLICKUP_NEVER_CLEARED_SOURCES,
   backgroundSources,
+  emptiedByPeople,
+  sourcesOfAuditField,
   CLICKUP_GREY_FLAG,
   flagMove,
   toCuStatus,
@@ -151,6 +153,13 @@ export async function switchedOn(): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+/** 0207 · the stored times have been moved to Eastern. Until they have (the
+    minutes between a deploy and its migration) nothing is sent or checked: every
+    time would look an hour off. */
+export async function easternTimeReady(): Promise<boolean> {
+  return (await query(`SELECT 1 FROM app_meta WHERE key = 'eastern_time'`)).rows.length > 0;
 }
 
 /** Token on the server and a List chosen: the runner has somewhere to write. */
@@ -966,16 +975,50 @@ async function createRefusal(t: TaskRow, link: LinkRow): Promise<string | null> 
   return null;
 }
 
-/** Rule 4: the sources a background sync wrote last since this link was last
-    pushed. Their values are taken as already in ClickUp, never sent. */
-async function quietSources(taskId: string, since: Date | string): Promise<Set<string>> {
-  const r = await query<{ field: string | null; via: string | null }>(
-    `SELECT a.field, a.after->>'via' AS via FROM activity_log a
-      WHERE a.entity_type = 'task' AND a.entity_id = $1::text AND a.created_at >= $2 AND a.field IS NOT NULL
+interface RecentChange {
+  action: string;
+  field: string | null;
+  via: string | null;
+  /** The field held something before / holds something after. */
+  had: boolean;
+  has: boolean;
+}
+
+/** What the audit trail says happened to the work order since its last push,
+    oldest first (rules 4 and 5). Ten minutes of overlap, as markDirty's: an
+    edit saved while the last push was running is older than its stamp. */
+async function recentChanges(taskId: string, since: Date | string): Promise<RecentChange[]> {
+  const r = await query<RecentChange>(
+    `SELECT a.action, a.field, a.after->>'via' AS via,
+            COALESCE(btrim(a.before->>'value'), '') NOT IN ('', '[]') AS had,
+            COALESCE(btrim(a.after->>'value'), '') NOT IN ('', '[]') AS has
+       FROM activity_log a
+      WHERE a.entity_type = 'task' AND a.entity_id = $1::text
+        AND a.created_at >= $2::timestamptz - interval '10 minutes'
+        AND (a.field IS NOT NULL OR a.action = 'restored')
       ORDER BY a.id`,
     [taskId, since],
   );
-  return backgroundSources(r.rows);
+  return r.rows;
+}
+
+/** An empty value: sending it would wipe what ClickUp holds. */
+export const wouldClear = (w: Want): boolean => w.value === null || (w.target === 'description' && w.value === '');
+
+/** Rules 4 and 5, for a task OBI did not create in this run: is this value
+    taken as already in ClickUp, so nothing is written there? */
+export function leaveAsItIs(w: Want, changes: readonly RecentChange[]): boolean {
+  if (!w.source) return wouldClear(w);
+  // Rule 4: what a background sync (Ecotrak, the ClickUp read-back) wrote.
+  if (backgroundSources(changes).has(w.source)) return true;
+  // Rule 5: only a person emptying the field in OBI empties it in ClickUp.
+  if (wouldClear(w) && !emptiedByPeople(changes).has(w.source)) return true;
+  // Back from the Trash: ClickUp went on without it, so OBI's old values do
+  // not overwrite it. Only what was changed in OBI around then is sent.
+  return (
+    changes.some((c) => c.action === 'restored') &&
+    !changes.some((c) => c.field && sourcesOfAuditField(c.field).includes(w.source!))
+  );
 }
 
 /** ClickUp's reply to a value it would not take is final until the value
@@ -1135,11 +1178,11 @@ async function pushOne(
     for (const w of live) if (!(w.key in pushed)) pushed[w.key] = wantSig(w);
   }
 
-  // Rule 4: what a background sync wrote (Ecotrak, the ClickUp read-back) is
-  // not an action of ours — taken as already in ClickUp, never sent.
+  // Rules 4 and 5: what a background sync wrote, an empty field nobody emptied
+  // in OBI, a stale value back from the Trash — taken as already in ClickUp.
   if (!createdNow) {
-    const quiet = await quietSources(t.id, link.since);
-    for (const w of live) if (w.source && quiet.has(w.source)) pushed[w.key] = wantSig(w);
+    const changes = await recentChanges(t.id, link.since);
+    for (const w of live) if (leaveAsItIs(w, changes)) pushed[w.key] = wantSig(w);
   }
 
   // ── Update: only what differs from the last push ──
@@ -1317,6 +1360,7 @@ export function runClickUpSync(reason: string): Promise<{ pushed: number; note: 
 
 async function runOnce(reason: string): Promise<{ pushed: number; note: string }> {
   if (!clickUpToken() || !(await switchedOn())) return { pushed: 0, note: 'off or no token' };
+  if (!(await easternTimeReady())) return { pushed: 0, note: 'waiting for migration 0207' };
   const lease = await query(
     `UPDATE clickup_config SET lease_until = now() + interval '2 minutes'
       WHERE id = 1 AND list_id IS NOT NULL AND (lease_until IS NULL OR lease_until < now())

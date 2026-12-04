@@ -10,6 +10,7 @@
    in another. Raise now and Skip act on the NEXT due date only — the app
    takes care of the rest on its own clock. */
 
+import { easternDay } from '@theone/shared';
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
@@ -38,7 +39,7 @@ import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Icon } from '../components/Icon';
 import { useAuth } from '../auth/AuthProvider';
 
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => easternDay();
 
 /** "in 9 days", "today", "3 days overdue". */
 function dueWord(day: string | null): string {

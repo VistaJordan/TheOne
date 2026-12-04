@@ -107,6 +107,8 @@ export type AdminEntity =
   | 'on_call'
   // 0172 · Admin › Settings › Guided tour (the switch).
   | 'tour'
+  // 0209 · an OBI update (Admin › Settings › OBI updates).
+  | 'app_update'
   // 0145: a saved quote template (private, or shared with everyone).
   | 'quote_template';
 

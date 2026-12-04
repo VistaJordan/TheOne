@@ -184,6 +184,8 @@ export function App() {
                 element={<RequireAuth><RequireCan perm="dashboard" nav="Dashboard"><VersionTwo nav="Dashboard"><DashboardPage /></VersionTwo></RequireCan></RequireAuth>}
               />
               <Route path="/" element={<RequireAuth><HomeRoute /></RequireAuth>} />
+              {/* The list is at "/"; this address used to match nothing and drew a blank page. */}
+              <Route path="/work-orders" element={<Navigate to="/" replace />} />
               {/* S2 — WO detail. Addressed by wo_number; the API resolves either
                   a uuid or a WO number on /api/work-orders/:id. */}
               <Route

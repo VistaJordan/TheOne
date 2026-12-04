@@ -25,14 +25,18 @@ import {
   BarChart,
   CartesianGrid,
   Cell,
+  ComposedChart,
+  LabelList,
+  Line,
   Pie,
   PieChart,
+  ReferenceLine,
   ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
 } from 'recharts';
-import { colorFor, type ChartDatum } from './chartPalette';
+import type { ChartDatum, StackedChart } from './chartPalette';
 
 /** What Recharts hands a custom tooltip — narrowed to the part we read. */
 interface TooltipProps {
@@ -163,6 +167,121 @@ export function WidgetDonut({
         ))}
       </ul>
     </div>
+  );
+}
+
+/** Columns split by a second field (Elise, 2026-12-04): what came in each day,
+ *  by client. The total sits on top of its column, the parts are named in the
+ *  legend and the tooltip, and the dashed line is the columns' average. */
+export function WidgetStacked({
+  chart,
+  fmt,
+  onPick,
+}: {
+  chart: StackedChart;
+  fmt: (n: number) => string;
+  onPick?: (column: string | null, part: StackedChart['parts'][number], e?: PickEvent) => void;
+}) {
+  type Row = StackedChart['columns'][number];
+  const columnOf = (d: unknown) => ((d as { payload?: Row }).payload ?? (d as Row)).raw;
+  return (
+    <>
+      <ResponsiveContainer width="100%" height={chart.flat ? 260 : 300}>
+        <ComposedChart data={chart.columns} margin={{ top: 22, right: 8, bottom: 4, left: 0 }} barCategoryGap="22%">
+          <CartesianGrid stroke="var(--chart-grid)" vertical={false} />
+          <XAxis
+            dataKey="name"
+            tickLine={false}
+            axisLine={{ stroke: 'var(--chart-grid)' }}
+            tick={{ fill: 'var(--ink-2)', fontSize: 10.5 }}
+            {...(chart.flat
+              ? { minTickGap: 4 }
+              : {
+                  interval: 0,
+                  angle: -35,
+                  textAnchor: 'end' as const,
+                  height: 78,
+                  tickFormatter: (v: unknown) => (String(v).length > 16 ? `${String(v).slice(0, 15)}…` : String(v)),
+                })}
+          />
+          <YAxis
+            width={40}
+            allowDecimals={false}
+            tickLine={false}
+            axisLine={false}
+            tick={{ fill: 'var(--ink-3)', fontSize: 10.5 }}
+            tickFormatter={(v: unknown) => fmt(Number(v ?? 0))}
+          />
+          <Tooltip
+            cursor={{ fill: 'var(--chart-grid)' }}
+            content={(props) => {
+              const { active, payload } = props as unknown as { active?: boolean; payload?: { payload: Row }[] };
+              const row = payload?.[0]?.payload;
+              if (!active || !row) return null;
+              return (
+                <div className="chart-tip is-stack">
+                  <b>{row.name}: {fmt(row.total)}</b>
+                  {chart.parts.map((p, i) =>
+                    row.values[i] > 0 ? (
+                      <span key={p.name} className="chart-tip-row">
+                        <span className="chart-tip-dot" style={{ background: p.color }} aria-hidden="true" />
+                        <span className="chart-tip-name">{p.name}</span>
+                        <span className="chart-tip-val">{fmt(row.values[i])}</span>
+                      </span>
+                    ) : null,
+                  )}
+                </div>
+              );
+            }}
+          />
+          {chart.parts.map((p, i) => (
+            <Bar
+              key={p.name}
+              dataKey={(d: Row) => d.values[i]}
+              name={p.name}
+              stackId="all"
+              maxBarSize={46}
+              fill={p.color}
+              stroke="var(--chart-gap)"
+              strokeWidth={1}
+              cursor={onPick ? 'pointer' : 'default'}
+              isAnimationActive={false}
+              onClick={(d: unknown, _i: number, e?: PickEvent) => onPick?.(columnOf(d), p, e)}
+              // A middle-click opens the drill-down in a new tab (it fires no click).
+              onMouseUp={(d: unknown, _i: number, e?: PickEvent) => e?.button === 1 && onPick?.(columnOf(d), p, e)}
+            />
+          ))}
+          {/* Drawn as nothing: it only carries each column's total. */}
+          <Line dataKey="total" stroke="none" dot={false} activeDot={false} isAnimationActive={false}>
+            <LabelList
+              dataKey="total"
+              position="top"
+              fill="var(--ink)"
+              fontSize={11}
+              fontWeight={600}
+              formatter={(v: unknown) => fmt(Number(v ?? 0))}
+            />
+          </Line>
+          {chart.average !== null && (
+            <ReferenceLine y={chart.average} stroke="var(--ink-2)" strokeDasharray="5 4" />
+          )}
+        </ComposedChart>
+      </ResponsiveContainer>
+      <ul className="chart-legend is-inline">
+        {chart.parts.map((p) => (
+          <li key={p.name}>
+            <span className="chart-tip-dot" style={{ background: p.color }} aria-hidden="true" />
+            <span className="chart-legend-name">{p.name}</span>
+          </li>
+        ))}
+        {chart.average !== null && (
+          <li>
+            <span className="chart-legend-dash" aria-hidden="true" />
+            <span className="chart-legend-name">Average {fmt(chart.average)}</span>
+          </li>
+        )}
+      </ul>
+    </>
   );
 }
 

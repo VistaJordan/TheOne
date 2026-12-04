@@ -9,6 +9,7 @@
  *   SiteEventsList   the events across every site (Sites › Events).
  */
 
+import { easternDay } from '@theone/shared';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -20,7 +21,7 @@ import { AssetStatusChip, ConditionChip, day, errText } from './PortfolioParts';
 
 const PHASE_LABEL = { running: 'Now', upcoming: 'Upcoming', ended: 'Ended' } as const;
 const span = (e: SiteEvent) => `${day(e.starts_on)} → ${e.ends_on ? day(e.ends_on) : 'until ended'}`;
-const todayIso = () => new Date().toLocaleDateString('en-CA');
+const todayIso = () => easternDay();
 
 function EventRow({ e, showSite, actions }: { e: SiteEvent; showSite?: boolean; actions?: React.ReactNode }) {
   return (

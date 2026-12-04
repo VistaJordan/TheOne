@@ -80,10 +80,10 @@ describe('the inbox and the badge', () => {
     const cte = svc.slice(svc.indexOf('const INBOX_CTE'), svc.indexOf('export interface InboxOptions'));
     expect(cte.match(/\$\{ON_THE_JOB\('t'\)\}/g)?.length).toBe(2);
     expect(cte).toContain('n.task_id IS NULL OR t.id IS NULL OR n.kind IN (${ALWAYS_SHOWN})');
-    expect(svc).toContain('const base: unknown[] = [principalId, o.withPulse, o.allWorkOrders, o.name];');
+    expect(svc).toContain('const base: unknown[] = [principalId, o.withPulse, o.allWorkOrders, o.name, o.entities];');
   });
   it('the badge counts what the page shows by default (wide while on call, 2026-11-17)', () => {
-    expect(svc).toContain('[principalId, withPulse, allWorkOrders, name],');
+    expect(svc).toContain('[principalId, withPulse, allWorkOrders, name, entities],');
     expect(read('apps/api/src/routes/notices.ts')).toContain('seesAllNotices(me)');
   });
 });
@@ -132,11 +132,11 @@ describe('quotes due', () => {
 
   it('48 working hours: Monday 10:00 → Wednesday; Friday 10:00 → Tuesday', () => {
     expect(QUOTE_DUE_AFTER_HOURS).toBe(48);
-    // 2026-11-16 is a Monday; 16:00Z is 10:00 in Chicago.
-    expect(wallStamp(addWorkingHours(new Date('2026-11-16T16:00:00Z'), 48, []))).toBe('2026-11-18T10:00');
-    expect(wallStamp(addWorkingHours(new Date('2026-11-20T16:00:00Z'), 48, []))).toBe('2026-11-24T10:00');
+    // 2026-11-16 is a Monday; 15:00Z is 10:00 Eastern.
+    expect(wallStamp(addWorkingHours(new Date('2026-11-16T15:00:00Z'), 48, []))).toBe('2026-11-18T10:00');
+    expect(wallStamp(addWorkingHours(new Date('2026-11-20T15:00:00Z'), 48, []))).toBe('2026-11-24T10:00');
     // Thanksgiving skipped when it is on the holiday table.
-    expect(wallStamp(addWorkingHours(new Date('2026-11-25T16:00:00Z'), 48, ['2026-11-26']))).toBe('2026-11-30T10:00');
+    expect(wallStamp(addWorkingHours(new Date('2026-11-25T15:00:00Z'), 48, ['2026-11-26']))).toBe('2026-11-30T10:00');
   });
 
   it('due today on the day, overdue after, nothing before', () => {

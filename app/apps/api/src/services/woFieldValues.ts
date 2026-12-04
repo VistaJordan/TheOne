@@ -8,6 +8,7 @@
 // trip. The audit contract is the same one woBulk uses: one activity_log row
 // per changed field via logTaskChanges().
 
+import { easternInput } from '@theone/shared';
 import { withTransaction, query } from '../db.js';
 import { ApiError } from '../errors.js';
 import { resolveField, type ResolvedField } from './woFields.js';
@@ -23,14 +24,15 @@ import { getWorkOrderDetail } from './workOrders.js';
 import { CREATED_AT_SQL } from './activity.js';
 import { ACTOR_NAME_SQL } from '../lib/actorName.js';
 import type { ActivityEntry } from '@theone/shared';
-import { COMPLETION_ASSIGNEE_KEY, SUPPORT_TRAINEE_KEY, OA_SEAT_KEY, EMERGENCY_KEY, ESCALATED_KEY, MONEY_MAX, VALIDATION_CODE, addedAssignees, flagTicked, isRealCalendarDate, notARealDateMessage, parseTypedNumber, withinMoneyBound } from '@theone/shared';
-import { assertCompletionAssignees, assertSupportTrainees, assertOaSeat, assertDateOrder, assertDispatchers, assertMayClearEmergency, assertMayClearEscalation, assertNoDisabledAssignees, assertPenaltyDescription, assertNotHistoryField, checkFieldValue } from './dataRules.js';
+import { COMPLETION_ASSIGNEE_KEY, SUPPORT_TRAINEE_KEY, OA_SEAT_KEY, EMERGENCY_KEY, ESCALATED_KEY, RECALL_KEY, MONEY_MAX, VALIDATION_CODE, addedAssignees, flagTicked, isRealCalendarDate, notARealDateMessage, parseTypedNumber, withinMoneyBound } from '@theone/shared';
+import { assertCompletionAssignees, assertSupportTrainees, assertOaSeat, assertDateOrder, assertDispatchers, assertMayClearEmergency, assertMayClearEscalation, assertMayClearRecall, assertNoDisabledAssignees, assertPenaltyDescription, assertNotHistoryField, checkFieldValue } from './dataRules.js';
 import { addressWritten, fillFromAddress } from './addressFill.js';
 import { ADDRESS_KEY } from '@theone/shared';
 import {
   PARTS_REQUIRED_KEY,
   POP_REQUEST_LINES,
   POP_SCREENSHOT_NEEDS_PICTURE,
+  changedPopRequests,
   isPopRequestText,
   parsePopRequests,
   popRequestMissing,
@@ -49,6 +51,12 @@ async function assertPopRequestComplete(jsonKey: string, value: unknown, taskId:
   // 2026-11-19: every POP request the field holds is asked (a free-text list
   // with none of the numbered lines is not); the sentence names which one.
   const all = parsePopRequests(value);
+  // 2026-12-04 · the shape of a line (QTY 1 to 9) is asked of the requests this
+  // save adds or changes; an older one with a larger QTY never blocks another.
+  const stored = taskId
+    ? (await query<{ v: unknown }>(`SELECT fields->$2 AS v FROM task WHERE id = $1`, [taskId, PARTS_REQUIRED_KEY])).rows[0]?.v
+    : null;
+  const changed = new Set(changedPopRequests(stored, value).map((c) => c.index));
   for (const [i, r] of all.entries()) {
     if (!POP_REQUEST_LINES.some((l) => r.values[l.key].trim() !== '')) continue;
     const which = all.length > 1 ? `POP request ${i + 1}: ` : '';
@@ -62,7 +70,7 @@ async function assertPopRequestComplete(jsonKey: string, value: unknown, taskId:
       });
     }
     const problem = popRequestProblems(r)[0];
-    if (problem) {
+    if (problem && changed.has(i)) {
       throw new ApiError('BAD_REQUEST', `${which}${problem.message}`, {
         code: VALIDATION_CODE,
         field: PARTS_REQUIRED_KEY,
@@ -137,7 +145,9 @@ function coerceValue(f: ResolvedField, raw: unknown): unknown {
     case 'datetime': {
       // The editor sends datetime-local's 'YYYY-MM-DDTHH:MM'; a bare date is
       // fine too (an operator may only know the day). Normalized to minutes.
-      const s = String(raw).trim().replace(' ', 'T').slice(0, 16);
+      // A stamp with its own zone ('…Z') is stored as the Eastern clock read it.
+      const typed = String(raw).trim().replace(' ', 'T');
+      const s = (/T\d{2}:\d{2}.*(Z|[+-]\d{2}:?\d{2})$/i.test(typed) ? easternInput(typed) || typed : typed).slice(0, 16);
       if (!/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/.test(s)) {
         throw new ApiError(
           'BAD_REQUEST',
@@ -400,6 +410,11 @@ export async function updateWorkOrderFields(
     const emg = log.find((c) => c.field === `fields.${EMERGENCY_KEY}`);
     if (emg && flagTicked(emg.before) && !flagTicked(emg.after) && !auto && !opts.system) {
       await assertMayClearEmergency(actorId, tx);
+    }
+    // 2026-12-04: nor does a dispatcher take the recall tick off.
+    const rec = log.find((c) => c.field === `fields.${RECALL_KEY}`);
+    if (rec && flagTicked(rec.before) && !flagTicked(rec.after) && !auto && !opts.system) {
+      await assertMayClearRecall(actorId, tx);
     }
     // M2 (Wave D): Received on ≤ Due date, against the bag as this save leaves it.
     assertDateOrder(merged, log.map((c) => c.field.slice('fields.'.length)));

@@ -2,6 +2,7 @@
 // for "is this work order's quote late?" so the list cell, the Dates card and
 // the CICO summary can never disagree.
 
+import { easternDate } from '@theone/shared';
 import { PHASE_BY_STATUS_NAME, QUOTE_DUE_HOURS, QUOTE_DUE_KEY, isQuoteOwed } from '@theone/shared';
 import { str } from './fields';
 
@@ -26,6 +27,6 @@ export function quoteDueBreached(
 ): boolean {
   const s = str(raw);
   if (!s) return false;
-  const t = Date.parse(s.replace(' ', 'T'));
+  const t = easternDate(s).getTime();
   return !Number.isNaN(t) && t < now && quoteOwedIn(statusName);
 }

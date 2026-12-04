@@ -4,6 +4,7 @@
 // Pulse) reads its wording from HERE, so a rule renamed once is renamed
 // everywhere.
 
+import { OBI_TIME_ZONE } from '@theone/shared';
 import type { ObligationSummary, ObligationTier } from '../api/client';
 import { PULSE_RULE_LABELS } from '@theone/shared';
 import { initialsOf, roleLabel } from './actor';
@@ -125,7 +126,7 @@ export function formatClock(dueAt: string | null | undefined, now: number): Cloc
 /** Absolute deadline for the chip's title attribute. */
 export function dueTitle(ob: ObligationSummary): string {
   const due = parseDate(ob.due_at);
-  const when = due == null ? 'no deadline recorded' : new Date(due).toLocaleString('en-US');
+  const when = due == null ? 'no deadline recorded' : new Date(due).toLocaleString('en-US', { timeZone: OBI_TIME_ZONE });
   return `${ruleFullLabel(ob)} · due ${when}`;
 }
 

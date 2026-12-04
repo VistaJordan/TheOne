@@ -1,4 +1,6 @@
+import { OBI_TIME_ZONE } from '@theone/shared';
 import type { WorkOrderDetailV2 } from '../../api/client';
+import { DUE_DATE_KEY, nearDayWord } from '@theone/shared';
 import { DASH, parseDay, str } from '../../lib/fields';
 import { QUOTE_DUE_FIELD_KEY, QUOTE_DUE_HINT, quoteOwedIn } from '../../lib/quoteDue';
 import { FIELD_SECTIONS } from '../../lib/woFieldSections';
@@ -18,9 +20,9 @@ function fullDateTime(raw: unknown): string | null {
   const d = parseDay(iso);
   if (Number.isNaN(d.getTime())) return null;
   const hasTime = /T\d{2}:\d{2}/.test(iso) && !/T00:00(:00)?$/.test(iso);
-  const day = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  const day = d.toLocaleDateString('en-US', { timeZone: OBI_TIME_ZONE, month: 'short', day: 'numeric', year: 'numeric' });
   if (!hasTime) return day;
-  return `${day}, ${d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`;
+  return `${day}, ${d.toLocaleTimeString('en-US', { timeZone: OBI_TIME_ZONE, hour: 'numeric', minute: '2-digit' })}`;
 }
 
 /** The Dates card on Overview: exactly the All-fields DATES section (Today, SLA Requested,
@@ -51,7 +53,8 @@ export function DatesCard({ wo }: DatesCardProps) {
             const raw = dayField && str(stored) ? String(str(stored)).slice(0, 10) : stored;
             // A value the Date parser rejects (e.g. a formula's output) still
             // shows as its raw text rather than vanishing.
-            const text = fullDateTime(raw) ?? str(raw);
+            const near = f.key === `fields.${DUE_DATE_KEY}` ? nearDayWord(raw) : null;
+            const text = near ?? fullDateTime(raw) ?? str(raw);
             const isQuoteDue = f.key === QUOTE_DUE_FIELD_KEY;
             const deadline = /SLA|Due/i.test(f.label);
             // A day is past once it is over; a time, once it has gone by.

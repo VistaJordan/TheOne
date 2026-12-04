@@ -7,6 +7,7 @@
 // the day bands the list is drawn in. The API sends the raw `kind`; the page
 // and the API's filters agree on what a type is through these tables.
 
+import { easternDay, easternDate } from './easternTime';
 import { DISPATCHER_ROLE_CODES } from './access';
 
 /** A Pulse ping's kind on the inbox: `pulse.<rule_key>`. */
@@ -190,10 +191,10 @@ export const NOTICE_PAGE_SIZE = 50;
 
 export type NoticeDayBand = 'Today' | 'Yesterday' | 'Earlier this week' | 'Earlier';
 
-/** The day band a notice is drawn under, on the viewer's own calendar. */
+/** The day band a notice is drawn under, on the Eastern calendar. */
 export function noticeDayBand(iso: string, now: Date): NoticeDayBand {
   const at = new Date(iso);
-  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const start = easternDate(easternDay(now)).getTime();
   const t = at.getTime();
   if (t >= start) return 'Today';
   if (t >= start - 86_400_000) return 'Yesterday';
@@ -276,7 +277,7 @@ export const QUOTE_DUE_INBOX_KINDS: readonly string[] = [QUOTE_DUE_NOTICE_KIND, 
 
 export type QuoteDueState = 'not_yet' | 'due_today' | 'overdue';
 
-/** Where a quote stands on `today` ('YYYY-MM-DD', Chicago) given its due day. */
+/** Where a quote stands on `today` ('YYYY-MM-DD', Eastern) given its due day. */
 export function quoteDueState(dueDay: string, today: string): QuoteDueState {
   if (today < dueDay) return 'not_yet';
   return today === dueDay ? 'due_today' : 'overdue';

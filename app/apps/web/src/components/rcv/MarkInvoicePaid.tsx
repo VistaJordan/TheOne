@@ -4,6 +4,7 @@
    {reference, paid_on}); this is the small dialog that asks for them. The
    grant is invoicing:edit, the same one every non-send move takes. */
 
+import { easternDay } from '@theone/shared';
 import { useState } from 'react';
 import { Icon } from '../Icon';
 
@@ -17,7 +18,7 @@ interface Props {
   onConfirm: (reference: string, paidOn: string) => void;
 }
 
-const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Chicago' });
+const today = () => easternDay();
 
 export function MarkInvoicePaid({ number, busy, canEdit, className, iconSize = 12, onConfirm }: Props) {
   const [open, setOpen] = useState(false);

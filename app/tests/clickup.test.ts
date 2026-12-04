@@ -101,10 +101,10 @@ describe('values in ClickUp shapes', () => {
   it('sends money as a number', () => {
     expect(toCuFieldValue({ id: 'c', name: 'Cost', type: 'currency' }, '$1,250.50', people)).toEqual({ kind: 'set', value: 1250.5 });
   });
-  it('reads our stamps as Chicago wall time', () => {
-    // 2026-10-13 09:30 in Chicago is 14:30 UTC (CDT, UTC-5).
-    expect(toCuDate('2026-10-13T09:30')).toEqual({ ms: Date.UTC(2026, 9, 13, 14, 30), time: true });
-    // A bare date is Chicago midnight, without a time of day.
+  it('reads our stamps as Eastern wall time', () => {
+    // 2026-10-13 09:30 Eastern is 13:30 UTC (EDT, UTC-4).
+    expect(toCuDate('2026-10-13T09:30')).toEqual({ ms: Date.UTC(2026, 9, 13, 13, 30), time: true });
+    // A bare date stays Central midnight (as always sent), without a time of day.
     expect(toCuDate('2026-12-01')).toEqual({ ms: Date.UTC(2026, 11, 1, 6, 0), time: false });
     expect(toCuDate('2026-10-13T14:30:00.000Z')?.ms).toBe(Date.UTC(2026, 9, 13, 14, 30));
     expect(toCuDate('soon')).toBeNull();

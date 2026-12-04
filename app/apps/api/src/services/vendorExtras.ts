@@ -12,6 +12,7 @@
 //     Admin allowed automatic picks too (0069, vendorSuggest.ts).
 // Nothing here sends an email or talks to Ecotrak.
 
+import { easternDay } from '@theone/shared';
 import {
   BILL_RULE_DEFAULTS,
   DISPATCH_DEFAULTS,
@@ -55,6 +56,9 @@ import { requireVendorAdmin } from './vendorMap.js';
 import { dispatchCandidates } from './vendorSuggest.js';
 import { assertVendorInScope, requireVendorsView } from './vendors.js';
 import { logTaskChanges } from './woAudit.js';
+import { Params } from './woFields.js';
+import { entityTaskSql } from './woScope.js';
+import { clientNameFilter } from './woFieldScope.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -68,7 +72,7 @@ const num = (v: unknown): number | null => {
   return Number.isFinite(n) ? n : null;
 };
 const can = (a: ActingPrincipal, key: string, action: PermAction): boolean => permAllows(a.perms, key, action, a.isSuperAdmin);
-const today = (): string => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Chicago' });
+const today = (): string => easternDay();
 const iso = (d: Date | null | undefined): string | null => (d ? d.toISOString() : null);
 const round2 = (n: number): number => Math.round(n * 100) / 100;
 
@@ -188,8 +192,8 @@ export async function billExtrasFor(bills: { id: string; total: number; status: 
               b.vendor_id IS NOT NULL AS has_vendor,
               (b.vendor_id IS NOT NULL AND (t.vendor_id = b.vendor_id
                  OR EXISTS (SELECT 1 FROM wo_technician wt WHERE wt.task_id = b.task_id AND wt.vendor_id = b.vendor_id))) AS vendor_on_wo,
-              CASE WHEN t.service_completed_at IS NOT NULL THEN to_char(t.service_completed_at AT TIME ZONE 'America/Chicago', 'YYYY-MM-DD')
-                   WHEN t.status_group::text IN ('done', 'closed') THEN to_char(t.updated_at AT TIME ZONE 'America/Chicago', 'YYYY-MM-DD')
+              CASE WHEN t.service_completed_at IS NOT NULL THEN to_char(t.service_completed_at AT TIME ZONE 'America/New_York', 'YYYY-MM-DD')
+                   WHEN t.status_group::text IN ('done', 'closed') THEN to_char(t.updated_at AT TIME ZONE 'America/New_York', 'YYYY-MM-DD')
               END AS completed_on
          FROM vendor_bill b JOIN task t ON t.id = b.task_id
         WHERE b.id = ANY($1::uuid[])`,
@@ -511,6 +515,10 @@ async function gateVendor(vendorId: string, actor: ActingPrincipal, action: 'vie
 export async function vendorQualifications(vendorId: string, actor: ActingPrincipal): Promise<VendorQualifications> {
   await gateVendor(vendorId, actor, 'view');
   const day = today();
+  const up = new Params();
+  const vendorHole = up.add(vendorId);
+  const scope = entityTaskSql(actor, up);
+  const seesClient = await clientNameFilter(actor);
   const [skills, inductions, used, list, clients] = await Promise.all([
     query<{ id: string; skill: string; level: SkillLevel; certified_until: string | null; note: string | null }>(
       `SELECT id::text AS id, skill, level, to_char(certified_until, 'YYYY-MM-DD') AS certified_until, note FROM vendor_skill WHERE vendor_id = $1 ORDER BY lower(skill)`,
@@ -523,18 +531,18 @@ export async function vendorQualifications(vendorId: string, actor: ActingPrinci
     ),
     query<{ wo_number: string; name: string; qty: string; unit: string; unit_cost: string | null; added_at: Date }>(
       `SELECT t.wo_number, c.name, c.qty, c.unit, c.unit_cost, c.added_at FROM wo_consumable c JOIN task t ON t.id = c.task_id
-        WHERE c.vendor_id = $1 AND t.deleted_at IS NULL ORDER BY c.added_at DESC LIMIT 50`,
-      [vendorId],
+        WHERE c.vendor_id = ${vendorHole} AND t.deleted_at IS NULL ${scope ? `AND ${scope}` : ''} ORDER BY c.added_at DESC LIMIT 50`,
+      up.values,
     ),
     query<{ name: string; trade: string | null }>(`SELECT name, trade FROM skill WHERE is_active ORDER BY lower(name)`),
     query<{ name: string }>(`SELECT DISTINCT client AS name FROM task WHERE client IS NOT NULL AND btrim(client) <> '' AND deleted_at IS NULL ORDER BY 1 LIMIT 500`),
   ]);
   return {
     skills: skills.rows.map((s) => ({ ...s, expired: s.certified_until !== null && s.certified_until < day })),
-    inductions: inductions.rows.map((i) => ({ ...i, state: inductionState(i.completed_on, i.expires_on, day) })),
+    inductions: inductions.rows.filter((i) => seesClient(i.client)).map((i) => ({ ...i, state: inductionState(i.completed_on, i.expires_on, day) })),
     consumables: used.rows.map((u) => ({ wo_number: u.wo_number, name: u.name, qty: Number(u.qty), unit: u.unit, unit_cost: num(u.unit_cost), added_at: u.added_at.toISOString() })),
     skill_list: list.rows,
-    clients: clients.rows.map((c) => c.name),
+    clients: clients.rows.map((c) => c.name).filter(seesClient),
     can: { edit: can(actor, 'vendors', 'edit') },
   };
 }
@@ -812,6 +820,11 @@ export async function vendorPerformance(actor: ActingPrincipal, opts: { from?: s
   start.setUTCDate(start.getUTCDate() - 89);
   const from = opts.from && DAY_RE.test(opts.from) ? opts.from : start.toISOString().slice(0, 10);
   const only = opts.vendor_id && UUID_RE.test(opts.vendor_id) ? opts.vendor_id : null;
+  // 2026-12-04 · By entity: jobs, offers and bills of their entity only.
+  const p = new Params();
+  p.values.push(from, to, only);
+  const scope = entityTaskSql(actor, p);
+  const offerScope = scope ? ` AND EXISTS (SELECT 1 FROM task ot WHERE ot.id = o.task_id AND ${entityTaskSql(actor, p, 'ot')})` : '';
   const res = await query<{
     vendor_id: string; name: string; kind: string; primary_trade: string | null;
     jobs: number; completed: number; open: number; sla_met: number; sla_missed: number; recalls: number; temporary_fixes: number;
@@ -834,17 +847,18 @@ export async function vendorPerformance(actor: ActingPrincipal, opts: { from?: s
          FROM job JOIN task t ON t.id = job.task_id
         WHERE t.deleted_at IS NULL
           AND COALESCE(t.date_received, t.created_at::date) BETWEEN $1::date AND $2::date
+          ${scope ? `AND ${scope}` : ''}
      )
      SELECT v.id::text AS vendor_id, v.name, v.kind, v.primary_trade,
             count(j.id)::int AS jobs,
             count(j.id) FILTER (WHERE j.completed)::int AS completed,
             count(j.id) FILTER (WHERE NOT j.completed)::int AS open,
-            count(j.id) FILTER (WHERE j.completed AND j.sla_day IS NOT NULL AND to_char(j.completed_at AT TIME ZONE 'America/Chicago', 'YYYY-MM-DD') <= j.sla_day)::int AS sla_met,
-            count(j.id) FILTER (WHERE j.completed AND j.sla_day IS NOT NULL AND to_char(j.completed_at AT TIME ZONE 'America/Chicago', 'YYYY-MM-DD') > j.sla_day)::int AS sla_missed,
+            count(j.id) FILTER (WHERE j.completed AND j.sla_day IS NOT NULL AND to_char(j.completed_at AT TIME ZONE 'America/New_York', 'YYYY-MM-DD') <= j.sla_day)::int AS sla_met,
+            count(j.id) FILTER (WHERE j.completed AND j.sla_day IS NOT NULL AND to_char(j.completed_at AT TIME ZONE 'America/New_York', 'YYYY-MM-DD') > j.sla_day)::int AS sla_missed,
             count(j.id) FILTER (WHERE j.recall)::int AS recalls,
             count(j.id) FILTER (WHERE j.temporary_fix)::int AS temporary_fixes,
-            (SELECT count(*)::int FROM wo_dispatch_offer o WHERE o.vendor_id = v.id AND o.status <> 'offered' AND o.status <> 'cancelled' AND o.offered_at::date BETWEEN $1::date AND $2::date) AS offers,
-            (SELECT count(*)::int FROM wo_dispatch_offer o WHERE o.vendor_id = v.id AND o.status = 'accepted' AND o.offered_at::date BETWEEN $1::date AND $2::date) AS offers_accepted,
+            (SELECT count(*)::int FROM wo_dispatch_offer o WHERE o.vendor_id = v.id AND o.status <> 'offered' AND o.status <> 'cancelled' AND o.offered_at::date BETWEEN $1::date AND $2::date${offerScope}) AS offers,
+            (SELECT count(*)::int FROM wo_dispatch_offer o WHERE o.vendor_id = v.id AND o.status = 'accepted' AND o.offered_at::date BETWEEN $1::date AND $2::date${offerScope}) AS offers_accepted,
             avg(EXTRACT(EPOCH FROM (j.first_in - j.hired_at)) / 3600.0) FILTER (WHERE j.first_in IS NOT NULL AND j.hired_at IS NOT NULL AND j.first_in >= j.hired_at) AS avg_response_hours,
             COALESCE((SELECT sum(b.total) FROM vendor_bill b WHERE b.vendor_id = v.id AND b.status <> 'void' AND b.task_id IN (SELECT id FROM j j2 WHERE j2.vendor_id = v.id)), 0) AS billed,
             (SELECT array_agg(b.id::text) FROM vendor_bill b WHERE b.vendor_id = v.id AND b.status <> 'void' AND b.task_id IN (SELECT id FROM j j2 WHERE j2.vendor_id = v.id)) AS bill_ids
@@ -853,7 +867,7 @@ export async function vendorPerformance(actor: ActingPrincipal, opts: { from?: s
       GROUP BY v.id
       ORDER BY count(j.id) DESC, lower(v.name)
       LIMIT 500`,
-    [from, to, only],
+    p.values,
   );
   // The bill warnings come from the same rules the bills are read with.
   const allBills = res.rows.flatMap((r) => r.bill_ids ?? []);

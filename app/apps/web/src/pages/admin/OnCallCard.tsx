@@ -6,6 +6,7 @@
 // on call gets the After hours button in the header during their shift
 // (components/AfterHoursToggle.tsx; services/afterHours.ts on the API).
 
+import { OBI_TIME_ZONE, easternDate } from '@theone/shared';
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { adminPermKey, hourLabel } from '@theone/shared';
@@ -21,7 +22,7 @@ function dayLabel(day: string): string {
   return new Date(Date.UTC(y, m - 1, d, 12)).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
 }
 
-const when = (iso: string) => new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+const when = (iso: string) => easternDate(iso).toLocaleString('en-US', { timeZone: OBI_TIME_ZONE, month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
 const HOURS = Array.from({ length: 25 }, (_, h) => h);
 
@@ -139,7 +140,7 @@ export function OnCallCard() {
                   <option key={h} value={h}>{hourLabel(h)}</option>
                 ))}
               </select>
-              <span className="hint">Chicago time, on the date in the sheet.</span>
+              <span className="hint">Eastern time, on the date in the sheet.</span>
             </label>
             <label className="field">
               <span className="lbl">Shift ends</span>

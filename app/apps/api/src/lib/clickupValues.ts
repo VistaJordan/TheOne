@@ -70,13 +70,17 @@ export function isBlank(v: unknown): boolean {
 }
 
 /** A date / datetime value as ClickUp's epoch milliseconds, and whether the
-    time of day is meaningful. Our stamps are Chicago wall time. */
+    time of day is meaningful. Our stamps are Eastern wall time. */
 export function toCuDate(v: unknown): { ms: number; time: boolean } | null {
   if (isBlank(v)) return null;
   const s = String(v).trim();
   const d = wallToInstant(s);
   if (!d) return null;
-  return { ms: d.getTime(), time: /\d{2}:\d{2}/.test(s) };
+  // A day with no real time has always gone to ClickUp as midnight CENTRAL
+  // (1 AM Eastern, the same day on both clocks). Kept on purpose: another
+  // moment would make every date on file look changed and send it again.
+  const dayOnly = /^\d{4}-\d{2}-\d{2}([T ]00:00(:00)?)?$/.test(s);
+  return { ms: d.getTime() + (dayOnly ? 3_600_000 : 0), time: /\d{2}:\d{2}/.test(s) };
 }
 
 /** The Vista space's ClickUp status names → ours. The same table the seed
@@ -154,6 +158,9 @@ export function flagMove(statusName: string, weMadeItGrey: boolean): 'grey' | 'c
 //     order linked to a task that already existed starts from "everything is
 //     already there"; a change written by a background sync (Ecotrak, the
 //     ClickUp read-back, a migration) is never sent (backgroundSources).
+//  5. ClickUp is never emptied on OBI's own account (Elise, 2026-12-04, after
+//     a restore from Trash wiped a Client Quote). An empty field in OBI clears
+//     ClickUp's only when a person emptied it in OBI (emptiedByPeople).
 
 /** Native targets OBI never writes. */
 export const CLICKUP_NEVER_SENT_TARGETS: ReadonlySet<string> = new Set(['priority']);
@@ -167,12 +174,32 @@ export const CLICKUP_NEVER_CLEARED_SOURCES: ReadonlySet<string> = new Set(['fiel
 /** `via` stamps of writes no person made: never forwarded to ClickUp. */
 export const CLICKUP_BACKGROUND_VIAS: ReadonlySet<string> = new Set(['ecotrak', 'clickup', 'migration']);
 
+/** Rule 5: `via` stamps that never count as a person emptying a field. */
+export const CLICKUP_NOT_A_PERSONS_CLEAR: ReadonlySet<string> = new Set([...CLICKUP_BACKGROUND_VIAS, 'automation', 'import']);
+
 /** An audit row's field → the sync sources it feeds. */
 export function sourcesOfAuditField(field: string): string[] {
   if (field === 'status_id' || field === 'status') return ['status'];
   if (field === 'fields.35. WO Description') return [field, 'description'];
   if (field === 'fields.Client WO #') return [field, 'ext_name'];
   return [field];
+}
+
+/** Rule 5: the sources whose LATEST change (rows oldest first) is a person
+    emptying a field that held something. Only these may clear ClickUp's. */
+export function emptiedByPeople(
+  rows: readonly { field: string | null; via: string | null; had: boolean; has: boolean }[],
+): Set<string> {
+  const out = new Set<string>();
+  for (const r of rows) {
+    if (!r.field) continue;
+    const emptied = r.had && !r.has && !CLICKUP_NOT_A_PERSONS_CLEAR.has(r.via ?? '');
+    for (const s of sourcesOfAuditField(r.field)) {
+      if (emptied) out.add(s);
+      else out.delete(s);
+    }
+  }
+  return out;
 }
 
 /** The sources whose LATEST change (rows oldest first) was written by a
@@ -351,8 +378,8 @@ export function sig(v: unknown): string {
 // task (services/clickupFill.ts). The other half of toCuFieldValue: a value
 // as GET /task/{id} answers it, turned into what a person would have typed.
 
-const CHICAGO_WALL = new Intl.DateTimeFormat('en-CA', {
-  timeZone: 'America/Chicago',
+const EASTERN_WALL = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'America/New_York',
   year: 'numeric',
   month: '2-digit',
   day: '2-digit',
@@ -361,13 +388,13 @@ const CHICAGO_WALL = new Intl.DateTimeFormat('en-CA', {
   hourCycle: 'h23',
 });
 
-/** ClickUp's epoch milliseconds as our Chicago wall time: 'YYYY-MM-DD' for a
+/** ClickUp's epoch milliseconds as our Eastern wall time: 'YYYY-MM-DD' for a
     date field, 'YYYY-MM-DDTHH:MM' for a datetime one. */
 export function fromCuDate(v: unknown, withTime: boolean): string | null {
   if (isBlank(v)) return null;
   const ms = Number(v);
   if (!Number.isFinite(ms) || ms <= 0) return null;
-  const p = Object.fromEntries(CHICAGO_WALL.formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
+  const p = Object.fromEntries(EASTERN_WALL.formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
   const day = `${p.year}-${p.month}-${p.day}`;
   return withTime ? `${day}T${p.hour === '24' ? '00' : p.hour}:${p.minute}` : day;
 }

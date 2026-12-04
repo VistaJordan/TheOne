@@ -94,7 +94,7 @@ export const WORK_ORDERS_PART: DocPart = {
         },
         {
           name: 'Dates and People (on Overview), Site, Parts, Payables',
-          what: 'Dates: received, due, SLA due, scheduled, parts arrival, quote due ("· quote overdue" / "· overdue"). People: the seats (Assignee with Who\'s available?, AM, …), Routing, and Assignment history (every change of the Assignee, with the history grant). Tech Hub: Responsible vendor, the Technicians card (Find a technician, Hire, Take off — "the record and its visits stay", Call), Suggested vendors, Dispatch offers. Site: the address fields and the Site record block (Change / Unlink / Link / Keep the current site; the asset: Choose the asset… / No asset; "Getting in:" access notes). Parts: Parts required / No parts listed, and the purchasing documents. Payables: Payment requests (Request payment) with the payment history under it, Vendor bills ("Approving needs the amount\'s tier (rule 6.2.3); paying is AP\'s.").',
+          what: 'Dates: received, due, SLA due, scheduled, material ETA, quote due ("· quote overdue" / "· overdue"). People: the seats (Assignee with Who\'s available?, AM, …), Routing, and Assignment history (every change of the Assignee, with the history grant). Tech Hub: Responsible vendor, the Technicians card (Find a technician, Hire, Take off — "the record and its visits stay", Call), Suggested vendors, Dispatch offers. Site: the address fields and the Site record block (Change / Unlink / Link / Keep the current site; the asset: Choose the asset… / No asset; "Getting in:" access notes). Parts: Parts required / No parts listed, and the purchasing documents. Payables: Payment requests (Request payment) with the payment history under it, Vendor bills ("Approving needs the amount\'s tier (rule 6.2.3); paying is AP\'s.").',
           value: 'Each cluster of fields where the person working that part of the job expects it.',
         },
         {
@@ -152,7 +152,7 @@ export const WORK_ORDERS_PART: DocPart = {
         },
         {
           name: 'The quote clock',
-          what: 'Quote Due Date = the latest Assessment check-out + 48 wall-clock hours skipping Saturdays, Sundays and the holiday table, in America/Chicago. Re-derived on every visit write; a Job or Return-trip check-out never sets it; cleared when the assessment visit is deleted.',
+          what: 'Quote Due Date = the latest Assessment check-out + 48 wall-clock hours skipping Saturdays, Sundays and the holiday table, in America/New_York. Re-derived on every visit write; a Job or Return-trip check-out never sets it; cleared when the assessment visit is deleted.',
           value: 'The promise to the client is computed, visible and red when missed, with no hand arithmetic.',
           brd: ['2.3.1', '2.3.2', '2.3.3'],
           since: '0030',

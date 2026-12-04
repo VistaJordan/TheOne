@@ -69,6 +69,9 @@ describe('permanent delete', () => {
     const trash = page.slice(page.indexOf('export function AdminTrashPage'));
     expect(trash).toMatch(/Select all \$\{items\.length\}/);
     expect(trash).toMatch(/restoreManyFromTrash/);
+    // 2026-12-03: the search narrows items, and ticks outside items are dropped.
+    expect(trash).toMatch(/aria-label="Search the trash"/);
+    expect(trash).toMatch(/filter\(\(id\) => ids\.has\(id\)\)/);
     expect(trash).toMatch(/\{canPurge && \(/);
     expect(trash).toMatch(/<ConfirmDialog/);
   });

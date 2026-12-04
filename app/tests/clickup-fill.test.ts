@@ -42,15 +42,15 @@ describe('ClickUp value → OBI value', () => {
     expect(fromCuFieldValue({ id: 'f', type: 'short_text', value: 'Matt' }, 'users')).toBeNull();
   });
 
-  it('dates come back as Chicago wall time', () => {
-    // 2026-11-30T20:30:00Z = 2:30 PM in Chicago (CST)
+  it('dates come back as Eastern wall time', () => {
+    // 2026-11-30T20:30:00Z = 3:30 PM Eastern (EST)
     const ms = Date.UTC(2026, 10, 30, 20, 30);
-    expect(fromCuDate(ms, true)).toBe('2026-11-30T14:30');
+    expect(fromCuDate(ms, true)).toBe('2026-11-30T15:30');
     expect(fromCuDate(String(ms), false)).toBe('2026-11-30');
-    // 03:00Z on Dec 1 is still Nov 30 in Chicago
+    // 03:00Z on Dec 1 is still Nov 30 in New York
     expect(fromCuDate(Date.UTC(2026, 11, 1, 3, 0), false)).toBe('2026-11-30');
     expect(fromCuDate(null, false)).toBeNull();
-    expect(fromCuFieldValue({ id: 'f', type: 'date', value: String(ms) }, 'datetime')).toBe('2026-11-30T14:30');
+    expect(fromCuFieldValue({ id: 'f', type: 'date', value: String(ms) }, 'datetime')).toBe('2026-11-30T15:30');
   });
 });
 
@@ -90,7 +90,7 @@ describe('which fields are filled', () => {
       '35. WO Description': 'Leaking sink in the back',
       '16. Client NTE 🔴': 500,
       Store: '#4411',
-      'Due Date': '2026-12-02T12:00',
+      'Due Date': '2026-12-02T13:00',
     });
   });
 

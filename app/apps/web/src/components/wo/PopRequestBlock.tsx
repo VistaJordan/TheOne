@@ -6,7 +6,9 @@ import {
   emptyPopRequest,
   formatPopRequests,
   parsePopRequests,
+  POP_QTY_MAX,
   popCostInputValue,
+  popQtyInputValue,
   popRequestEmpty,
   POP_SCREENSHOT_NEEDS_PICTURE,
   formatUsPhone,
@@ -123,11 +125,11 @@ export function PopRequestBlock({ wo }: { wo: WorkOrderDetailV2 }) {
 
   const setLine = (key: PopRequestKey, value: string) =>
     setDraft((d) => (d ? { ...d, values: { ...d.values, [key]: value } } : d));
-  /** What a box holds after a keystroke: QTY digits only, the cost a number
+  /** What a box holds after a keystroke: QTY one digit (1 to 9), the cost a number
       (2026-11-19), the phone shaped as a US number as it is typed. */
   const typed = (key: PopRequestKey, value: string) =>
     key === 'qty'
-      ? value.replace(/\D/g, '').slice(0, 6)
+      ? (popQtyInputValue(value) ?? draft?.values.qty ?? '')
       : key === 'estimated_total_cost'
         ? popCostInputValue(value)
         : key === 'phone'
@@ -281,6 +283,7 @@ export function PopRequestBlock({ wo }: { wo: WorkOrderDetailV2 }) {
                     className="fld"
                     type={l.key === 'phone' ? 'tel' : l.key === 'link' ? 'url' : 'text'}
                     inputMode={l.key === 'qty' ? 'numeric' : l.key === 'estimated_total_cost' ? 'decimal' : undefined}
+                    placeholder={l.key === 'qty' ? `1 to ${POP_QTY_MAX}` : undefined}
                     value={value}
                     onChange={(e) => setLine(l.key, typed(l.key, e.target.value))}
                     disabled={busy}

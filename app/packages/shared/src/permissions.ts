@@ -149,6 +149,7 @@ export const FIELD_SECTIONS: FieldSectionDef[] = [
       // 0063 · what the create form asks beside the trade.
       'fields.Sub Category',
       'fields.Problem Type',
+      'fields.Problem Type Other', // 0205
       'fields.Supplier Type',
       'fields.Work Permit Needed',
     ],
@@ -585,6 +586,10 @@ export function resolveDashboardScope(
 export function withDashboardScope(set: PermissionSet, ref: string): PermissionSet {
   const all = resolveDashboardScope(set, ref);
   if (all === undefined) return set;
+  // Elise, 2026-12-04 · a By-entity person stays inside their entities on
+  // every dashboard, whatever the dashboard's own choice says.
+  const scope = resolveWoScope(set);
+  if (!scope.all && !scope.own) return set;
   return {
     role: set.role,
     overrides: { ...set.overrides, [WO_SCOPE_PERM_KEY]: { ...set.overrides[WO_SCOPE_PERM_KEY], view: all } },
@@ -669,7 +674,7 @@ export function buildPermissionTree(
       // never widens what its cards count: they are scoped to the viewer like
       // every other query, so sharing spreads the QUESTION, not the rows.
       actions: ['view', 'create'],
-      note: 'Create = build a dashboard of your own and share it with other roles.',
+      note: 'View = open the section and build dashboards of their own. Create = share them with other roles and people.',
       children: [
         {
           key: DASH_BOARDS_PERM_ROOT,

@@ -20,7 +20,7 @@ describe('Due Date has no time', () => {
     expect(formatCell('2026-12-03T14:30', { type: 'date' } as never)).toBe('2026-12-03');
   });
   it('a bare day reads as that day in any time zone', () => {
-    expect(parseDay('2026-12-03').getDate()).toBe(3);
+    expect(parseDay('2026-12-03').toISOString()).toBe('2026-12-03T05:00:00.000Z');
     expect(shortDate('2026-12-03')).toBe('Dec 3');
     expect(numericDate('2026-12-03')).toBe('12-03');
   });

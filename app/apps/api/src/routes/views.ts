@@ -15,6 +15,7 @@ import { parse } from '../errors.js';
 import { actorIdFromRequest, actingPrincipalFromRequest } from '../services/activity.js';
 import { allowFor, visibleFields } from '../services/permissions.js';
 import { getFieldCatalogue, FILTER_OPS, OPS_BY_TYPE } from '../services/woFields.js';
+import { fieldsForActor } from '../services/woFieldScope.js';
 import { createView, deleteView, listViews, updateView } from '../services/views.js';
 
 const filterRuleSchema = z.object({
@@ -59,9 +60,10 @@ export default async function viewRoutes(app: FastifyInstance): Promise<void> {
   // is then absent from the column picker, the filter builder, the All-fields
   // tab and every card that reads the catalogue — one cut, everywhere.
   app.get('/wo-fields', async (req) => {
-    const allow = allowFor(actingPrincipalFromRequest(req));
+    const actor = actingPrincipalFromRequest(req);
     const cat = await getFieldCatalogue();
-    const fields = visibleFields(allow, cat.fields);
+    // A By-entity person is offered only their entities' clients, FMs and Comps.
+    const fields = await fieldsForActor(actor, visibleFields(allowFor(actor), cat.fields));
     const visible = new Set(fields.map((f) => f.key));
     return {
       ...cat,

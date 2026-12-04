@@ -11,6 +11,7 @@
  * (Drive) and in its SharePoint folder. A sheet takes one signature.
  */
 
+import { OBI_TIME_ZONE } from '@theone/shared';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -20,7 +21,7 @@ import { SignaturePad, type SignaturePadHandle } from '../components/SignaturePa
 import '../styles/signoff-form.css';
 
 const errText = (e: unknown, fallback: string) => (e instanceof ApiRequestError ? e.message : e instanceof Error ? e.message : fallback);
-const SIGNED_AT = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+const SIGNED_AT = new Intl.DateTimeFormat('en-US', { timeZone: OBI_TIME_ZONE, month: 'short', day: 'numeric', year: 'numeric' });
 
 type Brand = 'sfm' | 'bkr';
 const brandOf = (v: SignoffFormView | undefined): Brand => (v && v.layout !== 'sfm' ? 'bkr' : 'sfm');

@@ -35,7 +35,7 @@ describe('message watchers', () => {
 
   it('postMessage tells the watchers after the mention notice, skipping those mentioned', () => {
     const src = read('apps/api/src/services/woMessages.ts');
-    expect(src).toContain('await notifyWatchers(taskId, commentId, input.body, input.client_visible, mentioned, actor);');
+    expect(src).toContain('await notifyWatchers(taskId, commentId, said, input.client_visible, mentioned, actor);');
     expect(src).toContain("kind: 'wo_message'");
     expect(src).toContain('mentionCandidates(taskId, messageWatcherNames(row.fields), clientVisible)'); // 0142
   });

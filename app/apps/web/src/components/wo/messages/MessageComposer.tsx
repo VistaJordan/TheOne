@@ -1,15 +1,23 @@
-import { useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { WO_MESSAGE_MAX, mentionsInBody } from '@theone/shared';
+import { useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { MESSAGE_FILES_MAX, WO_MESSAGE_MAX, mentionsInBody } from '@theone/shared';
 import type { ClientSystem, MentionCandidate, WoMessagesResponse } from '../../../api/client';
-import { listAttachments, postWorkOrderMessage } from '../../../api/client';
+import { postWorkOrderMessage, type MessageFileRef } from '../../../api/client';
 import { useInvalidateObligations } from '../../../hooks/useObligations';
 import { useAuth } from '../../../auth/AuthProvider';
-import { UPLOAD_ACCEPT, uploadFile } from '../../../lib/upload';
+import { UPLOAD_ACCEPT, uploadFile, uploadMessageFile } from '../../../lib/upload';
 import { ConfirmDialog } from '../../ConfirmDialog';
 import { Icon } from '../../Icon';
 import { MentionTextarea, useMentionCandidates } from './MentionTextarea';
 import { ImproveButton, ImproveSuggestion, useImproveMessage } from './ImproveMessage';
+
+/** A photo, video or file waiting to go with an internal message. `sent` is
+    set once it is in the store, so a retry does not upload it again. */
+interface PendingFile {
+  file: File;
+  preview: string | null;
+  sent?: MessageFileRef;
+}
 
 interface MessageComposerProps {
   woId: string;
@@ -21,6 +29,7 @@ interface MessageComposerProps {
   /** 0114 · which tab of Messages the composer sits under: the Client
       visible tab posts client-visible, the Internal tab internal. */
   clientVisible: boolean;
+  storageReady: boolean;
 }
 
 /** 0052 · the Messages tab's composer (the Overview composer, moved). The
@@ -30,7 +39,7 @@ interface MessageComposerProps {
     Admin › Roles). 0114 · the segment became the Messages tabs: Internal
     (the default tab) or Client visible decides it, and the composer says
     which in its help line. */
-export function MessageComposer({ woId, woNumber, queryKey, clientSystem, clientVisible }: MessageComposerProps) {
+export function MessageComposer({ woId, woNumber, queryKey, clientSystem, clientVisible, storageReady }: MessageComposerProps) {
   const [body, setBody] = useState('');
   const qc = useQueryClient();
   const invalidateObligations = useInvalidateObligations();
@@ -45,17 +54,32 @@ export function MessageComposer({ woId, woNumber, queryKey, clientSystem, client
   // 0138 · Improve: an AI rewrite shown above the box, Replace to use it.
   const improve = useImproveMessage(woId, clientVisible);
 
+  // 0205 · on the Internal tab, files wait here and go out with the message.
+  const [pending, setPending] = useState<PendingFile[]>([]);
+  const pendingRef = useRef(pending);
+  pendingRef.current = pending;
+  useEffect(() => () => pendingRef.current.forEach((p) => p.preview && URL.revokeObjectURL(p.preview)), []);
+  const files = clientVisible ? [] : pending;
+  const dropPending = (gone: readonly PendingFile[]) => {
+    gone.forEach((p) => p.preview && URL.revokeObjectURL(p.preview));
+    setPending((curr) => curr.filter((p) => !gone.includes(p)));
+  };
+
   // 2026-11-10 (Elise) · a message to the client is confirmed first.
   const [confirmOpen, setConfirmOpen] = useState(false);
   const mutation = useMutation({
-    mutationFn: () =>
-      postWorkOrderMessage(woId, {
+    mutationFn: async () => {
+      for (const p of files) p.sent ??= await uploadMessageFile(woId, p.file);
+      return postWorkOrderMessage(woId, {
         body: body.trim(),
         client_visible: clientVisible,
         ...(mentioned.length > 0 ? { mentions: mentioned.map((m) => m.id) } : {}),
-      }),
+        ...(files.length > 0 ? { files: files.map((p) => p.sent!) } : {}),
+      });
+    },
     onSuccess: (res) => {
       setConfirmOpen(false);
+      dropPending(files);
       setBody('');
       setPicked([]);
       improve.dismiss();
@@ -74,7 +98,8 @@ export function MessageComposer({ woId, woNumber, queryKey, clientSystem, client
   });
 
   // 0043 · photos and files ride along with the same visibility flag.
-  const canAttach = can('work_orders/attachments', 'create');
+  // 0205 · on the Client visible tab only: an internal message carries its own.
+  const canAttach = !clientVisible || can('work_orders/attachments', 'create');
   const fileInput = useRef<HTMLInputElement>(null);
   const photoInput = useRef<HTMLInputElement>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
@@ -83,13 +108,6 @@ export function MessageComposer({ woId, woNumber, queryKey, clientSystem, client
   // pointer crosses, so only a counter back at zero means "left the composer".
   const [dragDepth, setDragDepth] = useState(0);
 
-  const attachments = useQuery({
-    queryKey: ['wo-attachments', woId],
-    queryFn: () => listAttachments(woId),
-    enabled: canAttach,
-    retry: 0,
-  });
-  const storageReady = attachments.data?.storage_ready ?? true;
   // Why paste and drop are refused, or null when they would work. The two
   // buttons keep their own titles; this is the sentence a paste or a drop
   // gets instead of silently doing nothing.
@@ -102,6 +120,18 @@ export function MessageComposer({ woId, woNumber, queryKey, clientSystem, client
   const sendFiles = async (files: FileList | File[] | null) => {
     if (!files || files.length === 0) return;
     setUploadError(null);
+    if (!clientVisible) {
+      const room = MESSAGE_FILES_MAX - pending.length;
+      const added = Array.from(files).slice(0, Math.max(0, room));
+      if (files.length > room) setUploadError(`A message takes up to ${MESSAGE_FILES_MAX} files`);
+      setPending((curr) => [
+        ...curr,
+        ...added.map((file) => ({ file, preview: file.type.startsWith('image/') ? URL.createObjectURL(file) : null })),
+      ]);
+      if (fileInput.current) fileInput.current.value = '';
+      if (photoInput.current) photoInput.current.value = '';
+      return;
+    }
     setUploading(files.length);
     try {
       for (const file of Array.from(files)) {
@@ -168,7 +198,7 @@ export function MessageComposer({ woId, woNumber, queryKey, clientSystem, client
 
   const trimmed = body.trim();
   const tooLong = trimmed.length > WO_MESSAGE_MAX;
-  const canSend = trimmed.length > 0 && !tooLong && !mutation.isPending;
+  const canSend = (trimmed.length > 0 || files.length > 0) && !tooLong && !mutation.isPending;
   const send = () => {
     if (!canSend) return;
     if (clientVisible) setConfirmOpen(true);
@@ -238,13 +268,34 @@ export function MessageComposer({ woId, woNumber, queryKey, clientSystem, client
         </div>
       )}
 
+      {files.length > 0 && (
+        <ul className="composer-files" aria-label="Files to send">
+          {files.map((p, i) => (
+            <li key={i} className="composer-file">
+              {p.preview ? <img src={p.preview} alt="" /> : <Icon name="clip" size={14} />}
+              <span className="composer-file-name">{p.file.name}</span>
+              <button
+                type="button"
+                className="tool-btn"
+                aria-label={`Remove ${p.file.name}`}
+                disabled={mutation.isPending}
+                onClick={() => dropPending([p])}
+              >
+                <Icon name="x" size={12} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+
       <div className="composer-foot">
         <div className="composer-tools">
           <input
             ref={photoInput}
             type="file"
-            accept="image/*"
-            capture="environment"
+            accept={clientVisible ? 'image/*' : 'image/*,video/*'}
+            capture={clientVisible ? 'environment' : undefined}
+            multiple={!clientVisible}
             hidden
             onChange={(e) => void sendFiles(e.target.files)}
           />
@@ -266,7 +317,7 @@ export function MessageComposer({ woId, woNumber, queryKey, clientSystem, client
                 ? 'Your role cannot add photos'
                 : !storageReady
                   ? 'File storage is not configured on this server'
-                  : 'Add a photo'
+                  : clientVisible ? 'Add a photo' : 'Add photos or videos'
             }
             onClick={() => photoInput.current?.click()}
           >
@@ -312,7 +363,7 @@ export function MessageComposer({ woId, woNumber, queryKey, clientSystem, client
 
         <button type="button" className="btn btn-primary" disabled={!canSend} onClick={send}>
           <Icon name="send" size={14} />
-          {mutation.isPending ? 'Posting…' : clientVisible ? 'Send to client' : 'Post internally'}
+          {mutation.isPending ? (files.length > 0 ? 'Sending…' : 'Posting…') : clientVisible ? 'Send to client' : 'Post internally'}
         </button>
       </div>
 

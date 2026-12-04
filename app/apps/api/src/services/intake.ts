@@ -19,6 +19,7 @@
 // a `name` — the shape the admin entities use, so Admin › Audit prints them.
 // The task's own 'created' row says `source: 'intake'` and names the draft.
 
+import { easternDay } from '@theone/shared';
 import { query, withTransaction } from '../db.js';
 import { ApiError, badRequest, conflict, notFound } from '../errors.js';
 import {
@@ -43,7 +44,7 @@ import { logAdminEvent, snapshotsDiffer, type Snapshot } from './adminAudit.js';
 import { applyProfitFormula } from './money.js';
 import { stampDateCreated } from './dateCreated.js';
 import { requirePerm } from './permissions.js';
-import { assertEntityAllowed } from './woScope.js';
+import { assertEntityAllowed, entityVisible } from './woScope.js';
 import { dispatchAutomations } from './automations.js';
 
 const ISO = (col: string) => `to_char((${col} AT TIME ZONE 'UTC'), 'YYYY-MM-DD"T"HH24:MI:SS"Z"')`;
@@ -150,19 +151,26 @@ function snapshot(d: IntakeDraft): Snapshot {
 // ── Reads ────────────────────────────────────────────────────────────────────
 
 /** The staging list (14.3.1): open drafts, most recently touched first. */
-export async function listIntakeDrafts(): Promise<IntakeDraftsResponse> {
+/** 2026-12-04 · a By-entity person sees the drafts of their entity, and their
+    own while the Comp is still blank. */
+function draftVisible(d: IntakeDraft, viewer: ActingPrincipal): boolean {
+  const comp = String(d.fields['21. Comp'] ?? '').trim();
+  return entityVisible(viewer, comp) || (comp === '' && d.created_by?.id === viewer.id);
+}
+
+export async function listIntakeDrafts(viewer: ActingPrincipal): Promise<IntakeDraftsResponse> {
   const res = await query<Row>(
     `${SELECT_SQL}
       WHERE d.submitted_at IS NULL AND d.discarded_at IS NULL
       ORDER BY d.updated_at DESC, d.created_at DESC`,
   );
-  const items = res.rows.map(mapRow);
+  const items = res.rows.map(mapRow).filter((d) => draftVisible(d, viewer));
   return { items, total: items.length };
 }
 
-export async function getIntakeDraft(id: string): Promise<IntakeDraft> {
+export async function getIntakeDraft(id: string, viewer: ActingPrincipal): Promise<IntakeDraft> {
   const d = await rowById({ query }, id);
-  if (!d) throw notFound('Draft not found');
+  if (!d || !draftVisible(d, viewer)) throw notFound('Draft not found');
   return d;
 }
 
@@ -237,7 +245,7 @@ export async function updateIntakeDraft(
   actor: ActingPrincipal,
 ): Promise<IntakeDraft> {
   requireIntakeEdit(actor);
-  const cur = await getIntakeDraft(id);
+  const cur = await getIntakeDraft(id, actor);
   if (cur.submitted_at) throw conflict('This draft was already submitted; open the work order instead');
   if (cur.discarded_at) throw conflict('This draft was discarded');
 
@@ -280,7 +288,7 @@ export async function updateIntakeDraft(
     leaves the staging list; the row and its trail stay. */
 export async function discardIntakeDraft(id: string, actor: ActingPrincipal): Promise<IntakeDraft> {
   requireIntakeEdit(actor);
-  const cur = await getIntakeDraft(id);
+  const cur = await getIntakeDraft(id, actor);
   if (cur.submitted_at) throw conflict('This draft was already submitted; open the work order instead');
   if (cur.discarded_at) return cur;
   await query(
@@ -355,15 +363,13 @@ function num(v: unknown): number | null {
 function day(v: unknown): string | null {
   const s = str(v);
   if (!s) return null;
-  const m = /^(\d{4}-\d{2}-\d{2})/.exec(s);
-  if (m) return m[1];
-  const d = new Date(s);
-  return Number.isNaN(d.getTime()) ? null : d.toISOString().slice(0, 10);
+  // The Eastern day: 01:00Z is still the evening before.
+  return easternDay(s) || null;
 }
 
 export async function submitIntakeDraft(id: string, actor: ActingPrincipal): Promise<IntakeSubmitResponse> {
   requireIntakeEdit(actor);
-  const cur = await getIntakeDraft(id);
+  const cur = await getIntakeDraft(id, actor);
   if (cur.submitted_at) throw conflict('This draft was already submitted; open the work order instead');
   if (cur.discarded_at) throw conflict('This draft was discarded');
 

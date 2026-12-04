@@ -1,8 +1,9 @@
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import type { WoMessage } from '@theone/shared';
+import { messageSummary, type WoMessage } from '@theone/shared';
 import { getWorkOrderNotifications } from '../../api/client';
 import { feedTime, initials } from '../../lib/fields';
+import { useReadNotice } from '../../hooks/useReadNotice';
 import { Icon } from '../Icon';
 
 /** How many messages the Overview shows (Elise, 2026-11-16, #43). */
@@ -46,6 +47,7 @@ export function OverviewLatestCards({
     queryFn: () => getWorkOrderNotifications(woId),
     enabled: showNotifications,
   });
+  const readNotice = useReadNotice(woId);
   if (!showMessages && !showNotifications) return null;
 
   const base = `/work-orders/${encodeURIComponent(woNumber)}`;
@@ -78,7 +80,7 @@ export function OverviewLatestCards({
                       <time className="ov-latest-time" dateTime={m.created_at}>{feedTime(m.created_at)}</time>
                     </div>
                     <Link className="ov-latest-body" to={`${base}?tab=messages&msg=${encodeURIComponent(m.id)}`}>
-                      {preview(m.body)}
+                      {preview(messageSummary(m))}
                     </Link>
                   </div>
                 </li>
@@ -112,7 +114,7 @@ export function OverviewLatestCards({
                   <time className="ov-latest-time" dateTime={notice.created_at}>{feedTime(notice.created_at)}</time>
                 </div>
                 <div className="ov-latest-title">
-                  {notice.link && notice.link.includes('?') ? <Link to={notice.link}>{notice.title}</Link> : notice.title}
+                  {notice.link && notice.link.includes('?') ? <Link to={notice.link} onClick={() => readNotice(notice)}>{notice.title}</Link> : notice.title}
                 </div>
                 {notice.body && <div className="ov-latest-body is-plain">{preview(notice.body)}</div>}
               </div>

@@ -93,10 +93,10 @@ describe('statuses', () => {
 });
 
 describe('dates', () => {
-  it('reads ClickUp long dates into Chicago wall time', () => {
-    // 3:56 am Pacific = 5:56 am Chicago.
-    expect(parseImportDate('Monday, November 30th 2026, 3:56:58 am -08:00')).toEqual({ date: '2026-11-30', time: '05:56' });
-    expect(parseImportDate('Sunday, November 29th 2026, 3:30:00 pm -08:00')).toEqual({ date: '2026-11-29', time: '17:30' });
+  it('reads ClickUp long dates into Eastern wall time', () => {
+    // 3:56 am Pacific = 6:56 am Eastern.
+    expect(parseImportDate('Monday, November 30th 2026, 3:56:58 am -08:00')).toEqual({ date: '2026-11-30', time: '06:56' });
+    expect(parseImportDate('Sunday, November 29th 2026, 3:30:00 pm -08:00')).toEqual({ date: '2026-11-29', time: '18:30' });
     expect(parseImportDate('Monday, November 30th 2026')).toEqual({ date: '2026-11-30', time: null });
   });
   it('reads ISO and M/D/YYYY', () => {

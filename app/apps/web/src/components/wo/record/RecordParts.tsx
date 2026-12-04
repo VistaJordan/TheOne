@@ -17,6 +17,8 @@
  *
  * A pause stops no clock — it is a marker (rule 2.4.4). The bar says so. */
 
+import { fromEasternInput } from '@theone/shared';
+import { OBI_TIME_ZONE, easternDate, easternInput } from '@theone/shared';
 import { MessageLines } from '../../MessageLines';
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
@@ -28,6 +30,7 @@ import {
   formatFeet,
   formatMinutes,
   minutesBetween,
+  nearDayWord,
   ETA_IN_PAST_MESSAGE,
   etaInPast,
 } from '@theone/shared';
@@ -55,11 +58,11 @@ import { Icon } from '../../Icon';
 
 export const errText = (e: unknown, fallback: string) => (e instanceof ApiRequestError ? e.message : e instanceof Error ? e.message : fallback);
 export const usd = (n: number | null | undefined) => (n === null || n === undefined ? '—' : n.toLocaleString('en-US', { style: 'currency', currency: 'USD' }));
-const dayTime = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '—');
+const dayTime = (iso: string | null | undefined) => (iso ? easternDate(iso).toLocaleString('en-US', { timeZone: OBI_TIME_ZONE, month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '—');
 const dayOnly = (v: string | null | undefined) => {
   if (!v) return '—';
   const d = new Date(v.length === 10 ? `${v}T12:00:00` : v);
-  return Number.isNaN(d.getTime()) ? v : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  return Number.isNaN(d.getTime()) ? v : d.toLocaleDateString('en-US', { timeZone: OBI_TIME_ZONE, month: 'short', day: 'numeric', year: 'numeric' });
 };
 
 export const recordKey = (woId: string) => ['wo-record', woId];
@@ -403,20 +406,15 @@ function ReasonDialog({ title, icon, label, confirm, hint, danger, woId, woNumbe
   );
 }
 
-/** A datetime-local value for an ISO stamp, in the browser's own zone. */
-const toLocalInput = (iso: string | null) => {
-  if (!iso) return '';
-  const d = new Date(iso);
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-};
+/** A datetime-local value for an ISO stamp, on an Eastern clock. */
+const toLocalInput = (iso: string | null) => easternInput(iso);
 
 function EtaDialog({ woId, woNumber, record, onClose }: DialogProps) {
   const [at, setAt] = useState(toLocalInput(record.state.eta?.eta_at ?? null));
   const [note, setNote] = useState(record.state.eta?.note ?? '');
-  const save = useRecordWrite(woId, woNumber, (clear: boolean) => setWoEta(woId, clear || !at ? null : new Date(at).toISOString(), note.trim() || null), onClose);
+  const save = useRecordWrite(woId, woNumber, (clear: boolean) => setWoEta(woId, clear || !at ? null : fromEasternInput(at), note.trim() || null), onClose);
   // 2026-11-09: the current minute or later. An ETA already on file may stay.
-  const past = Boolean(at) && at !== toLocalInput(record.state.eta?.eta_at ?? null) && etaInPast(new Date(at));
+  const past = Boolean(at) && at !== toLocalInput(record.state.eta?.eta_at ?? null) && etaInPast(easternDate(at));
   return (
     <Sheet title="Estimated time of arrival" icon="truck" onClose={onClose}>
       <p className="sheet-b">When the technician is expected on site. Shown on the work order until it is changed or cleared.</p>
@@ -617,7 +615,7 @@ export function RecordRail({
           <Row label="In this status">{live(t.status_since)}</Row>
           <Row label="Received">{dayOnly(t.date_received ?? t.created_at)}</Row>
           <Row label="Scheduled">{t.scheduled ? dayTime(t.scheduled) : '—'}</Row>
-          <Row label="Due">{dayOnly(t.due_date)}</Row>
+          <Row label="Due">{nearDayWord(t.due_date) ?? dayOnly(t.due_date)}</Row>
           <Row label="SLA due">{t.sla_due ? dayTime(t.sla_due) : '—'}</Row>
           <Row label="First check-in">{dayTime(t.first_check_in)}</Row>
           <Row label="Last check-out">{dayTime(t.last_check_out)}</Row>

@@ -17,6 +17,7 @@
 // The old status / stamp / method fields mirror the latest visit and are not
 // edited here or anywhere else by hand.
 
+import { easternDate, easternInput } from '@theone/shared';
 import { MessageLines } from '../MessageLines';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -130,14 +131,15 @@ const two = (n: number) => String(n).padStart(2, '0');
 
 interface StampParts { day: string; hm: string; sec: string }
 
-/** '15 Jul' · '07:04' · ':12' in the viewer's local time. */
+/** '15 Jul' · '07:04' · ':12' on an Eastern clock. */
 function stampParts(iso: string | null): StampParts | null {
   if (!iso) return null;
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return null;
+  const et = easternInput(d);
   return {
-    day: `${two(d.getDate())} ${MONTHS[d.getMonth()]}`,
-    hm: `${two(d.getHours())}:${two(d.getMinutes())}`,
+    day: `${et.slice(8, 10)} ${MONTHS[Number(et.slice(5, 7)) - 1]}`,
+    hm: et.slice(11, 16),
     sec: `:${two(d.getSeconds())}`,
   };
 }
@@ -157,18 +159,15 @@ function onSiteMs(v: WoVisit, now: number): number {
   return Math.max(0, b - a);
 }
 
-/** ISO (UTC) → the value a datetime-local input holds, in local time. */
+/** ISO (UTC) → the value a datetime-local input holds, Eastern. */
 function toLocalInput(iso: string | null): string {
-  if (!iso) return '';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '';
-  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}T${two(d.getHours())}:${two(d.getMinutes())}`;
+  return easternInput(iso);
 }
 
-/** datetime-local (local time, no zone) → ISO the API stores. */
+/** datetime-local (Eastern, no zone) → ISO the API stores. */
 function fromLocalInput(s: string): string | null {
   if (!s.trim()) return null;
-  const d = new Date(s);
+  const d = easternDate(s);
   return Number.isNaN(d.getTime()) ? null : d.toISOString();
 }
 
