@@ -55,6 +55,8 @@ import {
   verifyGoogleIdToken,
 } from '../auth/google.js';
 import { resolvePrincipalForGoogle } from '../services/googleSignIn.js';
+import { TEAMS_STATE_PREFIX, finishTeamsConnect } from '../services/teams.js';
+import { TeamsError } from '../lib/teamsApi.js';
 import { changeOwnPassword, hasPassword, passwordSignIn, passwordSignInAvailable } from '../services/passwordAccounts.js';
 import { testAccountRoleAllowed } from '@theone/shared';
 
@@ -206,6 +208,24 @@ export default async function authRoutes(app: FastifyInstance): Promise<void> {
       if (detail) url.searchParams.set('detail', detail);
       return reply.redirect(url.toString());
     };
+
+    // 0210 · back from Connect Teams, not from signing in: the person returns
+    // to the page they were on, which says how it went.
+    if (q.state?.startsWith(TEAMS_STATE_PREFIX)) {
+      const tx = await consumeAuthTransaction(q.state);
+      const back = new URL(`${config.webOrigin}${safeRedirect(tx?.redirectTo ?? undefined)}`);
+      try {
+        if (!tx) throw new TeamsError('That link has expired. Try again');
+        if (!q.code) throw new TeamsError('Microsoft did not allow it, or it was cancelled');
+        await finishTeamsConnect(q.state, q.code, tx);
+        back.searchParams.set('teams', 'connected');
+      } catch (err) {
+        req.log.warn({ err, detail: q.error_description }, 'teams connect failed');
+        const known = err instanceof TeamsError || err instanceof EntraError;
+        back.searchParams.set('teams', known ? err.message : 'Something went wrong. Try again');
+      }
+      return reply.redirect(back.toString());
+    }
 
     if (q.error_description) return fail('Microsoft rejected the sign-in', q.error_description);
     if (!q.code || !q.state) return fail('That sign-in link was incomplete');

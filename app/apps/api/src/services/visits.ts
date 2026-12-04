@@ -67,6 +67,7 @@ import {
   VISIT_NOTE_MAX,
   VISIT_NOTE_REQUIRED_CODE,
   VISIT_NOTE_REQUIRED_TEXT,
+  VISIT_CHECKIN_NOTE_REQUIRED_TEXT,
   VISIT_TECH_REQUIRED_CODE,
   visitTechMissingText,
   VISIT_OUTCOME_REQUIRED_CODE,
@@ -100,6 +101,7 @@ import { CREATED_AT_SQL } from './activity.js';
 import { ACTOR_NAME_SQL } from '../lib/actorName.js';
 import { requirePerm } from './permissions.js';
 import { cicoForClient } from './clientCico.js';
+import { postVisitToTeams } from './teams.js';
 import { changed, logTaskChanges, type TaskChange } from './woAudit.js';
 import { dispatchAutomations } from './automations.js';
 import { addWorkingHours } from '../lib/businessDays.js';
@@ -170,6 +172,7 @@ interface Row {
   method_detail: string | null;
   method_portal: string | null;
   checkout_outcome: CheckOutOutcome | null;
+  checkin_note: string | null;
   checkout_note: string | null;
   checked_in_at: string | null;
   checked_out_at: string | null;
@@ -183,7 +186,7 @@ interface Row {
 const SELECT_SQL = `
   SELECT v.id::text AS id, v.task_id::text AS task_id, v.seq, v.visit_type, v.status,
          v.return_trip_needed, v.tech_name, v.tech_phone, v.extra_techs, v.method, v.method_detail, v.method_portal,
-         v.checkout_outcome, v.checkout_note,
+         v.checkout_outcome, v.checkin_note, v.checkout_note,
          ${ISO('v.checked_in_at')}  AS checked_in_at,
          ${ISO('v.checked_out_at')} AS checked_out_at,
          ci.id::text AS ci_id, ci.display_name AS ci_name, ci.kind::text AS ci_kind,
@@ -215,6 +218,7 @@ function mapRow(r: Row): WoVisit {
     method_detail: r.method_detail,
     method_portal: r.method_portal,
     checkout_outcome: r.checkout_outcome ?? null,
+    checkin_note: r.checkin_note ?? null,
     checkout_note: r.checkout_note ?? null,
     checked_in_at: r.checked_in_at,
     checked_out_at: r.checked_out_at,
@@ -459,6 +463,7 @@ interface Clean {
   checked_in_at?: string | null;
   checked_out_at?: string | null;
   checkout_outcome?: CheckOutOutcome | null;
+  checkin_note?: string | null;
   checkout_note?: string | null;
 }
 
@@ -491,6 +496,9 @@ function clean(input: VisitInput, forCreate: boolean): Clean {
       throw new ApiError('BAD_REQUEST', VISIT_OUTCOME_REQUIRED_TEXT, { code: VISIT_OUTCOME_REQUIRED_CODE });
     }
     out.checkout_outcome = input.checkout_outcome;
+  }
+  if ('checkin_note' in input && input.checkin_note !== undefined) {
+    out.checkin_note = text(input.checkin_note, 'Check-in note', VISIT_NOTE_MAX);
   }
   if ('checkout_note' in input && input.checkout_note !== undefined) {
     out.checkout_note = text(input.checkout_note, 'Check-out note', VISIT_NOTE_MAX);
@@ -602,6 +610,7 @@ function snapshot(v: WoVisit): Record<string, unknown> & { name: string } {
     method_detail: v.method_detail,
     method_portal: v.method_portal,
     checkout_outcome: v.checkout_outcome,
+    checkin_note: v.checkin_note,
     checkout_note: v.checkout_note,
     checked_in_at: v.checked_in_at,
     checked_out_at: v.checked_out_at,
@@ -725,10 +734,10 @@ function requireOutcome(outcome: CheckOutOutcome | null | undefined): CheckOutOu
   return outcome;
 }
 
-/** 400 unless a new check-out says what was done (Elise, 2026-12-02). */
-function requireNote(note: string | null | undefined): string {
+/** 400 unless a new check-out (Elise, 2026-12-02) or check-in (2026-12-04) has its note. */
+function requireNote(note: string | null | undefined, missing: string = VISIT_NOTE_REQUIRED_TEXT): string {
   const t = typeof note === 'string' ? note.trim() : '';
-  if (!t) throw new ApiError('BAD_REQUEST', VISIT_NOTE_REQUIRED_TEXT, { code: VISIT_NOTE_REQUIRED_CODE });
+  if (!t) throw new ApiError('BAD_REQUEST', missing, { code: VISIT_NOTE_REQUIRED_CODE });
   return t;
 }
 
@@ -805,6 +814,8 @@ export async function createVisit(
   if (stamps.status !== 'planned') requireTech(c.tech_name, c.tech_phone);
   const outcome = stamps.status === 'checked_out' ? requireOutcome(c.checkout_outcome) : null;
   const note = stamps.status === 'checked_out' ? requireNote(c.checkout_note) : null;
+  const inNote = stamps.status === 'checked_in' ? requireNote(c.checkin_note, VISIT_CHECKIN_NOTE_REQUIRED_TEXT) : null;
+  const said = inNote ?? note;
 
   // 2026-11-18 (Elise) · someone who requests status changes requests the
   // check-in / check-out too: the visit is logged planned, the request is
@@ -826,6 +837,7 @@ export async function createVisit(
   const checkedOut = request ? null : stamps.checked_out_at;
   const storedOutcome = request ? null : outcome;
   const storedNote = request ? null : note;
+  const storedInNote = request ? null : inNote;
   const rtn = status === 'checked_out' ? (outcome ? outcome === 'return' : Boolean(c.return_trip_needed)) : false;
 
   let created: WoVisit | null = null;
@@ -848,9 +860,9 @@ export async function createVisit(
       `INSERT INTO wo_visit
          (task_id, seq, visit_type, status, return_trip_needed, tech_name, tech_phone, method,
           method_detail, checked_in_at, checked_out_at, checked_in_by, checked_out_by, created_by,
-          method_portal, checkout_outcome, checkout_note, extra_techs)
+          method_portal, checkout_outcome, checkout_note, extra_techs, checkin_note)
        VALUES ($1, (SELECT COALESCE(MAX(seq), 0) + 1 FROM wo_visit WHERE task_id = $1),
-               $2, $3, $4, $5, $6, $7, $8, $9::timestamptz, $10::timestamptz, $11, $12, $13, $14, $15, $16, $17::jsonb)
+               $2, $3, $4, $5, $6, $7, $8, $9::timestamptz, $10::timestamptz, $11, $12, $13, $14, $15, $16, $17::jsonb, $18)
        RETURNING id::text AS id`,
       [
         taskId,
@@ -870,6 +882,7 @@ export async function createVisit(
         storedOutcome,
         storedNote,
         JSON.stringify(c.extra_techs ?? []),
+        storedInNote,
       ],
     );
     created = await rowById(tx, ins.rows[0].id);
@@ -883,6 +896,8 @@ export async function createVisit(
   await dispatchAutomations({ taskId, kind: 'changed', changes: mirror });
   const made = created as WoVisit | null;
   if (!made) throw new ApiError('INTERNAL', 'Visit insert produced no row');
+  // 0210 · last of all: the note goes to Teams from this person's account.
+  const tellTeams = async () => (said ? postVisitToTeams(taskId, { action, outcome, note: said }, actor.id) : null);
 
   if (plan) {
     const { raiseVisitRequest } = await import('./approvals.js');
@@ -894,10 +909,10 @@ export async function createVisit(
       checked_in_at: stamps.checked_in_at,
       checked_out_at: action === 'check_out' ? stamps.checked_out_at : null,
       outcome,
-      note,
+      note: said,
     }, actor);
     const fresh = await rowsForTask({ query }, taskId);
-    return { item: fresh.find((x) => x.id === made.id) ?? made, items: fresh, status_move: requestedMove(plan, item) };
+    return { item: fresh.find((x) => x.id === made.id) ?? made, items: fresh, status_move: requestedMove(plan, item), teams_note: await tellTeams() };
   }
   // Rule 2.2.2: a visit logged straight as checked in is a check-in; one
   // logged straight as checked out moves by how it ended (2026-11-18).
@@ -907,7 +922,7 @@ export async function createVisit(
       : status === 'checked_out'
         ? await moveAfterCheckOut(taskId, outcome, actor)
         : null;
-  return { item: made, items, status_move };
+  return { item: made, items, status_move, teams_note: await tellTeams() };
 }
 
 export async function updateVisit(
@@ -985,6 +1000,18 @@ export async function updateVisit(
         : c.checkout_note !== undefined
           ? (cur.checkout_note ? requireNote(c.checkout_note) : c.checkout_note)
           : cur.checkout_note;
+  // 2026-12-04 · the same for the arrival (planned → checked in). Putting a
+  // checked-out visit back to checked in is a correction: nothing to say again.
+  const arriving = checkInNow && cur.status === 'planned';
+  const inNote: string | null =
+    stamps.status === 'planned'
+      ? null
+      : arriving
+        ? requireNote(c.checkin_note, VISIT_CHECKIN_NOTE_REQUIRED_TEXT)
+        : c.checkin_note !== undefined
+          ? (cur.checkin_note ? requireNote(c.checkin_note, VISIT_CHECKIN_NOTE_REQUIRED_TEXT) : c.checkin_note)
+          : cur.checkin_note;
+  const said = arriving ? inNote : checkOutNow ? note : null;
 
   // 2026-11-18 (Elise) · a status-request person's check-in / check-out is a
   // request: the visit keeps its status and stamps until a manager approves.
@@ -1004,6 +1031,7 @@ export async function updateVisit(
     next.checked_out_at = stamps.checked_out_at;
     next.checkout_outcome = outcome;
     next.checkout_note = note;
+    next.checkin_note = inNote;
   }
   // Who stamped: kept while the stamp is the one already there, the actor
   // when the stamp is new or changed, nobody once it is cleared.
@@ -1040,6 +1068,8 @@ export async function updateVisit(
     await dispatchAutomations({ taskId: cur.task_id, kind: 'changed', changes: mirror });
   }
 
+  const tellTeams = async () =>
+    said ? postVisitToTeams(cur.task_id, { action: arriving ? 'check_in' : 'check_out', outcome, note: said }, actor.id) : null;
   if (plan) {
     const { raiseVisitRequest } = await import('./approvals.js');
     const { item } = await raiseVisitRequest(cur.task_id, plan, {
@@ -1052,10 +1082,10 @@ export async function updateVisit(
       checked_in_at: checkInNow || !cur.checked_in_at ? stamps.checked_in_at : null,
       checked_out_at: checkOutNow ? stamps.checked_out_at : null,
       outcome,
-      note,
+      note: said,
     }, actor);
     const fresh = await rowsForTask({ query }, cur.task_id);
-    return { item: fresh.find((x) => x.id === visitId) ?? cur, items: fresh, status_move: requestedMove(plan, item) };
+    return { item: fresh.find((x) => x.id === visitId) ?? cur, items: fresh, status_move: requestedMove(plan, item), teams_note: await tellTeams() };
   }
 
   const status_move = checkInNow
@@ -1063,7 +1093,7 @@ export async function updateVisit(
     : checkOutNow
       ? await moveAfterCheckOut(cur.task_id, outcome, actor)
       : null;
-  return { item: updated ?? cur, items, status_move };
+  return { item: updated ?? cur, items, status_move, teams_note: await tellTeams() };
 }
 
 async function writeVisitRow(tx: Q, visitId: string, next: WoVisit, inBy: string | null, outBy: string | null): Promise<void> {
@@ -1073,7 +1103,7 @@ async function writeVisitRow(tx: Q, visitId: string, next: WoVisit, inBy: string
             tech_name = $5, tech_phone = $6, method = $7, method_detail = $12, method_portal = $13,
             checked_in_at = $8::timestamptz, checked_out_at = $9::timestamptz,
             checked_in_by = $10, checked_out_by = $11, checkout_outcome = $14, checkout_note = $15,
-            extra_techs = $16::jsonb
+            extra_techs = $16::jsonb, checkin_note = $17
       WHERE id = $1`,
     [
       visitId,
@@ -1092,6 +1122,7 @@ async function writeVisitRow(tx: Q, visitId: string, next: WoVisit, inBy: string
       next.checkout_outcome,
       next.checkout_note,
       JSON.stringify(next.extra_techs),
+      next.checkin_note,
     ],
   );
 }
@@ -1137,6 +1168,7 @@ export async function applyVisitRequest(d: VisitRequestDetail, requesterId: stri
     next.checked_out_at = null;
     next.status = 'checked_in';
     next.checkout_outcome = null;
+    next.checkin_note = d.note?.trim() || cur.checkin_note;
     next.checkout_note = null;
     next.return_trip_needed = false;
     inBy = requesterId;

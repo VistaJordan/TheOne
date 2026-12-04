@@ -2281,6 +2281,8 @@ export interface WoVisit {
       Parts); null before it checks out, and on visits checked out before 0157
       that needed no return trip. */
   checkout_outcome: import('./visitStatus').CheckOutOutcome | null;
+  /** 0210 · typed at check-in (required since 2026-12-04; null before). */
+  checkin_note: string | null;
   /** 0191 · what was done on the visit, typed at check-out (required since
       2026-12-02; null on visits checked out before). */
   checkout_note: string | null;
@@ -2308,6 +2310,8 @@ export interface VisitInput {
   checked_out_at?: string | null;
   /** 0157 · required with a new check-out: decides where the status goes. */
   checkout_outcome?: import('./visitStatus').CheckOutOutcome | null;
+  /** 0210 · required with a new check-in. */
+  checkin_note?: string | null;
   /** 0191 · required with a new check-out: what was done on the visit. */
   checkout_note?: string | null;
   /** 0057 · the vendor record the technician was picked from (null = typed by
@@ -2353,6 +2357,8 @@ export interface WoVisitResponse {
   item: WoVisit;
   items: WoVisit[];
   status_move?: VisitStatusMove | null;
+  /** 0210 · why Teams did not take this person's message, or null. */
+  teams_note?: string | null;
 }
 
 /** One row of the FM → check-in method table (Admin › Custom fields). */
@@ -2483,3 +2489,4 @@ export * from './appUpdates';
 export * from './woImport';
 export * from './clickupInbound';
 export * from './clickupImport';
+export * from './teams';

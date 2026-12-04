@@ -27,6 +27,7 @@ export const INTEGRATION_KEYS = [
   'clickup',
   'clickup_inbound',
   'google_maps',
+  'teams',
   'email_intake_7eleven',
   'email_intake_servicechannel',
   'email_intake_openwrench',
@@ -186,6 +187,17 @@ export const INTEGRATIONS: IntegrationDef[] = [
     summary: 'Calls and texts from a work order, the sign-off sheet texted to the technician, and the call transcripts the AI quote draft reads — pushed by Quo for calls placed here, or fetched from Quo for a call picked under Import transcript.',
     off_means: 'Send to tech and texting stop, Import transcript › From a Quo call cannot look calls up, and every event Quo sends (calls, transcripts, signed sheets coming back) is refused until it is back on.',
     logo: 'quo.png',
+    built: true,
+  },
+  {
+    key: 'teams',
+    name: 'Microsoft Teams',
+    vendor: 'Microsoft 365',
+    group: 'communications',
+    summary:
+      'Check-ins and check-outs posted to Teams group chats with their notes, each from the account of the person who did it. Every group has its own switch.',
+    off_means: "Nothing is posted to any group, whatever the groups' own switches say. Check-ins and check-outs work as usual.",
+    logo: 'microsoft.png',
     built: true,
   },
   {

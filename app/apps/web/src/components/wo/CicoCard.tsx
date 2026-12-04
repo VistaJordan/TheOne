@@ -401,8 +401,10 @@ function VisitLog({
   // Rule 2.2.2: the check-in stood but the On Site move was refused (a gate,
   // Ecotrak in block mode) — the reply says why; shown until the next write.
   const [moveNote, setMoveNote] = useState<string | null>(null);
+  const [teamsNote, setTeamsNote] = useState<string | null>(null);
   const noteMove = (res: WoVisitResponse) => {
     const m = res.status_move;
+    setTeamsNote(res.teams_note ?? null);
     // 2026-11-18: a check-in / check-out request was sent; the visit changes
     // once a manager approves it.
     if (m?.requested) {
@@ -529,6 +531,7 @@ function VisitLog({
 
       {error && <p className="afp-error cv-error" role="alert"><MessageLines text={error} /></p>}
       {moveNote && <p className="afp-error cv-error" role="status"><MessageLines text={moveNote} /></p>}
+      {teamsNote && <p className="afp-error cv-error" role="status"><MessageLines text={teamsNote} /></p>}
 
       {canEdit && (
         composing ? (
@@ -613,7 +616,8 @@ function VisitRow({
   const [editing, setEditing] = useState(false);
   const [history, setHistory] = useState(false);
   const [confirming, setConfirming] = useState(false);
-  // 2026-12-02 · a check-out picked in the select waits here for its note.
+  // 2026-12-02 · a check-out picked in the select waits here for its note
+  // (2026-12-04: a check-in too).
   const [checkingOut, setCheckingOut] = useState<VisitInput | null>(null);
   const [outNote, setOutNote] = useState('');
   const canHistory = useCanViewHistory();
@@ -681,8 +685,13 @@ function VisitRow({
                 ? <span className="chip chip-danger">Return trip needed</span>
                 : <span className="chip chip-ok">{v.checkout_outcome ? CHECK_OUT_OUTCOME_SHORT[v.checkout_outcome] : 'Completed'}</span>)}
               {v.status === 'planned' && !pending && <span className="chip chip-outline">Not checked in</span>}
-              {done && v.checkout_note && <span className="cv-note" title="Check-out note">{v.checkout_note}</span>}
-              {pending?.note && <span className="cv-note" title="Check-out note">{pending.note}</span>}
+              {v.checkin_note && <span className="cv-note" title="Check-in note"><b>In:</b> {v.checkin_note}</span>}
+              {done && v.checkout_note && <span className="cv-note" title="Check-out note"><b>Out:</b> {v.checkout_note}</span>}
+              {pending?.note && (
+                <span className="cv-note" title={pending.action === 'check_in' ? 'Check-in note' : 'Check-out note'}>
+                  <b>{pending.action === 'check_in' ? 'In:' : 'Out:'}</b> {pending.note}
+                </span>
+              )}
               {pending && (
                 <span className="chip chip-warn" title={pending.requested_by ? `Asked by ${pending.requested_by}` : undefined}>
                   <Icon name="clock" size={12} />
@@ -727,6 +736,9 @@ function VisitRow({
               const patch = patchForStatus(e.target.value);
               // A new check-out asks what was done first (required note).
               if (patch.status === 'checked_out' && v.status !== 'checked_out') {
+                setOutNote('');
+                setCheckingOut(patch);
+              } else if (patch.status === 'checked_in' && v.status === 'planned') {
                 setOutNote('');
                 setCheckingOut(patch);
               } else onPatch(patch);
@@ -794,14 +806,17 @@ function VisitRow({
           onSubmit={(e) => {
             e.preventDefault();
             if (!outNote.trim()) return;
-            onPatch({ ...checkingOut, checkout_note: outNote.trim() });
+            if (checkingOut.status === 'checked_in') onPatch({ ...checkingOut, checkin_note: outNote.trim() });
+            else onPatch({ ...checkingOut, checkout_note: outNote.trim() });
             setCheckingOut(null);
           }}
           onKeyDown={(e) => { if (e.key === 'Escape') setCheckingOut(null); }}
         >
           <label className="field">
             <span className={`lbl${!outNote.trim() ? ' is-missing' : ''}`}>
-              Check-out note · {checkingOut.checkout_outcome ? CHECK_OUT_OUTCOME_LABEL[checkingOut.checkout_outcome] : 'Check out'}
+              {checkingOut.status === 'checked_in'
+                ? 'Check-in note'
+                : `Check-out note · ${checkingOut.checkout_outcome ? CHECK_OUT_OUTCOME_LABEL[checkingOut.checkout_outcome] : 'Check out'}`}
             </span>
             <textarea
               className="fld"
@@ -809,18 +824,20 @@ function VisitRow({
               maxLength={VISIT_NOTE_MAX}
               value={outNote}
               onChange={(e) => setOutNote(e.target.value)}
-              placeholder="What was done on this visit?"
+              placeholder={checkingOut.status === 'checked_in' ? undefined : 'What was done on this visit?'}
               autoFocus
               disabled={busy}
             />
           </label>
           <div className="cv-form-foot">
-            <button type="submit" className="btn btn-primary btn-sm" disabled={busy || !outNote.trim()} title={!outNote.trim() ? 'A note is required to check out' : undefined}>
+            <button type="submit" className="btn btn-primary btn-sm" disabled={busy || !outNote.trim()} title={!outNote.trim() ? 'A note is required' : undefined}>
               <Icon name="check" size={14} />
-              {requestMode ? 'Request check-out' : 'Check out'}
+              {checkingOut.status === 'checked_in'
+                ? requestMode ? 'Request check-in' : 'Check in'
+                : requestMode ? 'Request check-out' : 'Check out'}
             </button>
             <button type="button" className="btn btn-sm" onClick={() => setCheckingOut(null)} disabled={busy}>Cancel</button>
-            <span className="cv-hint">A note is required to check out.</span>
+            <span className="cv-hint">A note is required to check {checkingOut.status === 'checked_in' ? 'in' : 'out'}.</span>
           </div>
         </form>
       )}
@@ -885,6 +902,10 @@ function VisitEditForm({ v, visitTypes, typeLocked, outBlocked, busy, onCancel, 
   const [note, setNote] = useState(v.checkout_note ?? '');
   const showNote = checkingOut || v.status === 'checked_out';
   const noteMissing = showNote && !note.trim() && (checkingOut || Boolean(v.checkout_note));
+  // 2026-12-04 · the same for the check-in's note.
+  const checkingIn = v.status === 'planned' && inAt.trim() !== '' && !checkingOut;
+  const [inNote, setInNote] = useState(v.checkin_note ?? '');
+  const inNoteMissing = !inNote.trim() && (checkingIn || Boolean(v.checkin_note));
 
   const types = visitTypes.includes(v.visit_type) ? visitTypes : [v.visit_type, ...visitTypes];
 
@@ -909,6 +930,8 @@ function VisitEditForm({ v, visitTypes, typeLocked, outBlocked, busy, onCancel, 
       input.checkout_outcome = outcome;
     }
     if (noteMissing) return;
+    if (inNoteMissing) return;
+    if (inNote.trim() !== (v.checkin_note ?? '')) input.checkin_note = inNote.trim();
     if (showNote && note.trim() !== (v.checkout_note ?? '')) input.checkout_note = note.trim();
     if (Object.keys(input).length === 0) { onCancel(); return; }
     onSave(input);
@@ -970,6 +993,14 @@ function VisitEditForm({ v, visitTypes, typeLocked, outBlocked, busy, onCancel, 
           </label>
         )}
       </div>
+      {(checkingIn || v.checkin_note) && (
+        <div className="cv-form-row">
+          <label className="field cv-notefield">
+            <span className={`lbl${inNoteMissing ? ' is-missing' : ''}`}>Check-in note{checkingIn ? ' (required)' : ''}</span>
+            <textarea className="fld" rows={3} maxLength={VISIT_NOTE_MAX} value={inNote} onChange={(e) => setInNote(e.target.value)} disabled={busy} />
+          </label>
+        </div>
+      )}
       {showNote && (
         <div className="cv-form-row">
           <label className="field cv-notefield">
@@ -1018,13 +1049,14 @@ function VisitComposer({ woId, visitTypes, defaultFrom, defaultMethod, defaultDe
   /** 0057 · the record the technician was picked from; null = typed by hand. */
   const [vendorId, setVendorId] = useState<string | null>(null);
   const [extras, setExtras] = useState<TechDraft[]>([]);
+  const [note, setNote] = useState('');
   const [touched, setTouched] = useState(false);
   // 2026-12-03 · a check-in names the technician and their phone.
   const techMissing = visitTechMissingText(tech, phone) ?? extrasProblem(extras);
 
   const submit = () => {
     setTouched(true);
-    if (!type || techMissing) return;
+    if (!type || techMissing || !note.trim()) return;
     if (phone.trim() !== '' && usPhoneProblem(phone)) return;
     // A new visit is the technician arriving: it is logged checked in (the
     // API stamps now and runs rule 2.2.2's On Site move or request).
@@ -1035,6 +1067,7 @@ function VisitComposer({ woId, visitTypes, defaultFrom, defaultMethod, defaultDe
       tech_phone: phone.trim() || null,
       ...(vendorId && tech.trim() ? { vendor_id: vendorId } : {}),
       extra_techs: extrasInput(extras),
+      checkin_note: note.trim(),
       // 2026-11-10 (Elise) · the method is the client's / FM's, filled by the API.
     });
   };
@@ -1081,6 +1114,12 @@ function VisitComposer({ woId, visitTypes, defaultFrom, defaultMethod, defaultDe
         <MethodReadOnly method={defaultMethod} portal={defaultPortal} detail={defaultDetail} />
       </div>
       <ExtraTechs woId={woId} value={extras} onChange={setExtras} busy={busy} />
+      <div className="cv-form-row" style={{ marginTop: 10 }}>
+        <label className="field cv-notefield">
+          <span className={`lbl${touched && !note.trim() ? ' is-missing' : ''}`}>Check-in note (required)</span>
+          <textarea className="fld" rows={3} maxLength={VISIT_NOTE_MAX} value={note} onChange={(e) => setNote(e.target.value)} disabled={busy} />
+        </label>
+      </div>
       <div className="cv-form-foot">
         <button type="submit" className="btn btn-primary btn-sm" disabled={busy}>
           <Icon name="plus" size={14} />
@@ -1089,6 +1128,7 @@ function VisitComposer({ woId, visitTypes, defaultFrom, defaultMethod, defaultDe
         <button type="button" className="btn btn-sm" onClick={onCancel} disabled={busy}>Cancel</button>
         {touched && !type && <span className="cv-hint">Pick the visit type first.</span>}
         {touched && type && techMissing && <span className="cv-hint">{techMissing}.</span>}
+        {touched && type && !techMissing && !note.trim() && <span className="cv-hint">A note is required to check in.</span>}
         {/* 0100 · where the method came from: the client's row for this Comp, or the FM table. */}
         {defaultFrom && defaultMethod && (
           <span className="cv-hint">Method from {defaultFrom}</span>

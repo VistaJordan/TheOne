@@ -26,6 +26,7 @@ import { ClickUpInboundPanel } from './ClickUpInboundPanel';
 import { GoogleMapsPanel } from './GoogleMapsPanel';
 import { EcotrakPanel } from './EcotrakPanel';
 import { EmailIntakePanel } from './EmailIntakePanel';
+import { TeamsPanel } from './TeamsPanel';
 
 const KEY = ['admin', 'integrations'];
 
@@ -208,6 +209,11 @@ function IntegrationRow({ it, canEdit, busy, onFlip }: { it: IntegrationStatus; 
           {it.key === 'clickup_inbound' && (
             <div className="intg-extra">
               <ClickUpInboundPanel enabled={it.enabled} canEdit={canEdit} />
+            </div>
+          )}
+          {it.key === 'teams' && (
+            <div className="intg-extra">
+              <TeamsPanel canEdit={canEdit} enabled={it.enabled} />
             </div>
           )}
           {it.key === 'google_maps' && it.configured && (

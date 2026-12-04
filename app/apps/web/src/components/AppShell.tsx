@@ -13,6 +13,7 @@ import { AfterHoursButton } from './AfterHoursToggle';
 import { GlobalSearch } from './GlobalSearch';
 import { PinnedWoBar } from './PinnedWoBar';
 import { ChangePasswordDialog } from './PasswordDialogs';
+import { TeamsConnectResult, TeamsMenuItem } from './TeamsConnect';
 import { AssistantButton } from './assistant/AssistantPanel';
 import { useAuth } from '../auth/AuthProvider';
 import { useAppLiveUpdates } from '../hooks/useAppLiveUpdates';
@@ -469,6 +470,7 @@ export function AppShell({ children, total, breadcrumb, active = 'Work Orders', 
                       Change password
                     </button>
                   )}
+                  {!isImpersonating && <TeamsMenuItem />}
                   <button
                     type="button"
                     role="menuitem"
@@ -587,6 +589,7 @@ export function AppShell({ children, total, breadcrumb, active = 'Work Orders', 
       </div>
       {/* 2026-11-30 · the person's pinned work orders, as tabs along the bottom. */}
       <PinnedWoBar />
+      <TeamsConnectResult />
       {changingPassword && <ChangePasswordDialog onClose={() => setChangingPassword(false)} />}
       {/* 0172 · the guided tour, when it is due (or asked for). */}
       <GuidedTour />

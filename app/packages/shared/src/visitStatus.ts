@@ -154,6 +154,8 @@ export const VISIT_OUTCOME_REQUIRED_TEXT =
     time, a request). Corrections to a visit already out are not asked. */
 export const VISIT_NOTE_REQUIRED_CODE = 'VISIT_NOTE_REQUIRED';
 export const VISIT_NOTE_REQUIRED_TEXT = 'Add a note to check out: what was done on this visit';
+/** Elise, 2026-12-04 · a new check-in needs its note too. */
+export const VISIT_CHECKIN_NOTE_REQUIRED_TEXT = 'Add a note to check in';
 export const VISIT_NOTE_MAX = 2000;
 
 /** Elise, 2026-12-03 · a check-in names the technician and their phone number
@@ -252,7 +254,7 @@ export interface VisitRequestDetail {
   /** check_out only. */
   checked_out_at: string | null;
   outcome: CheckOutOutcome | null;
-  /** 2026-12-02 · the check-out note, written on the visit once approved. */
+  /** The check-in's or the check-out's note, written on the visit once approved. */
   note?: string | null;
 }
 
@@ -267,7 +269,7 @@ export interface VisitPendingRequest {
   approval_task_id: string;
   action: VisitRequestAction;
   outcome: CheckOutOutcome | null;
-  /** 2026-12-02 · the check-out note asked with it. */
+  /** The note sent with it. */
   note?: string | null;
   /** The stamp asked for (check-in for check_in, check-out for check_out). */
   at: string | null;

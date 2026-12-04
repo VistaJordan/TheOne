@@ -141,6 +141,7 @@ const VISIT_KEY_LABELS: Record<string, string> = {
   checked_out_at: 'check-out time',
   return_trip_needed: 'return trip needed',
   checkout_outcome: 'how it ended',
+  checkin_note: 'check-in note',
   checkout_note: 'check-out note',
 };
 

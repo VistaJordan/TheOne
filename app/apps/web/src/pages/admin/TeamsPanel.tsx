@@ -1,0 +1,190 @@
+/* 0210 · Under the Microsoft Teams row in Admin › Integrations: the group chats
+ * OBI posts to, each with its own switch and the messages it takes, the
+ * viewer's own connection, and what was posted lately. */
+
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { TEAMS_EVENTS, TEAMS_EVENT_LABEL, type TeamsGroup, type TeamsOverview } from '@theone/shared';
+import { addTeamsGroup, getTeamsOverview, removeTeamsGroup, updateTeamsGroup } from '../../api/client';
+import { useAuth } from '../../auth/AuthProvider';
+import { ConfirmDialog } from '../../components/ConfirmDialog';
+import { Icon } from '../../components/Icon';
+import { useTeamsConnect } from '../../components/TeamsConnect';
+import { errText, stampText } from '../../components/ui/Sheet';
+
+const KEY = ['admin', 'integrations', 'teams'];
+
+export function TeamsPanel({ canEdit, enabled }: { canEdit: boolean; enabled: boolean }) {
+  const qc = useQueryClient();
+  const { isImpersonating } = useAuth();
+  const q = useQuery({ queryKey: KEY, queryFn: getTeamsOverview, retry: false });
+  const connect = useTeamsConnect();
+  const [name, setName] = useState('');
+  const [chat, setChat] = useState('');
+  const [removing, setRemoving] = useState<TeamsGroup | null>(null);
+
+  const m = useMutation({
+    mutationFn: (fn: () => Promise<TeamsOverview>) => fn(),
+    onSuccess: (res) => {
+      qc.setQueryData(KEY, res);
+      void qc.invalidateQueries({ queryKey: ['teams-me'] });
+    },
+  });
+  const add = () =>
+    m.mutate(async () => {
+      const res = await addTeamsGroup({ name, chat });
+      setName('');
+      setChat('');
+      return res;
+    });
+
+  const d = q.data;
+  if (q.isError && !d) return <p className="intg-note is-warn cu-panel">{errText(q.error, 'Could not load the Teams groups.')}</p>;
+  if (!d) return <p className="intg-note cu-panel">Loading…</p>;
+  const error = m.error ?? connect.error;
+
+  return (
+    <div className="cu-panel">
+      {error && (
+        <div className="callout intg-err" role="alert">
+          <Icon name="alert-circle" size={14} /> {errText(error, 'That did not work.')}
+        </div>
+      )}
+      <div className="cu-stats">
+        <span>
+          <b>Your account</b> {d.me ? `connected as ${d.me}` : <span className="is-warn">not connected</span>}
+        </span>
+        {d.ready && !isImpersonating && (
+          <button type="button" className="btn btn-sm" disabled={connect.isPending} onClick={() => connect.mutate()}>
+            <Icon name="plug" size={14} /> {d.me ? 'Connect again' : 'Connect Teams'}
+          </button>
+        )}
+        <span className="cu-run">
+          {d.connected} {d.connected === 1 ? 'person has' : 'people have'} connected. Others do it from their initials menu, once a group is on.
+        </span>
+      </div>
+
+      {d.groups.length > 0 && (
+        <div className="cu-scroll">
+          <table className="ct cu-problems">
+            <thead>
+              <tr>
+                <th>Group</th>
+                <th>Messages</th>
+                <th>Posting</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {d.groups.map((g) => (
+                <tr key={g.id}>
+                  <td title={g.chat_id}>{g.name}</td>
+                  <td>
+                    <span className="cu-line">
+                      {TEAMS_EVENTS.map((e) => (
+                        <label key={e} className="cu-line">
+                          <input
+                            type="checkbox"
+                            checked={g.events.includes(e)}
+                            disabled={!canEdit || m.isPending}
+                            onChange={(ev) =>
+                              m.mutate(() => updateTeamsGroup(g.id, { events: ev.target.checked ? [...g.events, e] : g.events.filter((x) => x !== e) }))
+                            }
+                          />
+                          {TEAMS_EVENT_LABEL[e]}
+                        </label>
+                      ))}
+                    </span>
+                  </td>
+                  <td>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={g.enabled}
+                      aria-label={`${g.name}: ${g.enabled ? 'on' : 'off'}`}
+                      className={`intg-switch${g.enabled ? ' is-on' : ''}`}
+                      disabled={!canEdit || m.isPending}
+                      onClick={() => m.mutate(() => updateTeamsGroup(g.id, { enabled: !g.enabled }))}
+                    >
+                      <span className="intg-track"><span className="intg-knob" /></span>
+                      <span className="intg-switch-label">{g.enabled ? 'On' : 'Off'}</span>
+                    </button>
+                  </td>
+                  <td>
+                    {canEdit && (
+                      <button type="button" className="btn btn-sm is-ghost" disabled={m.isPending} onClick={() => setRemoving(g)}>
+                        Remove
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {!enabled && <p className="intg-note">Microsoft Teams is off: nothing is posted to any group.</p>}
+
+      {canEdit && (
+        <form
+          className="cu-line"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (name.trim() && chat.trim()) add();
+          }}
+        >
+          <input className="fld cu-input" value={name} maxLength={120} placeholder="Group name" aria-label="Group name" onChange={(e) => setName(e.target.value)} />
+          <input className="fld cu-input" value={chat} placeholder="Group ID, or the link of a message in it" aria-label="Group ID or message link" onChange={(e) => setChat(e.target.value)} />
+          <button type="submit" className="btn btn-sm" disabled={m.isPending || !name.trim() || !chat.trim()}>
+            <Icon name="plus" size={14} /> Add group
+          </button>
+        </form>
+      )}
+      {canEdit && <p className="intg-note">For the link: in the Teams group, click … on any message, then Copy link. A new group starts off.</p>}
+
+      {d.recent.length > 0 && (
+        <div className="cu-scroll">
+          <table className="ct cu-problems">
+            <thead>
+              <tr>
+                <th>When</th>
+                <th>Who</th>
+                <th>Work order</th>
+                <th>Group</th>
+                <th>Result</th>
+              </tr>
+            </thead>
+            <tbody>
+              {d.recent.map((r) => (
+                <tr key={r.id}>
+                  <td className="col-date">{stampText(r.at)}</td>
+                  <td>{r.who ?? '—'}</td>
+                  <td>{r.wo_number ? <Link to={`/work-orders/${encodeURIComponent(r.wo_number)}?tab=cico`}>{r.wo_number}</Link> : '—'}</td>
+                  <td>{r.group_name}</td>
+                  <td className={r.error ? 'cu-err' : undefined}>{r.error ? `Not posted: ${r.error}` : 'Posted'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {removing && (
+        <ConfirmDialog
+          title={`Remove ${removing.name}?`}
+          message="OBI stops posting to this group. Nothing changes in Teams."
+          confirmLabel="Remove"
+          danger
+          busy={m.isPending}
+          onConfirm={() => {
+            const id = removing.id;
+            setRemoving(null);
+            m.mutate(() => removeTeamsGroup(id));
+          }}
+          onCancel={() => setRemoving(null)}
+        />
+      )}
+    </div>
+  );
+}

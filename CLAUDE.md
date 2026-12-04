@@ -5301,6 +5301,25 @@ scope `spreadsheets.readonly`; the sealed refresh token is the `on_call_setting`
 row `google`. It comes first; the service account (0155) is the fallback. The
 Google Sheets API must be on in the OBI Cloud project.
 
+**Teams messages; the check-in note** (migration 0210, Elise 2026-12-04; shared
+`teams.ts`, `lib/teamsApi.ts`, `services/teams.ts`, `routes/teams.ts`,
+`components/TeamsConnect.tsx`, `pages/admin/TeamsPanel.tsx`,
+`tests/teams-messages.test.ts`). A new check-in needs a note
+(`wo_visit.checkin_note`, 400 `VISIT_NOTE_REQUIRED`), like a check-out. Every
+check-in / check-out, or the REQUEST for one as it is sent (approving posts
+nothing more), goes to each `teams_group` that is on and ticks it:
+"<Client WO #> - CI - Comp - Client" / "… - CO - Quote - …", an empty line, the
+note (`cicoTeamsText`). **It leaves from the person's own Teams account**: they
+connect once (initials menu › **Connect Teams**), delegated `ChatMessage.Send`
+on the sign-in app registration, back through `/auth/callback` with a state
+starting `t.`; the Microsoft account must be their own (`entra_oid` / email).
+The refresh token is sealed in `teams_connection` (key from the Entra secret:
+rotate it = everyone reconnects). Viewing as someone posts from the REAL user.
+`postVisitToTeams` runs after the save, never throws, never retries; not
+connected = nothing posted, said only in the panel's log (`teams_message`).
+Group chats only, no channels. A new message type = a `TEAMS_EVENTS` entry and
+its call.
+
 ## Verify
 
 **Updates of 2026-12-03** (Elise, no migration; `tests/updates-2026-12-03.test.ts`).

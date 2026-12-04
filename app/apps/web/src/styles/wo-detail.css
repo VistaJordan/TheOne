@@ -1660,7 +1660,7 @@ a.chip-folder:hover { border-color: var(--accent); color: var(--accent-text); }
 .cv-note { flex-basis: 100%; font-size: 12.5px; color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere; }
 .cv-outnote { grid-column: 1 / -1; margin-top: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); }
 .cv-outnote textarea, .cv-notefield textarea { width: 100%; resize: vertical; }
-.cv-form-row .cv-notefield { flex: 1 1 100%; }
+.cv-form-row .field.cv-notefield { flex: 1 1 100%; max-width: 720px; }
 .cv-outnote .lbl.is-missing, .cv-notefield .lbl.is-missing { color: var(--danger); }
 .cv-form-row .cv-detailfield { flex: 2 1 260px; max-width: 460px; }
 /* 2026-11-10 · the check-in method is read off the client row, never typed. */

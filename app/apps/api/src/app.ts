@@ -51,6 +51,7 @@ import approvalRoutes from './routes/approvals.js';
 import visitRoutes from './routes/visits.js';
 import signoffRoutes from './routes/signoff.js';
 import adminIntegrationRoutes from './routes/adminIntegrations.js';
+import teamsRoutes from './routes/teams.js';
 import adminDocsRoutes from './routes/adminDocs.js';
 import webhookRoutes from './routes/webhooks.js';
 import intakeRoutes from './routes/intake.js';
@@ -154,6 +155,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   // 0073: a work order saved as a PDF, and the two layouts in Admin › Settings.
   // 0074: Admin › Integrations — every connector's on / off switch.
   await app.register(adminIntegrationRoutes, { prefix: '/api' });
+  await app.register(teamsRoutes, { prefix: '/api' });
   // 0140 · address suggestions from Google Maps, and the count of what we ask it.
   await app.register(addressRoutes, { prefix: '/api' });
   // 0075 — Admin › Documentation: the live snapshot the BRD / SOP / lifecycle read.

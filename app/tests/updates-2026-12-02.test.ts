@@ -28,7 +28,7 @@ describe('check-out note', () => {
     expect(fn(visits, 'export async function createVisit(')).toContain('requireNote(c.checkout_note)');
     const upd = fn(visits, 'export async function updateVisit(');
     expect(upd).toContain('? requireNote(c.checkout_note)');
-    expect(upd.match(/outcome,\n\s+note,\n/g)?.length).toBe(1);
+    expect(upd.match(/outcome,\n\s+note: said,\n/g)?.length).toBe(1);
     expect(fn(visits, 'export async function applyVisitRequest(')).toContain('next.checkout_note = d.note?.trim() || cur.checkout_note;');
   });
   it('is asked by the CICO card before a check-out is sent', () => {

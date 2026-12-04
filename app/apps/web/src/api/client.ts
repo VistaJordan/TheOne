@@ -15,6 +15,7 @@ import type { ClickUpImportCandidate, ClickUpImportResult, ClickUpSyncResult } f
 import type { AddressPlaceResponse, AddressSuggestResponse, GoogleUsageOverview } from '@theone/shared';
 import type { QuoteTemplateInput, QuoteTemplatePatch, QuoteTemplatesResponse } from '@theone/shared';
 // 0074: Admin › Integrations.
+import type { TeamsEvent, TeamsMe, TeamsOverview } from '@theone/shared';
 import type { ClickUpMonitorOverview, ClickUpOverview, EcotrakOverview, EmailIntakeMailbox, EmailIntakeOverview, EmailIntakeSource, IntegrationsResponse } from '@theone/shared';
 // 0138: AI usage — models, limits, cost; Improve message.
 import type {
@@ -2681,6 +2682,37 @@ export function checkEmailIntakeNow(source: EmailIntakeSource): Promise<EmailInt
 
 export function retryEmailIntake(source: EmailIntakeSource, id: string): Promise<EmailIntakeOverview> {
   return request(`/admin/integrations/email-intake/${source}/retry/${encodeURIComponent(id)}`, { method: 'POST', body: '{}' });
+}
+
+// 0210 · Teams messages.
+export function getTeamsMe(): Promise<TeamsMe> {
+  return request('/teams/me');
+}
+
+/** Microsoft's sign-in link; the browser goes there and comes back to this page. */
+export function startTeamsConnect(): Promise<{ url: string }> {
+  const return_to = `${window.location.pathname}${window.location.search}`;
+  return request('/teams/connect', { method: 'POST', body: JSON.stringify({ return_to: return_to.length > 500 ? window.location.pathname : return_to }) });
+}
+
+export function disconnectTeams(): Promise<TeamsMe> {
+  return request('/teams/connection', { method: 'DELETE' });
+}
+
+export function getTeamsOverview(): Promise<TeamsOverview> {
+  return request('/admin/integrations/teams');
+}
+
+export function addTeamsGroup(input: { name: string; chat: string }): Promise<TeamsOverview> {
+  return request('/admin/integrations/teams/groups', { method: 'POST', body: JSON.stringify(input) });
+}
+
+export function updateTeamsGroup(id: string, input: { enabled?: boolean; events?: TeamsEvent[] }): Promise<TeamsOverview> {
+  return request(`/admin/integrations/teams/groups/${id}`, { method: 'PATCH', body: JSON.stringify(input) });
+}
+
+export function removeTeamsGroup(id: string): Promise<TeamsOverview> {
+  return request(`/admin/integrations/teams/groups/${id}`, { method: 'DELETE' });
 }
 
 /** Google's sign-in link for Connect mailbox; the browser goes there. */
