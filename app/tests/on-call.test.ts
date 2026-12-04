@@ -105,6 +105,18 @@ describe('reading the sheet', () => {
     expect(r.unmatched.map((u) => u.text)).toEqual(['Night Manager · 2026-12-31: Fady']);
   });
 
+  it('a Night Manager is an AM first, else a TL, ATL or Admin (2026-12-04)', () => {
+    const p = (id: string, name: string, role: string) => ({ id, name, email: null, role });
+    const r = parseOnCallSheet(
+      [['', '12/8/2026', '12/9/2026', '12/10/2026', '12/11/2026', '12/12/2026'], ['Night Manager', 'Gloria', 'Charles', 'Jack', 'Antonio', 'Charly']],
+      [p('g', 'Gloria Smith', 'atl'), p('c', 'Charles Saul', 'tl'), p('j', 'Jack', 'admin'), p('a', 'Antonio Cavalli', 'am'), p('a2', 'Antonio Other', 'tl'), p('om', 'Charly Snyder', 'om')],
+      2026,
+      '2026-12-08',
+    );
+    expect(r.shifts.map((s) => s.principal_id)).toEqual(['g', 'c', 'j', 'a']);
+    expect(r.unmatched.map((u) => u.text)).toEqual(['Night Manager · 2026-12-12: Charly']);
+  });
+
   it('reads the whole tab, far past column Z', () => {
     expect(read('apps/api/src/lib/googleSheets.ts')).not.toContain('A1:Z3000');
   });

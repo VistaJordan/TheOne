@@ -15,18 +15,20 @@
 // Pure: no database, no clock of its own (the caller passes `now`).
 
 /** The roles the sheet may name. Elise, 2026-11-23: the night dispatchers
-    (OM, Senior OM) are on call too, from the Vista calendar's duty rows. */
-export const ON_CALL_ROLE_CODES = ['am', 'tl', 'atl', 'oa', 'om', 'senior_om'] as const;
+    (OM, Senior OM) are on call too, from the Vista calendar's duty rows;
+    2026-12-04: so are Admins, who take Night Manager nights. */
+export const ON_CALL_ROLE_CODES = ['am', 'tl', 'atl', 'admin', 'oa', 'om', 'senior_om'] as const;
 
 /**
  * The Vista calendar's duty rows (Elise, 2026-11-23): dates run across one
  * row, each duty is a row labelled in its first column, and the cell under a
  * date names who holds that duty that night. A name is looked for only among
- * the duty's roles. Rows with any other label (Night Payer, the staff list
+ * the duty's roles: `first` before the others, so a TL with an AM's first name
+ * never takes the AM's night. Rows with any other label (Night Payer, the staff list
  * under the duties, notes) are not read.
  */
-export const ON_CALL_DUTIES: { match: RegExp; label: string; roles: readonly string[] }[] = [
-  { match: /^night\s*manager\b/i, label: 'Night Manager', roles: ['am'] },
+export const ON_CALL_DUTIES: { match: RegExp; label: string; first?: string; roles: readonly string[] }[] = [
+  { match: /^night\s*manager\b/i, label: 'Night Manager', first: 'am', roles: ['am', 'tl', 'atl', 'admin'] },
   { match: /^night\s*dispatcher\b/i, label: 'Night Dispatcher', roles: ['om', 'senior_om'] },
   { match: /^night\s*admin\b/i, label: 'Night Admin', roles: ['oa'] },
 ];
@@ -262,7 +264,11 @@ function parseOnCallGrid(
   });
   const firstDateCol = Math.min(...cols.keys());
   const reportFrom = refDay ? addDays(refDay, -1) : '';
-  const matchers = ON_CALL_DUTIES.map((d) => makeMatcher(people.filter((p) => !!p.role && d.roles.includes(p.role))));
+  const matchers = ON_CALL_DUTIES.map((d) => {
+    const first = makeMatcher(people.filter((p) => !!d.first && p.role === d.first));
+    const all = makeMatcher(people.filter((p) => !!p.role && d.roles.includes(p.role)));
+    return (text: string) => first(text) ?? all(text);
+  });
   const shifts: OnCallShiftRow[] = [];
   const unmatched: OnCallParseResult['unmatched'] = [];
   const seen = new Set<string>();

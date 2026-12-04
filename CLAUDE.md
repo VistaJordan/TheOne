@@ -5304,6 +5304,7 @@ the client id changes. It comes first; the service account (0155) is the fallbac
 **The
 shift's hours and the sheet's dates are Lebanon time** (`ON_CALL_TIME_ZONE`, same
 day), the one exception to Eastern everywhere.
+**Night Manager** matches an AM first, else a TL, ATL or Admin (same day).
 
 **Teams messages; the check-in note** (migration 0210, Elise 2026-12-04; shared
 `teams.ts`, `lib/teamsApi.ts`, `services/teams.ts`, `routes/teams.ts`,
