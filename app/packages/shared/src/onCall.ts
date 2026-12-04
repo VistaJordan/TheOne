@@ -4,7 +4,7 @@
 // Admin, OM or Senior OM (`ON_CALL_ROLE_CODES`; the Vista calendar's duty
 // rows, `ON_CALL_DUTIES`). OBI reads it (services/afterHours.ts) into
 // `on_call_shift`, one row per (day, person). While a person's shift is
-// running — `start_hour` to `end_hour`, America/New_York, on the shift's day
+// running — `start_hour` to `end_hour`, Lebanon time, on the shift's day
 // (12 AM to 3 PM by default) — the header shows them an **After hours**
 // button. During the shift the wide view is ON by default: every work order
 // they may open, every approval their role may see, every notification
@@ -328,12 +328,14 @@ function makeMatcher(pool: OnCallPerson[]): (text: string) => OnCallPerson | nul
 
 // ── The shift's window ──────────────────────────────────────────────────────
 
-const ZONE = 'America/New_York';
+/** The calendar's dates and the shift's hours are Lebanon time (Elise,
+    2026-12-04): the night team works from there. */
+export const ON_CALL_TIME_ZONE = 'Asia/Beirut';
 
-/** The Eastern wall clock of an instant. */
-export function easternWall(now: Date): { day: string; minutes: number } {
+/** The Lebanon wall clock of an instant. */
+export function lebanonWall(now: Date): { day: string; minutes: number } {
   const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone: ZONE,
+    timeZone: ON_CALL_TIME_ZONE,
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
@@ -345,13 +347,13 @@ export function easternWall(now: Date): { day: string; minutes: number } {
   return { day: `${get('year')}-${pad(get('month'))}-${pad(get('day'))}`, minutes: (get('hour') % 24) * 60 + get('minute') };
 }
 
-/** The instant an Eastern wall time names (DST handled by two corrections). */
-export function easternInstant(day: string, hour: number): Date {
+/** The instant a Lebanon wall time names (DST handled by two corrections). */
+export function lebanonInstant(day: string, hour: number): Date {
   const [y, m, d] = day.split('-').map(Number);
   const target = Date.UTC(y, m - 1, d, hour);
   let t = target;
   for (let i = 0; i < 2; i++) {
-    const w = easternWall(new Date(t));
+    const w = lebanonWall(new Date(t));
     const [wy, wm, wd] = w.day.split('-').map(Number);
     const seen = Date.UTC(wy, wm - 1, wd) + w.minutes * 60_000;
     t += target - seen;
@@ -368,18 +370,18 @@ export interface OnCallNow {
 
 /**
  * Which of the person's shift days is running at `now`. A shift on day D runs
- * from D at start_hour to D at end_hour (Eastern); an end at or before the
+ * from D at start_hour to D at end_hour (Lebanon time); an end at or before the
  * start runs past midnight into D + 1.
  */
 export function onCallShiftNow(days: readonly string[], now: Date, s: Pick<OnCallSettings, 'start_hour' | 'end_hour'>): OnCallNow {
   const overnight = s.end_hour <= s.start_hour;
   const t = now.getTime();
-  const today = easternWall(now).day;
+  const today = lebanonWall(now).day;
   for (const day of [today, addDays(today, -1)]) {
     if (!days.includes(day)) continue;
-    const start = easternInstant(day, s.start_hour);
+    const start = lebanonInstant(day, s.start_hour);
     // end_hour 24 = midnight at the end of the day (Date.UTC rolls it over).
-    const end = easternInstant(overnight ? addDays(day, 1) : day, s.end_hour);
+    const end = lebanonInstant(overnight ? addDays(day, 1) : day, s.end_hour);
     if (t >= start.getTime() && t < end.getTime()) {
       return { day, starts_at: start.toISOString(), ends_at: end.toISOString() };
     }

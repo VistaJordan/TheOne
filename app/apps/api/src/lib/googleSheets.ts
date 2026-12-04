@@ -57,7 +57,9 @@ async function sheetsGet(c: SheetReader, path: string): Promise<unknown> {
   if (!res.ok) {
     const why = json.error?.message ?? `HTTP ${res.status}`;
     if (/has not been used in project|it is disabled/i.test(why)) {
-      throw new Error('The Google Sheets API is off in the OBI project on Google Cloud. Turn it on, wait a few minutes and press Sync now.');
+      // Google's sentence carries the link for the project it was asked through.
+      const link = /https:\/\/console\.\S+/.exec(why)?.[0] ?? '';
+      throw new Error(`The Google Sheets API is off in the Google Cloud project OBI connects with. Turn it on there, wait a few minutes and press Sync now. ${link}`.trim());
     }
     if (res.status === 403 || res.status === 404) {
       throw new Error(`The sheet could not be opened (${why}). Share it with ${c.email} as a Viewer.`);

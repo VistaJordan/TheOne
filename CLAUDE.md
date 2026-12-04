@@ -4111,7 +4111,7 @@ that day, with two dates every day between; every other cell is split into
 names matched to an active AM / TL / ATL / OP Admin (`ON_CALL_ROLE_CODES`) by
 display name, email, first name or first name + last initial, only when one
 person answers; unmatched names show on the card. A shift on day D runs
-`start_hour` → `end_hour` Chicago (default **12 AM → 3 PM**, an end at or
+`start_hour` → `end_hour` Lebanon time (default **12 AM → 3 PM**, an end at or
 before the start runs overnight; `onCallShiftNow`). During it the header shows
 **After hours** and the wide view is ON by default; a press (`POST
 /after-hours {on}`, 409 `NOT_ON_CALL` outside a shift) logs
@@ -5299,7 +5299,9 @@ account** on Admin › Settings › On call (`POST|DELETE /admin/on-call/google`
 OAuth client and callback (the signed state's `for: 'on_call'` tells them apart),
 scope `spreadsheets.readonly`; the sealed refresh token is the `on_call_setting`
 row `google`. It comes first; the service account (0155) is the fallback. The
-Google Sheets API must be on in the OBI Cloud project.
+Google Sheets API must be on in the Google Cloud project of that OAuth client. **The
+shift's hours and the sheet's dates are Lebanon time** (`ON_CALL_TIME_ZONE`, same
+day), the one exception to Eastern everywhere.
 
 **Teams messages; the check-in note** (migration 0210, Elise 2026-12-04; shared
 `teams.ts`, `lib/teamsApi.ts`, `services/teams.ts`, `routes/teams.ts`,
