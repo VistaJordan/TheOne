@@ -2488,5 +2488,6 @@ export * from './tour';
 export * from './appUpdates';
 export * from './woImport';
 export * from './clickupInbound';
+export * from './clickupChanges';
 export * from './clickupImport';
 export * from './teams';

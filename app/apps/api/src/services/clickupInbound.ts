@@ -58,6 +58,7 @@ import {
   listWebhooks,
 } from '../lib/clickupApi.js';
 import { clickUpSignatureOk } from '../lib/clickupSignature.js';
+import { recordClickUpChanges } from './clickupChanges.js';
 import { sig, toCuFieldValue } from '../lib/clickupValues.js';
 import { logAdminEvent } from './adminAudit.js';
 import { logTaskChanges, type TaskChange } from './woAudit.js';
@@ -626,6 +627,7 @@ export async function handleClickUpDelivery(payload: unknown): Promise<{ outcome
       outcome = 'ignored';
     } else if (event === 'taskUpdated') {
       const items = d.history_items ?? [];
+      await recordClickUpChanges(cuTaskId, items); // 0211 · who changed what
       const costChanged = items.some((h) => h.field === 'custom_field' && isClickUpCostField(h.custom_field?.name));
       // 2026-12-02 · the task left a finished status for a live one: OBI
       // follows (the status, or the work order made when OBI lacks it).
@@ -654,8 +656,10 @@ export async function handleClickUpDelivery(payload: unknown): Promise<{ outcome
         }
       }
     } else if (event === 'taskCommentPosted' && commentDeliveryKind(d.history_items) === 'other') {
+      await recordClickUpChanges(cuTaskId, d.history_items);
       outcome = 'ignored'; // someone else's comment, or not a PPR line: nothing read
     } else if (event === 'taskCommentPosted') {
+      await recordClickUpChanges(cuTaskId, d.history_items);
       taskId = await workOrderFor(cuTaskId, null);
       if (!taskId) taskId = await workOrderFor(cuTaskId, await getTask<TaskRead>(cuTaskId));
       if (!taskId) outcome = 'not_ours';

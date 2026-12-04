@@ -21,7 +21,9 @@ import {
   setClickUpReopenChoices,
 } from '../services/clickupInbound.js';
 import { requirePerm } from '../services/permissions.js';
-import { INTEGRATIONS_PERM_KEY } from '@theone/shared';
+import { INTEGRATIONS_PERM_KEY, easternDay, isRealCalendarDate } from '@theone/shared';
+import { exportClickUpChangesCsv, listClickUpChanges } from '../services/clickupChanges.js';
+import { logExport } from '../services/adminAudit.js';
 import { ecotrakOverview, registerEcotrakWebhooksNow, syncEcotrakNow } from '../services/ecotrakAdmin.js';
 import {
   clickUpOverview,
@@ -57,6 +59,14 @@ const mailboxBody = z.object({ mailbox: z.string().max(320).nullable() }).strict
 const mailboxParams = z.object({ email: z.string().min(3).max(320) });
 const callbackQuery = z.object({ code: z.string().max(2000).optional(), state: z.string().max(2000).optional(), error: z.string().max(200).optional() }).passthrough();
 // 0164 · the ClickUp sync monitor.
+const changesDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(isRealCalendarDate, 'That is not a real date');
+const changesQuery = z.object({
+  from: changesDay,
+  to: changesDay,
+  user: z.string().max(20).optional(),
+  kind: z.string().max(20).optional(),
+  q: z.string().max(100).optional(),
+});
 const monitorQuery = z.object({ state: z.string().max(20).optional(), q: z.string().max(100).optional() });
 const monitorSettingsBody = z
   .object({
@@ -166,6 +176,23 @@ export default async function adminIntegrationRoutes(app: FastifyInstance): Prom
   app.post('/admin/integrations/clickup/monitor/resend/:taskId', async (req) =>
     resendClickUpTask(realUser(req), parse(taskParams, req.params).taskId, parse(monitorQuery, req.query)),
   );
+  // 0211 · the changes people made in ClickUp, and the same rows as CSV.
+  app.get('/admin/integrations/clickup/changes', async (req) => {
+    requirePerm(realUser(req), INTEGRATIONS_PERM_KEY, 'view', 'Admin › Integrations is not available to you');
+    return listClickUpChanges(parse(changesQuery, req.query));
+  });
+  app.get('/admin/integrations/clickup/changes/export', async (req, reply) => {
+    const actor = realUser(req);
+    requirePerm(actor, INTEGRATIONS_PERM_KEY, 'view', 'Admin › Integrations is not available to you');
+    const filters = parse(changesQuery, req.query);
+    const { csv, rows } = await exportClickUpChangesCsv(filters);
+    const name = `clickup-changes-${easternDay()}.csv`;
+    await logExport(actor.id, 'clickup_changes_exported', { name, rows, filters });
+    return reply
+      .header('Content-Type', 'text/csv; charset=utf-8')
+      .header('Content-Disposition', `attachment; filename="${name}"`)
+      .send(csv);
+  });
   // 0171 · Email intake: one panel per source, the mailboxes it reads.
   //   GET  /admin/integrations/email-intake/:source            the panel
   //   PUT  /admin/integrations/email-intake/:source/mailbox    { mailbox }

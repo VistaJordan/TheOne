@@ -121,7 +121,7 @@ export type Snapshot = Record<string, unknown> & { name: string };
  */
 export async function logExport(
   actorId: string,
-  action: 'work_orders_exported' | 'audit_log_exported',
+  action: 'work_orders_exported' | 'audit_log_exported' | 'clickup_changes_exported',
   after: Snapshot,
 ): Promise<void> {
   await logAdminEvent({ actorId, entity: 'export', entityId: actorId, action, after });

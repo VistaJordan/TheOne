@@ -16,7 +16,7 @@ import type { AddressPlaceResponse, AddressSuggestResponse, GoogleUsageOverview 
 import type { QuoteTemplateInput, QuoteTemplatePatch, QuoteTemplatesResponse } from '@theone/shared';
 // 0074: Admin › Integrations.
 import type { TeamsEvent, TeamsMe, TeamsOverview } from '@theone/shared';
-import type { ClickUpMonitorOverview, ClickUpOverview, EcotrakOverview, EmailIntakeMailbox, EmailIntakeOverview, EmailIntakeSource, IntegrationsResponse } from '@theone/shared';
+import type { ClickUpChangesResponse, ClickUpMonitorOverview, ClickUpOverview, EcotrakOverview, EmailIntakeMailbox, EmailIntakeOverview, EmailIntakeSource, IntegrationsResponse } from '@theone/shared';
 // 0138: AI usage — models, limits, cost; Improve message.
 import type {
   AiFeature,
@@ -2793,6 +2793,23 @@ export function syncClickUpNow(): Promise<ClickUpOverview> {
 
 export function retryClickUpTask(taskId: string): Promise<ClickUpOverview> {
   return request(`/admin/integrations/clickup/retry/${encodeURIComponent(taskId)}`, { method: 'POST', body: '{}' });
+}
+
+// 0211 · the changes people made in ClickUp.
+export interface ClickUpChangesFilter {
+  from: string;
+  to: string;
+  user?: string;
+  kind?: string;
+  q?: string;
+}
+
+export function getClickUpChanges(f: ClickUpChangesFilter): Promise<ClickUpChangesResponse> {
+  return request(`/admin/integrations/clickup/changes${toQuery({ ...f })}`);
+}
+
+export function clickUpChangesExportUrl(f: ClickUpChangesFilter): string {
+  return `/api/admin/integrations/clickup/changes/export${toQuery({ ...f })}`;
 }
 
 // 0164 · the ClickUp sync monitor.

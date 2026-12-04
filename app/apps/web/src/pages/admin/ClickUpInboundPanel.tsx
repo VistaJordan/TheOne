@@ -8,6 +8,7 @@
 
 import { OBI_TIME_ZONE, easternDate } from '@theone/shared';
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { getClickUpInbound, makeClickUpAutomationLink, registerClickUpWebhook, removeClickUpWebhook, saveClickUpReopenFilter } from '../../api/client';
 import { CLICKUP_REOPEN_FILTERS, type ClickUpReopenChoice, type ClickUpReopenFilter } from '@theone/shared';
@@ -151,8 +152,8 @@ export function ClickUpInboundPanel({ enabled, canEdit }: { enabled: boolean; ca
       {d.registered_at && (
         <div className="cu-stats">
           <span className="intg-note">
-            <b>Space webhook</b> registered {when(d.registered_at)}. It sends OBI every change to every task; once the
-            automation is set up in ClickUp, remove it.
+            <b>Space webhook</b> registered {when(d.registered_at)}. It sends OBI every change to every task. Keep it:{' '}
+            <Link to="/admin/integrations/clickup-changes">Changes made in ClickUp</Link> is filled from it.
           </span>
           {mayRegister && (
             <button type="button" className="btn btn-sm" disabled={rm.isPending} onClick={() => setConfirmRemove(true)}>
@@ -214,7 +215,7 @@ export function ClickUpInboundPanel({ enabled, canEdit }: { enabled: boolean; ca
       {confirmRemove && (
         <ConfirmDialog
           title="Remove the Space webhook?"
-          message="ClickUp stops sending OBI every task change. Cost changes and Yoda payments come back only through the ClickUp automation."
+          message="ClickUp stops sending OBI every task change. Cost changes and Yoda payments come back only through the ClickUp automation, and Changes made in ClickUp stops filling."
           note="This removes OBI’s own webhook from the ClickUp workspace. No task, field or comment is changed."
           noteTone="info"
           confirmLabel="Remove webhook"

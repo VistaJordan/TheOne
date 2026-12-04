@@ -5086,6 +5086,20 @@ account team, the portal type; not Date Created or Profit), `via: 'email'`, sign
 intake" — so Logs and each field's history read "Email intake set Client to … via the email
 intake" and the usual field redaction applies. Work orders created before are not back-filled.
 
+**Changes made in ClickUp** (migration 0211, Elise 2026-12-04; shared
+`clickupChanges.ts` pure, `services/clickupChanges.ts`,
+`pages/admin/ClickUpChangesPage.tsx` at `/admin/integrations/clickup-changes`,
+`tests/clickup-changes.test.ts`). Who still works in ClickUp instead of OBI:
+`handleClickUpDelivery` files one `clickup_change` row per history item of a
+Space-webhook delivery (time, person, type, from → to), keyed by ClickUp's own
+item id, kept 180 days, while "ClickUp → OBI" is on. Left out when filed: Ion
+and Jordan Brown (`CLICKUP_CHANGE_EXCLUDED_USER_IDS`; OBI writes as Ion),
+automations, anything made through the API, followers. ClickUp has no history
+API, so **the Space webhook must stay registered**: nothing from before it is
+readable. The People table sets each person beside the work orders they changed
+in OBI over the same days (email, else name). View is `admin/integrations`;
+CSV logged `clickup_changes_exported`.
+
 **Reopened in ClickUp** (Elise, 2026-12-02, no migration; `clickUpReopenMove` /
 `CLICKUP_FINISHED_STATUS_NAMES` in shared `clickupInbound.ts`,
 `services/clickupReopen.ts`, `tests/clickup-reopen.test.ts`). While "ClickUp → OBI"

@@ -150,6 +150,9 @@ export function ClickUpPanel({ canEdit }: { canEdit: boolean }) {
             <Link to="/admin/integrations/clickup-monitor" className="cu-ext">
               Sync monitor: is every value in ClickUp?
             </Link>
+            <Link to="/admin/integrations/clickup-changes" className="cu-ext">
+              Changes made in ClickUp: who still works there?
+            </Link>
             <span className="cu-run">
               Last run {when(d.last_run_at)}
               {d.last_run_note ? ` · ${d.last_run_note}` : ''}
