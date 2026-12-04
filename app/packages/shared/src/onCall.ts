@@ -14,10 +14,13 @@
 //
 // Pure: no database, no clock of its own (the caller passes `now`).
 
-/** The roles the sheet may name. Elise, 2026-11-23: the night dispatchers
-    (OM, Senior OM) are on call too, from the Vista calendar's duty rows;
-    2026-12-04: so are Admins, who take Night Manager nights, and OMs Under Probation. */
-export const ON_CALL_ROLE_CODES = ['am', 'tl', 'atl', 'admin', 'oa', 'om', 'senior_om', 'om_probation'] as const;
+/** Who can be on call: managers only (Elise, 2026-12-04), whichever duty row
+    they are on. Dispatchers and OP Admins never are. */
+export const ON_CALL_ROLE_CODES = ['am', 'tl', 'atl', 'admin'] as const;
+
+/** Everyone the calendar names. The others are only recognised, so a
+    dispatcher is never taken for a manager with the same first name. */
+export const ON_CALL_SHEET_ROLE_CODES = [...ON_CALL_ROLE_CODES, 'oa', 'om', 'senior_om', 'om_probation'] as const;
 
 /**
  * The Vista calendar's duty rows (Elise, 2026-11-23): dates run across one
@@ -33,6 +36,9 @@ export const ON_CALL_DUTIES: { match: RegExp; label: string; first?: readonly st
   { match: /^night\s*dispatcher\b/i, label: 'Night Dispatcher', roles: ['om', 'senior_om'] },
   { match: /^night\s*admin\b/i, label: 'Night Admin', roles: ['oa'] },
 ];
+
+const isSheetRole = (role: string | null | undefined): boolean =>
+  !!role && (ON_CALL_SHEET_ROLE_CODES as readonly string[]).includes(role);
 
 /** A dated row with at least this many dates is the calendar's date row. */
 const GRID_MIN_DATES = 3;
@@ -194,7 +200,7 @@ export function parseOnCallSheet(
 ): OnCallParseResult {
   const grid = rows.findIndex((cells) => cells.filter((c) => sheetDateNear(String(c ?? ''), defaultYear, refDay)).length >= GRID_MIN_DATES);
   if (grid >= 0) return parseOnCallGrid(rows, grid, people, defaultYear, refDay);
-  const match = makeMatcher(people.filter((p) => isOnCallRole(p.role)));
+  const match = makeMatcher(people.filter((p) => isSheetRole(p.role)));
 
   const shifts: OnCallShiftRow[] = [];
   const unmatched: OnCallParseResult['unmatched'] = [];
@@ -223,6 +229,7 @@ export function parseOnCallSheet(
           unmatched.push({ row, text });
           continue;
         }
+        if (!isOnCallRole(p.role)) continue;
         for (const day of days) {
           const key = `${day}|${p.id}`;
           if (seen.has(key)) continue;
@@ -281,7 +288,7 @@ function parseOnCallGrid(
   });
   const firstDateCol = Math.min(...cols.keys());
   const reportFrom = refDay ? addDays(refDay, -1) : '';
-  const anyone = makeMatcher(people.filter((p) => isOnCallRole(p.role)));
+  const anyone = makeMatcher(people.filter((p) => isSheetRole(p.role)));
   const matchers = ON_CALL_DUTIES.map((d) => {
     const first = makeMatcher(people.filter((p) => !!p.role && !!d.first?.includes(p.role)));
     const usual = makeMatcher(people.filter((p) => !!p.role && d.roles.includes(p.role)));
@@ -302,9 +309,11 @@ function parseOnCallGrid(
       for (const text of namePieces(cell)) {
         const p = matchers[duty](text);
         if (!p) {
-          if (day >= reportFrom) unmatched.push({ row, text: `${label} · ${day}: ${text}` });
+          // Only managers are on call, so only their row is worth a warning.
+          if (duty === 0 && day >= reportFrom) unmatched.push({ row, text: `${label} · ${day}: ${text}` });
           continue;
         }
+        if (!isOnCallRole(p.role)) continue;
         const key = `${day}|${p.id}`;
         if (seen.has(key)) continue;
         seen.add(key);

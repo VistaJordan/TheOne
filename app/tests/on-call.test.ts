@@ -62,7 +62,7 @@ describe('reading the sheet', () => {
     );
     expect(r.shifts.map((s) => `${s.day}:${s.principal_id}`).sort()).toEqual(
       [
-        '2026-11-17:a', '2026-11-17:b', '2026-11-17:c', '2026-11-17:d',
+        '2026-11-17:a', '2026-11-17:b', '2026-11-17:c',
         '2026-11-20:a', '2026-11-20:b', '2026-11-21:a', '2026-11-21:b', '2026-11-22:a', '2026-11-22:b',
       ].sort(),
     );
@@ -100,9 +100,9 @@ describe('reading the sheet', () => {
       '2026-12-30',
     );
     expect(r.shifts.map((s) => `${s.day}:${s.principal_id}`).sort()).toEqual(
-      ['2026-12-30:am1', '2026-12-30:om1', '2026-12-30:om2', '2026-12-30:om3', '2026-12-30:oa1', '2026-12-31:om1', '2026-12-31:om5', '2027-01-01:om4'].sort(),
+      ['2026-12-30:am1'],
     );
-    // Fady is an OM on the Night Manager row: still on call, role unchanged.
+    // Managers only: the dispatchers (Fady on the manager row too) and the OP Admin are not on call.
     expect(r.unmatched).toEqual([]);
   });
 
@@ -114,11 +114,11 @@ describe('reading the sheet', () => {
       2026,
       '2026-12-08',
     );
-    expect(r.shifts.map((s) => s.principal_id)).toEqual(['g', 'c', 'j', 'a', 'om']);
+    expect(r.shifts.map((s) => s.principal_id)).toEqual(['g', 'c', 'j', 'a']);
     expect(r.unmatched).toEqual([]);
   });
 
-  it('a person counts on whichever duty row they are on (2026-12-04)', () => {
+  it('a manager counts on any duty row, a dispatcher on none (2026-12-04)', () => {
     const p = (id: string, name: string, role: string) => ({ id, name, email: null, role });
     const r = parseOnCallSheet(
       [['', '12/8/2026', '12/9/2026', '12/10/2026', '12/11/2026'], ['Night Dispatcher 1', 'Sammy', 'Lucas', 'Nate', 'Elio'], ['Night Dispatcher 2', 'Sergio', '', '', '']],
@@ -126,8 +126,8 @@ describe('reading the sheet', () => {
       2026,
       '2026-12-08',
     );
-    expect(r.shifts.map((s) => s.principal_id)).toEqual(['s', 'l', 'n', 'k']);
-    expect(r.unmatched.map((u) => u.text)).toEqual(['Night Dispatcher 1 · 2026-12-11: Elio']);
+    expect(r.shifts.map((s) => s.principal_id)).toEqual(['s', 'l']);
+    expect(r.unmatched).toEqual([]);
   });
 
   it('lists each unmatched name once, with every night it stands on (2026-12-04)', () => {

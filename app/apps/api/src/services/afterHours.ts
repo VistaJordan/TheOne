@@ -27,7 +27,7 @@
 import {
   AFTER_HOURS_OFF,
   ON_CALL_DEFAULT_SETTINGS,
-  ON_CALL_ROLE_CODES,
+  ON_CALL_SHEET_ROLE_CODES,
   ON_CALL_SYNC_MINUTES,
   afterHoursWide,
   lebanonWall,
@@ -182,7 +182,7 @@ async function doSync(actor: ActingPrincipal | null): Promise<OnCallSyncResult> 
     const people = await query<{ id: string; name: string; email: string | null; role: string | null }>(
       `SELECT id::text AS id, display_name AS name, email, role FROM principal
         WHERE kind = 'human' AND status <> 'disabled' AND role = ANY($1::text[])`,
-      [[...ON_CALL_ROLE_CODES]],
+      [[...ON_CALL_SHEET_ROLE_CODES]],
     );
     const today = lebanonWall(new Date()).day;
     const parsed = parseOnCallSheet(rows, people.rows, Number(today.slice(0, 4)), today);
@@ -251,6 +251,7 @@ export async function onCallOverview(): Promise<OnCallOverview> {
   );
   const byDay = new Map<string, OnCallOverview['upcoming'][number]['people']>();
   for (const r of res.rows) {
+    if (!isOnCallRole(r.role)) continue; // a role changed since the last read
     const list = byDay.get(r.day) ?? [];
     list.push({ id: r.id, name: r.name, role: r.role });
     byDay.set(r.day, list);
