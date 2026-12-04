@@ -124,6 +124,13 @@ describe('read as a connected Google account (2026-12-04)', () => {
     expect(read('apps/api/src/services/onCallGoogle.ts')).toContain('st.for !== ON_CALL_STATE || st.uid !== user.id');
   });
 
+  it('uses the Sign in with Google credentials and their callback (2026-12-04)', () => {
+    const svc = read('apps/api/src/services/onCallGoogle.ts');
+    expect(svc).toContain("CALLBACK_PATH = '/api/auth/google/callback'");
+    expect(svc).not.toContain('gmailOAuth');
+    expect(read('apps/api/src/routes/auth.ts')).toContain('/api/admin/on-call/google/callback?');
+  });
+
   it('the token never reaches the browser', () => {
     const svc = read('apps/api/src/services/afterHours.ts');
     expect(svc).toContain('google_account: (await connectedGoogle())?.email ?? null');

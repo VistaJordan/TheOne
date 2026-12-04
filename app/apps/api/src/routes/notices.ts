@@ -34,7 +34,7 @@ import {
   setAfterHours,
   syncOnCall,
 } from '../services/afterHours.js';
-import { disconnectOnCallGoogle, startOnCallConnect } from '../services/onCallGoogle.js';
+import { disconnectOnCallGoogle, finishOnCallConnect, startOnCallConnect } from '../services/onCallGoogle.js';
 import { requirePerm } from '../services/permissions.js';
 import { actingPrincipalFromRequest } from '../services/activity.js';
 import { entityOnlyScope, seesAllNotices } from '../services/woScope.js';
@@ -178,13 +178,22 @@ export default async function noticeRoutes(app: FastifyInstance): Promise<void> 
 
   // The Google account the sheet is read with (2026-12-04): the person signed
   // in connects their own, never while viewing as. Google sends them back to
-  // /integrations/gmail/callback (routes/adminIntegrations.ts).
+  // /auth/google/callback (routes/auth.ts), which hands over to the GET here.
   app.post('/admin/on-call/google', async (req) => {
     if (!req.auth) throw new ApiError('UNAUTHORIZED', 'Sign in to continue');
     if (req.auth.isImpersonating) throw new ApiError('FORBIDDEN', 'Stop viewing as someone else to connect a Google account');
     const { origin } = parse(z.object({ origin: z.string().min(1).max(300) }), req.body);
     const host = String(req.headers['x-forwarded-host'] ?? req.headers.host ?? '').split(',')[0].trim() || null;
     return startOnCallConnect(req.auth.user, { origin, host });
+  });
+
+  app.get('/admin/on-call/google/callback', async (req, reply) => {
+    if (!req.auth) throw new ApiError('UNAUTHORIZED', 'Sign in to continue');
+    const q = parse(
+      z.object({ code: z.string().max(2000).optional(), state: z.string().max(2000).optional(), error: z.string().max(200).optional() }),
+      req.query,
+    );
+    return reply.redirect(await finishOnCallConnect(req.auth.user, q));
   });
 
   app.delete('/admin/on-call/google', async (req) => {

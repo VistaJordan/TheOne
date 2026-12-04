@@ -643,22 +643,23 @@ function requireEdit(user: Admin): void {
   requirePerm(user, INTEGRATIONS_PERM_KEY, 'edit', 'You cannot change Admin › Integrations');
 }
 
-function stateKey(): Buffer {
+function stateKey(secret?: string): Buffer {
+  if (secret) return createHmac('sha256', 'obi-gmail-oauth-state').update(secret).digest();
   if (!config.gmailOAuth) throw new ApiError('CONFLICT', 'GMAIL_OAUTH_CLIENT_ID / GMAIL_OAUTH_CLIENT_SECRET are not set on the server');
   return Buffer.from(createHmac('sha256', 'obi-gmail-oauth-state').update(config.gmailOAuth.clientSecret).digest());
 }
 
-export function signState(payload: Record<string, unknown>): string {
+export function signState(payload: Record<string, unknown>, secret?: string): string {
   const body = Buffer.from(JSON.stringify(payload)).toString('base64url');
-  const mac = createHmac('sha256', stateKey()).update(body).digest('base64url');
+  const mac = createHmac('sha256', stateKey(secret)).update(body).digest('base64url');
   return `${body}.${mac}`;
 }
 
-/** `for` names another flow on the same callback (services/onCallGoogle.ts); absent = Connect mailbox. */
-export function readState(state: string): { uid: string; origin: string; exp: number; for?: string } | null {
+/** `for` names another flow (services/onCallGoogle.ts); absent = Connect mailbox. */
+export function readState(state: string, secret?: string): { uid: string; origin: string; exp: number; for?: string } | null {
   const [body, mac] = state.split('.');
   if (!body || !mac) return null;
-  const want = createHmac('sha256', stateKey()).update(body).digest();
+  const want = createHmac('sha256', stateKey(secret)).update(body).digest();
   const got = Buffer.from(mac, 'base64url');
   if (got.length !== want.length || !timingSafeEqual(got, want)) return null;
   try {

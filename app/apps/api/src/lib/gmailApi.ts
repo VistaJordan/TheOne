@@ -33,7 +33,13 @@ export class GmailError extends Error {
   }
 }
 
-function oauth(): { clientId: string; clientSecret: string } {
+/** A Google OAuth web client. Connect mailbox's unless a caller names another. */
+export interface OAuthClient {
+  clientId: string;
+  clientSecret: string;
+}
+
+function oauth(): OAuthClient {
   if (!config.gmailOAuth) throw new GmailError('GMAIL_OAUTH_CLIENT_ID / GMAIL_OAUTH_CLIENT_SECRET are not set on the server', 0);
   return config.gmailOAuth;
 }
@@ -44,22 +50,22 @@ export function gmailOAuthReady(): boolean {
 
 // ── The token at rest ────────────────────────────────────────────────────────
 
-function tokenKey(): Buffer {
-  return createHash('sha256').update('obi-gmail-intake-token:' + oauth().clientSecret).digest();
+function tokenKey(client: OAuthClient): Buffer {
+  return createHash('sha256').update('obi-gmail-intake-token:' + client.clientSecret).digest();
 }
 
-export function sealToken(plain: string): string {
+export function sealToken(plain: string, client: OAuthClient = oauth()): string {
   const iv = randomBytes(12);
-  const c = createCipheriv('aes-256-gcm', tokenKey(), iv);
+  const c = createCipheriv('aes-256-gcm', tokenKey(client), iv);
   const body = Buffer.concat([c.update(plain, 'utf8'), c.final()]);
   return ['v1', iv.toString('base64url'), c.getAuthTag().toString('base64url'), body.toString('base64url')].join('.');
 }
 
-export function openToken(sealed: string): string {
+export function openToken(sealed: string, client: OAuthClient = oauth()): string {
   const [v, iv, tag, body] = sealed.split('.');
   if (v !== 'v1' || !iv || !tag || !body) throw new GmailError('The stored mailbox token is unreadable; connect the mailbox again', 0);
   try {
-    const d = createDecipheriv('aes-256-gcm', tokenKey(), Buffer.from(iv, 'base64url'));
+    const d = createDecipheriv('aes-256-gcm', tokenKey(client), Buffer.from(iv, 'base64url'));
     d.setAuthTag(Buffer.from(tag, 'base64url'));
     return Buffer.concat([d.update(Buffer.from(body, 'base64url')), d.final()]).toString('utf8');
   } catch {
@@ -89,9 +95,9 @@ export const SHEETS_READ_SCOPE = 'https://www.googleapis.com/auth/spreadsheets.r
 
 /** Google's sign-in for the on-call sheet. No include_granted_scopes: this
     token must not also carry a mailbox the same account connected. */
-export function sheetsConsentUrl(redirectUri: string, state: string): string {
+export function sheetsConsentUrl(client: OAuthClient, redirectUri: string, state: string): string {
   const u = new URL(AUTH_URL);
-  u.searchParams.set('client_id', oauth().clientId);
+  u.searchParams.set('client_id', client.clientId);
   u.searchParams.set('redirect_uri', redirectUri);
   u.searchParams.set('response_type', 'code');
   u.searchParams.set('scope', `${SHEETS_READ_SCOPE} openid email`);
@@ -109,8 +115,8 @@ async function timed(url: string, init: RequestInit): Promise<Response> {
   }
 }
 
-async function tokenCall(params: Record<string, string>): Promise<{ access_token: string; refresh_token?: string; id_token?: string; scope?: string; expires_in?: number }> {
-  const { clientId, clientSecret } = oauth();
+async function tokenCall(params: Record<string, string>, client: OAuthClient = oauth()): Promise<{ access_token: string; refresh_token?: string; id_token?: string; scope?: string; expires_in?: number }> {
+  const { clientId, clientSecret } = client;
   const res = await timed(TOKEN_URL, {
     method: 'POST',
     headers: { 'content-type': 'application/x-www-form-urlencoded' },
@@ -139,8 +145,8 @@ export async function exchangeGmailCode(code: string, redirectUri: string): Prom
 }
 
 /** The code Google sent back → whose account it is and its refresh token. */
-export async function exchangeSheetsCode(code: string, redirectUri: string): Promise<{ email: string; refreshToken: string }> {
-  const t = await tokenCall({ code, redirect_uri: redirectUri, grant_type: 'authorization_code' });
+export async function exchangeSheetsCode(client: OAuthClient, code: string, redirectUri: string): Promise<{ email: string; refreshToken: string }> {
+  const t = await tokenCall({ code, redirect_uri: redirectUri, grant_type: 'authorization_code' }, client);
   if (!t.refresh_token) throw new GmailError('Google sent no refresh token; remove OBI from the account\'s third-party access and connect again', 0);
   if (!(t.scope ?? '').split(/\s+/).includes(SHEETS_READ_SCOPE)) {
     throw new GmailError('Access to Google Sheets was not granted: tick its box on Google\'s screen and connect again', 0);
@@ -160,10 +166,10 @@ export async function exchangeSheetsCode(code: string, redirectUri: string): Pro
 const accessCache = new Map<string, { token: string; until: number }>();
 
 /** A short-lived access token for a mailbox, from its sealed refresh token. */
-export async function gmailAccessToken(mailbox: string, sealedRefresh: string): Promise<string> {
+export async function gmailAccessToken(mailbox: string, sealedRefresh: string, client: OAuthClient = oauth()): Promise<string> {
   const hit = accessCache.get(mailbox);
   if (hit && hit.until > Date.now()) return hit.token;
-  const t = await tokenCall({ refresh_token: openToken(sealedRefresh), grant_type: 'refresh_token' });
+  const t = await tokenCall({ refresh_token: openToken(sealedRefresh, client), grant_type: 'refresh_token' }, client);
   accessCache.set(mailbox, { token: t.access_token, until: Date.now() + Math.max(60, (t.expires_in ?? 3600) - 120) * 1000 });
   return t.access_token;
 }

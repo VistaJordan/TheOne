@@ -114,19 +114,23 @@ export interface OnCallSyncResult {
 /** Its own key in the access-token cache: a mailbox's token cannot read sheets. */
 export const onCallTokenKey = (email: string) => `on-call-sheet:${email}`;
 
-async function connectedGoogle(): Promise<{ email: string; refresh_token_enc: string } | null> {
-  const res = await query<{ value: { email: string; refresh_token_enc: string } }>(`SELECT value FROM on_call_setting WHERE key = 'google'`);
-  return res.rows[0]?.value ?? null;
+/** A token belongs to the OAuth client it was given to: one from another
+    client (the credentials changed) counts as not connected. */
+async function connectedGoogle(): Promise<{ email: string; client_id?: string; refresh_token_enc: string } | null> {
+  const res = await query<{ value: { email: string; client_id?: string; refresh_token_enc: string } }>(`SELECT value FROM on_call_setting WHERE key = 'google'`);
+  const g = res.rows[0]?.value;
+  return g && config.google && g.client_id === config.google.clientId ? g : null;
 }
 
 /** The connected Google account, else the server's service account. */
 async function sheetReader(): Promise<SheetReader> {
   const g = await connectedGoogle();
-  if (g) {
+  const client = config.google;
+  if (g && client) {
     return {
       email: g.email,
       token: () =>
-        gmailAccessToken(onCallTokenKey(g.email), g.refresh_token_enc).catch((e: Error) => {
+        gmailAccessToken(onCallTokenKey(g.email), g.refresh_token_enc, client).catch((e: Error) => {
           throw new Error(`${e.message}. If this keeps happening, connect ${g.email} again.`);
         }),
     };

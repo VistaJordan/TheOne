@@ -55,6 +55,7 @@ import {
   verifyGoogleIdToken,
 } from '../auth/google.js';
 import { resolvePrincipalForGoogle } from '../services/googleSignIn.js';
+import { isOnCallState } from '../services/onCallGoogle.js';
 import { TEAMS_STATE_PREFIX, finishTeamsConnect } from '../services/teams.js';
 import { TeamsError } from '../lib/teamsApi.js';
 import { changeOwnPassword, hasPassword, passwordSignIn, passwordSignInAvailable } from '../services/passwordAccounts.js';
@@ -156,6 +157,14 @@ export default async function authRoutes(app: FastifyInstance): Promise<void> {
   });
 
   app.get('/auth/google/callback', async (req, reply) => {
+    // Admin › Settings › On call › Connect Google account returns here too: it
+    // signs nobody in, so a route that needs the session takes it from here.
+    const raw = (req.query ?? {}) as Record<string, unknown>;
+    if (typeof raw.state === 'string' && isOnCallState(raw.state)) {
+      const pass = new URLSearchParams();
+      for (const k of ['code', 'state', 'error']) if (typeof raw[k] === 'string') pass.set(k, raw[k] as string);
+      return reply.redirect(`/api/admin/on-call/google/callback?${pass.toString()}`);
+    }
     const q = req.query as { code?: string; state?: string; error?: string };
     const fail = (message: string, detail?: string) => {
       req.log.warn({ message, detail }, 'google sign-in failed');

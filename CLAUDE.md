@@ -5295,11 +5295,13 @@ live: `npx tsx scripts/post-update.mts --prod --by <email> --file update.json`
 **The on-call sheet is read as a connected Google account** (Elise, 2026-12-04, no
 migration; `services/onCallGoogle.ts`, `tests/on-call.test.ts`). **Connect Google
 account** on Admin › Settings › On call (`POST|DELETE /admin/on-call/google`,
-`admin/settings` edit, never while viewing as) signs in with the Connect mailbox
-OAuth client and callback (the signed state's `for: 'on_call'` tells them apart),
-scope `spreadsheets.readonly`; the sealed refresh token is the `on_call_setting`
-row `google`. It comes first; the service account (0155) is the fallback. The
-Google Sheets API must be on in the Google Cloud project of that OAuth client. **The
+`admin/settings` edit, never while viewing as) uses the Sign in with Google client
+(`GOOGLE_AUTH_*`, the OBI-Locations project, where the Google Sheets API is on) and
+its callback: `/auth/google/callback` sees the signed state (`for: 'on_call'`) and
+hands over to `GET /admin/on-call/google/callback`. Scope `spreadsheets.readonly`;
+the sealed refresh token is the `on_call_setting` row `google`, not connected once
+the client id changes. It comes first; the service account (0155) is the fallback.
+**The
 shift's hours and the sheet's dates are Lebanon time** (`ON_CALL_TIME_ZONE`, same
 day), the one exception to Eastern everywhere.
 
