@@ -28,7 +28,16 @@
 //     OBI has no status for, a task answering to several work orders, a work
 //     order in Trash.
 
-import { ADDRESS_KEY, CLICKUP_REOPEN_FILTERS, clickUpStatusKey, clickUpTaskChoice, isClickUpFinishedStatus } from '@theone/shared';
+import {
+  ADDRESS_KEY,
+  CLICKUP_REOPEN_FILTERS,
+  SHAREPOINT_LINK_FIELD_KEY,
+  clickUpLinkValue,
+  clickUpStatusKey,
+  clickUpTaskChoice,
+  isClickUpFinishedStatus,
+  isClickUpSharePointField,
+} from '@theone/shared';
 import { query, withTransaction } from '../db.js';
 import { CLICKUP_PERSON_ALIASES, CLICKUP_STATUS_ALIASES, clickUpClientAlias } from '../lib/clickupValues.js';
 import { fillFromAddress } from './addressFill.js';
@@ -339,6 +348,10 @@ async function createFromTask(
     const { fillPortalType } = await import('./clientCico.js');
     await fillPortalType(bag);
   }
+  // 2026-12-04 (Elise) · its folder was made from ClickUp, so the task's
+  // SharePoint Link comes with it. Only here, on the create.
+  const link = clickUpLinkValue((task.custom_fields ?? []).find((f) => isClickUpSharePointField(f.name))?.value);
+  if (link) bag[SHAREPOINT_LINK_FIELD_KEY] = link;
   const filled = Object.entries(bag)
     .filter(([, v]) => v !== null && v !== undefined && !(typeof v === 'string' && v.trim() === ''))
     .map(([k, v]) => ({ field: `fields.${k}`, before: null, after: v }));

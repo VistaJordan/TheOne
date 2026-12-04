@@ -82,6 +82,13 @@ describe('what keeps the rest as it was', () => {
   it('a work order made here is linked to its task in the same transaction', () => {
     expect(svc).toMatch(/INSERT INTO clickup_link \(task_id, clickup_task_id, clickup_url, clickup_custom_id, matched_existing, dirty\)/);
   });
+  it("brings the task's SharePoint Link when the work order is created, never when it only moves status", () => {
+    const create = svc.slice(svc.indexOf('async function createFromTask'));
+    expect(create).toMatch(/if \(link\) bag\[SHAREPOINT_LINK_FIELD_KEY\] = link;/);
+    // Before the audit rows are built, so the link is in the Logs too.
+    expect(create.indexOf('bag[SHAREPOINT_LINK_FIELD_KEY]')).toBeLessThan(create.indexOf('const filled ='));
+    expect(svc.slice(svc.indexOf('export async function moveStatus'), svc.indexOf('async function createFromTask'))).not.toMatch(/SHAREPOINT_LINK/);
+  });
   it('runs only behind the ClickUp → OBI switch, and only for a reopen move', () => {
     const at = inbound.indexOf('clickUpReopenMove(items)');
     expect(at).toBeGreaterThan(inbound.indexOf("integrationOnNow('clickup_inbound')"));

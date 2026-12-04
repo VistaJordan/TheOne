@@ -2597,7 +2597,8 @@ The sweep no longer makes folders for Ecotrak-synced work orders
 **"ClickUp → OBI" takes no SharePoint Links** (Elise, 2026-12-03, no migration;
 `tests/clickup-inbound.test.ts`). This replaces the reads above: neither a
 `taskUpdated` naming the field, nor the automation's call, nor a reopened task
-brings the link, and `fillSharePointLinks` (the every-work-order back-fill) is
+already in OBI brings the link (since 2026-12-04, Elise, a work order CREATED
+from a reopened task does, `createFromTask`), and `fillSharePointLinks` (the every-work-order back-fill) is
 gone. The switch takes Cost, Yoda's payments (with their technician) and
 reopened tasks. Still reading ClickUp's link: the SharePoint switch, for Ecotrak
 work orders (`fillEcotrakSharePointLinks`), and Import from ClickUp.
@@ -5108,8 +5109,8 @@ the `created` row; a due date on the day it was received is the end of that day,
 account team and portal type, one `field_updated` row per field, `created` with
 `source: 'clickup'`, and its `clickup_link` in the same transaction (pushed =
 baseline = everything, so the outbound sync makes no second task and sends
-nothing); then Cost and the SharePoint Link through the inbound's own writers,
-a `skipped` SharePoint folder row, the create rules. No acceptance task. The
+nothing), with the task's SharePoint Link in the same insert; then Cost through
+the inbound's own writer, a `skipped` SharePoint folder row, the create rules. No acceptance task. The
 file never calls ClickUp. Outcomes on the panel: `status_updated`,
 `status_same`, `work_order_created`, `reopen_skipped` (with the reason). The
 ClickUp automation entry point does not carry a status history and is unchanged.
