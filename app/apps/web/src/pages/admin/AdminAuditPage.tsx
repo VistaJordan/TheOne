@@ -305,7 +305,7 @@ function adminHref(e: AuditLogEntry): string | null {
     case 'fm_cico_method':
       return '/admin/fields';
     case 'saved_view':
-      return '/work-orders';
+      return '/';
     case 'intake_draft':
       return `/incoming/drafts/${encodeURIComponent(e.entity_id)}`;
     case 'pm_schedule':

@@ -3092,7 +3092,19 @@ export function AdminTrashPage() {
   const canRestore = can('work_orders', 'delete') || can('admin/trash', 'edit');
   const canPurge = Boolean(actingAs?.is_super_admin);
   const q = useQuery({ queryKey: ['admin-trash'], queryFn: listTrash, retry: 0 });
-  const items = q.data?.items ?? [];
+  const all = q.data?.items ?? [];
+  // 2026-12-03 (Elise): find one by any of its words. `items` is what is shown,
+  // so a tick on a row the search hides is dropped: nothing unseen is restored or deleted.
+  const [search, setSearch] = useState('');
+  const items = useMemo(() => {
+    const words = search.toLowerCase().split(/\s+/).filter(Boolean);
+    const rows = q.data?.items ?? [];
+    if (words.length === 0) return rows;
+    return rows.filter((t) => {
+      const text = [t.wo_number, t.ext_name, t.title, t.client, t.status].filter(Boolean).join(' ').toLowerCase();
+      return words.every((w) => text.includes(w));
+    });
+  }, [q.data, search]);
 
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [confirmPurge, setConfirmPurge] = useState(false);
@@ -3179,20 +3191,33 @@ export function AdminTrashPage() {
         </div>
       )}
 
-      {!q.isLoading && !q.isError && items.length === 0 && (
+      {!q.isLoading && !q.isError && all.length === 0 && (
         <AdminEmpty icon="trash" title="Nothing in the trash">
           Work orders deleted from the Work Orders list (select them, then Delete) land here.
           Restore puts one straight back; it needs the right to delete work orders.
         </AdminEmpty>
       )}
 
-      {items.length > 0 && (
+      {all.length > 0 && (
         <>
           <div className="trash-bar">
+            <input
+              className="fld trash-search"
+              type="search"
+              placeholder="Search WO #, title, client or status"
+              aria-label="Search the trash"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              disabled={busy}
+            />
             <span className="trash-count">
-              {n > 0 ? `${n} of ${items.length} selected` : `${items.length} work order${items.length === 1 ? '' : 's'} in the trash`}
+              {n > 0
+                ? `${n} of ${items.length} selected`
+                : search.trim()
+                  ? `${items.length} of ${all.length} found`
+                  : `${items.length} work order${items.length === 1 ? '' : 's'} in the trash`}
             </span>
-            <button type="button" className="linkbtn" onClick={toggleAll} disabled={busy}>
+            <button type="button" className="linkbtn" onClick={toggleAll} disabled={busy || items.length === 0}>
               {allPicked ? 'Clear selection' : `Select all ${items.length}`}
             </button>
             <span className="trash-gap" />
@@ -3229,12 +3254,18 @@ export function AdminTrashPage() {
                 </tr>
               </thead>
               <tbody>
+                {items.length === 0 && (
+                  <tr><td colSpan={7}>No work order in the trash matches “{search.trim()}”.</td></tr>
+                )}
                 {items.map((t) => (
                   <tr key={t.id} className={picked.has(t.id) ? 'is-picked' : undefined}>
                     <td className="trash-check">
                       <input type="checkbox" aria-label={`Select ${t.wo_number}`} checked={picked.has(t.id)} onChange={() => toggle(t.id)} disabled={busy} />
                     </td>
-                    <td><span className="wo-num">{t.wo_number}</span></td>
+                    <td>
+                      <span className="wo-num">{t.wo_number}</span>
+                      {t.ext_name?.trim() && t.ext_name.trim() !== t.wo_number && <small className="trash-ext">{t.ext_name}</small>}
+                    </td>
                     <td>{t.title}</td>
                     <td>{t.client ?? '—'}</td>
                     <td>{t.status}</td>

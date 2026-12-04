@@ -2257,6 +2257,8 @@ button.cum-tile:hover { border-color: var(--ink-3); }
 /* 2026-11-30 · Admin › Trash: select several, Restore or Delete permanently. */
 .trash-bar { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; }
 .trash-count { font-size: 13px; color: var(--ink-2); }
+.trash-bar .trash-search { flex: 0 1 320px; width: 320px; min-width: 0; }
+.trash-ext { display: block; font-size: 12px; color: var(--ink-3); }
 .trash-gap { flex: 1; }
 .trash-check { width: 36px; }
 tr.is-picked td { background: var(--side-active-bg); }

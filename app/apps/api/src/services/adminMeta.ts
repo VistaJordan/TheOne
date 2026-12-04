@@ -98,6 +98,8 @@ export async function listWorkflow(): Promise<WorkflowItem[]> {
 export interface TrashItem {
   id: string;
   wo_number: string;
+  /** The Client WO #: what the team searches by. */
+  ext_name: string | null;
   title: string;
   client: string | null;
   status: string;
@@ -106,7 +108,7 @@ export interface TrashItem {
 
 export async function listTrash(): Promise<TrashItem[]> {
   const res = await query<TrashItem>(
-    `SELECT t.id, t.wo_number, t.title, t.client, s.name AS status,
+    `SELECT t.id, t.wo_number, t.ext_name, t.title, t.client, s.name AS status,
             to_char((t.deleted_at AT TIME ZONE 'UTC'), 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS deleted_at
        FROM task t
        JOIN status s ON s.id = t.status_id
