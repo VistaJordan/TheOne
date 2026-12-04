@@ -3,8 +3,9 @@
 
 import { OBI_TIME_ZONE } from './easternTime';
 
-/** Left out: Ion (OBI's own writes and Yoda's) and Jordan Brown (integrations). */
-export const CLICKUP_CHANGE_EXCLUDED_USER_IDS: string[] = ['81917863', '82194556'];
+/** Left out: Ion (OBI's own writes and Yoda's), Jordan Brown (integrations) and
+    IT Admin (the account automations write the IVR links with). */
+export const CLICKUP_CHANGE_EXCLUDED_USER_IDS: string[] = ['81917863', '82194556', '88042564'];
 
 export const CLICKUP_CHANGE_KINDS = ['flag', 'status', 'comment', 'assignee', 'field', 'other'] as const;
 export type ClickUpChangeKind = (typeof CLICKUP_CHANGE_KINDS)[number];
@@ -27,7 +28,7 @@ export interface ClickUpChangeItem {
   source?: string | null;
   data?: Record<string, unknown> | null;
   user?: { id?: string | number; username?: string | null; email?: string | null } | null;
-  comment?: { comment_text?: string } | null;
+  comment?: { text_content?: string; comment_text?: string } | null;
   custom_field?: { id?: string; name?: string; type?: string; type_config?: { options?: unknown } | null } | null;
 }
 
@@ -108,7 +109,8 @@ export function isPersonsClickUpChange(h: ClickUpChangeItem): boolean {
   if (!/^[1-9]\d*$/.test(id) || CLICKUP_CHANGE_EXCLUDED_USER_IDS.includes(id)) return false;
   if (h.source === 'api') return false;
   const d = h.data ?? {};
-  return !(d.via === 'automation' || d.automation_id || d.trigger_id || d.automation_trigger_id);
+  // remapped_status: ClickUp's own status change when a task moves to another List.
+  return !(d.remapped_status || d.via === 'automation' || d.automation_id || d.trigger_id || d.automation_trigger_id);
 }
 
 /** The changes a delivery carries that a person made, ready to file. */
@@ -133,7 +135,7 @@ export function clickUpChanges(items: ClickUpChangeItem[] | undefined, defs: { i
     else if (f === 'comment') {
       kind = 'comment';
       from = null;
-      to = text(h.comment?.comment_text);
+      to = text(h.comment?.text_content ?? h.comment?.comment_text);
     } else if (f === 'assignee_add' || f === 'assignee_rem') kind = 'assignee';
     else if (f === 'due_date' || f === 'start_date') {
       from = day(h.before);

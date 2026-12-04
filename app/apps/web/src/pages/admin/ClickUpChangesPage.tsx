@@ -61,8 +61,8 @@ export function ClickUpChangesPage() {
       title="Changes made in ClickUp"
       subtitle={
         <>
-          Who still works in ClickUp instead of OBI. Every change a person makes there, except Ion, Jordan Brown and
-          automations. <Link to="/admin/integrations">Back to Integrations</Link>
+          Who still works in ClickUp instead of OBI. Every change a person makes there, except Ion, Jordan Brown, IT
+          Admin and automations. <Link to="/admin/integrations">Back to Integrations</Link>
         </>
       }
       actions={

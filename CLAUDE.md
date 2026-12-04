@@ -5094,8 +5094,8 @@ intake" and the usual field redaction applies. Work orders created before are no
 `tests/clickup-changes.test.ts`). Who still works in ClickUp instead of OBI:
 `handleClickUpDelivery` files one `clickup_change` row per history item of a
 Space-webhook delivery (time, person, type, from → to), keyed by ClickUp's own
-item id, kept 180 days, while "ClickUp → OBI" is on. Left out when filed: Ion
-and Jordan Brown (`CLICKUP_CHANGE_EXCLUDED_USER_IDS`; OBI writes as Ion),
+item id, kept 180 days, while "ClickUp → OBI" is on. Left out when filed: Ion,
+Jordan Brown and IT Admin (`CLICKUP_CHANGE_EXCLUDED_USER_IDS`; OBI writes as Ion),
 automations, anything made through the API, followers. ClickUp has no history
 API, so **the Space webhook must stay registered**: nothing from before it is
 readable. The People table sets each person beside the work orders they changed
