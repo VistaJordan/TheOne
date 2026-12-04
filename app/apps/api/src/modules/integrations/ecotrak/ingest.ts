@@ -818,7 +818,7 @@ async function upsertOne(
     // When the work order was raised on Ecotrak's side, to the minute when
     // the feed says so (the bag's datetime shape, 'YYYY-MM-DDTHH:MM'). A
     // refresh keeps whatever is already stored — see the UPDATEs below.
-    'Date Created': wo.date_created ? wo.date_created.replace(' ', 'T').slice(0, 16) : null,
+    'Date Created': ecotrakWallTime(wo.date_created),
   };
   // 0114 · the address, as the team writes it, and its parts (rule 11.1.1
   // asks for all four). Only what Ecotrak actually sends: a blank there never

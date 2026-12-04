@@ -46,3 +46,8 @@ describe('Eastern time', () => {
     expect(own).toEqual([]);
   });
 });
+
+it('an Ecotrak work order takes its Date Created in Eastern, not UTC', () => {
+  const src = readFileSync(new URL('../apps/api/src/modules/integrations/ecotrak/ingest.ts', import.meta.url), 'utf8');
+  expect(src).toContain("'Date Created': ecotrakWallTime(wo.date_created)");
+});
