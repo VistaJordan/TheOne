@@ -76,7 +76,7 @@ describe('reading the sheet', () => {
       { id: 'om3', name: 'Nora Diaz', email: null, role: 'om' },
       { id: 'oa1', name: 'Dean Ross', email: null, role: 'oa' },
       { id: 'pay', name: 'Lana Fox', email: null, role: 'ap' },
-      // Same first name as the AM, but a dispatcher: never matched on the manager row.
+      // Same first name as the AM: the dispatcher rows look among dispatchers first.
       { id: 'om4', name: 'Antonio Silva', email: null, role: 'om' },
       { id: 'om5', name: 'Fady Haddad', email: null, role: 'om' },
     ];
@@ -99,13 +99,13 @@ describe('reading the sheet', () => {
       '2026-12-30',
     );
     expect(r.shifts.map((s) => `${s.day}:${s.principal_id}`).sort()).toEqual(
-      ['2026-12-30:am1', '2026-12-30:om1', '2026-12-30:om2', '2026-12-30:om3', '2026-12-30:oa1', '2026-12-31:om1', '2027-01-01:om4'].sort(),
+      ['2026-12-30:am1', '2026-12-30:om1', '2026-12-30:om2', '2026-12-30:om3', '2026-12-30:oa1', '2026-12-31:om1', '2026-12-31:om5', '2027-01-01:om4'].sort(),
     );
-    // Fady is an OM, not an AM: refused on the Night Manager row and reported.
-    expect(r.unmatched.map((u) => u.text)).toEqual(['Night Manager · 2026-12-31: Fady']);
+    // Fady is an OM on the Night Manager row: still on call, role unchanged.
+    expect(r.unmatched).toEqual([]);
   });
 
-  it('a Night Manager is a TL or ATL first, else an AM or Admin (2026-12-04)', () => {
+  it('a Night Manager is looked for among TLs and ATLs first (2026-12-04)', () => {
     const p = (id: string, name: string, role: string) => ({ id, name, email: null, role });
     const r = parseOnCallSheet(
       [['', '12/8/2026', '12/9/2026', '12/10/2026', '12/11/2026', '12/12/2026'], ['Night Manager', 'Gloria', 'Charles', 'Jack', 'Antonio', 'Charly']],
@@ -113,8 +113,20 @@ describe('reading the sheet', () => {
       2026,
       '2026-12-08',
     );
-    expect(r.shifts.map((s) => s.principal_id)).toEqual(['g', 'c', 'j', 'a']);
-    expect(r.unmatched.map((u) => u.text)).toEqual(['Night Manager · 2026-12-12: Charly']);
+    expect(r.shifts.map((s) => s.principal_id)).toEqual(['g', 'c', 'j', 'a', 'om']);
+    expect(r.unmatched).toEqual([]);
+  });
+
+  it('a person counts on whichever duty row they are on (2026-12-04)', () => {
+    const p = (id: string, name: string, role: string) => ({ id, name, email: null, role });
+    const r = parseOnCallSheet(
+      [['', '12/8/2026', '12/9/2026', '12/10/2026', '12/11/2026'], ['Night Dispatcher 1', 'Sammy', 'Lucas', 'Nate', 'Elio']],
+      [p('s', 'Sammy Reid', 'atl'), p('l', 'Lucas Samuels', 'atl'), p('n', 'Nate Hart', 'om'), p('n2', 'Nate Other', 'tl')],
+      2026,
+      '2026-12-08',
+    );
+    expect(r.shifts.map((s) => s.principal_id)).toEqual(['s', 'l', 'n']);
+    expect(r.unmatched.map((u) => u.text)).toEqual(['Night Dispatcher 1 · 2026-12-11: Elio']);
   });
 
   it('reads the whole tab, far past column Z', () => {

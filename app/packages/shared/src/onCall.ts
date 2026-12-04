@@ -22,10 +22,11 @@ export const ON_CALL_ROLE_CODES = ['am', 'tl', 'atl', 'admin', 'oa', 'om', 'seni
 /**
  * The Vista calendar's duty rows (Elise, 2026-11-23): dates run across one
  * row, each duty is a row labelled in its first column, and the cell under a
- * date names who holds that duty that night. A name is looked for only among
- * the duty's roles: `first` before the others (a Night Manager is a TL or ATL;
- * an AM or Admin on the calendar still counts). Rows with any other label (Night Payer, the staff list
- * under the duties, notes) are not read.
+ * date names who holds that duty that night. Nobody's role in OBI follows the
+ * calendar (Elise, 2026-12-04): a person counts on whichever duty row they are
+ * on. The duty's usual roles (`first`, then `roles`) are only looked at first,
+ * so a first name shared by two people goes to the likely one. Rows with any
+ * other label (Night Payer, the staff list under the duties, notes) are not read.
  */
 export const ON_CALL_DUTIES: { match: RegExp; label: string; first?: readonly string[]; roles: readonly string[] }[] = [
   { match: /^night\s*manager\b/i, label: 'Night Manager', first: ['tl', 'atl'], roles: ['tl', 'atl', 'am', 'admin'] },
@@ -248,7 +249,7 @@ function namePieces(cell: string): string[] {
 /**
  * The Vista calendar: row `dateRow` holds the dates across, each duty row
  * (ON_CALL_DUTIES, by the label in its first cells) names one person per
- * date. A name is matched only among the duty's roles.
+ * date. A name is looked for among the duty's usual roles, then everyone.
  */
 function parseOnCallGrid(
   rows: string[][],
@@ -264,10 +265,11 @@ function parseOnCallGrid(
   });
   const firstDateCol = Math.min(...cols.keys());
   const reportFrom = refDay ? addDays(refDay, -1) : '';
+  const anyone = makeMatcher(people.filter((p) => isOnCallRole(p.role)));
   const matchers = ON_CALL_DUTIES.map((d) => {
     const first = makeMatcher(people.filter((p) => !!p.role && !!d.first?.includes(p.role)));
-    const all = makeMatcher(people.filter((p) => !!p.role && d.roles.includes(p.role)));
-    return (text: string) => first(text) ?? all(text);
+    const usual = makeMatcher(people.filter((p) => !!p.role && d.roles.includes(p.role)));
+    return (text: string) => first(text) ?? usual(text) ?? anyone(text);
   });
   const shifts: OnCallShiftRow[] = [];
   const unmatched: OnCallParseResult['unmatched'] = [];

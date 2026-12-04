@@ -4131,9 +4131,10 @@ the On call card. **The Vista calendar** (Elise, 2026-11-23, no migration;
 `ON_CALL_DUTIES`, `parseOnCallGrid` in shared `onCall.ts`,
 `tests/on-call.test.ts`): when a row holds 3+ dates it is the date row and
 each column is a day; only the duty rows labelled in the first column are
-read — Night Manager → `am`, Night Dispatcher 1–4 → `om` / `senior_om`,
-Night Admin → `oa` (Night Payer and the staff grid below are skipped) — and a
-name is matched only among that duty's roles. A "23 Nov" takes the year
+read — Night Manager, Night Dispatcher 1–4, Night Admin (Night Payer and the
+staff grid below are skipped). A person counts on whichever duty row they are
+on, their OBI role unchanged (2026-12-04); the duty's usual roles are only
+looked at first, for a first name two people share. A "23 Nov" takes the year
 nearest today; names that match nobody are reported from yesterday on.
 `ON_CALL_ROLE_CODES` gained `om` and `senior_om`, so a night dispatcher's
 After hours widens their work-order list too. `readSheetRows` reads the whole
