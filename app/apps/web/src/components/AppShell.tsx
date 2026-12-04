@@ -13,7 +13,6 @@ import { AfterHoursButton } from './AfterHoursToggle';
 import { GlobalSearch } from './GlobalSearch';
 import { PinnedWoBar } from './PinnedWoBar';
 import { ChangePasswordDialog } from './PasswordDialogs';
-import { TeamsMenuItem } from './TeamsMenuItem';
 import { AssistantButton } from './assistant/AssistantPanel';
 import { useAuth } from '../auth/AuthProvider';
 import { useAppLiveUpdates } from '../hooks/useAppLiveUpdates';
@@ -470,7 +469,6 @@ export function AppShell({ children, total, breadcrumb, active = 'Work Orders', 
                       Change password
                     </button>
                   )}
-                  {!isImpersonating && <TeamsMenuItem />}
                   <button
                     type="button"
                     role="menuitem"

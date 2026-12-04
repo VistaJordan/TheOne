@@ -1,6 +1,4 @@
 // 0210 · Teams messages.
-//   GET    /teams/me                                  are my messages posted
-//   PUT    /teams/me             { paused }           turn them off / on
 //   GET    /admin/integrations/teams                  the panel
 //   POST   /admin/integrations/teams/groups           add a group
 //   PATCH  /admin/integrations/teams/groups/:id       rename, tick, switch on / off
@@ -11,9 +9,8 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { TEAMS_EVENTS } from '@theone/shared';
 import { ApiError, parse } from '../errors.js';
-import { pauseTeams, removeTeamsGroup, saveTeamsGroup, teamsMe, teamsOverview } from '../services/teams.js';
+import { removeTeamsGroup, saveTeamsGroup, teamsOverview } from '../services/teams.js';
 
-const meBody = z.object({ paused: z.boolean() }).strict();
 const hour = z.number().int().min(0).max(23).nullable().optional();
 const idParams = z.object({ id: z.string().uuid() });
 const groupBody = z
@@ -35,14 +32,6 @@ function auth(req: FastifyRequest) {
 
 export default async function teamsRoutes(app: FastifyInstance): Promise<void> {
   const overview = (req: FastifyRequest) => teamsOverview(auth(req).actingAs);
-
-  app.get('/teams/me', async (req) => teamsMe(auth(req).user.id));
-  app.put('/teams/me', async (req) => {
-    const a = auth(req);
-    if (a.isImpersonating) throw new ApiError('FORBIDDEN', 'Stop viewing as someone else to change your Teams messages');
-    await pauseTeams(a.user.id, parse(meBody, req.body).paused);
-    return teamsMe(a.user.id);
-  });
 
   app.get('/admin/integrations/teams', async (req) => overview(req));
   app.post('/admin/integrations/teams/groups', async (req) => {

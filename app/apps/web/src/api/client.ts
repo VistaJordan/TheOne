@@ -15,7 +15,7 @@ import type { ClickUpImportCandidate, ClickUpImportResult, ClickUpSyncResult } f
 import type { AddressPlaceResponse, AddressSuggestResponse, GoogleUsageOverview } from '@theone/shared';
 import type { QuoteTemplateInput, QuoteTemplatePatch, QuoteTemplatesResponse } from '@theone/shared';
 // 0074: Admin › Integrations.
-import type { TeamsEvent, TeamsMe, TeamsOverview } from '@theone/shared';
+import type { TeamsEvent, TeamsOverview } from '@theone/shared';
 import type { ClickUpChangesResponse, ClickUpMonitorOverview, ClickUpOverview, EcotrakOverview, EmailIntakeMailbox, EmailIntakeOverview, EmailIntakeSource, IntegrationsResponse } from '@theone/shared';
 // 0138: AI usage — models, limits, cost; Improve message.
 import type {
@@ -2685,14 +2685,6 @@ export function retryEmailIntake(source: EmailIntakeSource, id: string): Promise
 }
 
 // 0210 · Teams messages.
-export function getTeamsMe(): Promise<TeamsMe> {
-  return request('/teams/me');
-}
-
-export function pauseTeams(paused: boolean): Promise<TeamsMe> {
-  return request('/teams/me', { method: 'PUT', body: JSON.stringify({ paused }) });
-}
-
 export function getTeamsOverview(): Promise<TeamsOverview> {
   return request('/admin/integrations/teams');
 }
