@@ -19,6 +19,7 @@ import type { PaymentMethod, Vendor, VendorsResponse } from '@theone/shared';
 import { notFound } from '../errors.js';
 import type { ActingPrincipal } from './activity.js';
 import { logAdminEvent } from './adminAudit.js';
+import { vendorBrandSql } from './woScope.js';
 
 interface VendorRow {
   id: string;
@@ -80,10 +81,11 @@ export async function searchPaymentVendors(
   q: string | null,
   trade: string | null,
   limit = 50,
-  actor?: Pick<ActingPrincipal, 'id' | 'name' | 'role' | 'isSuperAdmin'>,
+  actor?: ActingPrincipal,
 ): Promise<VendorsResponse> {
   const where: string[] = ['v.deleted_at IS NULL'];
   const params: unknown[] = [];
+  if (actor) where.push(vendorBrandSql(actor));
   if (q && q.trim()) {
     params.push(`%${q.trim()}%`, q.replace(/\D/g, ''));
     const name = `$${params.length - 1}`;

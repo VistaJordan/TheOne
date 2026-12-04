@@ -348,8 +348,12 @@ not lift the limit (`withDashboardScope`); a client filed under an entity (recor
 team, check-in row) is judged by that filing, work orders decide only for one
 filed nowhere; sites and assets, Trash, Admin › Audit, drafts, Client Updates,
 notices, budgets, vendor notes / jobs / preferred clients, form layouts, a
-person's clients in Admin › Users and check-in methods follow it too. Vendors
-themselves, Roles and After hours (on call) are not narrowed. A new screen that
+person's clients in Admin › Users and check-in methods follow it too. **Vendors too**
+(same day; `vendorBrandSql` / `hiddenVendorBrands` in `woScope.ts`): a vendor whose
+Brand source is another company's (BKR National for SFM, Seamless FM for BKR) is
+hidden from the Vendors pages, the map, suggestions, technician search and Request
+payment; Both or a blank brand is everyone's, and one hired on a work order still
+shows on it. Roles and After hours (on call) are not narrowed. A new screen that
 lists records or client names must ask `entityTaskSql` or `clientNameFilter`.
 
 **Visits** (migration 0021, `services/visits.ts`, `components/wo/CicoCard.tsx`)

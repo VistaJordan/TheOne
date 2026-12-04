@@ -57,7 +57,7 @@ import { dispatchCandidates } from './vendorSuggest.js';
 import { assertVendorInScope, requireVendorsView } from './vendors.js';
 import { logTaskChanges } from './woAudit.js';
 import { Params } from './woFields.js';
-import { entityTaskSql } from './woScope.js';
+import { entityTaskSql, vendorBrandSql } from './woScope.js';
 import { clientNameFilter } from './woFieldScope.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -863,7 +863,7 @@ export async function vendorPerformance(actor: ActingPrincipal, opts: { from?: s
             COALESCE((SELECT sum(b.total) FROM vendor_bill b WHERE b.vendor_id = v.id AND b.status <> 'void' AND b.task_id IN (SELECT id FROM j j2 WHERE j2.vendor_id = v.id)), 0) AS billed,
             (SELECT array_agg(b.id::text) FROM vendor_bill b WHERE b.vendor_id = v.id AND b.status <> 'void' AND b.task_id IN (SELECT id FROM j j2 WHERE j2.vendor_id = v.id)) AS bill_ids
        FROM vendor v JOIN j ON j.vendor_id = v.id
-      WHERE v.deleted_at IS NULL AND ($3::uuid IS NULL OR v.id = $3::uuid)
+      WHERE v.deleted_at IS NULL AND ($3::uuid IS NULL OR v.id = $3::uuid) AND ${vendorBrandSql(actor)}
       GROUP BY v.id
       ORDER BY count(j.id) DESC, lower(v.name)
       LIMIT 500`,

@@ -69,6 +69,7 @@ import type { ActingPrincipal } from './activity.js';
 import { logAdminEvent, snapshotsDiffer, type Snapshot } from './adminAudit.js';
 import { notify } from './notices.js';
 import { requirePerm } from './permissions.js';
+import { vendorBrandSql } from './woScope.js';
 import {
   assertVendorInScope,
   deleteVendor,
@@ -180,6 +181,7 @@ export async function listTasks(actor: ActingPrincipal): Promise<VendorTasksResp
     `${TASK_SELECT}
       WHERE (t.assigned_to = $1 OR ($2::boolean AND t.assigned_to IS NULL))
         AND (t.status = 'OPEN' OR t.completed_at >= now() - interval '30 days')
+        AND ${vendorBrandSql(actor)}
       ORDER BY (t.status = 'DONE'), t.created_at DESC
       LIMIT 500`,
     [actor.id, reviewer],
@@ -892,7 +894,7 @@ export async function dataQuality(by: DuplicateBy, actor: ActingPrincipal): Prom
             v.created_at, (${scope.where}) AS mine
        FROM keyed k
        JOIN grp g ON g.key = k.key
-       JOIN vendor v ON v.id = k.id
+       JOIN vendor v ON v.id = k.id AND ${vendorBrandSql(actor)}
        LEFT JOIN principal o ON o.id = v.owner_id
       ORDER BY k.key, v.created_at
       LIMIT 2000`,
@@ -905,7 +907,7 @@ export async function dataQuality(by: DuplicateBy, actor: ActingPrincipal): Prom
     g.rows.push({ id: r.id, name: r.name, kind: r.kind, phone: r.phone, email: r.email, city: r.city, state: r.state, owner: r.owner, created_at: iso(r.created_at)! });
     groups.set(r.key, g);
   }
-  const duplicates: DuplicateGroup[] = [...groups.entries()].filter(([, g]) => g.any).map(([key, g]) => ({ key, vendors: g.rows }));
+  const duplicates: DuplicateGroup[] = [...groups.entries()].filter(([, g]) => g.any && g.rows.length > 1).map(([key, g]) => ({ key, vendors: g.rows }));
 
   // Missing information: VR vendors that lack a required field, read live.
   const required = await requiredKeys();

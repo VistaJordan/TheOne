@@ -268,6 +268,21 @@ export interface PageFilter {
   value: string;
 }
 
+/** The filters that apply to the person looking (Elise, 2026-12-04): a saved
+    value their dropdown does not offer is left out. The filters are the
+    signed-in person's, so a super admin viewing as someone held to SFM brought
+    their own BKR along: the box read Any and every card counted 0. A field with
+    no options (typed, or not loaded yet) keeps its value. */
+export function offeredPageFilters(
+  filters: PageFilter[],
+  optionsOf: (field: string) => readonly { value: string }[] | null | undefined,
+): PageFilter[] {
+  return filters.filter((f) => {
+    const options = optionsOf(f.field) ?? [];
+    return options.length === 0 || options.some((o) => o.value === f.value);
+  });
+}
+
 /** The board's filter bar as filter rules, ANDed into every card. */
 export function pageFiltersToSet(filters: PageFilter[]): WoFilterSet | null {
   const rules = filters

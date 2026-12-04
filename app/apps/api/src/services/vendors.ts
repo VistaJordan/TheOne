@@ -79,7 +79,7 @@ import { requirePerm } from './permissions.js';
 import { autoCloseTasks, openVendorTask, recomputeMissing, requiredKeys } from './vendorTasks.js';
 import { HISTORY_START_SQL } from '../lib/historyStart.js';
 import { Params } from './woFields.js';
-import { entityTaskSql } from './woScope.js';
+import { entityTaskSql, hiddenVendorBrands, vendorBrandSql } from './woScope.js';
 import { clientNameFilter } from './woFieldScope.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -102,10 +102,11 @@ export function vendorScopeSql(a: ActingPrincipal, add: (v: unknown) => string, 
 }
 
 function scopeSql(a: ActingPrincipal, add: (v: unknown) => string, alias = 'v'): string | null {
-  if (seesAllVendors(a)) return null;
+  const brand = vendorBrandSql(a, alias);
+  if (seesAllVendors(a)) return brand === 'TRUE' ? null : brand;
   const me = add(a.id);
-  return `(${alias}.owner_id = ${me} OR ${alias}.created_by = ${me}
-           OR EXISTS (SELECT 1 FROM vendor_dispatcher vd WHERE vd.vendor_id = ${alias}.id AND vd.principal_id = ${me}))`;
+  return `(${brand} AND (${alias}.owner_id = ${me} OR ${alias}.created_by = ${me}
+           OR EXISTS (SELECT 1 FROM vendor_dispatcher vd WHERE vd.vendor_id = ${alias}.id AND vd.principal_id = ${me})))`;
 }
 
 /** 403 unless the vendor is one the actor may see (404 when it does not exist). */
@@ -133,7 +134,7 @@ export function vendorScopeFor(a: ActingPrincipal): { sql: string | null; params
   const params: unknown[] = [];
   const sql = scopeSql(a, (v) => {
     params.push(v);
-    return `${params.length}`;
+    return `$${params.length}`;
   });
   return { sql, params };
 }
@@ -524,7 +525,7 @@ export async function vendorsMeta(actor: ActingPrincipal): Promise<VendorsMetaRe
     permAllows(actor.perms, VENDORS_PERM_KEY, action, actor.isSuperAdmin);
   return {
     statuses,
-    brand_sources: brands,
+    brand_sources: brands.filter((b) => !hiddenVendorBrands(actor).includes(b.key)),
     trades: trades.filter((t) => t.is_active).map((t) => t.name),
     owners: owners.rows,
     counts: counts.rows[0] ?? { vendors: 0, techs: 0, blacklisted: 0, not_on_map: 0 },
@@ -780,12 +781,12 @@ async function loadVendor(id: string, actor: ActingPrincipal): Promise<VendorDet
 
 // ── Preferred rules of one vendor (the full CRUD is in vendorMap.ts) ─────────
 
-export async function listPreferred(vendorId?: string): Promise<PreferredVendorRule[]> {
+export async function listPreferred(vendorId?: string, viewer?: ActingPrincipal): Promise<PreferredVendorRule[]> {
   const res = await query<{ id: string; client: string | null; trade: string | null; state: string | null; city: string | null; rank: number; note: string | null; v_id: string; v_name: string; v_phone: string | null; v_bl: boolean }>(
     `SELECT pv.id::text AS id, pv.client, pv.trade, pv.state, pv.city, pv.rank, pv.note,
             v.id::text AS v_id, v.name AS v_name, v.phone AS v_phone, v.blacklisted AS v_bl
        FROM preferred_vendor pv JOIN vendor v ON v.id = pv.vendor_id AND v.deleted_at IS NULL
-      WHERE ($1::uuid IS NULL OR pv.vendor_id = $1)
+      WHERE ($1::uuid IS NULL OR pv.vendor_id = $1) AND ${viewer ? vendorBrandSql(viewer) : 'TRUE'}
       ORDER BY lower(COALESCE(pv.client, '')), lower(COALESCE(pv.trade, '')), COALESCE(pv.state, ''), lower(COALESCE(pv.city, '')), pv.rank, lower(v.name)`,
     [vendorId ?? null],
   );

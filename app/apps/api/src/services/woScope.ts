@@ -111,6 +111,24 @@ export function siteInEntitySql(actor: ActingPrincipal, p: Params, col: string):
                AND EXISTS (SELECT 1 FROM task ts WHERE ts.site_id = es.id AND ts.deleted_at IS NULL AND ${entityTaskSql(actor, p, 'ts')})))))`;
 }
 
+/** Which company a vendor's brand source belongs to. Both, a blank brand and a
+    brand added later belong to everyone. */
+const ENTITY_BY_VENDOR_BRAND: Record<string, string> = { SEAMLESS_FM: 'SFM', BKR_NATIONAL: 'BKR' };
+
+/** 2026-12-04 · a By-entity person does not see another company's vendors:
+    the brand sources hidden from them (none for everyone else). */
+export function hiddenVendorBrands(actor: ActingPrincipal): string[] {
+  const ents = entityOnlyScope(actor);
+  return ents ? Object.keys(ENTITY_BY_VENDOR_BRAND).filter((b) => !ents.includes(ENTITY_BY_VENDOR_BRAND[b])) : [];
+}
+
+/** The same as a predicate over the vendor row `alias`, TRUE when nothing is
+    hidden. Fixed keys only, so it binds no parameter. */
+export function vendorBrandSql(actor: ActingPrincipal, alias = 'v'): string {
+  const hidden = hiddenVendorBrands(actor);
+  return hidden.length ? `COALESCE(${alias}.brand_source, '') NOT IN (${hidden.map((b) => `'${b}'`).join(', ')})` : 'TRUE';
+}
+
 /** Whether one billing entity is inside the person's By-entity list (always
     true for someone not limited). */
 export function entityVisible(actor: ActingPrincipal, entity: string | null | undefined): boolean {

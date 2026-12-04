@@ -361,7 +361,7 @@ export default async function vendorRoutes(app: FastifyInstance): Promise<void> 
     const taskId = await taskIdOf(req);
     requireVisitEdit(actingPrincipalFromRequest(req));
     const q = parse(z.object({ q: z.string().max(120).default('') }), req.query);
-    return { hits: await searchTechs(taskId, q.q) };
+    return { hits: await searchTechs(taskId, q.q, actingPrincipalFromRequest(req)) };
   });
 
   // ── Admin › Vendors & map ──────────────────────────────────────────────────

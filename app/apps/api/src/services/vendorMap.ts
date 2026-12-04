@@ -89,6 +89,7 @@ import {
   loadExpiries,
 } from './vendors.js';
 import { clientNameFilter } from './woFieldScope.js';
+import { hiddenVendorBrands, vendorBrandSql } from './woScope.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const today = (): string => easternDay();
@@ -233,6 +234,7 @@ export async function workOrderMap(taskId: string, filters: MapFilters, actor: A
 
   const where: string[] = [`(${reach.join(' OR ')})`, `(${who.join(' OR ')})`];
   if (!scope.subcontractors) where.push('NOT x.is_subcontractor');
+  where.push(vendorBrandSql(actor, 'x'));
   if (filters.trades && filters.trades.length > 0) {
     const t = add(filters.trades.map((s) => s.toLowerCase()));
     where.push(`(lower(x.primary_trade) = ANY(${t}::text[])
@@ -260,7 +262,7 @@ export async function workOrderMap(taskId: string, filters: MapFilters, actor: A
               v.regular_hourly_rate, v.after_hours_rate, v.weekend_emergency_rate, v.trip_charge,
               v.diagnostic_fee, v.minimum_charge, v.estimated_response_time, v.max_travel_radius,
               v.work_orders_count, v.is_subcontractor, v.blacklisted, v.blacklist_reason,
-              v.statewide, v.nationwide, v.coverage_states, v.coi_received,
+              v.statewide, v.nationwide, v.coverage_states, v.coi_received, v.brand_source,
               EXISTS (SELECT 1 FROM vendor_dispatcher d WHERE d.vendor_id = v.id AND d.principal_id = ${me}) AS mine,
               EXISTS (SELECT 1 FROM wo_technician w
                        WHERE w.vendor_id = v.id AND w.task_id = ${task} AND w.released_at IS NULL) AS hired
@@ -500,7 +502,7 @@ export async function releaseTechnician(taskId: string, vendorId: string, actor:
 }
 
 /** Any technician or vendor, whoever owns it — a visit may name anyone. */
-export async function searchTechs(taskId: string, q: string): Promise<TechSearchHit[]> {
+export async function searchTechs(taskId: string, q: string, actor: ActingPrincipal): Promise<TechSearchHit[]> {
   const text = q.trim();
   const params: unknown[] = [taskId];
   const parts: string[] = [];
@@ -518,7 +520,7 @@ export async function searchTechs(taskId: string, q: string): Promise<TechSearch
             EXISTS (SELECT 1 FROM wo_technician w
                      WHERE w.vendor_id = v.id AND w.task_id = $1 AND w.released_at IS NULL) AS hired
        FROM vendor v
-      WHERE v.deleted_at IS NULL
+      WHERE v.deleted_at IS NULL AND ${vendorBrandSql(actor)}
         AND (${parts.length > 0 ? parts.join(' OR ') : `EXISTS (SELECT 1 FROM wo_technician w WHERE w.vendor_id = v.id AND w.task_id = $1 AND w.released_at IS NULL)`})
       ORDER BY hired DESC, v.blacklisted, lower(v.name)
       LIMIT 15`,
@@ -724,6 +726,13 @@ async function mapUsage(limit: number): Promise<MapUsageRow[]> {
   }));
 }
 
+/** The preferred-vendor rules this person may see (By entity: their clients',
+    naming no other company's vendor). */
+async function preferredFor(actor: ActingPrincipal): Promise<PreferredVendorRule[]> {
+  const seesClient = await clientNameFilter(actor);
+  return (await listPreferred(undefined, actor)).filter((r) => seesClient(r.client));
+}
+
 export async function adminVendors(actor: ActingPrincipal): Promise<AdminVendorsResponse> {
   requireVendorAdmin(actor, 'view');
   const settings = await getVendorSettings();
@@ -732,7 +741,7 @@ export async function adminVendors(actor: ActingPrincipal): Promise<AdminVendors
     listStatuses(),
     listBrandSources(),
     listVendorTrades(),
-    listPreferred(),
+    preferredFor(actor),
     getSuggestSettings(),
     mapUsage(settings.map_daily_alert),
     query<{ v: string }>(
@@ -745,9 +754,9 @@ export async function adminVendors(actor: ActingPrincipal): Promise<AdminVendors
   return {
     settings,
     statuses,
-    brand_sources: brands,
+    brand_sources: brands.filter((b) => !hiddenVendorBrands(actor).includes(b.key)),
     trades,
-    preferred: preferred.filter((r) => seesClient(r.client)),
+    preferred,
     suggest,
     usage,
     clients: clients.rows.map((r) => r.v).filter(seesClient),
@@ -834,7 +843,7 @@ export async function createPreferred(input: PreferredVendorInput, actor: Acting
     action: 'preferred_vendor_created',
     after: { name: ruleName({ client, trade, state, city }, v.name), rank },
   });
-  return listPreferred();
+  return preferredFor(actor);
 }
 
 export async function updatePreferred(id: string, input: PreferredVendorInput, actor: ActingPrincipal): Promise<PreferredVendorRule[]> {
@@ -851,7 +860,7 @@ export async function updatePreferred(id: string, input: PreferredVendorInput, a
     set('rank', Math.round(input.rank));
   }
   if (input.note !== undefined) set('note', cleanText(input.note));
-  if (sets.length === 0) return listPreferred();
+  if (sets.length === 0) return preferredFor(actor);
   vals.push(id);
   const res = await query(`UPDATE preferred_vendor SET ${sets.join(', ')} WHERE id = $${vals.length}`, vals);
   if ((res.rowCount ?? 0) === 0) throw notFound('Rule not found');
@@ -862,7 +871,7 @@ export async function updatePreferred(id: string, input: PreferredVendorInput, a
     action: 'preferred_vendor_updated',
     after: { name: 'Preferred vendor rule', rank: input.rank, note: input.note },
   });
-  return listPreferred();
+  return preferredFor(actor);
 }
 
 export async function deletePreferred(id: string, actor: ActingPrincipal): Promise<PreferredVendorRule[]> {
@@ -882,7 +891,7 @@ export async function deletePreferred(id: string, actor: ActingPrincipal): Promi
     action: 'preferred_vendor_deleted',
     before: { name: ruleName(res.rows[0], res.rows[0].name) },
   });
-  return listPreferred();
+  return preferredFor(actor);
 }
 
 // The lists ───────────────────────────────────────────────────────────────────

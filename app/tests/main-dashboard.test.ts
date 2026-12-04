@@ -99,3 +99,16 @@ describe('the Main Dashboard', () => {
     expect(s.match(/requireDashboardCreate\(viewer\);/g)).toHaveLength(2);
   });
 });
+
+describe('a saved filter the person is not offered', () => {
+  it('is left out, so the cards do not all read 0', async () => {
+    const { offeredPageFilters } = await import('@theone/shared');
+    const options: Record<string, { value: string }[]> = { billing_entity: [{ value: 'SFM' }], trade: [{ value: 'HVAC' }] };
+    const saved = [
+      { field: 'billing_entity', value: 'BKR' },
+      { field: 'trade', value: 'HVAC' },
+      { field: 'fields.Store', value: '12' },
+    ];
+    expect(offeredPageFilters(saved, (k) => options[k]).map((f) => f.field)).toEqual(['trade', 'fields.Store']);
+  });
+});

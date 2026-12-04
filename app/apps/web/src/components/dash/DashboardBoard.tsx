@@ -29,6 +29,7 @@ import {
   dashboardViewPref,
   moveCard,
   normalizeDashboardView,
+  offeredPageFilters,
   pageFiltersToSet,
   periodSteps,
   resolvePeriod,
@@ -105,7 +106,9 @@ export function DashboardBoard({ dashboard, onDeleted }: { dashboard: Dashboard;
   // ── What the board is asked ───────────────────────────────────────────────
   const { period } = view;
   const span = useMemo(() => resolvePeriod(period), [period]);
-  const filterSet = useMemo(() => pageFiltersToSet(view.filters), [view.filters]);
+  const catalogue = useWoCatalogue();
+  const filters = useMemo(() => offeredPageFilters(view.filters, (k) => catalogue.get(k)?.options), [view.filters, catalogue]);
+  const filterSet = useMemo(() => pageFiltersToSet(filters), [filters]);
   // The same narrowing on the list a card opens, so the two always agree.
   const narrowing = useMemo<WoFilterRule[]>(
     () => [
@@ -341,7 +344,7 @@ export function DashboardBoard({ dashboard, onDeleted }: { dashboard: Dashboard;
         )}
       </div>
 
-      <PageFilterBar filters={view.filters} onChange={(filters) => saveView.mutate({ ...view, filters })} />
+      <PageFilterBar filters={filters} onChange={(next) => saveView.mutate({ ...view, filters: next })} />
 
       {error && (
         <div className="callout" role="alert">

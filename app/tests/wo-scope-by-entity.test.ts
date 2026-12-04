@@ -115,6 +115,17 @@ describe('the filters offer only their entity (Elise, 2026-12-04)', () => {
     expect(entityTaskSql(everyone, new Params())).toBeNull();
   });
 
+  it("hides another company's vendors, never a shared or unbranded one", async () => {
+    const { hiddenVendorBrands, vendorBrandSql } = await import('../apps/api/src/services/woScope');
+    const ashley = { id: 'a', name: 'Ashley', isSuperAdmin: false, perms: set(byEntity) } as never;
+    expect(hiddenVendorBrands(ashley)).toEqual(['BKR_NATIONAL']);
+    expect(vendorBrandSql(ashley)).toBe("COALESCE(v.brand_source, '') NOT IN ('BKR_NATIONAL')");
+    expect(vendorBrandSql({ id: 'b', name: 'Jo', isSuperAdmin: false, perms: set({ work_orders: { view: true } }) } as never)).toBe('TRUE');
+    for (const f of ['vendorMap', 'vendorSuggest', 'vendorExtras', 'vendorWork', 'paymentVendors']) {
+      expect(readFileSync(`apps/api/src/services/${f}.ts`, 'utf8')).toContain('vendorBrandSql(actor');
+    }
+  });
+
   it('Trash, Audit, sites, vendors and Admin > Users ask it too', () => {
     const r = (f: string) => readFileSync(f, 'utf8');
     expect(r('apps/api/src/services/auditLog.ts')).toContain('entityOnlyScope(f.viewer)');
