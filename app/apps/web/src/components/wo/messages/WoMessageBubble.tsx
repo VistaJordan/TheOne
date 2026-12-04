@@ -1,8 +1,23 @@
 import { Fragment, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { WO_MESSAGE_MAX, mayMessageClient, mentionsInBody, splitMentions } from '@theone/shared';
+import {
+  MESSAGE_DELETED_TEXT,
+  MESSAGE_REACTIONS,
+  WO_MESSAGE_MAX,
+  isPlayableVideoType,
+  mayMessageClient,
+  mentionsInBody,
+  splitMentions,
+} from '@theone/shared';
 import type { ClientSystem, MentionCandidate, MessageDelivery, WoMessage, WoMessagesResponse } from '../../../api/client';
-import { patchWorkOrderMessage } from '../../../api/client';
+import {
+  deleteWorkOrderMessage,
+  messageFileUrl,
+  patchWorkOrderMessage,
+  reactToWorkOrderMessage,
+  type WoMessageResponse,
+} from '../../../api/client';
+import { ConfirmDialog } from '../../ConfirmDialog';
 import { useAuth } from '../../../auth/AuthProvider';
 import { Icon } from '../../Icon';
 import { feedTime, initials } from '../../../lib/fields';
@@ -16,6 +31,9 @@ interface WoMessageBubbleProps {
   /** 0089 · opened from a mention notice (?msg=<id>): drawn highlighted. */
   highlighted?: boolean;
 }
+
+/** The picture types a browser draws itself; a HEIC is a link. */
+const INLINE_IMAGE = /^image\/(jpeg|png|webp|gif)$/;
 
 type IconName = Parameters<typeof Icon>[0]['name'];
 
@@ -91,6 +109,15 @@ export function WoMessageBubble({ message: m, woId, queryKey, clientSystem, high
   const mentionIds = (list: readonly { id: string }[]) => list.map((x) => x.id).sort().join(',');
   const mentionsChanged = mentionIds(draftMentions) !== mentionIds(m.mentions);
 
+  const written = (res: WoMessageResponse) => {
+    qc.setQueryData<WoMessagesResponse>(queryKey, (curr) =>
+      curr ? { ...curr, items: curr.items.map((i) => (i.id === res.item.id ? res.item : i)) } : curr,
+    );
+    qc.invalidateQueries({ queryKey });
+    qc.invalidateQueries({ queryKey: ['wo-feed', woId] });
+    qc.invalidateQueries({ queryKey: ['wo-activity', woId] });
+  };
+
   const save = useMutation({
     mutationFn: () =>
       patchWorkOrderMessage(woId, m.id, {
@@ -99,15 +126,26 @@ export function WoMessageBubble({ message: m, woId, queryKey, clientSystem, high
         ...(mentionsChanged ? { mentions: draftMentions.map((x) => x.id) } : {}),
       }),
     onSuccess: (res) => {
-      qc.setQueryData<WoMessagesResponse>(queryKey, (curr) =>
-        curr ? { ...curr, items: curr.items.map((i) => (i.id === res.item.id ? res.item : i)) } : curr,
-      );
-      qc.invalidateQueries({ queryKey });
-      qc.invalidateQueries({ queryKey: ['wo-feed', woId] });
-      qc.invalidateQueries({ queryKey: ['wo-activity', woId] });
+      written(res);
       setEditing(false);
     },
   });
+
+  // 0205 · react to an internal message, delete one's own.
+  const mayReact = !m.client_visible && !m.deleted_at && can('work_orders/comments', 'create');
+  const [picking, setPicking] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const react = useMutation({
+    mutationFn: (emoji: string) => reactToWorkOrderMessage(woId, m.id, emoji),
+    onMutate: () => setPicking(false),
+    onSuccess: written,
+  });
+  const remove = useMutation({
+    mutationFn: () => deleteWorkOrderMessage(woId, m.id),
+    onSuccess: written,
+    onSettled: () => setConfirmDelete(false),
+  });
+  const actError = (react.error ?? remove.error) as Error | null;
 
   const startEdit = () => {
     setDraft(m.body);
@@ -143,7 +181,7 @@ export function WoMessageBubble({ message: m, woId, queryKey, clientSystem, high
               Internal
             </span>
           )}
-          {m.edited_at && !editing && (
+          {m.edited_at && !editing && !m.deleted_at && (
             <span className="msg-edited" title={`Edited ${feedTime(m.edited_at)}`}>edited</span>
           )}
           <time className="msg-time" dateTime={m.created_at}>{feedTime(m.created_at)}</time>
@@ -176,8 +214,14 @@ export function WoMessageBubble({ message: m, woId, queryKey, clientSystem, high
                   type="button"
                   className={`seg-btn${draftClient ? ' is-on' : ''}`}
                   aria-pressed={draftClient}
-                  disabled={!canMessageClient}
-                  title={canMessageClient ? undefined : 'Your role cannot message the client'}
+                  disabled={!canMessageClient || m.files.length > 0}
+                  title={
+                    !canMessageClient
+                      ? 'Your role cannot message the client'
+                      : m.files.length > 0
+                        ? 'A message with photos or files stays internal'
+                        : undefined
+                  }
                   onClick={() => setDraftClient(true)}
                 >
                   <Icon name="globe" size={12} />
@@ -198,7 +242,11 @@ export function WoMessageBubble({ message: m, woId, queryKey, clientSystem, high
               </button>
             </div>
           </div>
-        ) : (
+        ) : m.deleted_at ? (
+          <p className="msg-txt is-deleted">
+            <Icon name="trash" size={12} /> {MESSAGE_DELETED_TEXT}
+          </p>
+        ) : m.body === '' ? null : (
           <p className="msg-txt">
             {splitMentions(m.body, m.mentions).map((seg, i) =>
               seg.kind === 'mention' ? (
@@ -210,10 +258,89 @@ export function WoMessageBubble({ message: m, woId, queryKey, clientSystem, high
           </p>
         )}
 
-        {!editing && footFor(m, clientSystem).map((f, i) => (
+        {m.files.length > 0 && (
+          <div className="msg-files">
+            {m.files.map((f) => {
+              const url = messageFileUrl(woId, m.id, f.id);
+              if (INLINE_IMAGE.test(f.content_type)) {
+                return (
+                  <a key={f.id} href={url} target="_blank" rel="noreferrer" title={`Open ${f.file_name}`}>
+                    <img className="msg-media" src={url} alt={f.file_name} loading="lazy" />
+                  </a>
+                );
+              }
+              if (isPlayableVideoType(f.content_type)) {
+                return <video key={f.id} className="msg-media" src={url} controls preload="metadata" aria-label={f.file_name} />;
+              }
+              return (
+                <a key={f.id} className="msg-file" href={url} target="_blank" rel="noreferrer">
+                  <Icon name="clip" size={12} />
+                  {f.file_name}
+                </a>
+              );
+            })}
+          </div>
+        )}
+
+        {m.reactions.length > 0 && !m.deleted_at && (
+          <div className="msg-reactions">
+            {m.reactions.map((r) => (
+              <button
+                key={r.emoji}
+                type="button"
+                className={`msg-reaction${r.people.some((p) => p.id === actingAs?.id) ? ' is-mine' : ''}`}
+                title={r.people.map((p) => p.name).join(', ')}
+                aria-label={`${r.emoji} ${r.people.map((p) => p.name).join(', ')}`}
+                disabled={!mayReact || react.isPending}
+                onClick={() => react.mutate(r.emoji)}
+              >
+                {r.emoji} <span>{r.people.length}</span>
+              </button>
+            ))}
+          </div>
+        )}
+
+        {picking && (
+          <div className="msg-picker" role="group" aria-label="Pick a reaction">
+            {MESSAGE_REACTIONS.map((e) => (
+              <button key={e} type="button" aria-label={`React ${e}`} disabled={react.isPending} onClick={() => react.mutate(e)}>
+                {e}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {actError && <p className="composer-err" role="alert">{actError.message}</p>}
+
+        {confirmDelete && (
+          <ConfirmDialog
+            title="Delete this message?"
+            message="Everyone will see that a message was deleted. What it said stays in the Logs."
+            confirmLabel="Delete message"
+            danger
+            busy={remove.isPending}
+            busyLabel="Deleting…"
+            onConfirm={() => remove.mutate()}
+            onCancel={() => setConfirmDelete(false)}
+          />
+        )}
+
+        {!editing && !m.deleted_at && footFor(m, clientSystem).map((f, i) => (
           <div key={i} className={`msg-foot is-${f.tone}`}>
             <Icon name={f.icon} size={12} />
             {f.label}
+            {i === 0 && mayReact && (
+              <button type="button" className="msg-edit-btn" aria-expanded={picking} onClick={() => setPicking((v) => !v)}>
+                <Icon name="thumb-up" size={12} />
+                React
+              </button>
+            )}
+            {i === 0 && m.deletable && (
+              <button type="button" className="msg-edit-btn" onClick={() => setConfirmDelete(true)}>
+                <Icon name="trash" size={12} />
+                Delete
+              </button>
+            )}
             {i === 0 && m.editable && (
               <button type="button" className="msg-edit-btn" onClick={startEdit} title="Edit this message">
                 <Icon name="pencil" size={12} />

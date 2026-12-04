@@ -149,6 +149,7 @@ export const FIELD_SECTIONS: FieldSectionDef[] = [
       // 0063 · what the create form asks beside the trade.
       'fields.Sub Category',
       'fields.Problem Type',
+      'fields.Problem Type Other', // 0205
       'fields.Supplier Type',
       'fields.Work Permit Needed',
     ],

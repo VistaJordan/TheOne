@@ -70,6 +70,8 @@ export const WO_CREATE_DEFAULT_KEYS: readonly string[] = [
   'Trade',
   'Sub Category',
   'Problem Type',
+  // 0205 (Elise, 2026-12-04) · what the problem is when the type is Other.
+  'Problem Type Other',
   '35. WO Description',
   'Date-Time Received',
   'Due Date',
@@ -149,7 +151,7 @@ export const WO_CREATE_SECTIONS: readonly WoCreateSection[] = [
   {
     id: 'what',
     title: 'What is wrong',
-    keys: ['Trade', 'Sub Category', 'Problem Type', '35. WO Description', 'Is Recall', 'Original WO'],
+    keys: ['Trade', 'Sub Category', 'Problem Type', 'Problem Type Other', '35. WO Description', 'Is Recall', 'Original WO'],
   },
   {
     id: 'when',
@@ -373,6 +375,27 @@ export function applyRecallRule(form: WoCreateForm, recall: boolean): WoCreateFo
     return recall ? [{ ...f, mode: 'required' }] : [];
   });
   return { ...form, fields };
+}
+
+/** 0205 (Elise, 2026-12-04) · Problem Type "Other" asks what it is: the box
+    shows on Add work order only then, and is required. Any other type drops it
+    from the form, so nothing left in it is written. */
+export const PROBLEM_TYPE_KEY = 'Problem Type';
+export const PROBLEM_TYPE_OTHER_KEY = 'Problem Type Other';
+
+export function problemTypeIsOther(v: unknown): boolean {
+  return typeof v === 'string' && v.trim().toLowerCase() === 'other';
+}
+
+export function applyProblemTypeRule(form: WoCreateForm, values: Record<string, unknown>): WoCreateForm {
+  if (!form.fields.some((f) => f.key === PROBLEM_TYPE_OTHER_KEY)) return form;
+  const other = problemTypeIsOther(values[PROBLEM_TYPE_KEY]);
+  return {
+    ...form,
+    fields: form.fields.flatMap((f): WoCreateField[] =>
+      f.key !== PROBLEM_TYPE_OTHER_KEY ? [f] : other ? [{ ...f, mode: 'required' }] : [],
+    ),
+  };
 }
 
 /** 2026-11-16 (Elise) · the SLA is a Corrigo client's only, as the assignment

@@ -160,7 +160,7 @@ export const LIFECYCLE: LifecycleModel = {
     },
     {
       status: 'Waiting for Parts',
-      meaning: 'Parts are ordered; Parts Arrival Date says when. Due Today lists the arrival under Parts arriving.',
+      meaning: 'Parts are ordered; Material ETA says when. Due Today lists the arrival under Parts arriving.',
       enteredBy: 'Change status; refused until Parts Required is written (rule 11.2.2).',
       who: 'Dispatcher or Accounts Payable.',
       gate: 'parts',

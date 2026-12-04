@@ -162,9 +162,9 @@ export const SOP: SopDocument = {
           ['Escalations', 'Due Date on or before the day and not yet scheduled or on site (Job Sched and On Site (Job) are exempt).'],
           ['Scheduled', 'Scheduled Date on the day.'],
           ['Quote', 'Quote Due Date on the day, plus overdue quotes while the status is still before Quote Ready (when the day is today).'],
-          ['Parts arriving', 'Parts Arrival Date on the day.'],
+          ['Parts arriving', 'Material ETA on the day.'],
         ] },
-        { kind: 'p', text: 'Pick **Today**, **Tomorrow** or **Any day**; "today" rolls over at midnight. The columns are fixed (WO #, Client, Trade, Status, Assignee, Due Date, Scheduled Date, Quote Due Date, Parts Arrival Date); Filter and Save view are hidden here, Group and Sort by breach still work.' },
+        { kind: 'p', text: 'Pick **Today**, **Tomorrow** or **Any day**; "today" rolls over at midnight. The columns are fixed (WO #, Client, Trade, Status, Assignee, Due Date, Scheduled Date, Quote Due Date, Material ETA); Filter and Save view are hidden here, Group and Sort by breach still work.' },
         { kind: 'sub', title: 'Bulk actions' },
         { kind: 'steps', items: [
           'Tick rows, the header box (this page), shift-click a range, or **Select all N matching** (up to 5,000).',
@@ -293,7 +293,7 @@ export const SOP: SopDocument = {
       needs: ['work_orders edit', 'purchasing/requests, rfqs, orders, budgets'],
       blocks: [
         { kind: 'steps', items: [
-          'On the **Parts** tab write **Parts Required** (what, how many, where from) and the **Parts Arrival Date** when known.',
+          'On the **Parts** tab write **Parts Required** (what, how many, where from) and the **Material ETA** when known.',
           'Move the status to **Please Order Parts** (AP orders) or **Waiting for Parts** (ordered). Both are refused while Parts Required is empty (rule 11.2.2). Due Today lists the arrival under **Parts arriving**.',
           'When parts arrive, schedule the job (**Job Sched**) and log the Job visit.',
         ] },

@@ -513,6 +513,46 @@ a.btn[aria-disabled="true"] { opacity: 0.55; pointer-events: none; }
 
 .msg-edit-btn:hover { color: var(--ink); background: var(--chip); }
 
+/* 0205 · deleted messages, reactions, photos and videos */
+.msg-txt.is-deleted { font-style: italic; color: var(--ink-3); }
+.msg-reactions, .msg-picker { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.msg-out .msg-reactions, .msg-out .msg-picker { justify-content: flex-end; }
+.msg-reaction {
+  padding: 1px 8px;
+  font-size: 12px;
+  color: var(--ink-2);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--pill-radius);
+}
+.msg-reaction.is-mine { border-color: var(--accent); }
+.msg-picker button {
+  padding: 3px 7px;
+  font-size: 16px;
+  line-height: 1.3;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+.msg-picker button:hover { background: var(--chip); }
+.msg-files { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.msg-media { display: block; max-width: 100%; max-height: 260px; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.msg-file { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; }
+.composer-files { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 0; padding: 0; list-style: none; }
+.composer-file {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 240px;
+  padding: 4px 6px;
+  font-size: 12px;
+  color: var(--ink-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+.composer-file img { width: 34px; height: 34px; object-fit: cover; border-radius: var(--radius-sm); }
+.composer-file-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
 .msg-locked { display: inline-flex; margin-left: 6px; color: var(--ink-3); }
 
 .msg-editing { margin-top: 4px; }

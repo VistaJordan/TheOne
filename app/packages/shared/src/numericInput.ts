@@ -5,6 +5,11 @@
  * letters instead of dropping them (it used to read "5e3" as 53).
  */
 
+/** Digits and nothing else, `max` at most (a routing or account number). */
+export function digitsOnly(raw: string, max: number): string {
+  return raw.replace(/\D/g, '').slice(0, max);
+}
+
 /** What a money / number box keeps of a keystroke or a paste: digits and one
     decimal point (two decimals for money), a leading minus only where the
     field allows it. Letters, "e", "+", spaces and commas never get in. */

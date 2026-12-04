@@ -71,7 +71,7 @@ import {
   listApprovalTiers,
   updateApprovalTier,
 } from '../services/approvalTiers.js';
-import { APPROVAL_TIER_KINDS, MONEY_MAX, TRASH_RESTORE_REFUSED, mayRestoreFromTrash } from '@theone/shared';
+import { APPROVAL_TIER_KINDS, MONEY_MAX, isClosedEntity, TRASH_RESTORE_REFUSED, mayRestoreFromTrash } from '@theone/shared';
 import { logAdminEvent, logExport } from '../services/adminAudit.js';
 import {
   createAutomation,
@@ -356,7 +356,7 @@ export default async function adminRoutes(app: FastifyInstance): Promise<void> {
     for (const key of ['billing_entity', 'fields.21. Comp']) {
       for (const o of cat.fields.find((f) => f.key === key)?.options ?? []) {
         const v = String(o.value ?? '').trim();
-        if (v) entities.add(v);
+        if (v && !isClosedEntity(v)) entities.add(v);
       }
     }
     return {

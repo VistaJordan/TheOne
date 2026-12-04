@@ -364,6 +364,7 @@ export interface WoMessagesResponse {
   items: WoMessage[];
   client_system: ClientSystem | null;
   quo: MessagesResponse;
+  storage_ready: boolean;
 }
 
 export interface ListWorkOrdersParams {
@@ -732,12 +733,42 @@ export function getWorkOrderMessages(idOrNumber: string): Promise<WoMessagesResp
     client-visible; the latter needs the "Message the client" grant. */
 export function postWorkOrderMessage(
   idOrNumber: string,
-  input: { body: string; client_visible: boolean; mentions?: string[] },
+  input: { body: string; client_visible: boolean; mentions?: string[]; files?: MessageFileRef[] },
 ): Promise<WoMessageResponse> {
   return request<WoMessageResponse>(
     `/work-orders/${encodeURIComponent(idOrNumber)}/messages`,
     { method: 'POST', body: JSON.stringify(input) },
   );
+}
+
+/** 0205 · a file already put in the store, on its way into a message. */
+export interface MessageFileRef {
+  file_name: string;
+  storage_key: string;
+  ticket: string;
+}
+
+export function startMessageFileUpload(idOrNumber: string, input: AttachmentUploadStart): Promise<AttachmentUploadTicket> {
+  return request(`/work-orders/${encodeURIComponent(idOrNumber)}/messages/upload-start`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+export function messageFileUrl(idOrNumber: string, messageId: string, fileId: string): string {
+  return `/api/work-orders/${encodeURIComponent(idOrNumber)}/messages/${messageId}/files/${fileId}`;
+}
+
+/** 0205 · delete one's own internal message; react to one. */
+export function deleteWorkOrderMessage(idOrNumber: string, messageId: string): Promise<WoMessageResponse> {
+  return request(`/work-orders/${encodeURIComponent(idOrNumber)}/messages/${messageId}`, { method: 'DELETE' });
+}
+
+export function reactToWorkOrderMessage(idOrNumber: string, messageId: string, emoji: string): Promise<WoMessageResponse> {
+  return request(`/work-orders/${encodeURIComponent(idOrNumber)}/messages/${messageId}/reaction`, {
+    method: 'POST',
+    body: JSON.stringify({ emoji }),
+  });
 }
 
 /** PATCH /api/work-orders/:id/messages/:messageId — edit one's own unsent

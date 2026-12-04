@@ -58,6 +58,7 @@ import {
   ORIGINAL_WO_NOT_FOUND_CODE,
   RECALL_KEY,
   applyCorrigoSlaRule,
+  applyProblemTypeRule,
   applyRecallRule,
   recallTicked,
 } from '@theone/shared';
@@ -420,13 +421,17 @@ export async function createWorkOrder(
   // 0130 · and the recall rule: Original WO only (and then required) when the
   // recall box is ticked.
   // 2026-11-16 · and the SLA: required for a Corrigo client, never for others.
-  const form = applyCorrigoSlaRule(
-    applyRecallRule(
-      applyFormLayout(
-        configured,
-        pickFormLayout(configured.layouts ?? [], str(input.fields?.['Client']), str(input.fields?.['Trade'])),
+  // 2026-12-04 · and what the problem is, when its type is Other.
+  const form = applyProblemTypeRule(
+    applyCorrigoSlaRule(
+      applyRecallRule(
+        applyFormLayout(
+          configured,
+          pickFormLayout(configured.layouts ?? [], str(input.fields?.['Client']), str(input.fields?.['Trade'])),
+        ),
+        recallTicked(input.fields?.[RECALL_KEY]),
       ),
-      recallTicked(input.fields?.[RECALL_KEY]),
+      input.fields ?? {},
     ),
     input.fields ?? {},
   );

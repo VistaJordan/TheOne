@@ -77,6 +77,55 @@ export interface MessageDelivery {
 
 export type MessageSource = 'staff' | 'client';
 
+/** 0205 · what a reaction can be. One per person per message; the same one
+    again takes it back. */
+export const MESSAGE_REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🙏', '✅'] as const;
+
+export interface MessageReaction {
+  emoji: string;
+  people: { id: string; name: string }[];
+}
+
+/** 0205 · a photo, a video or a file sent in an internal message. Not a Drive
+    file: nobody reviews it, and whoever reads the message sees it. */
+export interface MessageFile {
+  id: string;
+  file_name: string;
+  content_type: string;
+  byte_size: number;
+}
+
+/** Most files one message takes. */
+export const MESSAGE_FILES_MAX = 10;
+
+/** What a deleted message reads as, everywhere but the Logs. */
+export const MESSAGE_DELETED_TEXT = 'This message was deleted';
+
+/** A message in one line: its text, or what it is when it has none. */
+export function messageSummary(m: { body: string; deleted_at?: string | null; files?: readonly MessageFile[] }): string {
+  if (m.deleted_at) return MESSAGE_DELETED_TEXT;
+  if (m.body.trim() !== '') return m.body;
+  return describeMessageFiles(m.files ?? []);
+}
+
+export function describeMessageFiles(files: readonly { content_type: string }[]): string {
+  const n = files.length;
+  if (n === 0) return '';
+  const all = (prefix: string) => files.every((f) => f.content_type.startsWith(prefix));
+  const noun = all('image/') ? 'photo' : all('video/') ? 'video' : 'file';
+  return n === 1 ? `Sent a ${noun}` : `Sent ${n} ${noun}s`;
+}
+
+/** 0205 · a person deletes their own internal message; nobody else's, and never
+    one the client can see. */
+export function messageDeletableBy(
+  m: Pick<WoMessage, 'source' | 'author' | 'client_visible' | 'deleted_at'>,
+  actorId: string,
+  mayPost: boolean,
+): boolean {
+  return mayPost && m.source === 'staff' && !m.client_visible && !m.deleted_at && m.author?.id === actorId;
+}
+
 export interface WoMessage {
   id: string;
   /** 'staff' = one of us wrote it here; 'client' = it came in from their CMMS. */
@@ -96,6 +145,12 @@ export interface WoMessage {
   editable: boolean;
   /** 0089 · the people it @mentions (each "@Name" in the body is one of these). */
   mentions: MessageMention[];
+  /** 0205 · set on a deleted message; its body is then empty. */
+  deleted_at: string | null;
+  /** May the ACTING principal delete it (their own, internal). */
+  deletable: boolean;
+  reactions: MessageReaction[];
+  files: MessageFile[];
 }
 
 /** The client system a work order is linked to, as the Messages tab draws it. */
@@ -115,11 +170,11 @@ export function messageIsSent(deliveries: readonly Pick<MessageDelivery, 'status
 
 /** The edit rule (0052): our own message, not yet sent anywhere, by its author. */
 export function messageEditableBy(
-  m: Pick<WoMessage, 'source' | 'author' | 'deliveries'>,
+  m: Pick<WoMessage, 'source' | 'author' | 'deliveries'> & { deleted_at?: string | null },
   actorId: string,
   mayEdit: boolean,
 ): boolean {
-  if (!mayEdit) return false;
+  if (!mayEdit || m.deleted_at) return false;
   if (m.source !== 'staff' || !m.author) return false;
   if (m.author.id !== actorId) return false;
   return !messageIsSent(m.deliveries);

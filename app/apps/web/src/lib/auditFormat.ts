@@ -283,6 +283,8 @@ export const ACTION_LABELS: Record<string, string> = {
   client_update_link_regenerated: 'Client link replaced',
   client_update_exported: 'Client update downloaded',
   message_edited: 'Message edited',
+  message_deleted: 'Message deleted',
+  message_reaction: 'Message reaction',
   client_message_sent: 'Sent to client',
   client_message_failed: 'Send to client failed',
   client_message_received: 'Message from client',

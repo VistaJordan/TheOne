@@ -242,6 +242,8 @@
   text-decoration: none;
 }
 
+button.ntf-main-cell { padding: 0; font: inherit; text-align: left; background: none; border: 0; cursor: pointer; }
+
 a.ntf-main-cell:hover .ntf-title { text-decoration: underline; }
 
 .ntf-row-top {

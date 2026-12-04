@@ -20,6 +20,7 @@ import {
   permAllows,
   warrantyState,
   zip5,
+  isClosedEntity,
   normalizeZip,
   VALIDATION_CODE,
 } from '@theone/shared';
@@ -294,7 +295,7 @@ export async function sitesMeta(actor: ActingPrincipal): Promise<SitesMetaRespon
     asset_categories: categories,
     asset_types: assetTypes,
     space_types: spaceTypes,
-    billing_entities: entities,
+    billing_entities: entities.filter((e) => !isClosedEntity(e)),
     people: people.rows,
     can: {
       sites: { create: can(actor, SITES_PERM_KEY, 'create'), edit: can(actor, SITES_PERM_KEY, 'edit'), delete: can(actor, SITES_PERM_KEY, 'delete') },

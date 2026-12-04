@@ -25,6 +25,15 @@ export const COMMUNICATION_PART: DocPart = {
           deferred: ['No outbox adapter is registered yet (Ecotrak waits for go-live; Corrigo and ServiceChannel are not built); email as a target is deferred.'],
         },
         {
+          name: 'Delete, react, photos and videos on internal messages',
+          what: 'On the Internal tab: React puts one of seven reactions on a message (one per person; the same one again takes it back; the names show on hover). Delete removes one\'s own message: the thread then reads "This message was deleted", and the Logs tab keeps what it said and its files. Photos, videos and files picked, pasted or dropped wait under the text box and go out with the message, up to 10, shown in the thread.',
+          value: 'The team talks in the work order the way it does on WhatsApp, with nothing lost from the record.',
+          rules: ['Only the person who wrote an internal message deletes it; a client-visible one is never deleted.', 'Message files are not Drive files: nobody reviews them, no status check reads them, and they stay internal.'],
+          permissions: ['work_orders/comments create'],
+          audit: ['message_deleted (with the text and the files)', 'message_reaction'],
+          since: '0205',
+        },
+        {
           name: '@mentions',
           what: 'Typing @ in the message box (or while editing their own message) opens a list of the people who can open this work order; arrow keys move, Enter or Tab picks, Esc closes. The pick writes "@Name" into the text and the box says who "will be notified" (on a client-visible message, also that "the client sees the @names too"). In the thread a mention is highlighted, and the reader’s own name stands out. Each person mentioned gets a notice on Notifications ("<who> mentioned you on <WO #>", with the start of the message) that opens the Messages tab scrolled to that message, outlined.',
           value: 'Pulls a specific colleague into a work order without leaving it, as in ClickUp.',

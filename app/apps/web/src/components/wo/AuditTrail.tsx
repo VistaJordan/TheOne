@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from 'react';
+import { Fragment, useMemo, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import {
@@ -8,7 +8,7 @@ import {
   type EcotrakTransitionVerdict,
   type WoFieldDescriptor,
 } from '@theone/shared';
-import { getWoFields } from '../../api/client';
+import { getWoFields, messageFileUrl } from '../../api/client';
 import { DASH, feedTime, initials } from '../../lib/fields';
 import {
   approvalAskText,
@@ -206,6 +206,29 @@ function describe(e: ActivityEntry, byKey: Map<string, WoFieldDescriptor>): Reac
         </>
       );
     }
+    // 0205 · what a deleted message said is readable here, and only here.
+    case 'message_deleted': {
+      const files = Array.isArray(e.before?.files) ? (e.before.files as { id: string; file_name: string }[]) : [];
+      return (
+        <>
+          deleted an internal message{e.before?.body ? <>: “{String(e.before.body)}”</> : null}
+          {files.map((f) => (
+            <Fragment key={f.id}>
+              {' '}
+              <a href={messageFileUrl(String(e.before?.task_id), String(e.before?.comment_id), f.id)} target="_blank" rel="noreferrer">
+                {f.file_name}
+              </a>
+            </Fragment>
+          ))}
+        </>
+      );
+    }
+    case 'message_reaction':
+      return e.after?.emoji ? (
+        <>reacted {String(e.after.emoji)} to an internal message</>
+      ) : (
+        <>took back a reaction {String(e.before?.emoji ?? '')} on an internal message</>
+      );
     // 0052 · the work order's own thread and its outbox.
     case 'message_edited':
       return (

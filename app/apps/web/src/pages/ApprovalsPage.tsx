@@ -70,6 +70,7 @@ import {
   type SnoozeRequestDetail,
   INCOMING_COLUMNS,
   INTAKE_REQUIRED_FIELDS,
+  nearDayWord,
   type IncomingColumnId,
   quoteStatusLabel,
 } from '@theone/shared';
@@ -1789,7 +1790,7 @@ function InboxRow(props: RowProps) {
           </td>
         );
       case 'due':
-        return <td key={k} className="col-date">{edit('fields.Due Date', row.due, <span>{numericDate(row.due) ?? '—'}</span>)}</td>;
+        return <td key={k} className="col-date">{edit('fields.Due Date', row.due, <span title={row.due?.slice(0, 10)}>{nearDayWord(row.due) ?? numericDate(row.due) ?? '—'}</span>)}</td>;
       case 'owner':
         return (
           <td key={k}>

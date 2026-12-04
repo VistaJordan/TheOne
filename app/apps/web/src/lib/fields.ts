@@ -170,7 +170,8 @@ export function shortDateTime(raw: string | null | undefined): string | null {
   if (!raw) return null;
   const s = String(raw);
   const hasTime = /T\d{2}:\d{2}/.test(s) && !/T00:00(:00)?$/.test(s);
-  const d = new Date(s);
+  // A day with no time is that day here, not midnight UTC (the day before).
+  const d = new Date(s.length === 10 ? `${s}T00:00` : s);
   if (Number.isNaN(d.getTime())) return null;
   const day = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
   if (!hasTime) return day;

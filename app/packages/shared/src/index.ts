@@ -645,6 +645,8 @@ export interface WoMessagesResponse {
   /** The client CMMS this work order is linked to, or null. */
   client_system: ClientSystem | null;
   quo: MessagesResponse;
+  /** 0205 · photos and videos can be sent (file storage is set up and on). */
+  storage_ready: boolean;
 }
 
 /** POST (201) / PATCH (200) /api/work-orders/:id/messages[/:messageId]. */
@@ -2099,6 +2101,7 @@ export interface ApiError {
 // ── Permissions (0015) ───────────────────────────────────────────────────────
 export * from './permissions';
 export * from './permDiff';
+export * from './closedEntities';
 export * from './messaging';
 export * from './addressParts';
 export * from './addressSuggest';
@@ -2226,6 +2229,15 @@ export function businessDay(now: Date = new Date()): string {
     month: '2-digit',
     day: '2-digit',
   }).format(now);
+}
+
+/** Elise, 2026-12-04 · a due date reads as its day's name when it is yesterday,
+    today or tomorrow (business day); null for any other date. */
+export function nearDayWord(value: unknown, today: string = businessDay()): 'Yesterday' | 'Today' | 'Tomorrow' | null {
+  const day = String(value ?? '').slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return null;
+  const apart = Math.round((Date.parse(`${day}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000);
+  return apart === 0 ? 'Today' : apart === -1 ? 'Yesterday' : apart === 1 ? 'Tomorrow' : null;
 }
 
 /** One row of the System_Holiday_Table (rule 2.3.2), Admin › Settings. */

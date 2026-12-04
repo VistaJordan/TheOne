@@ -1,4 +1,5 @@
 import type { WorkOrderDetailV2 } from '../../api/client';
+import { DUE_DATE_KEY, nearDayWord } from '@theone/shared';
 import { DASH, parseDay, str } from '../../lib/fields';
 import { QUOTE_DUE_FIELD_KEY, QUOTE_DUE_HINT, quoteOwedIn } from '../../lib/quoteDue';
 import { FIELD_SECTIONS } from '../../lib/woFieldSections';
@@ -51,7 +52,8 @@ export function DatesCard({ wo }: DatesCardProps) {
             const raw = dayField && str(stored) ? String(str(stored)).slice(0, 10) : stored;
             // A value the Date parser rejects (e.g. a formula's output) still
             // shows as its raw text rather than vanishing.
-            const text = fullDateTime(raw) ?? str(raw);
+            const near = f.key === `fields.${DUE_DATE_KEY}` ? nearDayWord(raw) : null;
+            const text = near ?? fullDateTime(raw) ?? str(raw);
             const isQuoteDue = f.key === QUOTE_DUE_FIELD_KEY;
             const deadline = /SLA|Due/i.test(f.label);
             // A day is past once it is over; a time, once it has gone by.

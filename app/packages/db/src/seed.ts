@@ -442,6 +442,8 @@ const CURATED_FIELDS: CuratedField[] = [
   // Work Permit Needed left in 0121 (Elise, 2026-11-03) with ten more —
   // RETIRED_FIELD_LABELS in shared woCreate.ts; the seed no longer creates them.
   { key: 'Problem Type',             label: 'Problem Type',         type: 'dropdown', options: ['Not working', 'Damaged', 'Leaking water', 'Leak inspection', 'Power loss', 'Electrical', 'Gas', 'Temperature', 'High temperature', 'Physical damage', 'Noise', 'Safety hazard', 'Other'] },
+  // 0205 · what it is, when the type is Other. Keep in step.
+  { key: 'Problem Type Other',       label: 'What is the problem?', type: 'short_text' },
   { key: 'Sub Category',             label: 'Sub Category',         type: 'short_text' },
   { key: '37. PDF',                  label: 'PDF',                  type: 'attachment' },
   { key: 'AM',                       label: 'AM',                   type: 'users' },
@@ -472,7 +474,7 @@ const CURATED_FIELDS: CuratedField[] = [
   // Arrival are typed by the dispatcher; Quote Due Date is COMPUTED from the
   // latest Assessment check-out (services/visits.ts) and refused by hand.
   { key: 'Scheduled Date',           label: 'Scheduled Date',       type: 'datetime' },
-  { key: 'Parts Arrival Date',       label: 'Parts Arrival Date',   type: 'datetime' },
+  { key: 'Parts Arrival Date',       label: 'Material ETA',         type: 'datetime' },
   { key: 'Quote Due Date',           label: 'Quote Due Date',       type: 'datetime' },
   { key: 'Days since Invoiced',      label: 'Days Since Invoiced',  type: 'formula' },
   { key: 'Days Since QC',            label: 'Days Since QC',        type: 'formula' },

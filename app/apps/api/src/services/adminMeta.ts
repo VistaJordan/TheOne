@@ -199,7 +199,8 @@ export async function purgeTasks(
         );
         const files = await tx.query<{ k: string }>(
           `SELECT storage_key AS k FROM attachment WHERE task_id = $1 AND storage_key IS NOT NULL
-           UNION SELECT storage_key FROM wo_signoff WHERE task_id = $1 AND storage_key IS NOT NULL`,
+           UNION SELECT storage_key FROM wo_signoff WHERE task_id = $1 AND storage_key IS NOT NULL
+           UNION SELECT f.storage_key FROM comment_file f JOIN comment c ON c.id = f.comment_id WHERE c.task_id = $1`,
           [id],
         );
         await tx.query(`UPDATE task SET parent_task_id = NULL WHERE parent_task_id = $1`, [id]);

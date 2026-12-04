@@ -35,6 +35,7 @@ import {
   PAYMENT_PURPOSE_CODES,
   PAYMENT_PURPOSE_LABEL,
   nextPurpose,
+  numericInputValue,
   purposeDisplayCode,
   usPhoneInputValue,
   usPhoneProblem,
@@ -630,7 +631,7 @@ export function RequestPayment({
                         value={amount}
                         aria-invalid={amountError ? true : undefined}
                         aria-describedby={amountError ? 'amount-err' : undefined}
-                        onChange={(e) => setAmount(e.target.value)}
+                        onChange={(e) => setAmount(numericInputValue(e.target.value, { money: true }))}
                         onBlur={() => setAmountTouched(true)}
                       />
                     </div>
@@ -804,7 +805,7 @@ export function RequestPayment({
                           type="tel"
                           value={recipientPhone}
                           disabled={recipientIsStore}
-                          onChange={(e) => setRecipientPhone(e.target.value)}
+                          onChange={(e) => setRecipientPhone(usPhoneInputValue(e.target.value))}
                         />
                       </div>
                     </div>

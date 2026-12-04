@@ -15,6 +15,7 @@ import {
   permAllows,
   CLIENT_TEAM_SEAT_ROLE,
   formatUsPhone,
+  isClosedEntity,
   usPhoneProblem,
   sharePointSafeName,
 } from '@theone/shared';
@@ -197,7 +198,7 @@ export async function listClients(q: ClientListQuery, actor: ActingPrincipal): P
     total: rows.rows.length,
     people: people.rows.map(({ role: _role, ...p }) => p),
     account_managers: people.rows.filter((p) => p.role === CLIENT_TEAM_SEAT_ROLE.am).map(({ role: _role, ...p }) => p),
-    billing_entities: entities.rows.map((r) => r.v).filter((e) => entityVisible(actor, e)),
+    billing_entities: entities.rows.map((r) => r.v).filter((e) => entityVisible(actor, e) && !isClosedEntity(e)),
     can: { create: can(actor, CLIENTS_PERM_KEY, 'create'), edit: can(actor, CLIENTS_PERM_KEY, 'edit'), delete: can(actor, CLIENTS_PERM_KEY, 'delete') },
   };
 }

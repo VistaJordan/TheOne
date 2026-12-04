@@ -55,7 +55,7 @@ describe('POP request required lines', () => {
     r.values.estimated_total_cost = 'about 300';
     r.values.phone = '555';
     expect(popRequestProblems(r).map((p) => p.key)).toEqual(['qty', 'estimated_total_cost', 'phone']);
-    r.values.qty = '12';
+    r.values.qty = '9';
     r.values.estimated_total_cost = '250.50';
     r.values.phone = '(409) 555-0143';
     expect(popRequestProblems(r)).toEqual([]);

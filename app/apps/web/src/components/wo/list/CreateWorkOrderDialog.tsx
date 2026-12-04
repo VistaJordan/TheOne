@@ -80,6 +80,7 @@ import {
   ORIGINAL_WO_KEY,
   RECALL_KEY,
   applyCorrigoSlaRule,
+  applyProblemTypeRule,
   applyRecallRule,
   recallTicked,
 } from '@theone/shared';
@@ -341,7 +342,7 @@ export function CreateWorkOrderDialog({ onClose }: CreateWorkOrderDialogProps) {
   const recall = recallTicked(values[RECALL_KEY]);
   // 2026-11-16 · the SLA is required for a Corrigo client only (never for others).
   const form = useMemo(
-    () => applyCorrigoSlaRule(applyRecallRule(applyFormLayout(configured, layout), recall), values),
+    () => applyProblemTypeRule(applyCorrigoSlaRule(applyRecallRule(applyFormLayout(configured, layout), recall), values), values),
     [configured, layout, recall, values],
   );
   // 0064 · photos and files chosen here go up as soon as the work order exists.

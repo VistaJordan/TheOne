@@ -365,7 +365,7 @@ function NoticeRow({ n, now, selected, onSelect, onRead, busy }: {
           {body}
         </Link>
       ) : (
-        <div className="ntf-main-cell">{body}</div>
+        <button type="button" className="ntf-main-cell" onClick={() => !n.read && onRead(true)}>{body}</button>
       )}
       <button
         type="button"

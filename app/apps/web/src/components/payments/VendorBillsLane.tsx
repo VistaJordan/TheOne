@@ -13,6 +13,7 @@ import { Link } from 'react-router-dom';
 import {
   VENDOR_BILL_STATUS_HINTS,
   VENDOR_BILL_STATUS_LABELS,
+  numericInputValue,
   vendorBillNextActions,
   type VendorBill,
   type VendorBillCreateInput,
@@ -385,7 +386,7 @@ export function RecordBillDialog({
             </div>
             <div className="field">
               <label className="lbl" htmlFor="vb-tax">Tax</label>
-              <input id="vb-tax" className="fld" inputMode="decimal" value={tax} onChange={(e) => setTax(e.target.value)} />
+              <input id="vb-tax" className="fld" inputMode="decimal" value={tax} onChange={(e) => setTax(numericInputValue(e.target.value, { money: true }))} />
             </div>
             <div className="field">
               <label className="lbl" htmlFor="vb-note">Note</label>
@@ -406,8 +407,8 @@ export function RecordBillDialog({
               {lines.map((l, i) => (
                 <tr key={l.key}>
                   <td><input className="fld" value={l.description} onChange={(e) => setLine(i, { description: e.target.value })} aria-label={`Line ${i + 1}`} /></td>
-                  <td><input className="fld" inputMode="decimal" value={l.quantity} onChange={(e) => setLine(i, { quantity: e.target.value })} aria-label={`Line ${i + 1} quantity`} /></td>
-                  <td><input className="fld" inputMode="decimal" value={l.unit_price} onChange={(e) => setLine(i, { unit_price: e.target.value })} aria-label={`Line ${i + 1} unit price`} /></td>
+                  <td><input className="fld" inputMode="decimal" value={l.quantity} onChange={(e) => setLine(i, { quantity: numericInputValue(e.target.value) })} aria-label={`Line ${i + 1} quantity`} /></td>
+                  <td><input className="fld" inputMode="decimal" value={l.unit_price} onChange={(e) => setLine(i, { unit_price: numericInputValue(e.target.value, { money: true, allowNegative: true }) })} aria-label={`Line ${i + 1} unit price`} /></td>
                   <td>
                     <button type="button" className="rowdel" aria-label={`Remove line ${i + 1}`} onClick={() => setLines(lines.filter((_, j) => j !== i))}>
                       <Icon name="trash" size={14} />

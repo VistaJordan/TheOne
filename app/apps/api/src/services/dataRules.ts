@@ -56,11 +56,16 @@ import {
   matchClientRecord,
   matchOption,
   mayClearEmergency,
+  mayClearRecall,
+  RECALL_CLEAR_CODE,
+  RECALL_CLEAR_SENTENCE,
+  RECALL_KEY,
   mayClearEscalation,
   normalizeUsState,
   normalizeZip,
   penaltyDescriptionProblem,
   PENALTY_DESCRIPTION_KEY,
+  CLOSED_ENTITIES,
 } from '@theone/shared';
 import { query, type Queryable } from '../db.js';
 import { ApiError } from '../errors.js';
@@ -132,15 +137,23 @@ export async function adoptClientsFromRecords(): Promise<number> {
       `INSERT INTO client (name)
        SELECT DISTINCT ON (lower(btrim(n))) btrim(n)
          FROM (
-           SELECT client AS n FROM task WHERE deleted_at IS NULL AND btrim(COALESCE(client, '')) <> ''
+           SELECT client AS n FROM task
+            WHERE deleted_at IS NULL AND btrim(COALESCE(client, '')) <> ''
+              -- 0205 · an old work order of a closed entity brings no client back.
+              AND upper(btrim(COALESCE(billing_entity, ''))) <> ALL ($1::text[])
            UNION
-           SELECT client FROM site WHERE deleted_at IS NULL AND btrim(COALESCE(client, '')) <> ''
-           UNION
-           SELECT client FROM pm_schedule WHERE btrim(COALESCE(client, '')) <> ''
+           SELECT y.client FROM (
+             SELECT client FROM site WHERE deleted_at IS NULL AND btrim(COALESCE(client, '')) <> ''
+             UNION
+             SELECT client FROM pm_schedule WHERE btrim(COALESCE(client, '')) <> ''
+           ) y
+            -- nor does the site record of a client that was removed.
+            WHERE NOT EXISTS (SELECT 1 FROM client d WHERE d.deleted_at IS NOT NULL AND lower(btrim(d.name)) = lower(btrim(y.client)))
          ) x
         WHERE NOT EXISTS (SELECT 1 FROM client c WHERE c.deleted_at IS NULL AND lower(btrim(c.name)) = lower(btrim(x.n)))
         ORDER BY lower(btrim(n))
        ON CONFLICT DO NOTHING`,
+      [[...CLOSED_ENTITIES]],
     );
     return res.rowCount ?? 0;
   } catch (err) {
@@ -298,6 +311,18 @@ export async function assertMayClearEmergency(actorId: string, q: Queryable = po
     code: EMERGENCY_CLEAR_CODE,
     field: 'fields.Emergency',
   });
+}
+
+/** Elise, 2026-12-04: a dispatcher may tick "Is this WO a recall?" but not
+    untick it. Never asked of a rule's or the system's own write. */
+export async function assertMayClearRecall(actorId: string, q: Queryable = pool): Promise<void> {
+  const res = await q.query<{ role: string | null; is_super_admin: boolean }>(
+    `SELECT role, is_super_admin FROM principal WHERE id = $1`,
+    [actorId],
+  );
+  const who = res.rows[0];
+  if (!who || mayClearRecall(who.role, who.is_super_admin)) return;
+  throw new ApiError('FORBIDDEN', RECALL_CLEAR_SENTENCE, { code: RECALL_CLEAR_CODE, field: `fields.${RECALL_KEY}` });
 }
 
 /** L3: a history field is not written by hand, whoever asks. Since 0176 the

@@ -5192,6 +5192,31 @@ rule on every Cost change, losing `requested_by`, `reason` and
 approved the payment). The refresh now keeps them and moves only the figures;
 0204 put them back on the open ones, from their `approval_task_updated` rows.
 
+**Updates of 2026-12-04** (migration 0205, Elise; `tests/updates-2026-12-04.test.ts`).
+**Notifications clear themselves:** `settleNotices` (`services/noticeSettle.ts`,
+on the inbox and badge reads) marks read the notices whose subject is no longer
+waiting (`STILL_WAITING`, one SQL test per kind; a new notice that asks for
+something needs its row there) and Pulse pings whose clock is resolved;
+`settled_at` = done once, so Mark unread sticks. Clicking a notice anywhere
+marks it read (`useReadNotice`). **Internal messages** (`services/woMessages.ts`):
+**Delete** (own, internal only) blanks `comment.body` and sets `deleted_at`; the
+text and files are in the `message_deleted` row, which Logs and Admin › Audit
+print; **React** (`comment_reaction`, one per person, `MESSAGE_REACTIONS`);
+photos, videos and files ride in the message (`comment_file`, up to 10, posting
+grant only, own upload ticket) and are NOT Drive files; a message with files
+cannot become client-visible; the Client visible tab still uploads to Drive.
+A query that reads `comment.body` must allow '' . **Due date** reads Yesterday /
+Today / Tomorrow (`nearDayWord`) on the work order, the list and Incoming.
+**Material ETA** = the `Parts Arrival Date` field, on the Parts tab, editable by
+the dispatchers. **POP QTY** is 1 to 9 (`POP_QTY_MAX`), asked of changed requests
+only. **Problem Type Other** asks "What is the problem?" on Add work order
+(`applyProblemTypeRule`). **Dispatchers** never untick Is Recall
+(`mayClearRecall`, 403 `RECALL_CLEAR_FORBIDDEN`) nor edit the Sign-Off Link.
+**Payment boxes** take digits only. **AF, TPM, EDS** (and RF) are
+`CLOSED_ENTITIES`: never offered in a picker, and `adoptClientsFromRecords` no
+longer makes clients from their old work orders; 0205 removes the client cards
+that were only theirs. Their work orders, invoices and payments are untouched.
+
 ## Verify
 
 **Updates of 2026-12-03** (Elise, no migration; `tests/updates-2026-12-03.test.ts`).

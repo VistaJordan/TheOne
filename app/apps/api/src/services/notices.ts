@@ -39,6 +39,7 @@ import { addWorkingHours, wallStamp } from '../lib/businessDays.js';
 import { holidayDays } from './holidays.js';
 import { STATUS_SINCE_SQL } from './obligations.js';
 import { assignedToSql } from './woScope.js';
+import { settleNotices } from './noticeSettle.js';
 import { HISTORY_START_SQL } from '../lib/historyStart.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -399,6 +400,7 @@ function inboxFilter(o: Pick<InboxOptions, 'read' | 'kinds' | 'q'>, params: unkn
 export async function listInbox(principalId: string, o: InboxOptions): Promise<NoticeInboxResponse> {
   await raiseExpiryNotifications();
   await raiseQuoteDueNotifications();
+  await settleNotices(principalId);
   const base: unknown[] = [principalId, o.withPulse, o.allWorkOrders, o.name];
 
   const listParams = [...base];
@@ -472,6 +474,7 @@ export async function listInbox(principalId: string, o: InboxOptions): Promise<N
 export async function inboxUnread(principalId: string, withPulse: boolean, name: string, allWorkOrders = false): Promise<number> {
   await raiseExpiryNotifications();
   await raiseQuoteDueNotifications();
+  await settleNotices(principalId);
   const res = await query<{ n: number }>(
     `${INBOX_CTE} SELECT count(*)::int AS n FROM inbox WHERE read_at IS NULL`,
     [principalId, withPulse, allWorkOrders, name],

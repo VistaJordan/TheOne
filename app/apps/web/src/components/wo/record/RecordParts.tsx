@@ -28,6 +28,7 @@ import {
   formatFeet,
   formatMinutes,
   minutesBetween,
+  nearDayWord,
   ETA_IN_PAST_MESSAGE,
   etaInPast,
 } from '@theone/shared';
@@ -617,7 +618,7 @@ export function RecordRail({
           <Row label="In this status">{live(t.status_since)}</Row>
           <Row label="Received">{dayOnly(t.date_received ?? t.created_at)}</Row>
           <Row label="Scheduled">{t.scheduled ? dayTime(t.scheduled) : '—'}</Row>
-          <Row label="Due">{dayOnly(t.due_date)}</Row>
+          <Row label="Due">{nearDayWord(t.due_date) ?? dayOnly(t.due_date)}</Row>
           <Row label="SLA due">{t.sla_due ? dayTime(t.sla_due) : '—'}</Row>
           <Row label="First check-in">{dayTime(t.first_check_in)}</Row>
           <Row label="Last check-out">{dayTime(t.last_check_out)}</Row>

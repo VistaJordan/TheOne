@@ -7,7 +7,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AddressInput } from '../AddressInput';
-import { ADDRESS_KEY, ADDRESS_ZIP_KEY, CLICKUP_OWNED_FIELD_KEYS, COMPUTED_KEYS, HISTORY_FIELD_KEYS, clientOptionsForComp, numericInputValue, zipInputValue, SYSTEM_MONEY_KEYS, VISIT_OWNED_KEYS, fieldPermKey, isViewLevelField, type WoFieldDescriptor } from '@theone/shared';
+import { ADDRESS_KEY, ADDRESS_ZIP_KEY, CLICKUP_OWNED_FIELD_KEYS, COMPUTED_KEYS, DUE_DATE_KEY, HISTORY_FIELD_KEYS, RECALL_CLEAR_SENTENCE, RECALL_KEY, clientOptionsForComp, mayClearRecall, nearDayWord, numericInputValue, zipInputValue, SYSTEM_MONEY_KEYS, VISIT_OWNED_KEYS, fieldPermKey, isViewLevelField, type WoFieldDescriptor } from '@theone/shared';
 import {
   ApiRequestError,
   getWoFields,
@@ -72,7 +72,8 @@ export function displayValue(f: WoFieldDescriptor, raw: unknown): ReactNode {
   }
   if (f.type === 'date') {
     const s = String(raw).slice(0, 10);
-    return shortDate(s) ?? fieldValueToString(raw);
+    const near = f.key === `fields.${DUE_DATE_KEY}` ? nearDayWord(s) : null;
+    return near ?? shortDate(s) ?? fieldValueToString(raw);
   }
   if (f.type === 'datetime') {
     return shortDateTime(String(raw)) ?? fieldValueToString(raw);
@@ -185,6 +186,14 @@ export function useWoFieldSave(woId: string, onSaved?: () => void) {
   return { mutate: mutation.mutate, isPending: mutation.isPending, error, clearError: () => setError(null) };
 }
 
+/** A tick this person may set but not take off (2026-12-04: the recall tick, for
+    the dispatchers): why it is locked, or null. The API refuses it too. */
+export function useTickLock(fieldKey: string, raw: unknown): string | null {
+  const { actingAs } = useAuth();
+  if (fieldKey !== `fields.${RECALL_KEY}` || !bool(raw)) return null;
+  return mayClearRecall(actingAs?.role, !!actingAs?.is_super_admin) ? null : RECALL_CLEAR_SENTENCE;
+}
+
 interface InlineFieldProps {
   wo: WorkOrderDetailV2;
   /** Catalogue key (`fields.<bag key>`) — the storage address. */
@@ -216,6 +225,7 @@ export function InlineField({ wo, fieldKey, children, label, className, copyText
   const jsonKey = fieldKey.startsWith('fields.') ? fieldKey.slice('fields.'.length) : fieldKey;
   const raw = (wo.fields ?? {})[jsonKey];
   const copy = copyText ?? copyTextOf(f, raw);
+  const tickLock = useTickLock(fieldKey, raw);
 
   // The visit log's mirrored keys (0021) and the computed Quote Due Date
   // (0024) are shown wherever they sit, never typed — the API refuses them.
@@ -236,11 +246,11 @@ export function InlineField({ wo, fieldKey, children, label, className, copyText
 
   if (f.type === 'boolean') {
     return (
-      <label className={['afp-check', className].filter(Boolean).join(' ')}>
+      <label className={['afp-check', className].filter(Boolean).join(' ')} title={tickLock ?? undefined}>
         <input
           type="checkbox"
           checked={bool(raw)}
-          disabled={save.isPending}
+          disabled={save.isPending || tickLock !== null}
           onChange={(e) => save.mutate({ key: fieldKey, value: e.target.checked })}
         />
         <span>{bool(raw) ? 'Yes' : 'No'}</span>

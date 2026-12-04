@@ -131,6 +131,7 @@ export function MessagesPanel({ woId, woNumber, data, loading, error, queryKey }
             queryKey={queryKey}
             clientSystem={clientSystem}
             clientVisible={lane === 'client'}
+            storageReady={data.storage_ready}
           />
         )}
       </section>
