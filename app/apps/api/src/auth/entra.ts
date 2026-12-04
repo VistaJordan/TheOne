@@ -99,13 +99,15 @@ export class EntraError extends Error {
 
 interface TokenResponse {
   id_token?: string;
+  refresh_token?: string;
   access_token?: string;
   error?: string;
   error_description?: string;
 }
 
-/** Exchange the one-time ?code= for tokens. Returns the raw ID token. */
-export async function exchangeCode(code: string, verifier: string): Promise<string> {
+/** Exchange the one-time ?code= for tokens: the raw ID token, and the refresh
+    token OBI posts to Teams with (services/teams.ts). */
+export async function exchangeCode(code: string, verifier: string): Promise<{ idToken: string; refreshToken: string | null }> {
   const cfg = entra();
   const body = new URLSearchParams({
     client_id: cfg.clientId,
@@ -136,7 +138,7 @@ export async function exchangeCode(code: string, verifier: string): Promise<stri
   if (!json.id_token) {
     throw new EntraError('Microsoft returned no ID token');
   }
-  return json.id_token;
+  return { idToken: json.id_token, refreshToken: json.refresh_token ?? null };
 }
 
 export interface EntraIdentity {

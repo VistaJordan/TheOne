@@ -49,7 +49,7 @@ const mapTeam = (r: TeamRow): ClientTeam => ({
 const snap = (t: ClientTeam) => ({ billing_entity: t.billing_entity, tl: t.tl, atl: t.atl, sales: t.sales, am: t.am });
 
 /** The Comp values a team may be filed under: the field's own options. */
-async function billingEntities(): Promise<string[]> {
+export async function billingEntities(): Promise<string[]> {
   const r = await query<{ options: unknown }>(
     `SELECT type_config->'options' AS options FROM field_def WHERE key = '21. Comp' ORDER BY position NULLS LAST LIMIT 1`,
   );

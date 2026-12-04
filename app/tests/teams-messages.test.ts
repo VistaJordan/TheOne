@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { TEAMS_CHANNEL_PROBLEM, TEAMS_CHAT_PROBLEM, cicoTeamsText, parseTeamsChat, teamsHtml } from '../packages/shared/src/teams';
+import { TEAMS_CHANNEL_PROBLEM, TEAMS_CHAT_PROBLEM, cicoTeamsText, parseTeamsChat, teamsGroupsFor, teamsHtml } from '../packages/shared/src/teams';
 
 const src = (p: string) => readFileSync(join(__dirname, '..', p), 'utf8').replace(/\r\n/g, '\n');
 
@@ -46,16 +46,35 @@ describe('who it is sent as', () => {
     expect(teams).toContain('currentAuditContext()?.realActorId ?? actorId');
     expect(src('apps/api/src/routes/teams.ts')).toContain('if (a.isImpersonating) throw');
   });
-  it('is only ever their own Microsoft account', () => {
-    expect(teams).toContain('(entra_oid = $2 OR lower(email) = $3)');
+  it('is connected by their own sign-in, and stays off once turned off', () => {
+    expect(src('apps/api/src/routes/auth.ts')).toContain('connectTeamsAtSignIn(principal.id, identity.email, refreshToken)');
+    expect(teams).toMatch(/DO UPDATE SET account = EXCLUDED\.account, refresh_token = EXCLUDED\.refresh_token, connected_at = now\(\)`/);
   });
-  it('asks Microsoft for nothing but sending', () => {
+  it('asks Microsoft for nothing but sending, and the sign-in for nothing new', () => {
     const api = src('apps/api/src/lib/teamsApi.ts');
-    expect(api).toContain("'openid profile email offline_access https://graph.microsoft.com/ChatMessage.Send'");
+    expect(api).toContain("'offline_access https://graph.microsoft.com/ChatMessage.Send'");
     expect(api.match(/graph\.microsoft\.com\/v1\.0/g)).toHaveLength(1);
-  });
-  it('leaves the ordinary sign-in as it was', () => {
     expect(src('apps/api/src/auth/entra.ts')).not.toContain('ChatMessage');
+  });
+});
+
+describe('which group', () => {
+  const g = (name: string, entity: string | null, from_hour: number | null, to_hour: number | null, people: string[] = []) => ({ name, entity, from_hour, to_hour, people });
+  const groups = [g('day', 'SFM', 16, 1), g('night', 'SFM', 1, 16), g('bkr', 'BKR', null, null), g('test', null, null, null, ['elise'])];
+  const to = (sender: string, entity: string | null, at: string) => teamsGroupsFor(groups, { sender, entity, at: new Date(at) }).map((x) => x.name);
+  it('goes by the hour in Lebanon, past midnight too', () => {
+    expect(to('sam', 'SFM', '2026-12-04T14:00:00Z')).toEqual(['day']); // 4 PM
+    expect(to('sam', 'SFM', '2026-12-04T22:59:00Z')).toEqual(['day']); // 12:59 AM
+    expect(to('sam', 'SFM', '2026-12-04T23:00:00Z')).toEqual(['night']); // 1 AM
+    expect(to('sam', 'sfm', '2026-12-04T13:59:00Z')).toEqual(['night']); // 3:59 PM
+  });
+  it('goes by the company', () => {
+    expect(to('sam', 'BKR', '2026-12-04T14:00:00Z')).toEqual(['bkr']);
+    expect(to('sam', null, '2026-12-04T14:00:00Z')).toEqual([]);
+  });
+  it("sends a tester's messages to the test group alone, whatever the company", () => {
+    expect(to('elise', 'SFM', '2026-12-04T14:00:00Z')).toEqual(['test']);
+    expect(teamsGroupsFor(groups.slice(0, 3), { sender: 'elise', entity: 'SFM', at: new Date('2026-12-04T14:00:00Z') }).map((x) => x.name)).toEqual(['day']);
   });
 });
 

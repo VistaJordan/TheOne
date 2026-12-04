@@ -1,21 +1,20 @@
 // 0210 · Teams messages.
-//   GET    /teams/me                                  my connection
-//   POST   /teams/connect        { return_to }        Microsoft's sign-in link
-//   DELETE /teams/connection                          disconnect
+//   GET    /teams/me                                  are my messages posted
+//   PUT    /teams/me             { paused }           turn them off / on
 //   GET    /admin/integrations/teams                  the panel
 //   POST   /admin/integrations/teams/groups           add a group
 //   PATCH  /admin/integrations/teams/groups/:id       rename, tick, switch on / off
 //   DELETE /admin/integrations/teams/groups/:id
-// Microsoft sends the person back to /auth/callback (routes/auth.ts). A
-// connection is always the REAL user's, never the viewed person's.
+// Signing in with Microsoft is what connects a person (routes/auth.ts).
 
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { TEAMS_EVENTS } from '@theone/shared';
 import { ApiError, parse } from '../errors.js';
-import { disconnectTeams, removeTeamsGroup, saveTeamsGroup, startTeamsConnect, teamsMe, teamsOverview } from '../services/teams.js';
+import { pauseTeams, removeTeamsGroup, saveTeamsGroup, teamsMe, teamsOverview } from '../services/teams.js';
 
-const connectBody = z.object({ return_to: z.string().max(500) }).strict();
+const meBody = z.object({ paused: z.boolean() }).strict();
+const hour = z.number().int().min(0).max(23).nullable().optional();
 const idParams = z.object({ id: z.string().uuid() });
 const groupBody = z
   .object({
@@ -23,6 +22,9 @@ const groupBody = z
     chat: z.string().max(2000).optional(),
     events: z.array(z.enum(TEAMS_EVENTS)).max(TEAMS_EVENTS.length).optional(),
     enabled: z.boolean().optional(),
+    entity: z.string().max(60).nullable().optional(),
+    from_hour: hour,
+    to_hour: hour,
   })
   .strict();
 
@@ -31,22 +33,15 @@ function auth(req: FastifyRequest) {
   return req.auth;
 }
 
-function ownConnection(req: FastifyRequest) {
-  const a = auth(req);
-  if (a.isImpersonating) throw new ApiError('FORBIDDEN', 'Stop viewing as someone else to change your Teams connection');
-  return a.user;
-}
-
 export default async function teamsRoutes(app: FastifyInstance): Promise<void> {
-  const overview = (req: FastifyRequest) => teamsOverview(auth(req).actingAs, auth(req).user.id);
+  const overview = (req: FastifyRequest) => teamsOverview(auth(req).actingAs);
 
   app.get('/teams/me', async (req) => teamsMe(auth(req).user.id));
-  // return_to goes through the callback's safeRedirect: only ever our own app.
-  app.post('/teams/connect', async (req) => startTeamsConnect(ownConnection(req), parse(connectBody, req.body).return_to));
-  app.delete('/teams/connection', async (req) => {
-    const user = ownConnection(req);
-    await disconnectTeams(user.id);
-    return teamsMe(user.id);
+  app.put('/teams/me', async (req) => {
+    const a = auth(req);
+    if (a.isImpersonating) throw new ApiError('FORBIDDEN', 'Stop viewing as someone else to change your Teams messages');
+    await pauseTeams(a.user.id, parse(meBody, req.body).paused);
+    return teamsMe(a.user.id);
   });
 
   app.get('/admin/integrations/teams', async (req) => overview(req));

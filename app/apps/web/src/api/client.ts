@@ -2689,25 +2689,21 @@ export function getTeamsMe(): Promise<TeamsMe> {
   return request('/teams/me');
 }
 
-/** Microsoft's sign-in link; the browser goes there and comes back to this page. */
-export function startTeamsConnect(): Promise<{ url: string }> {
-  const return_to = `${window.location.pathname}${window.location.search}`;
-  return request('/teams/connect', { method: 'POST', body: JSON.stringify({ return_to: return_to.length > 500 ? window.location.pathname : return_to }) });
-}
-
-export function disconnectTeams(): Promise<TeamsMe> {
-  return request('/teams/connection', { method: 'DELETE' });
+export function pauseTeams(paused: boolean): Promise<TeamsMe> {
+  return request('/teams/me', { method: 'PUT', body: JSON.stringify({ paused }) });
 }
 
 export function getTeamsOverview(): Promise<TeamsOverview> {
   return request('/admin/integrations/teams');
 }
 
-export function addTeamsGroup(input: { name: string; chat: string }): Promise<TeamsOverview> {
+type TeamsGroupRules = { entity?: string | null; from_hour?: number | null; to_hour?: number | null };
+
+export function addTeamsGroup(input: { name: string; chat: string } & TeamsGroupRules): Promise<TeamsOverview> {
   return request('/admin/integrations/teams/groups', { method: 'POST', body: JSON.stringify(input) });
 }
 
-export function updateTeamsGroup(id: string, input: { enabled?: boolean; events?: TeamsEvent[] }): Promise<TeamsOverview> {
+export function updateTeamsGroup(id: string, input: { enabled?: boolean; events?: TeamsEvent[] } & TeamsGroupRules): Promise<TeamsOverview> {
   return request(`/admin/integrations/teams/groups/${id}`, { method: 'PATCH', body: JSON.stringify(input) });
 }
 

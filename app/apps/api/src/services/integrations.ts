@@ -264,7 +264,7 @@ async function configuredOf(key: IntegrationKey): Promise<Configured> {
     }
     case 'teams':
       return config.entra
-        ? { configured: true, note: 'Uses the Microsoft sign-in app, once IT has approved its ChatMessage.Send permission.' }
+        ? { configured: true, note: 'Uses the Microsoft sign-in app and its ChatMessage.Send permission.' }
         : { configured: false, note: 'Microsoft sign-in is not set up on this server.' };
     case 'entra':
       return config.entra

@@ -2,6 +2,7 @@
 // account of the person who did it. Pure: the groups, the sending and the
 // sign-in are in services/teams.ts and lib/teamsApi.ts.
 
+import { lebanonWall } from './onCall';
 import type { CheckOutOutcome, VisitRequestAction } from './visitStatus';
 
 /** What can be posted. A group ticks the ones it receives. */
@@ -76,22 +77,51 @@ export interface TeamsGroup {
   chat_id: string;
   events: TeamsEvent[];
   enabled: boolean;
+  /** The company (Comp) whose work orders it takes; null = all. */
+  entity: string | null;
+  /** Lebanon time; null = all day. 16 to 1 runs past midnight. */
+  from_hour: number | null;
+  to_hour: number | null;
+  /** A test group's people, by name; empty = everyone's messages. */
+  people: string[];
 }
 
-/** GET /teams/me · the person's own connection. */
+export interface TeamsRoute {
+  entity: string | null;
+  from_hour: number | null;
+  to_hour: number | null;
+  people: string[];
+}
+
+/** Which of the groups that are on take a message. A test group naming the
+    sender takes it alone; the others go by company and the hour in Lebanon. */
+export function teamsGroupsFor<T extends TeamsRoute>(groups: readonly T[], m: { sender: string; entity: string | null; at: Date }): T[] {
+  const test = groups.filter((g) => g.people.includes(m.sender));
+  if (test.length > 0) return test;
+  const hour = Math.floor(lebanonWall(m.at).minutes / 60);
+  const entity = (m.entity ?? '').trim().toLowerCase();
+  return groups.filter((g) => {
+    if (g.people.length > 0) return false;
+    if (g.entity && g.entity.trim().toLowerCase() !== entity) return false;
+    const { from_hour: from, to_hour: to } = g;
+    if (from === null || to === null || from === to) return true;
+    return from < to ? hour >= from && hour < to : hour >= from || hour < to;
+  });
+}
+
+/** GET /teams/me · the person's own messages. */
 export interface TeamsMe {
-  /** Teams is set up, switched on, and at least one group is on. */
+  /** They are connected and a group that takes their messages is on. */
   available: boolean;
-  /** The Microsoft account connected, or null. */
-  account: string | null;
+  /** They turned their own messages off. */
+  paused: boolean;
 }
 
 /** Admin › Integrations › Microsoft Teams. */
 export interface TeamsOverview {
-  ready: boolean;
-  /** The viewer's own connected account. */
-  me: string | null;
   connected: number;
+  /** The Comp dropdown's options. */
+  entities: string[];
   groups: TeamsGroup[];
   recent: {
     id: string;

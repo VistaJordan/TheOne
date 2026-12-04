@@ -165,11 +165,11 @@ export const ADMIN_PART: DocPart = {
         },
         {
           name: 'Microsoft Teams',
-          what: 'Each check-in and check-out (or the request for one) is posted with its note to the Teams group chats on the list, from the Teams account of the person who did it. Each group has its own On / Off switch and ticks for Check-ins and Check-outs; the panel also shows what was posted and what was not, with the reason. Each person connects once with Connect Teams in their initials menu. Someone who has not connected checks in as usual and nothing is posted.',
+          what: 'Each check-in and check-out (or the request for one) is posted with its note to the Teams group chats on the list, from the Teams account of the person who did it. Each group has its own On / Off switch, the company and the hours (Lebanon time) it takes, and ticks for Check-ins and Check-outs; a test group takes only its testers\' messages; the panel also shows what was posted and what was not, with the reason. Signing in to OBI with Microsoft connects a person; their initials menu turns their own messages off. Someone not connected checks in as usual and nothing is posted.',
           value: 'The team sees each check-in and check-out in its Teams group, under the name of the person who did it, without anyone typing it twice.',
-          permissions: ['admin/integrations (view the panel, edit the groups); anyone connects their own account'],
-          audit: ['teams_group_added / teams_group_updated / teams_group_removed', 'teams_connected / teams_disconnected'],
-          since: '0210',
+          permissions: ['admin/integrations (view the panel, edit the groups); anyone turns their own messages off'],
+          audit: ['teams_group_added / teams_group_updated / teams_group_removed', 'teams_turned_off / teams_turned_on'],
+          since: '0210, 0212',
         },
         {
           name: 'Google Maps (address suggestions)',

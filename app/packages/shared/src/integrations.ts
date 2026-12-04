@@ -195,7 +195,7 @@ export const INTEGRATIONS: IntegrationDef[] = [
     vendor: 'Microsoft 365',
     group: 'communications',
     summary:
-      'Check-ins and check-outs posted to Teams group chats with their notes, each from the account of the person who did it. Every group has its own switch.',
+      'Check-ins and check-outs posted to Teams group chats with their notes, each from the account of the person who did it. Every group has its own switch, company and hours.',
     off_means: "Nothing is posted to any group, whatever the groups' own switches say. Check-ins and check-outs work as usual.",
     logo: 'microsoft.png',
     built: true,

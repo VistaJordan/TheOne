@@ -5322,22 +5322,26 @@ shift's hours and the sheet's dates are Lebanon time** (`ON_CALL_TIME_ZONE`, sam
 day), the one exception to Eastern everywhere.
 **Night Manager** matches a TL or ATL first, else an AM or Admin (same day).
 
-**Teams messages; the check-in note** (migration 0210, Elise 2026-12-04; shared
-`teams.ts`, `lib/teamsApi.ts`, `services/teams.ts`, `routes/teams.ts`,
-`components/TeamsConnect.tsx`, `pages/admin/TeamsPanel.tsx`,
+**Teams messages; the check-in note** (migrations 0210 + 0212, Elise 2026-12-04;
+shared `teams.ts`, `lib/teamsApi.ts`, `services/teams.ts`, `routes/teams.ts`,
+`components/TeamsMenuItem.tsx`, `pages/admin/TeamsPanel.tsx`,
 `tests/teams-messages.test.ts`). A new check-in needs a note
 (`wo_visit.checkin_note`, 400 `VISIT_NOTE_REQUIRED`), like a check-out. Every
 check-in / check-out, or the REQUEST for one as it is sent (approving posts
-nothing more), goes to each `teams_group` that is on and ticks it:
-"<Client WO #> - CI - Comp - Client" / "… - CO - Quote - …", an empty line, the
-note (`cicoTeamsText`). **It leaves from the person's own Teams account**: they
-connect once (initials menu › **Connect Teams**), delegated `ChatMessage.Send`
-on the sign-in app registration, back through `/auth/callback` with a state
-starting `t.`; the Microsoft account must be their own (`entra_oid` / email).
-The refresh token is sealed in `teams_connection` (key from the Entra secret:
-rotate it = everyone reconnects). Viewing as someone posts from the REAL user.
-`postVisitToTeams` runs after the save, never throws, never retries; not
-connected = nothing posted, said only in the panel's log (`teams_message`).
+nothing more), goes to Teams: "<Client WO #> - CI - Comp - Client" /
+"… - CO - Quote - …", an empty line, the note (`cicoTeamsText`). **Which group**
+(`teamsGroupsFor`): on, ticks the event, its Comp and its hours (LEBANON time,
+16 to 1 runs past midnight) match. A group with `people` is a test group: while
+on it takes those people's messages alone and nobody else's (set in SQL; 0212
+did Elise and Jordan). **It leaves from the person's own Teams account**: the
+refresh token of their Microsoft sign-in to OBI is kept sealed in
+`teams_connection` (`connectTeamsAtSignIn`; key from the Entra secret) and
+redeemed for `ChatMessage.Send`, which IT approved on that app registration;
+the sign-in itself asks nothing new. Google / password sign-ins connect nobody.
+**Turn off Teams messages** in the account menu = `paused`, kept at the next
+sign-in. Viewing as someone posts from the REAL user. `postVisitToTeams` runs
+after the save, never throws, never retries; not connected = nothing posted,
+said only in the panel's log (`teams_message`).
 Group chats only, no channels. A new message type = a `TEAMS_EVENTS` entry and
 its call.
 
