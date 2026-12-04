@@ -5367,7 +5367,7 @@ curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:5174/api/work-orders   #
   offer Install, phones Add to Home Screen. No service worker on purpose: the
   installed app always loads the latest deploy. `ThemeProvider` sets the
   `theme-color` meta to `--topbar-bg`, the installed window's title bar. The Work
-  Orders shortcut is `/` (there is no `/work-orders` list route).
+  Orders shortcut is `/` (`/work-orders` only redirects there).
 - Motion is always inside `@media (prefers-reduced-motion: no-preference)` or
   disabled under `reduce`.
 - Files are CRLF on disk (`core.autocrlf=true`, no `.gitattributes`); the
