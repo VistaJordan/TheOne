@@ -40,7 +40,7 @@ export function TrashWoButton({ woId, woNumber, incoming = false }: TrashWoButto
       if (isPinned(woNumber)) unpin(woNumber);
       setOpen(false);
       void qc.invalidateQueries();
-      if (!incoming) navigate('/work-orders');
+      if (!incoming) navigate('/');
     },
     onError: (e: Error) => setError(e.message || 'The work order could not be moved to Trash.'),
   });

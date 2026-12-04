@@ -2110,6 +2110,7 @@ export function reorderAdminFields(ids: string[]): Promise<{ items: AdminFieldIt
 export interface TrashItem {
   id: string;
   wo_number: string;
+  ext_name: string | null;
   title: string;
   client: string | null;
   status: string;
