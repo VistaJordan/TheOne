@@ -8,8 +8,8 @@
 
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { getClickUpInbound, makeClickUpAutomationLink, registerClickUpWebhook, removeClickUpWebhook, saveClickUpReopenFms } from '../../api/client';
-import type { ClickUpFmChoice } from '@theone/shared';
+import { getClickUpInbound, makeClickUpAutomationLink, registerClickUpWebhook, removeClickUpWebhook, saveClickUpReopenFilter } from '../../api/client';
+import { CLICKUP_REOPEN_FILTERS, type ClickUpReopenChoice, type ClickUpReopenFilter } from '@theone/shared';
 import { useAuth } from '../../auth/AuthProvider';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { Icon } from '../../components/Icon';
@@ -169,7 +169,8 @@ export function ClickUpInboundPanel({ enabled, canEdit }: { enabled: boolean; ca
           (ClickUp then sends every change to every task).
         </p>
       )}
-      <ReopenFms choices={d.reopen_fms} canEdit={canEdit} />
+      <ReopenFilter filter="fm" choices={d.reopen.fm} canEdit={canEdit} />
+      <ReopenFilter filter="comp" choices={d.reopen.comp} canEdit={canEdit} />
       {d.recent.length > 0 && (
         <ul className="intg-note">
           {d.recent.map((r, i) => (
@@ -226,8 +227,9 @@ export function ClickUpInboundPanel({ enabled, canEdit }: { enabled: boolean; ca
   );
 }
 
-/** 0203 · which FMs' reopened tasks come back to OBI. All start ticked. */
-function ReopenFms({ choices, canEdit }: { choices: ClickUpFmChoice[]; canEdit: boolean }) {
+/** 0203 · which FMs' (or Comps') reopened tasks come back to OBI. All start ticked. */
+function ReopenFilter({ filter, choices, canEdit }: { filter: ClickUpReopenFilter; choices: ClickUpReopenChoice[]; canEdit: boolean }) {
+  const { label } = CLICKUP_REOPEN_FILTERS[filter];
   const qc = useQueryClient();
   // The ids unticked on screen; null = nothing changed since the last save.
   const [draft, setDraft] = useState<string[] | null>(null);
@@ -235,7 +237,7 @@ function ReopenFms({ choices, canEdit }: { choices: ClickUpFmChoice[]; canEdit: 
   const off = draft ?? saved;
   const changed = draft !== null && (draft.length !== saved.length || draft.some((id) => !saved.includes(id)));
   const save = useMutation({
-    mutationFn: () => saveClickUpReopenFms(off),
+    mutationFn: () => saveClickUpReopenFilter(filter, off),
     onSuccess: (state) => {
       qc.setQueryData(KEY, state);
       setDraft(null);
@@ -247,16 +249,16 @@ function ReopenFms({ choices, canEdit }: { choices: ClickUpFmChoice[]; canEdit: 
   return (
     <details className="cu-details">
       <summary className="intg-note">
-        <b>FMs to sync when a task is reopened</b>
+        <b>{label}s to sync when a task is reopened</b>
         {choices.length > 0 && ` · ${ticked === choices.length ? 'all' : `${ticked} of ${choices.length}`}`}
       </summary>
       {choices.length === 0 ? (
-        <p className="intg-note">ClickUp’s FM list has not been read yet. Refresh it on the ClickUp row.</p>
+        <p className="intg-note">ClickUp’s {label} list has not been read yet. Press Re-read ClickUp on the ClickUp row.</p>
       ) : (
         <>
           <p className="intg-note">
             When a finished task is reopened in ClickUp, OBI takes its new status, or creates the work order if it is
-            missing, only for the FMs ticked here. An FM added to ClickUp later starts ticked.
+            missing, only when both its FM and its Comp are ticked. One added to ClickUp later starts ticked.
           </p>
           <div className="cu-line">
             <button type="button" className="btn btn-sm" disabled={locked} onClick={() => setDraft([])}>
@@ -271,7 +273,7 @@ function ReopenFms({ choices, canEdit }: { choices: ClickUpFmChoice[]; canEdit: 
           </div>
           {save.isError && (
             <p className="cu-err" role="alert">
-              {errText(save.error, 'The FMs were not saved.')}
+              {errText(save.error, `The ${label}s were not saved.`)}
             </p>
           )}
           <div className="cu-fms">

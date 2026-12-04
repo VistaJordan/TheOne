@@ -255,49 +255,56 @@ export function isClickUpCostField(name: string | null | undefined): boolean {
     the hex HMAC-SHA256 of the raw body; compared by the API in constant time. */
 export const CLICKUP_SIGNATURE_HEADER = 'x-signature';
 
-/** 0203 (Elise, 2026-12-03) · which FMs' reopened tasks come back to OBI.
-    ClickUp's "22. FM" dropdown; a task with none is the last choice. */
-export const CLICKUP_FM_FIELD_NAME = '22. FM';
-export const CLICKUP_NO_FM = { id: 'none', name: 'No FM on the task' } as const;
+/** 0203 (Elise, 2026-12-03) · which reopened tasks come back to OBI: ClickUp's
+    "22. FM" and "21. Comp" dropdowns, both have to be ticked. A task with none
+    is the last choice of each. */
+export const CLICKUP_REOPEN_FILTERS = {
+  fm: { field: '22. FM', label: 'FM', none: { id: 'none', name: 'No FM on the task' } },
+  comp: { field: '21. Comp', label: 'Comp', none: { id: 'none_comp', name: 'No Comp on the task' } },
+} as const;
+export type ClickUpReopenFilter = keyof typeof CLICKUP_REOPEN_FILTERS;
 
-export interface ClickUpFmChoice {
+export interface ClickUpReopenChoice {
   id: string;
   name: string;
-  /** Ticked: a reopened task of this FM is followed. */
+  /** Ticked: a reopened task with this FM / Comp is followed. */
   on: boolean;
 }
 
-/** The choices as the panel lists them: ClickUp's options by name, then "No
-    FM". Only the unticked ids are stored, so a new FM starts ticked. Pure. */
-export function clickUpFmChoices(
+/** The choices as the panel lists them: ClickUp's options by name, then the
+    "No …" one. Only the unticked ids are stored (both filters in one list, the
+    ids are unique), so a new option starts ticked. Pure. */
+export function clickUpReopenChoices(
+  filter: ClickUpReopenFilter,
   fields: readonly { name: string; options?: readonly { id: string; name: string }[] }[],
   off: readonly string[],
-): ClickUpFmChoice[] {
+): ClickUpReopenChoice[] {
   const k = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
-  const options = fields.find((f) => k(f.name) === k(CLICKUP_FM_FIELD_NAME))?.options ?? [];
+  const options = fields.find((f) => k(f.name) === k(CLICKUP_REOPEN_FILTERS[filter].field))?.options ?? [];
   if (options.length === 0) return [];
   return [...options]
     .sort((a, b) => a.name.localeCompare(b.name))
-    .concat(CLICKUP_NO_FM)
+    .concat(CLICKUP_REOPEN_FILTERS[filter].none)
     .map((o) => ({ id: o.id, name: o.name, on: !off.includes(o.id) }));
 }
 
-/** The FM option a ClickUp task holds (its value is the option's id or its
+/** The FM / Comp option a ClickUp task holds (its value is the option's id or its
     place in the list). Pure. */
-export function clickUpTaskFm(
+export function clickUpTaskChoice(
+  filter: ClickUpReopenFilter,
   fields:
     | readonly { name?: string; value?: unknown; type_config?: { options?: readonly { id: string; name?: string; label?: string; orderindex?: number | string }[] } }[]
     | undefined,
 ): { id: string; name: string } {
   const k = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
-  const f = (fields ?? []).find((x) => k(x.name ?? '') === k(CLICKUP_FM_FIELD_NAME));
+  const f = (fields ?? []).find((x) => k(x.name ?? '') === k(CLICKUP_REOPEN_FILTERS[filter].field));
   const v = f?.value;
-  if (v === null || v === undefined || v === '') return CLICKUP_NO_FM;
+  if (v === null || v === undefined || v === '') return CLICKUP_REOPEN_FILTERS[filter].none;
   const options = f?.type_config?.options ?? [];
   const o =
     options.find((x) => String(x.id) === String(v)) ??
     options.find((x) => x.orderindex !== undefined && Number(x.orderindex) === Number(v));
-  return o ? { id: String(o.id), name: (o.name ?? o.label ?? '').trim() } : CLICKUP_NO_FM;
+  return o ? { id: String(o.id), name: (o.name ?? o.label ?? '').trim() } : CLICKUP_REOPEN_FILTERS[filter].none;
 }
 
 /** Admin › Integrations › ClickUp → OBI: the webhook and what came through it. */
@@ -313,7 +320,7 @@ export interface ClickUpInboundState {
   deliveries_24h: number;
   payments_filed_30d: number;
   /** 0203 · empty until ClickUp's fields have been read. */
-  reopen_fms: ClickUpFmChoice[];
+  reopen: Record<ClickUpReopenFilter, ClickUpReopenChoice[]>;
   recent: Array<{ at: string; event: string | null; outcome: string; detail: string | null; wo_number: string | null }>;
 }
 

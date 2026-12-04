@@ -2668,9 +2668,9 @@ export function getClickUpInbound(): Promise<import('@theone/shared').ClickUpInb
   return request('/admin/integrations/clickup/inbound');
 }
 
-/** 0203 · the FMs whose reopened tasks come back; `off` = the unticked ones. */
-export function saveClickUpReopenFms(off: string[]): Promise<import('@theone/shared').ClickUpInboundState> {
-  return request('/admin/integrations/clickup/reopen-fms', { method: 'PUT', body: JSON.stringify({ off }) });
+/** 0203 · the FMs / Comps whose reopened tasks come back; `off` = the unticked ones. */
+export function saveClickUpReopenFilter(filter: import('@theone/shared').ClickUpReopenFilter, off: string[]): Promise<import('@theone/shared').ClickUpInboundState> {
+  return request('/admin/integrations/clickup/reopen-filter', { method: 'PUT', body: JSON.stringify({ filter, off }) });
 }
 
 /** 0169 · the one write to ClickUp this adds: OBI's webhook on the workspace. */

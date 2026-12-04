@@ -31,7 +31,9 @@ import {
   automationTaskId,
   commentDeliveryKind,
   type RegisterClickUpOutcome,
-  clickUpFmChoices,
+  CLICKUP_REOPEN_FILTERS,
+  type ClickUpReopenFilter,
+  clickUpReopenChoices,
   clickUpMoney,
   clickUpReopenMove,
   isClickUpCostField,
@@ -149,12 +151,14 @@ export async function clickUpInboundState(): Promise<ClickUpInboundState> {
     last_delivery_at: null,
     deliveries_24h: 0,
     payments_filed_30d: 0,
-    reopen_fms: [],
+    reopen: { fm: [], comp: [] },
     recent: [],
   };
   try {
     const cfg = await getConfig();
-    state.reopen_fms = clickUpFmChoices(cfg.cu_fields ?? [], cfg.reopen_fms_off ?? []);
+    for (const filter of ['fm', 'comp'] as const) {
+      state.reopen[filter] = clickUpReopenChoices(filter, cfg.cu_fields ?? [], cfg.reopen_fms_off ?? []);
+    }
   } catch {
     /* ClickUp is not set up on this database */
   }
@@ -183,19 +187,23 @@ export async function clickUpInboundState(): Promise<ClickUpInboundState> {
   return state;
 }
 
-/** 0203 · the FMs whose reopened tasks are followed: `off` = the unticked ones. */
-export async function setClickUpReopenFms(actorId: string, off: string[]): Promise<ClickUpInboundState> {
+/** 0203 · the FMs or Comps whose reopened tasks are followed: `off` = the
+    unticked ones of that list; the other list keeps its own. */
+export async function setClickUpReopenChoices(actorId: string, filter: ClickUpReopenFilter, off: string[]): Promise<ClickUpInboundState> {
   const changed = await withTransaction(async (tx) => {
     const r = await tx.query<{ cu_fields: ClickUpFieldDef[]; reopen_fms_off: string[] }>(
       `SELECT cu_fields, reopen_fms_off FROM clickup_config WHERE id = 1 FOR UPDATE`,
     );
     const row = r.rows[0];
-    const before = clickUpFmChoices(row?.cu_fields ?? [], row?.reopen_fms_off ?? []);
-    if (before.length === 0) throw new ApiError('CONFLICT', 'ClickUp’s FM list has not been read yet. Refresh it on the ClickUp row first.');
+    const before = clickUpReopenChoices(filter, row?.cu_fields ?? [], row?.reopen_fms_off ?? []);
+    if (before.length === 0) throw new ApiError('CONFLICT', 'ClickUp’s fields have not been read yet. Press Re-read ClickUp on the ClickUp row first.');
     const after = before.map((c) => ({ ...c, on: !off.includes(c.id) }));
     if (after.every((c, i) => c.on === before[i].on)) return null;
     await tx.query(`UPDATE clickup_config SET reopen_fms_off = $1::jsonb, updated_at = now() WHERE id = 1`, [
-      JSON.stringify(after.filter((c) => !c.on).map((c) => c.id)),
+      JSON.stringify([
+        ...(row?.reopen_fms_off ?? []).filter((id) => !before.some((c) => c.id === id)),
+        ...after.filter((c) => !c.on).map((c) => c.id),
+      ]),
     ]);
     const unticked = (list: typeof after) => list.filter((c) => !c.on).map((c) => c.name);
     return { before: unticked(before), after: unticked(after) };
@@ -205,9 +213,9 @@ export async function setClickUpReopenFms(actorId: string, off: string[]): Promi
       actorId,
       entity: 'integration',
       entityId: 'clickup_inbound',
-      action: 'clickup_reopen_fms_changed',
-      before: { name: 'ClickUp → OBI', fms_not_synced: changed.before },
-      after: { name: 'ClickUp → OBI', fms_not_synced: changed.after },
+      action: 'clickup_reopen_filter_changed',
+      before: { name: 'ClickUp → OBI', list: CLICKUP_REOPEN_FILTERS[filter].label, not_synced: changed.before },
+      after: { name: 'ClickUp → OBI', list: CLICKUP_REOPEN_FILTERS[filter].label, not_synced: changed.after },
     });
   }
   return clickUpInboundState();

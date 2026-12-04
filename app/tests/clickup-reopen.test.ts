@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { clickUpFmChoices, clickUpReopenMove, clickUpTaskFm, isClickUpFinishedStatus, CLICKUP_FINISHED_STATUS_NAMES } from '../packages/shared/src/clickupInbound.js';
+import { clickUpReopenChoices, clickUpReopenMove, clickUpTaskChoice, isClickUpFinishedStatus, CLICKUP_FINISHED_STATUS_NAMES } from '../packages/shared/src/clickupInbound.js';
 import { dueOnReceivedDay, obiStatusNameFor } from '../apps/api/src/services/clickupReopen.js';
 
 const ROOT = join(__dirname, '..');
@@ -107,23 +107,33 @@ describe("ClickUp's due date with no time of day", () => {
   });
 });
 
-describe('0203 · only the FMs ticked in Admin', () => {
+describe('0203 · only the FMs and Comps ticked in Admin', () => {
   const options = [{ id: 'b', name: 'PH', orderindex: 0 }, { id: 'a', name: 'Flynn', orderindex: 1 }];
   const fm = (value: unknown) => [{ name: '22. FM', value, type_config: { options } }];
 
   it('everything starts ticked, a new FM too; only the unticked are kept', () => {
-    expect(clickUpFmChoices([{ name: '22. FM', options }], ['b'])).toEqual([
+    expect(clickUpReopenChoices('fm', [{ name: '22. FM', options }], ['b'])).toEqual([
       { id: 'a', name: 'Flynn', on: true },
       { id: 'b', name: 'PH', on: false },
       { id: 'none', name: 'No FM on the task', on: true },
     ]);
-    expect(clickUpFmChoices([{ name: 'Trade' }], [])).toEqual([]);
+    expect(clickUpReopenChoices('fm', [{ name: 'Trade' }], [])).toEqual([]);
   });
 
   it("reads the task's FM by option id or by its place in the list", () => {
-    expect(clickUpTaskFm(fm('a'))).toEqual({ id: 'a', name: 'Flynn' });
-    expect(clickUpTaskFm(fm(0))).toEqual({ id: 'b', name: 'PH' });
-    for (const none of [fm(null), fm(''), [], undefined]) expect(clickUpTaskFm(none).id).toBe('none');
+    expect(clickUpTaskChoice('fm', fm('a'))).toEqual({ id: 'a', name: 'Flynn' });
+    expect(clickUpTaskChoice('fm', fm(0))).toEqual({ id: 'b', name: 'PH' });
+    for (const none of [fm(null), fm(''), [], undefined]) expect(clickUpTaskChoice('fm', none).id).toBe('none');
+  });
+
+  it('the Comp has its own list, from its own field', () => {
+    const comp = [{ id: 'x', name: 'SFM', orderindex: 0 }];
+    expect(clickUpReopenChoices('comp', [{ name: '22. FM', options }, { name: '21. Comp', options: comp }], ['none', 'x'])).toEqual([
+      { id: 'x', name: 'SFM', on: false },
+      { id: 'none_comp', name: 'No Comp on the task', on: true },
+    ]);
+    expect(clickUpTaskChoice('comp', [...fm('a'), { name: '21. Comp', value: 0, type_config: { options: comp } }]).id).toBe('x');
+    expect(clickUpTaskChoice('comp', fm('a')).id).toBe('none_comp');
   });
 
   it('is asked before anything is moved or created', () => {

@@ -5092,11 +5092,12 @@ a `skipped` SharePoint folder row, the create rules. No acceptance task. The
 file never calls ClickUp. Outcomes on the panel: `status_updated`,
 `status_same`, `work_order_created`, `reopen_skipped` (with the reason). The
 ClickUp automation entry point does not carry a status history and is unchanged.
-**Only the FMs ticked** (migration 0203, Elise 2026-12-03; `clickUpFmChoices` / `clickUpTaskFm` in
-shared `clickupInbound.ts`): Admin › Integrations › ClickUp → OBI lists ClickUp's `22. FM` options
-and "No FM on the task", all ticked; `clickup_config.reopen_fms_off` keeps the unticked ids, so a
-new FM starts ticked. An unticked FM's reopened task is `reopen_skipped`. Cost, payments and Sync
-from ClickUp do not ask it. `PUT /admin/integrations/clickup/reopen-fms`.
+**Only the FMs and Comps ticked** (migration 0203, Elise 2026-12-03; `CLICKUP_REOPEN_FILTERS` /
+`clickUpReopenChoices` / `clickUpTaskChoice` in shared `clickupInbound.ts`): Admin › Integrations ›
+ClickUp → OBI lists ClickUp's `22. FM` and `21. Comp` options, each with a "No … on the task", all
+ticked; the task's FM AND its Comp must be ticked, else `reopen_skipped`.
+`clickup_config.reopen_fms_off` keeps the unticked ids of both, so a new option starts ticked. Cost,
+payments and Sync from ClickUp do not ask it. `PUT /admin/integrations/clickup/reopen-filter`.
 
 **Done and Ops Completed** (migration 0194, Elise 2026-12-03; `statusGates.ts` in shared
 and the API, `components/wo/OpsPendingLine.tsx`, `tests/done-gate.test.ts`). Replaces the
