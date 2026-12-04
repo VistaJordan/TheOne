@@ -7,7 +7,7 @@
 //   · Who is on call is a Google Sheet (Admin › Settings › On call), read into
 //     `on_call_shift` (0155) every ON_CALL_SYNC_MINUTES when somebody asks,
 //     hourly by the client-updates cron, and on Sync now.
-//   · A shift on day D runs start_hour → end_hour Eastern (12 AM → 3 PM by
+//   · A shift on day D runs start_hour → end_hour Lebanon time (12 AM → 3 PM by
 //     default, `onCallShiftNow` in shared). While it runs the header shows the
 //     After hours button and the wide view is ON by default.
 //   · A press switches between the wide view and their own jobs. Each press is
@@ -30,7 +30,7 @@ import {
   ON_CALL_ROLE_CODES,
   ON_CALL_SYNC_MINUTES,
   afterHoursWide,
-  easternWall,
+  lebanonWall,
   isOnCallRole,
   onCallShiftNow,
   parseOnCallSheet,
@@ -180,7 +180,7 @@ async function doSync(actor: ActingPrincipal | null): Promise<OnCallSyncResult> 
         WHERE kind = 'human' AND status <> 'disabled' AND role = ANY($1::text[])`,
       [[...ON_CALL_ROLE_CODES]],
     );
-    const today = easternWall(new Date()).day;
+    const today = lebanonWall(new Date()).day;
     const parsed = parseOnCallSheet(rows, people.rows, Number(today.slice(0, 4)), today);
     const yesterday = new Date(Date.parse(`${today}T12:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
     const keep = parsed.shifts.filter((s) => s.day >= yesterday);
@@ -237,7 +237,7 @@ export interface OnCallOverview {
 }
 
 export async function onCallOverview(): Promise<OnCallOverview> {
-  const today = easternWall(new Date()).day;
+  const today = lebanonWall(new Date()).day;
   const res = await query<{ day: string; id: string; name: string; role: string | null }>(
     `SELECT to_char(s.day, 'YYYY-MM-DD') AS day, s.principal_id::text AS id, COALESCE(p.display_name, s.name) AS name, p.role
        FROM on_call_shift s LEFT JOIN principal p ON p.id = s.principal_id
@@ -274,7 +274,7 @@ export async function afterHoursState(who: Who, opts: { sync?: boolean } = {}): 
   try {
     if (opts.sync) await syncIfStale().catch(() => undefined);
     const settings = await getOnCallSettings();
-    const today = easternWall(new Date()).day;
+    const today = lebanonWall(new Date()).day;
     const days = await query<{ day: string }>(
       `SELECT to_char(day, 'YYYY-MM-DD') AS day FROM on_call_shift
         WHERE principal_id = $1 AND day BETWEEN $2::date - 1 AND $2::date`,

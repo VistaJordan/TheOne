@@ -70,6 +70,8 @@ export function OnCallCard() {
   const shownError = error ?? (o?.google_account ? null : connectError);
   const busy = save.isPending || sync.isPending || connect.isPending || disconnect.isPending;
   const last = o?.last_sync;
+  // Google names the page that turns the Sheets API on for the right project.
+  const fixLink = /https:\/\/console\.\S+/.exec(last?.error ?? '')?.[0] ?? null;
 
   return (
     <section id="on-call" className="card adm-cico sp-card">
@@ -129,7 +131,12 @@ export function OnCallCard() {
               <div className="set-row">
                 <dt>Last read</dt>
                 <dd className={last.ok ? 'is-ok' : 'is-warn'}>
-                  {last.ok ? `${when(last.at)} · ${last.shifts} shift${last.shifts === 1 ? '' : 's'} from yesterday on` : `${when(last.at)} · ${last.error}`}
+                  {last.ok ? `${when(last.at)} · ${last.shifts} shift${last.shifts === 1 ? '' : 's'} from yesterday on` : `${when(last.at)} · ${last.error?.replace(/https:\/\/\S+/, '')}`}
+                  {!last.ok && fixLink && (
+                    <a href={fixLink} target="_blank" rel="noreferrer">
+                      Open it in Google Cloud
+                    </a>
+                  )}
                 </dd>
               </div>
             )}
@@ -159,7 +166,7 @@ export function OnCallCard() {
                   <option key={h} value={h}>{hourLabel(h)}</option>
                 ))}
               </select>
-              <span className="hint">Eastern time, on the date in the sheet.</span>
+              <span className="hint">Lebanon time, on the date in the sheet.</span>
             </label>
             <label className="field">
               <span className="lbl">Shift ends</span>
@@ -198,7 +205,7 @@ export function OnCallCard() {
             </div>
           )}
 
-          <h4 className="oncall-sub">Next two weeks · {hourLabel(s.start_hour)} to {s.end_hour === 24 ? '12 AM' : hourLabel(s.end_hour)}</h4>
+          <h4 className="oncall-sub">Next two weeks · {hourLabel(s.start_hour)} to {s.end_hour === 24 ? '12 AM' : hourLabel(s.end_hour)} Lebanon time</h4>
           {o.upcoming.length === 0 ? (
             <p className="hint">Nobody on call in the next two weeks.</p>
           ) : (

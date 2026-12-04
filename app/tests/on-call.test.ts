@@ -1,7 +1,7 @@
 /**
  * On call and After hours in the header (Elise, 2026-11-17, migration 0155):
  * the Google Sheet is read loosely (a date or a start / end date, then names),
- * a shift runs start_hour → end_hour Eastern on its day, and the wide view is
+ * a shift runs start_hour → end_hour Lebanon time on its day, and the wide view is
  * on by default during it. Plus #35: the AM's approval of a payment above the
  * NTE also settles the over-quote (negative margin) hold. Hermetic.
  */
@@ -11,7 +11,7 @@ import { describe, expect, it } from 'vitest';
 import {
   ON_CALL_DEFAULT_SETTINGS,
   afterHoursWide,
-  easternInstant,
+  lebanonInstant,
   onCallShiftNow,
   parseOnCallSheet,
   parseSheetDate,
@@ -131,25 +131,25 @@ describe('read as a connected Google account (2026-12-04)', () => {
 });
 
 describe('the shift', () => {
-  it('defaults to 12 AM – 3 PM Eastern', () => {
+  it('defaults to 12 AM – 3 PM Lebanon time', () => {
     expect(ON_CALL_DEFAULT_SETTINGS.start_hour).toBe(0);
     expect(ON_CALL_DEFAULT_SETTINGS.end_hour).toBe(15);
   });
 
-  it('runs on its day in Eastern time, DST included', () => {
+  it('runs on its day in Lebanon time, DST included', () => {
     const s = { start_hour: 0, end_hour: 15 };
-    expect(easternInstant('2026-11-17', 0).toISOString()).toBe('2026-11-17T05:00:00.000Z');
-    expect(easternInstant('2026-07-17', 0).toISOString()).toBe('2026-07-17T04:00:00.000Z');
-    expect(onCallShiftNow(['2026-11-17'], new Date('2026-11-17T04:59:00Z'), s).day).toBeNull();
-    expect(onCallShiftNow(['2026-11-17'], new Date('2026-11-17T05:30:00Z'), s).day).toBe('2026-11-17');
-    expect(onCallShiftNow(['2026-11-17'], new Date('2026-11-17T19:59:00Z'), s).day).toBe('2026-11-17');
-    expect(onCallShiftNow(['2026-11-17'], new Date('2026-11-17T20:00:00Z'), s).day).toBeNull();
+    expect(lebanonInstant('2026-11-17', 0).toISOString()).toBe('2026-11-16T22:00:00.000Z');
+    expect(lebanonInstant('2026-07-17', 0).toISOString()).toBe('2026-07-16T21:00:00.000Z');
+    expect(onCallShiftNow(['2026-11-17'], new Date('2026-11-16T21:59:00Z'), s).day).toBeNull();
+    expect(onCallShiftNow(['2026-11-17'], new Date('2026-11-16T22:30:00Z'), s).day).toBe('2026-11-17');
+    expect(onCallShiftNow(['2026-11-17'], new Date('2026-11-17T12:59:00Z'), s).day).toBe('2026-11-17');
+    expect(onCallShiftNow(['2026-11-17'], new Date('2026-11-17T13:00:00Z'), s).day).toBeNull();
   });
 
   it('an end before the start runs into the next morning', () => {
     const s = { start_hour: 18, end_hour: 8 };
-    expect(onCallShiftNow(['2026-11-17'], new Date('2026-11-18T12:00:00Z'), s).day).toBe('2026-11-17');
-    expect(onCallShiftNow(['2026-11-17'], new Date('2026-11-18T13:30:00Z'), s).day).toBeNull();
+    expect(onCallShiftNow(['2026-11-17'], new Date('2026-11-18T05:00:00Z'), s).day).toBe('2026-11-17');
+    expect(onCallShiftNow(['2026-11-17'], new Date('2026-11-18T06:30:00Z'), s).day).toBeNull();
   });
 
   it('wide by default during a shift; a press during it turns it off', () => {
