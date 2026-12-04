@@ -186,7 +186,7 @@ export const ADMIN_PART: DocPart = {
         },
         {
           name: 'Webhooks and scheduled runs',
-          what: 'POST /api/webhooks/email-escalation (shared secret), POST /api/webhooks/quo (Quo signature), and the two cron endpoints planned-maintenance-run (daily 12:00 UTC) and client-updates-run (hourly; also sweeps lapsed dispatch offers and retries SharePoint filing) and clickup-sync (every minute), each accepting GET from Vercel or POST by hand with the CRON_SECRET as a Bearer or x-webhook-secret header; an unset secret answers 403, a wrong one 401, the public demo 403. Server functions may run up to 300 seconds (the AI draft).',
+          what: 'POST /api/webhooks/email-escalation (shared secret), POST /api/webhooks/quo (Quo signature), and the two cron endpoints planned-maintenance-run (daily 12:00 UTC) and client-updates-run (hourly; also sweeps lapsed dispatch offers), sharepoint-run (every 10 minutes; retries SharePoint filing) and clickup-sync (every minute), each accepting GET from Vercel or POST by hand with the CRON_SECRET as a Bearer or x-webhook-secret header; an unset secret answers 403, a wrong one 401, the public demo 403. Server functions may run up to 300 seconds (the AI draft).',
           value: 'The scheduled work has a door, a key and a log.',
         },
       ],

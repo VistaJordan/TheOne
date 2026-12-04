@@ -5236,6 +5236,12 @@ field a card reads must join `widgetNamedFields`. **Dates that move:** a date fi
 `today±n` or `month±n` (first day of a month), on the Chicago day, offered by the filter menu
 everywhere. A card's click carries the board's filters and period to the list.
 
+**SharePoint retries every 10 minutes** (Elise, 2026-12-04, no migration): an
+approved file is copied as it is approved; `sweepSharePoint` (missed and failed
+files and folders) has its own cron, `/api/webhooks/sharepoint-run`, instead of
+riding the hourly client-updates one; `MAX_ATTEMPTS` 36. A cron run leaves files
+approved in the last 5 minutes to their own copy, so none is uploaded twice.
+
 ## Verify
 
 **Updates of 2026-12-03** (Elise, no migration; `tests/updates-2026-12-03.test.ts`).

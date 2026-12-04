@@ -13,8 +13,8 @@
 //   - The creating code (Add work order, intake, planned maintenance, the
 //     import; Add client; approving a file) calls `fileWorkOrder` /
 //     `fileClient` / `fileAttachment` AFTER its commit. Each is bounded and
-//     never throws: a failure is written on the row, and the hourly sweep
-//     (`sweepSharePoint`, on the client-updates cron) retries it, up to
+//     never throws: a failure is written on the row, and the 10-minute sweep
+//     (`sweepSharePoint`, the sharepoint-run cron) retries it, up to
 //     MAX_ATTEMPTS. The sweep also files anything created by a path that
 //     does not call us (the Ecotrak sync, which this module must not touch).
 //   - A work-order folder needs its client folder. The client is matched by
@@ -67,7 +67,7 @@ import { allowFor, requirePerm } from './permissions.js';
 import { serviceActorId } from './serviceActors.js';
 import { logTaskChanges } from './woAudit.js';
 
-const MAX_ATTEMPTS = 6;
+const MAX_ATTEMPTS = 36; // six hours of 10-minute runs
 /** How many rows one sweep may touch — the cron tick must stay short. */
 const SWEEP_BATCH = 40;
 
@@ -796,7 +796,7 @@ export interface SweepResult {
 }
 
 /**
- * The hourly tick (and the "Run now" button): retry what failed, and file
+ * The 10-minute tick (and the "Run now" button): retry what failed, and file
  * what the switches cover but nothing has filed yet. Bounded per run.
  */
 export async function sweepSharePoint(actorId: string | null = null): Promise<SweepResult> {
@@ -908,13 +908,17 @@ export async function sweepSharePoint(actorId: string | null = null): Promise<Sw
           -- file added since 0196 to any work order.
           AND (t.created_at >= $1::timestamptz OR a.created_at >= $3::timestamptz)
           AND NOT EXISTS (SELECT 1 FROM sharepoint_file f WHERE f.attachment_id = a.id)
+          -- Just approved: its own copy is still on the way, a second would duplicate it.
+          AND ($4::boolean OR COALESCE(a.reviewed_at, a.created_at) < now() - interval '5 minutes')
         ORDER BY a.created_at LIMIT $2`,
-      [since(s.copy_files_since), SWEEP_BATCH, addedFrom],
+      [since(s.copy_files_since), SWEEP_BATCH, addedFrom, actorId !== null],
     );
     const failed = await query<{ id: string }>(
       `SELECT attachment_id::text AS id FROM sharepoint_file
-        WHERE status IN ('pending', 'failed') AND attempts < $1 ORDER BY requested DESC, updated_at LIMIT $2`,
-      [MAX_ATTEMPTS, SWEEP_BATCH],
+        WHERE status IN ('pending', 'failed') AND attempts < $1
+          AND ($3::boolean OR status = 'failed' OR updated_at < now() - interval '5 minutes')
+        ORDER BY requested DESC, updated_at LIMIT $2`,
+      [MAX_ATTEMPTS, SWEEP_BATCH, actorId !== null],
     );
     for (const r of [...fresh.rows, ...failed.rows]) {
       out.files_tried++;

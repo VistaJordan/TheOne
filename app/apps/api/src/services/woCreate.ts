@@ -571,7 +571,7 @@ export async function createWorkOrder(
   // first, then the assignment as this person's ordinary field edit.
   await dispatchAutomations({ taskId, kind: 'created' });
   // 0071 · its SharePoint folder, when that switch is on. Bounded, never
-  // throws: a failure is written on the folder row and retried hourly.
+  // throws: a failure is written on the folder row and retried every 10 minutes.
   {
     const { fileWorkOrder } = await import('./sharepoint.js');
     await fileWorkOrder(taskId, actor.id);
