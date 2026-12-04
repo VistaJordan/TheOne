@@ -5324,7 +5324,7 @@ day), the one exception to Eastern everywhere.
 
 **Teams messages; the check-in note** (migrations 0210 + 0212, Elise 2026-12-04;
 shared `teams.ts`, `lib/teamsApi.ts`, `services/teams.ts`, `routes/teams.ts`,
-`components/TeamsMenuItem.tsx`, `pages/admin/TeamsPanel.tsx`,
+`pages/admin/TeamsPanel.tsx`,
 `tests/teams-messages.test.ts`). A new check-in needs a note
 (`wo_visit.checkin_note`, 400 `VISIT_NOTE_REQUIRED`), like a check-out. Every
 check-in / check-out, or the REQUEST for one as it is sent (approving posts
@@ -5338,8 +5338,7 @@ refresh token of their Microsoft sign-in to OBI is kept sealed in
 `teams_connection` (`connectTeamsAtSignIn`; key from the Entra secret) and
 redeemed for `ChatMessage.Send`, which IT approved on that app registration;
 the sign-in itself asks nothing new. Google / password sign-ins connect nobody.
-**Turn off Teams messages** in the account menu = `paused`, kept at the next
-sign-in. Viewing as someone posts from the REAL user. `postVisitToTeams` runs
+Nobody turns their own off (Elise; the `paused` column is unread). Viewing as someone posts from the REAL user. `postVisitToTeams` runs
 after the save, never throws, never retries; not connected = nothing posted,
 said only in the panel's log (`teams_message`).
 Group chats only, no channels. A new message type = a `TEAMS_EVENTS` entry and

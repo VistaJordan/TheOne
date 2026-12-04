@@ -15,7 +15,6 @@ import {
   type CheckOutOutcome,
   type TeamsEvent,
   type TeamsGroup,
-  type TeamsMe,
   type TeamsOverview,
   type TeamsRoute,
   teamsGroupsFor,
@@ -50,46 +49,15 @@ export async function connectTeamsAtSignIn(principalId: string, account: string,
   }
 }
 
-export async function teamsMe(userId: string): Promise<TeamsMe> {
-  const r = await query<{ paused: boolean }>(
-    `SELECT paused FROM teams_connection
-      WHERE principal_id = $1 AND EXISTS (SELECT 1 FROM teams_group WHERE enabled AND (people = '{}' OR $1 = ANY(people)))`,
-    [userId],
-  );
-  const row = r.rows[0];
-  return { available: Boolean(row) && config.entra !== null && (await integrationOnNow('teams')), paused: row?.paused ?? false };
-}
-
-/** Turn one's own messages off or on again. */
-export async function pauseTeams(userId: string, paused: boolean): Promise<void> {
-  const r = await query<{ account: string }>(
-    `UPDATE teams_connection SET paused = $2 WHERE principal_id = $1 AND paused <> $2 RETURNING account`,
-    [userId, paused],
-  );
-  if (!r.rows[0]) return;
-  await logAdminEvent({
-    actorId: userId,
-    entity: 'principal',
-    entityId: userId,
-    action: paused ? 'teams_turned_off' : 'teams_turned_on',
-    after: { name: r.rows[0].account },
-  });
-}
-
 // ── Posting ──────────────────────────────────────────────────────────────────
 
 /** Short-lived access tokens, per person, on this instance. */
 const access = new Map<string, { token: string; until: number }>();
 
 async function accessTokenFor(principalId: string): Promise<string> {
-  // The row is read even with a token in hand: they may have turned it off.
-  const row = await query<{ refresh_token: string; paused: boolean }>(
-    `SELECT refresh_token, paused FROM teams_connection WHERE principal_id = $1`,
-    [principalId],
-  );
+  const row = await query<{ refresh_token: string }>(`SELECT refresh_token FROM teams_connection WHERE principal_id = $1`, [principalId]);
   const sealed = row.rows[0]?.refresh_token;
   if (!sealed) throw new TeamsError('Has to sign out of OBI and sign in again with Microsoft');
-  if (row.rows[0].paused) throw new TeamsError('Turned their Teams messages off');
   const hit = access.get(principalId);
   if (hit && hit.until > Date.now()) return hit.token;
   const t = await teamsTokens(openTeamsToken(sealed));

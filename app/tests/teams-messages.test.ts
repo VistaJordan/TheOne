@@ -44,11 +44,9 @@ describe('who it is sent as', () => {
   const teams = src('apps/api/src/services/teams.ts');
   it('is the real person, never the one viewed as', () => {
     expect(teams).toContain('currentAuditContext()?.realActorId ?? actorId');
-    expect(src('apps/api/src/routes/teams.ts')).toContain('if (a.isImpersonating) throw');
   });
-  it('is connected by their own sign-in, and stays off once turned off', () => {
+  it('is connected by their own sign-in', () => {
     expect(src('apps/api/src/routes/auth.ts')).toContain('connectTeamsAtSignIn(principal.id, identity.email, refreshToken)');
-    expect(teams).toMatch(/DO UPDATE SET account = EXCLUDED\.account, refresh_token = EXCLUDED\.refresh_token, connected_at = now\(\)`/);
   });
   it('asks Microsoft for nothing but sending, and the sign-in for nothing new', () => {
     const api = src('apps/api/src/lib/teamsApi.ts');

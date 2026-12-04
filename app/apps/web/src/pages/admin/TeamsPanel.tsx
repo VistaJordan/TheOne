@@ -63,7 +63,6 @@ export function TeamsPanel({ canEdit, enabled }: { canEdit: boolean; enabled: bo
     mutationFn: (fn: () => Promise<TeamsOverview>) => fn(),
     onSuccess: (res) => {
       qc.setQueryData(KEY, res);
-      void qc.invalidateQueries({ queryKey: ['teams-me'] });
     },
   });
   const add = () =>

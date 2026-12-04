@@ -109,14 +109,6 @@ export function teamsGroupsFor<T extends TeamsRoute>(groups: readonly T[], m: { 
   });
 }
 
-/** GET /teams/me · the person's own messages. */
-export interface TeamsMe {
-  /** They are connected and a group that takes their messages is on. */
-  available: boolean;
-  /** They turned their own messages off. */
-  paused: boolean;
-}
-
 /** Admin › Integrations › Microsoft Teams. */
 export interface TeamsOverview {
   connected: number;
