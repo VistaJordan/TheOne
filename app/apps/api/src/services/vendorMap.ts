@@ -88,6 +88,7 @@ import {
   listVendorTrades,
   loadExpiries,
 } from './vendors.js';
+import { clientNameFilter } from './woFieldScope.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const today = (): string => easternDay();
@@ -726,6 +727,7 @@ async function mapUsage(limit: number): Promise<MapUsageRow[]> {
 export async function adminVendors(actor: ActingPrincipal): Promise<AdminVendorsResponse> {
   requireVendorAdmin(actor, 'view');
   const settings = await getVendorSettings();
+  const seesClient = await clientNameFilter(actor);
   const [statuses, brands, trades, preferred, suggest, usage, clients, woTrades] = await Promise.all([
     listStatuses(),
     listBrandSources(),
@@ -745,10 +747,10 @@ export async function adminVendors(actor: ActingPrincipal): Promise<AdminVendors
     statuses,
     brand_sources: brands,
     trades,
-    preferred,
+    preferred: preferred.filter((r) => seesClient(r.client)),
     suggest,
     usage,
-    clients: clients.rows.map((r) => r.v),
+    clients: clients.rows.map((r) => r.v).filter(seesClient),
     wo_trades: woTrades.rows.map((r) => r.v),
   };
 }

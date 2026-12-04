@@ -577,7 +577,7 @@ export default async function workOrdersRoutes(app: FastifyInstance): Promise<vo
     const { p } = acting(req);
     requireWoCreate(p);
     const q = parse(checkQuerySchema, req.query);
-    return checkWoNumber(q.wo_number, { store: q.store ?? null, trade: q.trade ?? null, site_id: q.site_id ?? null, asset_id: q.asset_id ?? null });
+    return checkWoNumber(q.wo_number, { store: q.store ?? null, trade: q.trade ?? null, site_id: q.site_id ?? null, asset_id: q.asset_id ?? null }, actingPrincipalFromRequest(req));
   });
 
   // The forms complete City and State from a ZIP the address carries alone

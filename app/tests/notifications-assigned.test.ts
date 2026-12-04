@@ -80,10 +80,10 @@ describe('the inbox and the badge', () => {
     const cte = svc.slice(svc.indexOf('const INBOX_CTE'), svc.indexOf('export interface InboxOptions'));
     expect(cte.match(/\$\{ON_THE_JOB\('t'\)\}/g)?.length).toBe(2);
     expect(cte).toContain('n.task_id IS NULL OR t.id IS NULL OR n.kind IN (${ALWAYS_SHOWN})');
-    expect(svc).toContain('const base: unknown[] = [principalId, o.withPulse, o.allWorkOrders, o.name];');
+    expect(svc).toContain('const base: unknown[] = [principalId, o.withPulse, o.allWorkOrders, o.name, o.entities];');
   });
   it('the badge counts what the page shows by default (wide while on call, 2026-11-17)', () => {
-    expect(svc).toContain('[principalId, withPulse, allWorkOrders, name],');
+    expect(svc).toContain('[principalId, withPulse, allWorkOrders, name, entities],');
     expect(read('apps/api/src/routes/notices.ts')).toContain('seesAllNotices(me)');
   });
 });

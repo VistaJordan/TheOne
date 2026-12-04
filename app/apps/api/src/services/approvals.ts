@@ -74,7 +74,7 @@ import {
 import { ApiError, badRequest, conflict, forbidden } from '../errors.js';
 import type { ActingPrincipal } from './activity.js';
 import { Params } from './woFields.js';
-import { assignedToSql, seesWholeScope, woScopeSql } from './woScope.js';
+import { assignedToSql, entityOnlyScope, seesWholeScope, woScopeSql } from './woScope.js';
 import { assertDispatchers } from './dataRules.js';
 import { allowFor, canViewField, requirePerm } from './permissions.js';
 import { K_COST } from './money.js';
@@ -351,7 +351,9 @@ export async function listApprovalTasks(
   // was reassigned afterwards.
   const p = new Params();
   const scope = woScopeSql(viewer, p);
-  const scopeSql = scope ? `AND (${scope} OR a.created_by = ${p.add(viewer.id)})` : '';
+  // 2026-12-04 · By entity: only their entity, their own asks included.
+  const limited = entityOnlyScope(viewer) !== null;
+  const scopeSql = !scope ? '' : limited ? `AND ${scope}` : `AND (${scope} OR a.created_by = ${p.add(viewer.id)})`;
   const res = await query<Row>(
     `${SELECT_SQL}
       WHERE t.deleted_at IS NULL ${scopeSql} ${opts.allWorkOrders ? '' : onTheJobSql(viewer, p)}
@@ -1836,7 +1838,8 @@ export async function approvalCounts(viewer: ActingPrincipal): Promise<ApprovalC
   const p = new Params();
   const me = p.add(viewer.id);
   const scope = woScopeSql(viewer, p);
-  const scopeSql = scope ? `AND (${scope} OR a.created_by = ${me})` : '';
+  const limited = entityOnlyScope(viewer) !== null;
+  const scopeSql = !scope ? '' : limited ? `AND ${scope}` : `AND (${scope} OR a.created_by = ${me})`;
   const res = await query<{ type: ApprovalTaskType; status: ApprovalTaskStatus; mine: boolean; acked: boolean; n: number | string }>(
     `SELECT a.type, a.status, (a.created_by = ${me}) AS mine, (a.acknowledged_at IS NOT NULL) AS acked, count(*)::int AS n
        FROM approval_task a JOIN task t ON t.id = a.task_id
@@ -1889,7 +1892,7 @@ export async function approvalCounts(viewer: ActingPrincipal): Promise<ApprovalC
   // Elise, 2026-11-09: submitted purchase requests wait in the inbox too. One
   // with no work order follows no work-order scope, as on the Purchasing list.
   if (allow(PURCHASING_PERM.requests, 'approve') && allow(approvalSectionPermKey('purchases'), 'view')) {
-    const scoped = moneyScope ? `AND (r.task_id IS NULL OR ${moneyScope})` : '';
+    const scoped = !moneyScope ? '' : limited ? `AND r.task_id IS NOT NULL AND ${moneyScope}` : `AND (r.task_id IS NULL OR ${moneyScope})`;
     const pu = await query<{ n: number | string }>(
       `SELECT count(*)::int AS n FROM purchase_request r LEFT JOIN task t ON t.id = r.task_id
         WHERE r.status = 'submitted' ${scoped}`,

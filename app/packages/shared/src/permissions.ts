@@ -586,6 +586,10 @@ export function resolveDashboardScope(
 export function withDashboardScope(set: PermissionSet, ref: string): PermissionSet {
   const all = resolveDashboardScope(set, ref);
   if (all === undefined) return set;
+  // Elise, 2026-12-04 · a By-entity person stays inside their entities on
+  // every dashboard, whatever the dashboard's own choice says.
+  const scope = resolveWoScope(set);
+  if (!scope.all && !scope.own) return set;
   return {
     role: set.role,
     overrides: { ...set.overrides, [WO_SCOPE_PERM_KEY]: { ...set.overrides[WO_SCOPE_PERM_KEY], view: all } },
