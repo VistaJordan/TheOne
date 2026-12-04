@@ -15,7 +15,7 @@
 // `t.fields->>$n` with the key BOUND AS A PARAMETER, so a field key containing
 // a quote is data, not syntax. Filter values are always parameters.
 
-import { AGE_BANDS, STATUS_GROUPING_ORDER } from '@theone/shared';
+import { AGE_BANDS, RELATIVE_DATE_RE, STATUS_GROUPING_ORDER } from '@theone/shared';
 import { query } from '../db.js';
 import { ApiError } from '../errors.js';
 import { CLIENT_FIELD_KEY, DISPATCHER_ROLE_CODES, ROLE_LIMITED_PERSON_FIELDS, SCREEN_HIDDEN_FIELD_KEYS, defaultClientSafe, seatRoleForField } from '@theone/shared';
@@ -680,6 +680,9 @@ function escapeLike(s: string): string {
   return s.replace(/[\\%_]/g, (c) => '\\' + c);
 }
 
+/** Today, the Eastern day. */
+const TODAY_SQL = `(now() AT TIME ZONE 'America/New_York')::date`;
+
 /** Compile one rule into a boolean SQL fragment. */
 function compileRule(f: ResolvedField, rule: FilterRule, p: Params): string {
   const allowed = OPS_BY_TYPE[f.type];
@@ -760,13 +763,16 @@ function compileRule(f: ResolvedField, rule: FilterRule, p: Params): string {
   const e = f.type === 'date' || f.type === 'datetime' ? dateExpr(f, p) : exprFor(f, p);
   // 0049 · a date rule may say `today`, `today+7` or `today-1` instead of a
   // literal day, so a saved card ("past SLA") stays true tomorrow. Resolved
-  // in SQL, on the database's clock, so every card on a board agrees.
+  // in SQL, on the Eastern day, so every card on a board agrees. `month` is
+  // the first day of this month (relativeDates.ts).
   const relative =
     (f.type === 'date' || f.type === 'datetime') && typeof rule.value === 'string'
-      ? /^today([+-]\d{1,3})?$/.exec(rule.value.trim())
+      ? RELATIVE_DATE_RE.exec(rule.value.trim())
       : null;
   const hole = relative
-    ? `(CURRENT_DATE + ${p.add(Number(relative[1] ?? 0))}::int)`
+    ? relative[1] === 'month'
+      ? `(date_trunc('month', ${TODAY_SQL}::timestamp) + make_interval(months => ${p.add(Number(relative[2] ?? 0))}::int))::date`
+      : `(${TODAY_SQL} + ${p.add(Number(relative[2] ?? 0))}::int)`
     : p.add(coerce(f, rule.value));
   switch (rule.op) {
     case 'eq':

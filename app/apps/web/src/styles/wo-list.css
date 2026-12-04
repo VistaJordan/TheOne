@@ -765,11 +765,17 @@
   gap: 4px;
   padding: 4px 6px;
   border-radius: var(--radius-sm);
+  cursor: grab;
+  user-select: none;
 }
 
 .col-row:hover {
   background: var(--chip);
 }
+
+.col-row.is-dragging { opacity: 0.45; }
+.col-row.is-drop-above { box-shadow: inset 0 2px 0 var(--accent); }
+.col-row.is-drop-below { box-shadow: inset 0 -2px 0 var(--accent); }
 
 .col-grip {
   color: var(--ink-3);

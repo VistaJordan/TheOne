@@ -4,6 +4,7 @@ import { Icon } from '../../Icon';
 import { Popover, ToolButton } from './Popover';
 import { defaultOp, isComplete, isMulti, isValueless, opLabel } from '../../../lib/woView';
 import { FieldPicker } from './FieldPicker';
+import { RELATIVE_DATE_OPTIONS, isRelativeDate, relativeDateLabel } from '@theone/shared';
 
 interface FilterMenuProps {
   fields: WoFieldDescriptor[];
@@ -292,6 +293,39 @@ function RuleValue({
           </option>
         ))}
       </select>
+    );
+  }
+
+  // A date may move with the calendar ("Start of this month"), so a saved
+  // question stays true tomorrow.
+  if (inputType === 'date') {
+    const moving = isRelativeDate(rule.value) ? String(rule.value) : null;
+    return (
+      <span className="rule-pair">
+        <select
+          className="rule-value"
+          value={moving ?? ''}
+          onChange={(e) => onChange({ ...rule, value: e.target.value || null })}
+          aria-label="Which day"
+        >
+          <option value="">This date:</option>
+          {moving && !RELATIVE_DATE_OPTIONS.some((o) => o.value === moving) && (
+            <option value={moving}>{relativeDateLabel(moving)}</option>
+          )}
+          {RELATIVE_DATE_OPTIONS.map((o) => (
+            <option key={o.value} value={o.value}>{o.label}</option>
+          ))}
+        </select>
+        {!moving && (
+          <input
+            type="date"
+            className="rule-value"
+            value={String(rule.value ?? '')}
+            onChange={(e) => onChange({ ...rule, value: e.target.value })}
+            aria-label="Value"
+          />
+        )}
+      </span>
     );
   }
 

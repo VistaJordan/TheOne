@@ -148,7 +148,7 @@ interface AppShellProps {
 }
 
 /** The pages that always sit under More: parked until the next version. */
-const MORE_ONLY: string[] = ['Dashboard', 'Pulse'];
+const MORE_ONLY: string[] = ['Pulse'];
 
 /** For super admins, these lead the row in this order (Elise, 2026-11-30). */
 const SUPER_ADMIN_FIRST: string[] = [
@@ -178,7 +178,6 @@ export function AppShell({ children, total, breadcrumb, active = 'Work Orders', 
   // S5 — identity comes from the session, not from a client-side pin. `actingAs`
   // is who the app behaves as; `user` is the human who actually signed in.
   const { user, actingAs, isImpersonating, signOut, can, hasPassword } = useAuth();
-  // lib/versionTwo.ts · the Dashboard is open to super admins in this version.
   const superAdminView = Boolean(actingAs?.is_super_admin);
 
   // 2026-11-05 · other people's changes reach every screen (lists, queues,

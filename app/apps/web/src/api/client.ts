@@ -2275,11 +2275,14 @@ export function getDashboardData(
   period?: { from?: string | null; to?: string | null },
   /** 0049 · the board's filter bar, ANDed into every work-order card. */
   filters?: WoFilterSet | null,
+  /** The shared cards as they are, without this person's own view. */
+  shared = false,
 ): Promise<{ results: WidgetResult[] }> {
   const q = new URLSearchParams();
   if (period?.from) q.set('from', period.from);
   if (period?.to) q.set('to', period.to);
   if (filters && filters.rules.length > 0) q.set('filters', JSON.stringify(filters));
+  if (shared) q.set('shared', '1');
   const qs = q.toString();
   return request(`/dashboards/${id}/data${qs ? `?${qs}` : ''}`);
 }
@@ -2354,6 +2357,10 @@ export function updateDashboardWidget(
     method: 'PATCH',
     body: JSON.stringify(input),
   });
+}
+
+export function reorderDashboardWidgets(dashboardId: string, ids: string[]): Promise<{ dashboard: Dashboard }> {
+  return request(`/dashboards/${dashboardId}/order`, { method: 'PUT', body: JSON.stringify({ ids }) });
 }
 
 export function deleteDashboardWidget(widgetId: string): Promise<void> {

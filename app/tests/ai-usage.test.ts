@@ -125,9 +125,9 @@ describe('every AI feature asks the gate and records its use', () => {
     expect(dash).toContain("tab === 'ai' && canAi ? (");
   });
 
-  it('the Dashboard opens for super admins in this version; everyone else keeps the Version 2 screen', async () => {
+  it('the Dashboard is open to everyone (2026-12-04); the Pulse stays parked', async () => {
     const { isVersionTwo } = await import('../apps/web/src/lib/versionTwo');
-    expect(isVersionTwo('Dashboard')).toBe(true);
+    expect(isVersionTwo('Dashboard')).toBe(false);
     expect(isVersionTwo('Dashboard', true)).toBe(false);
     expect(isVersionTwo('Pulse', true)).toBe(true);
     expect(isVersionTwo('Work Orders', false)).toBe(false);

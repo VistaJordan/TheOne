@@ -2389,6 +2389,10 @@ export * from './invoices';
 export * from './attachments';
 // 0042: dashboards as records — widgets, sharing, and the ones we ship.
 export * from './dashboards';
+export * from './dashboardStack';
+export * from './dashboardView';
+export * from './mainDashboard';
+export * from './relativeDates';
 // 0046: contracts and labor rates — what a client has agreed the work costs.
 export * from './contracts';
 // 0051: planned maintenance — schedules that raise work orders by the calendar.

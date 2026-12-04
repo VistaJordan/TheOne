@@ -17,12 +17,15 @@
 
 import { easternDay } from './easternTime';
 import type { WoFilterSet } from './index';
+import type { WidgetStack } from './dashboardStack';
+import { MAIN_DASHBOARD } from './mainDashboard';
 
 // ── Widgets ──────────────────────────────────────────────────────────────────
 
 export const WIDGET_KINDS = [
   'number',
   'bar',
+  'stacked',
   'donut',
   'table',
   'line',
@@ -37,6 +40,7 @@ export type WidgetKind = (typeof WIDGET_KINDS)[number];
 export const WIDGET_KIND_LABELS: Record<WidgetKind, string> = {
   number: 'A single number',
   bar: 'Bars',
+  stacked: 'Columns stacked by a second field',
   donut: 'A donut',
   table: 'A table',
   line: 'A line over time',
@@ -49,7 +53,7 @@ export const WIDGET_KIND_LABELS: Record<WidgetKind, string> = {
 
 /** 0049 · the kinds that ASK something of the records. The other three are
     furniture — text, a picture, a button — and never run a query. */
-export const QUERY_WIDGET_KINDS: readonly WidgetKind[] = ['number', 'bar', 'donut', 'table', 'line', 'gauge', 'live'];
+export const QUERY_WIDGET_KINDS: readonly WidgetKind[] = ['number', 'bar', 'stacked', 'donut', 'table', 'line', 'gauge', 'live'];
 export function widgetAsksQuestion(kind: WidgetKind): boolean {
   return QUERY_WIDGET_KINDS.includes(kind);
 }
@@ -255,6 +259,8 @@ export const PAGE_FILTER_FIELDS: readonly PageFilterField[] = [
   { key: 'trade', label: 'Trade' },
   { key: 'fields.Store', label: 'Store' },
   { key: 'fields.Assignee', label: 'Dispatcher' },
+  { key: 'fields.TL', label: 'Team Lead' },
+  { key: 'fields.ATL', label: 'ATL' },
 ];
 
 export interface PageFilter {
@@ -348,6 +354,11 @@ export interface WidgetConfig {
       a card answers one question, cut one way. */
   time_field?: string;
   bucket?: TimeBucket;
+  /** kind = 'stacked': the field each column is split by. The columns are
+      time_field's buckets when it is set, else group_field's values. */
+  stack_field?: string;
+  /** kind = 'stacked': draw the columns' average as a dashed line. */
+  average_line?: boolean;
   /** 0073 · metric = 'duration': the two ends of the span, and how the spans
       are reduced (average by default). */
   from?: DurationLeg;
@@ -478,6 +489,8 @@ export interface WidgetResult {
   buckets: WidgetBucket[];
   /** Rows in buckets past `limit`, already reduced. */
   other: number;
+  /** kind = 'stacked': the columns and what each is made of. */
+  stack?: WidgetStack;
   /** Set when the widget cannot be answered — a field that no longer exists,
       say. The card says so instead of the page failing. */
   error?: string;
@@ -532,6 +545,7 @@ const OPEN_WORK: WoFilterSet = {
 };
 
 export const PREBUILT_DASHBOARDS: readonly PrebuiltDashboard[] = [
+  MAIN_DASHBOARD,
   {
     key: 'dispatch-center',
     name: 'Dispatch Center',
