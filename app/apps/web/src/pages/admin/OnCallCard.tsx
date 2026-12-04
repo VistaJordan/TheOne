@@ -6,7 +6,7 @@
 // on call gets the After hours button in the header during their shift
 // (components/AfterHoursToggle.tsx; services/afterHours.ts on the API).
 
-import { OBI_TIME_ZONE, easternDate } from '@theone/shared';
+import { OBI_TIME_ZONE, easternDate, unmatchedByName } from '@theone/shared';
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -42,6 +42,7 @@ export function OnCallCard() {
   const [end, setEnd] = useState(15);
   const [error, setError] = useState<string | null>(null);
   const [showLog, setShowLog] = useState(false);
+  const [showMissing, setShowMissing] = useState(false);
   useEffect(() => {
     if (!s) return;
     setSheet(s.sheet_id ? `https://docs.google.com/spreadsheets/d/${s.sheet_id}/edit${s.gid ? `#gid=${s.gid}` : ''}` : '');
@@ -70,6 +71,7 @@ export function OnCallCard() {
   const shownError = error ?? (o?.google_account ? null : connectError);
   const busy = save.isPending || sync.isPending || connect.isPending || disconnect.isPending;
   const last = o?.last_sync;
+  const missing = unmatchedByName(last?.unmatched ?? []);
   // Google names the page that turns the Sheets API on for the right project.
   const fixLink = /https:\/\/console\.\S+/.exec(last?.error ?? '')?.[0] ?? null;
 
@@ -199,8 +201,20 @@ export function OnCallCard() {
               <Icon name="alert" size={14} />
               <span>
                 Names OBI could not match to one active person:{' '}
-                {last.unmatched.slice(0, 12).map((u) => `“${u.text}” (row ${u.row})`).join(', ')}
-                {last.unmatched.length > 12 ? `, and ${last.unmatched.length - 12} more` : ''}.
+                {missing.map((g) => `${g.name} (${g.places.length})`).join(', ')}.{' '}
+                <button type="button" className="btn btn-sm" aria-expanded={showMissing} onClick={() => setShowMissing((v) => !v)}>
+                  {showMissing ? 'View less' : 'View more'}
+                </button>
+                {showMissing && (
+                  <dl className="oncall-days oncall-missing">
+                    {missing.map((g) => (
+                      <div key={g.name} style={{ display: 'contents' }}>
+                        <dt>{g.name}</dt>
+                        <dd>{g.places.join(', ')}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                )}
               </span>
             </div>
           )}

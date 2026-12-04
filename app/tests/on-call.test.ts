@@ -14,6 +14,7 @@ import {
   lebanonInstant,
   onCallShiftNow,
   parseOnCallSheet,
+  unmatchedByName,
   parseSheetDate,
   parseSheetRef,
 } from '@theone/shared';
@@ -127,6 +128,19 @@ describe('reading the sheet', () => {
     );
     expect(r.shifts.map((s) => s.principal_id)).toEqual(['s', 'l', 'n']);
     expect(r.unmatched.map((u) => u.text)).toEqual(['Night Dispatcher 1 · 2026-12-11: Elio']);
+  });
+
+  it('lists each unmatched name once, with every night it stands on (2026-12-04)', () => {
+    expect(
+      unmatchedByName([
+        { row: 9, text: 'Omar' },
+        { row: 4, text: 'Night Dispatcher 1 · 2026-12-08: Elio' },
+        { row: 4, text: 'Night Dispatcher 1 · 2026-12-30: Elio' },
+      ]),
+    ).toEqual([
+      { name: 'Elio', places: ['Night Dispatcher 1 · 2026-12-08', 'Night Dispatcher 1 · 2026-12-30'] },
+      { name: 'Omar', places: ['row 9'] },
+    ]);
   });
 
   it('reads the whole tab, far past column Z', () => {

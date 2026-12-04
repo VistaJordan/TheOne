@@ -149,6 +149,22 @@ export interface OnCallParseResult {
   unmatched: { row: number; text: string }[];
 }
 
+/** The unmatched cells by name, each name once with where it stands, most
+    often first: one person missing from OBI fills dozens of nights. */
+export function unmatchedByName(unmatched: OnCallParseResult['unmatched']): { name: string; places: string[] }[] {
+  const by = new Map<string, { name: string; places: string[] }>();
+  for (const u of unmatched) {
+    // The calendar's entries read "Night Dispatcher 1 · 2026-12-08: Elio".
+    const m = /^(.*\d{4}-\d{2}-\d{2}): (.+)$/.exec(u.text);
+    const name = m ? m[2] : u.text;
+    const key = name.trim().toLowerCase();
+    const g = by.get(key) ?? { name, places: [] };
+    g.places.push(m ? m[1] : `row ${u.row}`);
+    by.set(key, g);
+  }
+  return [...by.values()].sort((a, b) => b.places.length - a.places.length);
+}
+
 /** Lower case, punctuation to spaces — dots kept only inside an email. */
 const norm = (s: string) =>
   s

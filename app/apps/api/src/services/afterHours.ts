@@ -198,7 +198,7 @@ async function doSync(actor: ActingPrincipal | null): Promise<OnCallSyncResult> 
         );
       }
     });
-    result = { ok: true, at, error: null, shifts: keep.length, unmatched: parsed.unmatched.slice(0, 50) };
+    result = { ok: true, at, error: null, shifts: keep.length, unmatched: parsed.unmatched.slice(0, 2000) };
   } catch (err) {
     result = { ok: false, at, error: err instanceof Error ? err.message : String(err), shifts: 0, unmatched: [] };
   }
