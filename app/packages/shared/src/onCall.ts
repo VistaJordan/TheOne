@@ -23,12 +23,12 @@ export const ON_CALL_ROLE_CODES = ['am', 'tl', 'atl', 'admin', 'oa', 'om', 'seni
  * The Vista calendar's duty rows (Elise, 2026-11-23): dates run across one
  * row, each duty is a row labelled in its first column, and the cell under a
  * date names who holds that duty that night. A name is looked for only among
- * the duty's roles: `first` before the others, so a TL with an AM's first name
- * never takes the AM's night. Rows with any other label (Night Payer, the staff list
+ * the duty's roles: `first` before the others (a Night Manager is a TL or ATL;
+ * an AM or Admin on the calendar still counts). Rows with any other label (Night Payer, the staff list
  * under the duties, notes) are not read.
  */
-export const ON_CALL_DUTIES: { match: RegExp; label: string; first?: string; roles: readonly string[] }[] = [
-  { match: /^night\s*manager\b/i, label: 'Night Manager', first: 'am', roles: ['am', 'tl', 'atl', 'admin'] },
+export const ON_CALL_DUTIES: { match: RegExp; label: string; first?: readonly string[]; roles: readonly string[] }[] = [
+  { match: /^night\s*manager\b/i, label: 'Night Manager', first: ['tl', 'atl'], roles: ['tl', 'atl', 'am', 'admin'] },
   { match: /^night\s*dispatcher\b/i, label: 'Night Dispatcher', roles: ['om', 'senior_om'] },
   { match: /^night\s*admin\b/i, label: 'Night Admin', roles: ['oa'] },
 ];
@@ -265,7 +265,7 @@ function parseOnCallGrid(
   const firstDateCol = Math.min(...cols.keys());
   const reportFrom = refDay ? addDays(refDay, -1) : '';
   const matchers = ON_CALL_DUTIES.map((d) => {
-    const first = makeMatcher(people.filter((p) => !!d.first && p.role === d.first));
+    const first = makeMatcher(people.filter((p) => !!p.role && !!d.first?.includes(p.role)));
     const all = makeMatcher(people.filter((p) => !!p.role && d.roles.includes(p.role)));
     return (text: string) => first(text) ?? all(text);
   });

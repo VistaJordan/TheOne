@@ -1,6 +1,6 @@
 // 0155 · Admin › Settings › On call (Elise, 2026-11-17). The Google Sheet that
 // says who is on call on which day (the Vista calendar since 2026-11-23: Night
-// Manager = AM, Night Dispatcher 1–4 = OM / Senior OM, Night Admin = OP
+// Manager = TL / ATL, Night Dispatcher 1–4 = OM / Senior OM, Night Admin = OP
 // Admin, dates across the top; or one row per date), the hours of a
 // shift, what OBI read from it, and who switched After hours when. The person
 // on call gets the After hours button in the header during their shift
@@ -82,7 +82,7 @@ export function OnCallCard() {
       </div>
       <p className="adm-cico-note">
         The Google Sheet that says who is on call each night. On the Vista calendar the dates run across the top and OBI
-        reads three duty rows: Night Manager (an AM, TL, ATL or Admin), Night Dispatcher 1 to 4 (an OM or Senior OM) and Night Admin (an OP
+        reads three duty rows: Night Manager (a TL or ATL, else an AM or Admin), Night Dispatcher 1 to 4 (an OM or Senior OM) and Night Admin (an OP
         Admin); a name is looked for among that role only. During their shift, the person on call
         gets an <b>After hours</b> button in the header. It starts on all work orders, approvals and notifications, and
         one click goes back to their own jobs. Their role still decides what they can approve. Each click is logged.
