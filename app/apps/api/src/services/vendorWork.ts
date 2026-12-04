@@ -12,6 +12,7 @@
 // No email is sent from anywhere in this file. An "email" here is a note that
 // one went out.
 
+import { easternDay } from '@theone/shared';
 import { del, get, put } from '@vercel/blob';
 import {
   VENDORS_PERM_KEY,
@@ -91,7 +92,7 @@ import {
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const iso = (d: Date | string | null): string | null => (d ? new Date(d).toISOString() : null);
-const today = (): string => new Date().toISOString().slice(0, 10);
+const today = (): string => easternDay();
 const clean = (v: string | null | undefined): string | null => {
   const s = (v ?? '').trim();
   return s === '' ? null : s;
@@ -670,7 +671,7 @@ export async function logCall(vendorId: string, input: VendorCallInput, actor: A
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
     [vendorId, actor.id, when.toISOString(), clean(input.notes), clean(input.call_link), clean(input.transcript), clean(input.summary), status],
   );
-  await query(`UPDATE vendor SET details = details || jsonb_build_object('lastContactDate', $2::text) WHERE id = $1`, [vendorId, when.toISOString().slice(0, 10)]);
+  await query(`UPDATE vendor SET details = details || jsonb_build_object('lastContactDate', $2::text) WHERE id = $1`, [vendorId, easternDay(when)]);
   await log(actor.id, vendorId, 'vendor_call_logged', { name, resulting_status: status, notes: clean(input.notes) });
   // The call's outcome is the vendor's status from now on.
   if (status) await updateVendor(vendorId, { status }, actor);

@@ -2,6 +2,7 @@
  * an error line and a footer. Escape closes it. Kept deliberately small — the
  * classes are the ones the portfolio dialogs already use. */
 
+import { OBI_TIME_ZONE, easternDate } from '@theone/shared';
 import type { ReactNode } from 'react';
 import type { IconName } from '../Icon';
 import { Icon } from '../Icon';
@@ -11,9 +12,9 @@ import { ApiRequestError } from '../../api/client';
 export const errText = (e: unknown, fallback: string) => (e instanceof ApiRequestError ? e.message : e instanceof Error ? e.message : fallback);
 export const usd = (n: number | null | undefined) => (n === null || n === undefined ? '—' : n.toLocaleString('en-US', { style: 'currency', currency: 'USD' }));
 export const dayText = (iso: string | null | undefined) =>
-  iso ? new Date(iso.length === 10 ? `${iso}T12:00:00` : iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '—';
+  iso ? easternDate(iso.length === 10 ? `${iso}T12:00:00` : iso).toLocaleDateString('en-US', { timeZone: OBI_TIME_ZONE, month: 'short', day: 'numeric', year: 'numeric' }) : '—';
 export const stampText = (iso: string | null | undefined) =>
-  iso ? new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '—';
+  iso ? easternDate(iso).toLocaleString('en-US', { timeZone: OBI_TIME_ZONE, month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '—';
 /** '' → null, otherwise the number (NaN → null). */
 export const numOrNull = (s: string): number | null => {
   if (s.trim() === '') return null;

@@ -153,6 +153,13 @@ export async function switchedOn(): Promise<boolean> {
   }
 }
 
+/** 0207 · the stored times have been moved to Eastern. Until they have (the
+    minutes between a deploy and its migration) nothing is sent or checked: every
+    time would look an hour off. */
+export async function easternTimeReady(): Promise<boolean> {
+  return (await query(`SELECT 1 FROM app_meta WHERE key = 'eastern_time'`)).rows.length > 0;
+}
+
 /** Token on the server and a List chosen: the runner has somewhere to write. */
 export async function clickUpReady(): Promise<boolean> {
   if (!clickUpToken()) return false;
@@ -1317,6 +1324,7 @@ export function runClickUpSync(reason: string): Promise<{ pushed: number; note: 
 
 async function runOnce(reason: string): Promise<{ pushed: number; note: string }> {
   if (!clickUpToken() || !(await switchedOn())) return { pushed: 0, note: 'off or no token' };
+  if (!(await easternTimeReady())) return { pushed: 0, note: 'waiting for migration 0207' };
   const lease = await query(
     `UPDATE clickup_config SET lease_until = now() + interval '2 minutes'
       WHERE id = 1 AND list_id IS NOT NULL AND (lease_until IS NULL OR lease_until < now())

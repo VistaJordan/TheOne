@@ -1,3 +1,4 @@
+import { OBI_TIME_ZONE } from '@theone/shared';
 import type { WorkOrderDetailV2 } from '../../api/client';
 import { DUE_DATE_KEY, nearDayWord } from '@theone/shared';
 import { DASH, parseDay, str } from '../../lib/fields';
@@ -19,9 +20,9 @@ function fullDateTime(raw: unknown): string | null {
   const d = parseDay(iso);
   if (Number.isNaN(d.getTime())) return null;
   const hasTime = /T\d{2}:\d{2}/.test(iso) && !/T00:00(:00)?$/.test(iso);
-  const day = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  const day = d.toLocaleDateString('en-US', { timeZone: OBI_TIME_ZONE, month: 'short', day: 'numeric', year: 'numeric' });
   if (!hasTime) return day;
-  return `${day}, ${d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`;
+  return `${day}, ${d.toLocaleTimeString('en-US', { timeZone: OBI_TIME_ZONE, hour: 'numeric', minute: '2-digit' })}`;
 }
 
 /** The Dates card on Overview: exactly the All-fields DATES section (Today, SLA Requested,

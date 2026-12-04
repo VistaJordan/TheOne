@@ -25,6 +25,7 @@
 //     `po_limit` in purchasing_setting, default $5,000) is approved by a
 //     second person (Approve over limit) before it can be issued.
 
+import { easternDay } from '@theone/shared';
 import {
   NEEDED_BY_PAST_MESSAGE,
   businessDay,
@@ -1323,7 +1324,7 @@ async function hydrateOrders(rows: PoRow[], viewer: ActingPrincipal): Promise<Pu
     listApprovalTiers(),
     approvedEstimates({ query }, rows.flatMap((r) => (r.request_id ? [r.request_id] : []))),
   ]);
-  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Chicago' });
+  const today = easternDay();
   return rows.map((r) => {
     const mine: PurchaseLine[] = lines.rows.filter((l) => l.po_id === r.id).map((l) => ({ id: l.id, description: l.description, qty: Number(l.qty), unit: l.unit, unit_cost: Number(l.unit_cost), received_qty: Number(l.received_qty) }));
     const total = Number(r.total);

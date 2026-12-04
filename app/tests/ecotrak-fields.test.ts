@@ -54,9 +54,9 @@ describe('the fields', () => {
     expect(ecotrakStore({ location: { name: '', store_number: '8752' } })).toBe('8752');
     expect(ecotrakStore({ location: null })).toBeNull();
   });
-  it('reads Ecotrak’s UTC stamps as Chicago wall time', () => {
-    expect(ecotrakWallTime('2025-07-01T21:21:00.000+0000')).toBe('2025-07-01T16:21');
-    expect(ecotrakWallTime('2025-12-01T02:05:00Z')).toBe('2025-11-30T20:05');
+  it('reads Ecotrak’s UTC stamps as Eastern wall time', () => {
+    expect(ecotrakWallTime('2025-07-01T21:21:00.000+0000')).toBe('2025-07-01T17:21');
+    expect(ecotrakWallTime('2025-12-01T02:05:00Z')).toBe('2025-11-30T21:05');
     expect(ecotrakWallTime(null)).toBeNull();
   });
   it('fills Comp always, Trade when mapped, Received on, and the Due Date from the ETA', () => {
@@ -64,14 +64,14 @@ describe('the fields', () => {
     expect(f).toEqual({
       '21. Comp': ECOTRAK_COMP,
       Trade: 'Refrigeration',
-      'Date-Time Received': '2026-11-30T12:00',
-      'Due Date': '2026-12-02T09:00',
+      'Date-Time Received': '2026-11-30T13:00',
+      'Due Date': '2026-12-02T10:00',
     });
     expect(ECOTRAK_COMP).toBe('SFM');
   });
   it('leaves out an unmapped trade and an ETA before the day it was received', () => {
     const f = ecotrakFillWhenEmpty({ date_created: '2026-11-30T18:00:00Z', current_eta: '2026-11-28T15:00:00Z' }, null);
-    expect(f).toEqual({ '21. Comp': 'SFM', 'Date-Time Received': '2026-11-30T12:00' });
+    expect(f).toEqual({ '21. Comp': 'SFM', 'Date-Time Received': '2026-11-30T13:00' });
   });
   it('uses the very keys "Fill before assigning" reads', () => {
     const gate = new Set(INTAKE_REQUIRED_FIELDS.map((x) => x.key));

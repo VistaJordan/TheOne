@@ -26,7 +26,7 @@ import {
   subBusinessMs,
   diffBusinessMs,
   businessHours,
-  chicagoWallToInstant,
+  easternWallToInstant,
   toWall,
 } from '../../../apps/api/src/lib/businessTime.js';
 
@@ -774,8 +774,8 @@ const S5_TASKS: {
   },
 ];
 
-/** The Chicago calendar date of an instant, as the 'YYYY-MM-DD' fields carry. */
-function chicagoDate(at: Date): string {
+/** The Eastern calendar date of an instant, as the 'YYYY-MM-DD' fields carry. */
+function easternDateOf(at: Date): string {
   const wall = new Date(toWall(at.getTime()));
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${wall.getUTCFullYear()}-${pad(wall.getUTCMonth() + 1)}-${pad(wall.getUTCDate())}`;
@@ -1402,15 +1402,15 @@ async function main() {
   // therefore lands on a different ratio every weekday — 4 days before a
   // Tuesday is a Friday, whose close is only 10 business hours behind Tuesday's
   // open, i.e. exactly 200% and NOT tier 3 (the boundary is `> 2`). So walk
-  // back through Chicago dates and take the first whose close is at least
+  // back through Eastern dates and take the first whose close is at least
   // SLA_PAST_DUE_HOURS business hours behind us — progress is then
   // (grace + past_due) / grace, comfortably inside tier 3 on any weekday.
   const slaDate = ((): string => {
     const graceHours = 10; // mirrors obligation_rule.params.grace_business_hours
     for (let back = 1; back <= 21; back++) {
-      const candidate = chicagoDate(new Date(seededAt.getTime() - back * 86_400_000));
+      const candidate = easternDateOf(new Date(seededAt.getTime() - back * 86_400_000));
       const [y, m, d] = candidate.split('-').map(Number);
-      const close = chicagoWallToInstant(y, m, d, 18, 0);
+      const close = easternWallToInstant(y, m, d, 18, 0);
       if (close.getTime() >= seededAt.getTime()) continue;
       const pastDueHours = diffBusinessMs(close, seededAt) / businessHours(1);
       if (pastDueHours >= S5.SLA_PAST_DUE_HOURS) {
@@ -1419,7 +1419,7 @@ async function main() {
     }
     // Unreachable in practice (21 days back always clears 16 business hours);
     // fall back to the old calendar offset rather than seeding no SLA at all.
-    return chicagoDate(new Date(seededAt.getTime() - S5.SLA_DAYS_AGO * 86_400_000));
+    return easternDateOf(new Date(seededAt.getTime() - S5.SLA_DAYS_AGO * 86_400_000));
   })();
   const s5ClockStart = new Map<string, Date>([
     // 24/7 clock, 2h budget: 5 wall hours ago is 250% — tier 3, and it only
@@ -1445,7 +1445,7 @@ async function main() {
       '16. Client NTE 🔴': t.nte,
       '21. Comp': 'SFM',
       '22. FM': t.client,
-      'Date-Time Received': chicagoDate(openedAt),
+      'Date-Time Received': easternDateOf(openedAt),
       ...(t.extraFields ?? {}),
     };
     // The blown-SLA subject. The rule reads this key out of the JSONB bag, so a
@@ -1475,7 +1475,7 @@ async function main() {
         t.city,
         t.state,
         t.nte,
-        chicagoDate(openedAt),
+        easternDateOf(openedAt),
         JSON.stringify(fields),
         t.priority,
         openedAt.toISOString(),

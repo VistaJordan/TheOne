@@ -126,7 +126,7 @@ export const AI_DEFAULT_MODEL: Record<AiFeature, string> = {
   message_improve: 'claude-haiku-5-5',
 };
 
-/** Uses per person per Chicago day when nobody has set a limit. */
+/** Uses per person per Eastern day when nobody has set a limit. */
 export const AI_DEFAULT_DAILY_LIMIT: Record<AiFeature, number> = {
   assistant: 100,
   quote_draft: 30,
@@ -183,9 +183,9 @@ export function formatUsd(v: number): string {
 export interface AiFeatureSetting {
   feature: AiFeature;
   model: string;
-  /** Uses per person per Chicago day; null = no limit. */
+  /** Uses per person per Eastern day; null = no limit. */
   daily_limit: number | null;
-  /** US dollars per calendar month (Chicago) for the whole team; null = none. */
+  /** US dollars per calendar month (Eastern) for the whole team; null = none. */
   monthly_budget_usd: number | null;
 }
 
@@ -267,7 +267,7 @@ export interface AiPersonUsage {
 }
 
 export interface AiUsageDay {
-  day: string; // YYYY-MM-DD, Chicago
+  day: string; // YYYY-MM-DD, Eastern
   calls: number;
   cost_usd: number;
 }

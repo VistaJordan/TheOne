@@ -109,7 +109,7 @@ export const LIFECYCLE: LifecycleModel = {
       meaning: 'The technician is checked in on the assessment visit.',
       enteredBy: 'Automatically when an Assessment visit is checked in on the CICO tab (rule 2.2.2), whatever the status before; a person who requests status changes requests the check-in, and the move happens when a manager approves it.',
       who: 'The system, from the visit log.',
-      onEnter: ['Ecotrak would push: ENROUTE then ARRIVED.', 'Checking out stamps Quote Due Date = check-out + 48 business hours (Chicago, weekends and holidays skipped).'],
+      onEnter: ['Ecotrak would push: ENROUTE then ARRIVED.', 'Checking out stamps Quote Due Date = check-out + 48 business hours (Eastern, weekends and holidays skipped).'],
     },
     {
       status: 'Return Trip Needed',
@@ -330,7 +330,7 @@ export const LIFECYCLE: LifecycleModel = {
       title: 'The quote clock and Due Today',
       statuses: ['Waiting for Quote', 'Quote Ready'],
       brd: ['2.3.1', '4.1', '4.3'],
-      summary: 'Quote Due Date = assessment check-out + 48 wall-clock hours skipping Saturdays, Sundays and the holiday table, in America/Chicago. Due Today shows what is due on a chosen day.',
+      summary: 'Quote Due Date = assessment check-out + 48 wall-clock hours skipping Saturdays, Sundays and the holiday table, in America/New_York. Due Today shows what is due on a chosen day.',
       steps: [
         'Due Today segments: All · Escalations (due on or before the day, not scheduled or on site) · Scheduled · Quote (owed that day, and overdue while still before Quote Ready when the day is today) · Parts arriving, each for Today, Tomorrow or any date.',
         'The date turns red in the list, the Dates card and the CICO summary only while the quote is still owed.',

@@ -22,7 +22,7 @@
 // The database half is apps/api/src/services/lateQuote.ts.
 
 /** The business time zone (BUSINESS_TIME_ZONE in index.ts; not imported, to keep this file leaf). */
-const BUSINESS_TIME_ZONE = 'America/Chicago';
+const BUSINESS_TIME_ZONE = 'America/New_York';
 
 export const LATE_QUOTE_KEY = 'Late Quote';
 export const LATE_QUOTE_ACTOR_NAME = 'Late quotes';
@@ -72,5 +72,5 @@ export function lateQuoteDescription(dueAt: string): string {
         hour: 'numeric',
         minute: '2-digit',
       });
-  return `Late quote — not submitted within 48 working hours of Waiting for Quote (due ${when} CT). Marked automatically.`;
+  return `Late quote — not submitted within 48 working hours of Waiting for Quote (due ${when} ET). Marked automatically.`;
 }

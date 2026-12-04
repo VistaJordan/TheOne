@@ -9,6 +9,7 @@
    route so the Admin rail lists them side by side (Users first) and each one
    is seen alone. */
 
+import { OBI_TIME_ZONE } from '@theone/shared';
 import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -421,7 +422,7 @@ function UsersTable({
                       <span className="sr">Super admin</span>
                     </label>
                   </td>
-                  <td>{u.last_login_at ? new Date(u.last_login_at).toLocaleDateString() : 'Never'}</td>
+                  <td>{u.last_login_at ? new Date(u.last_login_at).toLocaleDateString('en-US', { timeZone: OBI_TIME_ZONE }) : 'Never'}</td>
                   <td>
                     {/* 0072 · the person's book. A super admin sees every
                         client already, so there is nothing to assign. */}

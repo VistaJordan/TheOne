@@ -14,6 +14,7 @@
 //
 // (Registered under the /api prefix in index.ts.)
 
+import { easternDay } from '@theone/shared';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import {
@@ -465,7 +466,7 @@ export default async function workOrdersRoutes(app: FastifyInstance): Promise<vo
     const q = parse(listCriteriaSchema, req.query);
     const criteria = criteriaOf(q);
     const { csv, rows, columns } = await exportCsv(criteria, visibleColumns(allow, q.columns) ?? [], p);
-    const stamp = new Date().toISOString().slice(0, 10);
+    const stamp = easternDay();
     // Rule 1.2.1: a download is a button. Logged before the bytes leave so a
     // failed log cannot follow a file that already went out.
     await logExport(p.id, 'work_orders_exported', {

@@ -152,7 +152,7 @@ export const WORK_ORDERS_PART: DocPart = {
         },
         {
           name: 'The quote clock',
-          what: 'Quote Due Date = the latest Assessment check-out + 48 wall-clock hours skipping Saturdays, Sundays and the holiday table, in America/Chicago. Re-derived on every visit write; a Job or Return-trip check-out never sets it; cleared when the assessment visit is deleted.',
+          what: 'Quote Due Date = the latest Assessment check-out + 48 wall-clock hours skipping Saturdays, Sundays and the holiday table, in America/New_York. Re-derived on every visit write; a Job or Return-trip check-out never sets it; cleared when the assessment visit is deleted.',
           value: 'The promise to the client is computed, visible and red when missed, with no hand arithmetic.',
           brd: ['2.3.1', '2.3.2', '2.3.3'],
           since: '0030',

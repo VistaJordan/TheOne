@@ -39,6 +39,7 @@
 // Audit: tech_hired / tech_released / tech_added on the work order
 // (entity 'task'); settings, lists and preferred vendors on their own entities.
 
+import { easternDay } from '@theone/shared';
 import {
   VENDOR_MAP_PERM_KEY,
   VENDOR_SETTING_DEFAULTS,
@@ -89,7 +90,7 @@ import {
 } from './vendors.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const today = (): string => new Date().toISOString().slice(0, 10);
+const today = (): string => easternDay();
 const num = (v: unknown): number | null => (v === null || v === undefined ? null : Number(v));
 const iso = (d: Date | string | null): string | null => (d ? new Date(d).toISOString() : null);
 
@@ -707,7 +708,7 @@ export function requireVendorAdmin(actor: ActingPrincipal, action: 'view' | 'edi
 async function mapUsage(limit: number): Promise<MapUsageRow[]> {
   const res = await query<{ id: string; name: string; kind: 'human' | 'service'; day: string; opens: number }>(
     `SELECT p.id::text AS id, p.display_name AS name, p.kind,
-            to_char(l.created_at AT TIME ZONE 'America/Chicago', 'YYYY-MM-DD') AS day, count(*)::int AS opens
+            to_char(l.created_at AT TIME ZONE 'America/New_York', 'YYYY-MM-DD') AS day, count(*)::int AS opens
        FROM vendor_map_log l JOIN principal p ON p.id = l.principal_id
       WHERE l.created_at >= now() - interval '14 days'
       GROUP BY p.id, p.display_name, p.kind, day

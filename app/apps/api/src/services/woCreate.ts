@@ -24,6 +24,7 @@
 // its 13 fields before this work order can be assigned or accepted, so a
 // coordinator can raise one from a phone call with nothing but the number.
 
+import { easternDay } from '@theone/shared';
 import {
   WO_CREATE_MISSING_CODE,
   WO_CREATE_SECTIONS,
@@ -386,10 +387,8 @@ function num(v: unknown): number | null {
 function day(v: unknown): string | null {
   const s = str(v);
   if (!s) return null;
-  const m = /^(\d{4}-\d{2}-\d{2})/.exec(s);
-  if (m) return m[1];
-  const d = new Date(s);
-  return Number.isNaN(d.getTime()) ? null : d.toISOString().slice(0, 10);
+  // The Eastern day: 01:00Z is still the evening before.
+  return easternDay(s) || null;
 }
 
 /** The bag key of the Assignee seat — written after the insert, through the

@@ -10,6 +10,7 @@
  * is code, so a new one appears here when it is built.
  */
 
+import { OBI_TIME_ZONE, easternDate } from '@theone/shared';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -124,7 +125,7 @@ function stateOf(it: IntegrationStatus): { label: string; tone: 'ok' | 'warn' | 
 }
 
 const changedText = (iso: string) =>
-  new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+  easternDate(iso).toLocaleString('en-US', { timeZone: OBI_TIME_ZONE, month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
 
 function IntegrationRow({ it, canEdit, busy, onFlip }: { it: IntegrationStatus; canEdit: boolean; busy: boolean; onFlip: (enabled: boolean) => void }) {
   const [imgOk, setImgOk] = useState(true);

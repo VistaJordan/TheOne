@@ -12,6 +12,7 @@
 //     Admin allowed automatic picks too (0069, vendorSuggest.ts).
 // Nothing here sends an email or talks to Ecotrak.
 
+import { easternDay } from '@theone/shared';
 import {
   BILL_RULE_DEFAULTS,
   DISPATCH_DEFAULTS,
@@ -68,7 +69,7 @@ const num = (v: unknown): number | null => {
   return Number.isFinite(n) ? n : null;
 };
 const can = (a: ActingPrincipal, key: string, action: PermAction): boolean => permAllows(a.perms, key, action, a.isSuperAdmin);
-const today = (): string => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Chicago' });
+const today = (): string => easternDay();
 const iso = (d: Date | null | undefined): string | null => (d ? d.toISOString() : null);
 const round2 = (n: number): number => Math.round(n * 100) / 100;
 
@@ -188,8 +189,8 @@ export async function billExtrasFor(bills: { id: string; total: number; status: 
               b.vendor_id IS NOT NULL AS has_vendor,
               (b.vendor_id IS NOT NULL AND (t.vendor_id = b.vendor_id
                  OR EXISTS (SELECT 1 FROM wo_technician wt WHERE wt.task_id = b.task_id AND wt.vendor_id = b.vendor_id))) AS vendor_on_wo,
-              CASE WHEN t.service_completed_at IS NOT NULL THEN to_char(t.service_completed_at AT TIME ZONE 'America/Chicago', 'YYYY-MM-DD')
-                   WHEN t.status_group::text IN ('done', 'closed') THEN to_char(t.updated_at AT TIME ZONE 'America/Chicago', 'YYYY-MM-DD')
+              CASE WHEN t.service_completed_at IS NOT NULL THEN to_char(t.service_completed_at AT TIME ZONE 'America/New_York', 'YYYY-MM-DD')
+                   WHEN t.status_group::text IN ('done', 'closed') THEN to_char(t.updated_at AT TIME ZONE 'America/New_York', 'YYYY-MM-DD')
               END AS completed_on
          FROM vendor_bill b JOIN task t ON t.id = b.task_id
         WHERE b.id = ANY($1::uuid[])`,
@@ -839,8 +840,8 @@ export async function vendorPerformance(actor: ActingPrincipal, opts: { from?: s
             count(j.id)::int AS jobs,
             count(j.id) FILTER (WHERE j.completed)::int AS completed,
             count(j.id) FILTER (WHERE NOT j.completed)::int AS open,
-            count(j.id) FILTER (WHERE j.completed AND j.sla_day IS NOT NULL AND to_char(j.completed_at AT TIME ZONE 'America/Chicago', 'YYYY-MM-DD') <= j.sla_day)::int AS sla_met,
-            count(j.id) FILTER (WHERE j.completed AND j.sla_day IS NOT NULL AND to_char(j.completed_at AT TIME ZONE 'America/Chicago', 'YYYY-MM-DD') > j.sla_day)::int AS sla_missed,
+            count(j.id) FILTER (WHERE j.completed AND j.sla_day IS NOT NULL AND to_char(j.completed_at AT TIME ZONE 'America/New_York', 'YYYY-MM-DD') <= j.sla_day)::int AS sla_met,
+            count(j.id) FILTER (WHERE j.completed AND j.sla_day IS NOT NULL AND to_char(j.completed_at AT TIME ZONE 'America/New_York', 'YYYY-MM-DD') > j.sla_day)::int AS sla_missed,
             count(j.id) FILTER (WHERE j.recall)::int AS recalls,
             count(j.id) FILTER (WHERE j.temporary_fix)::int AS temporary_fixes,
             (SELECT count(*)::int FROM wo_dispatch_offer o WHERE o.vendor_id = v.id AND o.status <> 'offered' AND o.status <> 'cancelled' AND o.offered_at::date BETWEEN $1::date AND $2::date) AS offers,

@@ -1476,7 +1476,7 @@ export type ObligationTier = 0 | 1 | 2 | 3;
 /** Resolution is EVIDENCE-ONLY: the engine resolves, nobody dismisses. */
 export type ObligationState = 'open' | 'snoozed' | 'resolved';
 
-/** Business clocks pause outside Mon–Fri 08:00–18:00 CT; emergencies do not. */
+/** Business clocks pause outside Mon–Fri 08:00–18:00 ET; emergencies do not. */
 export type ObligationClock = 'business' | '24x7';
 
 /** What the clock is about: the work order, a quote, or a payment request. */
@@ -2101,6 +2101,7 @@ export interface ApiError {
 // ── Permissions (0015) ───────────────────────────────────────────────────────
 export * from './permissions';
 export * from './permDiff';
+export * from './easternTime';
 export * from './closedEntities';
 export * from './messaging';
 export * from './addressParts';
@@ -2218,7 +2219,7 @@ export function isQuoteOwed(statusName: string | null | undefined, phase: Phase 
 }
 
 /** Business time zone for "today" and the quote clock (rule 2.3.2). */
-export const BUSINESS_TIME_ZONE = 'America/Chicago';
+export const BUSINESS_TIME_ZONE = 'America/New_York';
 
 /** 'YYYY-MM-DD' of `now` in the business time zone. */
 export function businessDay(now: Date = new Date()): string {

@@ -13,6 +13,7 @@
 // of what was done. They do not feed `34. Cost`, the quote or the invoice —
 // the cost of a work order still has exactly one source.
 
+import { easternDay } from '@theone/shared';
 import { MAINT_PERM, permAllows, permitRequestProblem, permitState, timeAmount } from '@theone/shared';
 import type {
   AssignmentBoard,
@@ -62,7 +63,7 @@ const num = (v: unknown): number | null => {
   return Number.isFinite(n) ? n : null;
 };
 const can = (a: ActingPrincipal, key: string, action: PermAction): boolean => permAllows(a.perms, key, action, a.isSuperAdmin);
-const today = (): string => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Chicago' });
+const today = (): string => easternDay();
 const iso = (d: Date | null | undefined): string | null => (d ? d.toISOString() : null);
 
 async function peopleByIds(ids: (string | null | undefined)[]): Promise<Map<string, FeedActor>> {
@@ -498,7 +499,7 @@ export async function deleteTimeEntry(taskId: string, entryId: string, actor: Ac
   return getWoMaintenance(taskId, actor);
 }
 
-/** Every entry that started inside [from, to] (Chicago days), over the work
+/** Every entry that started inside [from, to] (Eastern days), over the work
  *  orders the viewer may see. */
 export async function timeTracker(actor: ActingPrincipal, opts: { from?: string; to?: string; tech?: string }): Promise<TimeTrackerResponse> {
   requirePerm(actor, MAINT_PERM.time, 'view', 'You cannot open the time tracker');
@@ -509,7 +510,7 @@ export async function timeTracker(actor: ActingPrincipal, opts: { from?: string;
   const p = new Params();
   const where = [
     `t.deleted_at IS NULL`,
-    `(e.started_at AT TIME ZONE 'America/Chicago')::date BETWEEN ${p.add(from)}::date AND ${p.add(to)}::date`,
+    `(e.started_at AT TIME ZONE 'America/New_York')::date BETWEEN ${p.add(from)}::date AND ${p.add(to)}::date`,
   ];
   if (opts.tech && opts.tech.trim()) where.push(`lower(e.tech_name) = lower(${p.add(opts.tech.trim())})`);
   const scope = woScopeSql(actor, p);

@@ -7,6 +7,7 @@
    Every verb the viewer may not use stays VISIBLE and locked with the
    reason, never hidden (product/quotes-payments.md discoverability rule). */
 
+import { easternDay } from '@theone/shared';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
@@ -305,7 +306,7 @@ export function RecordBillDialog({
   const [wo, setWo] = useState(taskId ?? '');
   const [vendor, setVendor] = useState('');
   const [number, setNumber] = useState('');
-  const [received, setReceived] = useState(new Date().toISOString().slice(0, 10));
+  const [received, setReceived] = useState(easternDay());
   const [due, setDue] = useState('');
   const [tax, setTax] = useState('');
   const [note, setNote] = useState('');

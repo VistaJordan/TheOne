@@ -37,6 +37,7 @@
  * from a phone call with only the number is allowed and safe.
  */
 
+import { easternDay, easternInput } from '@theone/shared';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
@@ -125,13 +126,11 @@ const TEAM_KEYS = new Set(CLIENT_TEAM_FIELDS.map((f) => f.key));
 /** Received on — pre-filled with now when the form opens. */
 const RECEIVED_KEY = 'Date-Time Received';
 
-/** This browser's clock as a datetime-local value, 'YYYY-MM-DDTHH:mm', to
+/** The Eastern clock as a datetime-local value, 'YYYY-MM-DDTHH:mm', to
     the minute (Elise, 2026-11-16: 3:09 reads 3:09, never rounded to 3:00).
     The picker still offers minutes in tens and keeps the odd minute on offer. */
 function localNowInput(): string {
-  const d = new Date();
-  const p = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+  return easternInput(new Date());
 }
 
 const TEN_MINUTES = ['00', '10', '20', '30', '40', '50'];
@@ -214,13 +213,13 @@ function TenMinuteDateTime({ id, value, onChange, disabled }: {
   const dateLabel = cur.date ? `${cur.date.slice(5, 7)}/${cur.date.slice(8, 10)}/${cur.date.slice(0, 4)}` : 'mm/dd/yyyy';
   const label = `${dateLabel}, ${timeLabel}`;
   // The calendar shows the picked date's month, else this month; ‹ › page it.
-  const [month, setMonth] = useState(() => (cur.date || isoDay(new Date())).slice(0, 7));
-  useEffect(() => { if (open) setMonth((cur.date || isoDay(new Date())).slice(0, 7)); }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [month, setMonth] = useState(() => (cur.date || easternDay()).slice(0, 7));
+  useEffect(() => { if (open) setMonth((cur.date || easternDay()).slice(0, 7)); }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   const [my, mm] = month.split('-').map(Number);
   const stepMonth = (by: number) => setMonth(isoDay(new Date(my, mm - 1 + by, 1)).slice(0, 7));
   const first = new Date(my, mm - 1, 1);
   const days = Array.from({ length: 42 }, (_, i) => new Date(my, mm - 1, 1 - first.getDay() + i));
-  const today = isoDay(new Date());
+  const today = easternDay();
   const col = (name: string, items: string[], picked: string, show: (v: string) => string, pick: (v: string) => void) => (
     // data-oknob-own: no app-wide scrollbar rail in the time columns (Elise, 2026-11-04).
     <div className="dt10-col" role="listbox" aria-label={name} data-oknob-own="">
@@ -286,7 +285,8 @@ function valueForApi(raw: string, d: WoFieldDescriptor | undefined, type?: strin
     const n = Number(s.replace(/[^0-9.-]/g, ''));
     return Number.isFinite(n) ? n : s;
   }
-  if (d?.type === 'datetime') return new Date(s).toISOString();
+  // The Eastern clock as typed, the shape the field editor stores too.
+  if (d?.type === 'datetime') return easternInput(s) || s;
   return s;
 }
 

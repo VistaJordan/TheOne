@@ -24,6 +24,7 @@
 //                             or open that door; a tracker whose owner is gone
 //                             or disabled shares nothing.
 
+import { easternDay } from '@theone/shared';
 import { randomBytes } from 'node:crypto';
 import {
   AGE_BANDS,
@@ -684,7 +685,7 @@ function csvOf(v: BuiltView): string {
 
 export function csvFilename(name: string, client: string | null): string {
   const base = `${client ? `${client} ` : ''}${name}`.replace(/[^A-Za-z0-9 _-]+/g, '').trim().replace(/\s+/g, '-') || 'client-update';
-  return `${base}-${new Date().toISOString().slice(0, 10)}.csv`;
+  return `${base}-${easternDay()}.csv`;
 }
 
 export async function publicCsv(token: string): Promise<{ csv: string; filename: string }> {

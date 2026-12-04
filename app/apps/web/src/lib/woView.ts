@@ -10,6 +10,7 @@
 // operators need a value, how a cell is formatted — so the filter builder, the
 // column picker and the table never disagree about what a field means.
 
+import { easternInput } from '@theone/shared';
 import type {
   SavedView,
   WoFieldDescriptor,
@@ -272,7 +273,9 @@ export function formatCell(value: unknown, field: WoFieldDescriptor | undefined)
   }
   if (type === 'datetime') {
     // '2026-07-21T14:30' → '2026-07-21 14:30'; a bare date stays a bare date.
-    const s = String(value).replace(' ', 'T');
+    // A stamp carrying its own zone ('…Z') reads in Eastern time.
+    const raw = String(value).replace(' ', 'T');
+    const s = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(raw) ? easternInput(raw) || raw : raw;
     if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(s)) return `${s.slice(0, 10)} ${s.slice(11, 16)}`;
     const day = s.slice(0, 10);
     return /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : String(value);

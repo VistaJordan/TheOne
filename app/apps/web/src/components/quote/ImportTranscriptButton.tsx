@@ -16,6 +16,7 @@
  * can be told apart when there were many), and on the pick fetches the
  * transcript from Quo. One Quo call is one row, however often it is picked. */
 
+import { OBI_TIME_ZONE, easternDay } from '@theone/shared';
 import { useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
@@ -75,14 +76,15 @@ export function ImportTranscriptButton({
 function callWhen(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
-  const sameYear = d.getFullYear() === new Date().getFullYear();
+  const sameYear = easternDay(d).slice(0, 4) === easternDay().slice(0, 4);
   const day = d.toLocaleDateString('en-US', {
+    timeZone: OBI_TIME_ZONE,
     weekday: 'short',
     month: 'short',
     day: 'numeric',
     ...(sameYear ? {} : { year: 'numeric' as const }),
   });
-  const time = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  const time = d.toLocaleTimeString('en-US', { timeZone: OBI_TIME_ZONE, hour: 'numeric', minute: '2-digit' });
   return `${day} · ${time}`;
 }
 

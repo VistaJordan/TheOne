@@ -8,6 +8,7 @@
 // trip. The audit contract is the same one woBulk uses: one activity_log row
 // per changed field via logTaskChanges().
 
+import { easternInput } from '@theone/shared';
 import { withTransaction, query } from '../db.js';
 import { ApiError } from '../errors.js';
 import { resolveField, type ResolvedField } from './woFields.js';
@@ -144,7 +145,9 @@ function coerceValue(f: ResolvedField, raw: unknown): unknown {
     case 'datetime': {
       // The editor sends datetime-local's 'YYYY-MM-DDTHH:MM'; a bare date is
       // fine too (an operator may only know the day). Normalized to minutes.
-      const s = String(raw).trim().replace(' ', 'T').slice(0, 16);
+      // A stamp with its own zone ('…Z') is stored as the Eastern clock read it.
+      const typed = String(raw).trim().replace(' ', 'T');
+      const s = (/T\d{2}:\d{2}.*(Z|[+-]\d{2}:?\d{2})$/i.test(typed) ? easternInput(typed) || typed : typed).slice(0, 16);
       if (!/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/.test(s)) {
         throw new ApiError(
           'BAD_REQUEST',

@@ -64,7 +64,7 @@ import {
   businessHours,
   humanizeClockMs,
   clockLabel,
-  chicagoWallToInstant,
+  easternWallToInstant,
   type ClockKind,
 } from '../lib/businessTime.js';
 import { forbidden, notFound, badRequest } from '../errors.js';
@@ -643,7 +643,7 @@ async function collectDesired(
         const [y, m, d] = r.sla_date.split('-').map(Number);
         // The SLA lands at the CLOSE of business on its date — a date-only field
         // means "by end of that day", not "by midnight as it began".
-        const due = chicagoWallToInstant(y, m, d, 18, 0);
+        const due = easternWallToInstant(y, m, d, 18, 0);
         if (due.getTime() >= now.getTime()) continue; // not blown yet
         push(rule, r.task_id, 'wo', r.task_id, subBusinessMs(due, grace), r.home_list, due);
       }

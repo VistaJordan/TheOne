@@ -19,6 +19,7 @@
 // a `name` — the shape the admin entities use, so Admin › Audit prints them.
 // The task's own 'created' row says `source: 'intake'` and names the draft.
 
+import { easternDay } from '@theone/shared';
 import { query, withTransaction } from '../db.js';
 import { ApiError, badRequest, conflict, notFound } from '../errors.js';
 import {
@@ -355,10 +356,8 @@ function num(v: unknown): number | null {
 function day(v: unknown): string | null {
   const s = str(v);
   if (!s) return null;
-  const m = /^(\d{4}-\d{2}-\d{2})/.exec(s);
-  if (m) return m[1];
-  const d = new Date(s);
-  return Number.isNaN(d.getTime()) ? null : d.toISOString().slice(0, 10);
+  // The Eastern day: 01:00Z is still the evening before.
+  return easternDay(s) || null;
 }
 
 export async function submitIntakeDraft(id: string, actor: ActingPrincipal): Promise<IntakeSubmitResponse> {

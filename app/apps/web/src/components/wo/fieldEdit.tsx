@@ -4,6 +4,7 @@
 // and get the same typed editors, the same permission gate
 // (can.edit_wo_fields — enforced again server-side) and the same save path.
 
+import { easternInput } from '@theone/shared';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AddressInput } from '../AddressInput';
@@ -96,13 +97,10 @@ export function draftOf(f: WoFieldDescriptor, raw: unknown): string {
   if (f.type === 'datetime') {
     const s = String(raw).replace(' ', 'T');
     // A zoned stamp (the API's check-in/out stamps are UTC, '…Z') is shown to
-    // the editor in the viewer's local time, the way the read-only view prints it.
+    // the editor in Eastern time, the way the read-only view prints it.
     if (/(Z|[+-]\d{2}:?\d{2})$/.test(s) && s.length > 16) {
-      const d = new Date(s);
-      if (!Number.isNaN(d.getTime())) {
-        const two = (n: number) => String(n).padStart(2, '0');
-        return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}T${two(d.getHours())}:${two(d.getMinutes())}`;
-      }
+      const wall = easternInput(s);
+      if (wall) return wall;
     }
     // datetime-local refuses a bare date, so a day-only value gets midnight.
     return s.length >= 16 ? s.slice(0, 16) : s.length === 10 ? `${s}T00:00` : s;

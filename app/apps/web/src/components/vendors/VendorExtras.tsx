@@ -10,6 +10,7 @@
  *                               the dispatch switch
  */
 
+import { easternDay } from '@theone/shared';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -261,7 +262,7 @@ export function VendorPortalPanel({ vendorId }: { vendorId: string }) {
 
 // ═══ Performance ═════════════════════════════════════════════════════════════
 
-const isoDay = (d: Date) => d.toLocaleDateString('en-CA');
+const isoDay = (d: Date) => easternDay(d);
 
 export function VendorPerformanceTab() {
   const [range, setRange] = useState(() => { const to = new Date(); const from = new Date(); from.setDate(from.getDate() - 89); return { from: isoDay(from), to: isoDay(to) }; });

@@ -52,7 +52,7 @@ describe('the same value reads the same on both sides', () => {
     expect(expectedNorm(want({ target: 'assignees', value: [] }))).toBe(actualOf(want({ target: 'assignees', value: [] }), { id: 't', assignees: [] }).norm);
   });
 
-  it('a date with no time compares by the Chicago day, whatever hour ClickUp keeps', () => {
+  it('a date with no time compares by the Eastern day, whatever hour ClickUp keeps', () => {
     const d = toCuDate('2026-11-20')!;
     const w = want({ key: 'due_date', target: 'due_date', value: d.ms, time: d.time });
     const fourAm = d.ms + 4 * 3_600_000;

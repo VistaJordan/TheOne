@@ -18,6 +18,7 @@
 // The gate is applied per-route rather than at registration so each 403 can say
 // which permission was missing.
 
+import { easternDay } from '@theone/shared';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import {
@@ -635,7 +636,7 @@ export default async function adminRoutes(app: FastifyInstance): Promise<void> {
     const actorId = requireAdmin(req, 'audit');
     const { limit: _l, offset: _o, ...filters } = auditFilters(req);
     const { csv, rows } = await exportAuditCsv(filters, allowFor(permissionSubject(req)));
-    const stamp = new Date().toISOString().slice(0, 10);
+    const stamp = easternDay();
     // Rule 1.2.1: the audit log records its own export, like any other button.
     await logExport(actorId, 'audit_log_exported', {
       name: `audit-log-${stamp}.csv`,

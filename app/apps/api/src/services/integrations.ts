@@ -137,7 +137,7 @@ async function ecotrakConfigured(): Promise<Configured> {
     if (!c) return { configured: false, note: 'No active Ecotrak connection on file.' };
     const creds = ['TOKEN_URL', 'BASE_URL', 'CLIENT_ID', 'CLIENT_SECRET'].filter((k) => !process.env[`ECOTRAK_${k}`]?.trim());
     if (creds.length > 0) return { configured: false, note: `Missing ${creds.map((k) => `ECOTRAK_${k}`).join(', ')} on the server.` };
-    const synced = c.last_synced_at ? `last sync ${new Date(c.last_synced_at).toLocaleString('en-US', { timeZone: 'America/Chicago', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}` : 'never synced';
+    const synced = c.last_synced_at ? `last sync ${new Date(c.last_synced_at).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}` : 'never synced';
     return { configured: true, note: `${c.name} · read only · ${synced}.` };
   } catch {
     return { configured: false, note: 'No Ecotrak connection table yet.' };
@@ -212,7 +212,7 @@ async function configuredOf(key: IntegrationKey): Promise<Configured> {
     }
     case 'clickup_inbound': {
       const token = Boolean(process.env.CLICKUP_API_TOKEN?.trim());
-      const day = (d: Date) => new Date(d).toLocaleDateString('en-US', { timeZone: 'America/Chicago', month: 'short', day: 'numeric' });
+      const day = (d: Date) => new Date(d).toLocaleDateString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric' });
       let hook: string | null = null;
       let auto: string | null = null;
       try {
@@ -241,7 +241,7 @@ async function configuredOf(key: IntegrationKey): Promise<Configured> {
       try {
         const r = await query<{ kind: string; uses: string }>(
           `SELECT kind, sum(uses)::text AS uses FROM google_usage
-            WHERE day >= date_trunc('month', (now() AT TIME ZONE 'America/Chicago')::date)::date GROUP BY kind`,
+            WHERE day >= date_trunc('month', (now() AT TIME ZONE 'America/New_York')::date)::date GROUP BY kind`,
         );
         for (const row of r.rows) {
           if ((GOOGLE_USAGE_KINDS as readonly string[]).includes(row.kind)) month[row.kind as GoogleUsageKind] = Number(row.uses);

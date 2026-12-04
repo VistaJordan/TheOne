@@ -11,6 +11,7 @@
  * where they are preferred, the work orders they were hired on, and the
  * change history. */
 
+import { easternDay } from '@theone/shared';
 import { useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -665,7 +666,7 @@ function SidePanels({ v, vendorKey, entities }: { v: VendorDetail; vendorKey: st
     onError: (e) => setError(errText(e, 'Could not remove the date.')),
   });
   const history = useQuery({ queryKey: ['vendor-history', v.id, v.updated_at], queryFn: () => getVendorHistory(v.id), enabled: showHistory });
-  const today = new Date().toISOString().slice(0, 10);
+  const today = easternDay();
 
   return (
     <>

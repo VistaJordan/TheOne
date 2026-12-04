@@ -162,7 +162,7 @@ export async function raiseExpiryNotifications(force = false): Promise<void> {
 //
 // A work order in Waiting for Quote owes its quote QUOTE_DUE_AFTER_HOURS
 // working hours after it got there (weekends and holidays skipped, as the
-// quote clock does). From that Chicago day on, while it still sits there with
+// quote clock does). From that Eastern day on, while it still sits there with
 // no quote on its way (a draft or a declined one still owes it), the dispatcher
 // in its Assignee seat (nobody else, Elise 2026-12-03) gets one reminder a day:
 // "due today" on the day, "overdue" after. The dedupe key (work order, the

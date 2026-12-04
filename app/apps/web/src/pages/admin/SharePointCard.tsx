@@ -3,6 +3,7 @@
 // copy approved files), what has been filed so far, and two buttons: Test
 // connection and Run now. Credentials live in the environment, never here.
 
+import { OBI_TIME_ZONE, easternDate } from '@theone/shared';
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { SHAREPOINT_DEFAULTS, type SharePointFolderKind, type SharePointSettings, type SharePointTestResult } from '@theone/shared';
@@ -35,7 +36,7 @@ function sameDraft(a: Draft, b: Draft): boolean {
 }
 
 function when(iso: string): string {
-  return new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  return easternDate(iso).toLocaleString('en-US', { timeZone: OBI_TIME_ZONE, month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 }
 
 export function SharePointCard() {

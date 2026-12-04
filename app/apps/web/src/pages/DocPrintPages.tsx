@@ -10,6 +10,7 @@
  * prints exactly as it did before templates existed.
  */
 
+import { easternDay } from '@theone/shared';
 import { useEffect, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router-dom';
@@ -78,7 +79,7 @@ export function PurchaseOrderPrintPage() {
         <table className="qdoc-meta">
           <tbody>
             <tr><th>PO #</th><td className="mono">{po.po_number}</td></tr>
-            <tr><th>Date</th><td>{po.order_date ?? po.created_at.slice(0, 10)}</td></tr>
+            <tr><th>Date</th><td>{po.order_date ?? easternDay(po.created_at)}</td></tr>
             {po.expected_on && <tr><th>Expected</th><td>{po.expected_on}</td></tr>}
             {po.task && <tr><th>Work order</th><td className="mono">{po.task.wo_number}</td></tr>}
             <tr><th>Status</th><td>{PO_STATUS_LABELS[po.status]}</td></tr>
@@ -135,7 +136,7 @@ export function InvoicePrintPage() {
         <table className="qdoc-meta">
           <tbody>
             <tr><th>Invoice #</th><td className="mono">{inv.number}</td></tr>
-            <tr><th>Date</th><td>{(inv.issued_at ?? inv.created_at).slice(0, 10)}</td></tr>
+            <tr><th>Date</th><td>{easternDay(inv.issued_at ?? inv.created_at)}</td></tr>
             {inv.due_at && <tr><th>Due</th><td>{inv.due_at.slice(0, 10)}</td></tr>}
             <tr><th>Work order</th><td className="mono">{inv.wo_number}</td></tr>
           </tbody>

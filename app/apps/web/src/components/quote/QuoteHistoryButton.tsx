@@ -7,6 +7,7 @@
  * The button sits in the builder's pinned header band, a stacking context,
  * so the dialog portals to the body. */
 
+import { OBI_TIME_ZONE, easternDay } from '@theone/shared';
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -17,7 +18,7 @@ import { QuoteDocument, QuotePdfButton, type WoDetail } from '../../pages/QuoteP
 import { usd } from '../../lib/quoteTotals';
 
 const WHEN = new Intl.DateTimeFormat('en-US', {
-  timeZone: 'America/Chicago',
+  timeZone: OBI_TIME_ZONE,
   month: 'short',
   day: 'numeric',
   year: 'numeric',
@@ -70,7 +71,7 @@ export function QuoteHistoryButton({ quote, wo, tpl }: { quote: Quote; wo: WoDet
                     <h2 className="qhist-doc-title">
                       {QUOTE_HISTORY_EVENT_LABELS[picked.event]} · {WHEN.format(new Date(picked.at))}
                     </h2>
-                    <QuotePdfButton quote={picked.quote} wo={wo} tpl={tpl} small fileSuffix={picked.at.slice(0, 10)} />
+                    <QuotePdfButton quote={picked.quote} wo={wo} tpl={tpl} small fileSuffix={easternDay(picked.at)} />
                   </>
                 ) : (
                   <h2>Quote history</h2>

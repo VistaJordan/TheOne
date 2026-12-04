@@ -720,8 +720,8 @@ export async function dismissReply(taskId: string, replyId: string, actor: Actin
 
 // ── 0156 · The sign-off form ─────────────────────────────────────────────────
 
-const CHICAGO_DAY = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', month: 'short', day: 'numeric', year: 'numeric' });
-const CHICAGO_TIME = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', hour: 'numeric', minute: '2-digit' });
+const EASTERN_DAY = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', year: 'numeric' });
+const EASTERN_TIME = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' });
 
 function formActorId(): Promise<string> {
   return serviceActorId('Sign-off form', 'SF');
@@ -751,7 +751,7 @@ export async function publicSignoffForm(token: string): Promise<SignoffFormView>
     wo_ref: refOf(f),
     address: f.address,
     closeout_required: layout === 'bkr_emcor',
-    date_label: CHICAGO_DAY.format(new Date()),
+    date_label: EASTERN_DAY.format(new Date()),
     signed: row.signed_name ? { name: row.signed_name, at: iso(row.signed_at) ?? new Date().toISOString() } : null,
     pdf_url: signoffPublicPath(token),
   };
@@ -795,7 +795,7 @@ export async function submitSignoffForm(token: string, input: SignoffFormSubmit)
 
   try {
     const now = new Date();
-    const dateLabel = CHICAGO_DAY.format(now);
+    const dateLabel = EASTERN_DAY.format(now);
     const wo_ref = refOf(f);
     const bytes = await renderSignoffSheet({
       layout,
@@ -807,7 +807,7 @@ export async function submitSignoffForm(token: string, input: SignoffFormSubmit)
         closeout_number: closeout,
         rating,
         signature_png: new Uint8Array(png),
-        stamp: `Signed electronically · ${dateLabel}, ${CHICAGO_TIME.format(now)} CT`,
+        stamp: `Signed electronically · ${dateLabel}, ${EASTERN_TIME.format(now)} ET`,
       },
     });
     const actorId = await formActorId();

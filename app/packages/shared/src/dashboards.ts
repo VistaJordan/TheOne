@@ -15,6 +15,7 @@
  *   meaning — and every widget can drill through to the list that produced it.
  */
 
+import { easternDay } from './easternTime';
 import type { WoFilterSet } from './index';
 
 // ── Widgets ──────────────────────────────────────────────────────────────────
@@ -1337,15 +1338,16 @@ function ymd(d: Date): string {
 }
 
 /**
- * The period as dates and as a sentence. Computed in UTC so the browser and
- * the API agree on which month it is regardless of where the reader sits;
- * a day either side matters less than the two disagreeing.
+ * The period as dates and as a sentence. The current month is the Eastern
+ * one, so the browser and the API agree wherever the reader sits.
  */
 export function resolvePeriod(
   period: DashboardPeriod,
   now: Date = new Date(),
 ): { from: string | null; to: string | null; label: string } {
   const { preset, offset } = period;
+  // Today's Eastern day, held as a UTC date so the arithmetic below is whole days.
+  now = new Date(`${easternDay(now)}T00:00:00Z`);
   if (preset === 'all') return { from: null, to: null, label: 'All time' };
 
   if (preset === 'last_30') {

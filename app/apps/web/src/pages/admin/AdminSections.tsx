@@ -3,6 +3,7 @@
    read-only it says so and says why, rather than showing controls that would
    not take effect. */
 
+import { OBI_TIME_ZONE, easternDate } from '@theone/shared';
 import { SubcategoriesCard } from './SubcategoriesCard';
 import { CodesCard, FormLayoutsCard } from './WoRecordSettings';
 import { FinanceSetupCards } from './FinanceSetupCards';
@@ -992,7 +993,7 @@ function RunLog({ id, fields }: { id: string; fields: WoFieldDescriptor[] }) {
             <tbody>
               {items.map((r) => (
                 <tr key={r.id}>
-                  <td className="faint">{new Date(r.created_at).toLocaleString()}</td>
+                  <td className="faint">{easternDate(r.created_at).toLocaleString('en-US', { timeZone: OBI_TIME_ZONE })}</td>
                   <td>
                     {r.wo_number
                       ? (
@@ -2715,7 +2716,7 @@ function CicoMethodsCard() {
                     />
                   </td>
                   <td className="adm-cico-when">
-                    {new Date(i.updated_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+                    {easternDate(i.updated_at).toLocaleDateString('en-US', { timeZone: OBI_TIME_ZONE, month: 'short', day: 'numeric', year: 'numeric' })}
                   </td>
                   <td className="num">
                     <button
@@ -3237,7 +3238,7 @@ export function AdminTrashPage() {
                     <td>{t.title}</td>
                     <td>{t.client ?? '—'}</td>
                     <td>{t.status}</td>
-                    <td>{new Date(t.deleted_at).toLocaleDateString()}</td>
+                    <td>{new Date(t.deleted_at).toLocaleDateString('en-US', { timeZone: OBI_TIME_ZONE })}</td>
                     <td className="num">
                       <button type="button" className="linkbtn" disabled={busy || !canRestore}
                         title={canRestore ? undefined : TRASH_RESTORE_REFUSED}

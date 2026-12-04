@@ -102,7 +102,7 @@ export interface ClientUpdateSchedule {
   weekdays: number[];
   /** 1–28 (so every month has it); used by 'monthly'. */
   day_of_month: number;
-  /** 'HH:MM', 24-hour, in America/Chicago. */
+  /** 'HH:MM', 24-hour, in America/New_York. */
   time: string;
 }
 
@@ -458,7 +458,7 @@ export function formatClientValue(value: unknown, type: string, key = ''): strin
 
 // ── Schedules ────────────────────────────────────────────────────────────────
 
-export const SCHEDULE_TIME_ZONE = 'America/Chicago';
+export const SCHEDULE_TIME_ZONE = 'America/New_York';
 
 export function isValidScheduleTime(t: string): boolean {
   const m = /^(\d{2}):(\d{2})$/.exec(t);
@@ -519,7 +519,7 @@ function scheduleMatchesDay(s: ClientUpdateSchedule, dow: number, dayOfMonth: nu
 /**
  * The first time the schedule fires strictly after `after`, or null when it
  * is off. Days are walked in the business time zone, so "8:00 every Monday"
- * is 8:00 in Chicago on both sides of daylight saving.
+ * is 8:00 in Eastern on both sides of daylight saving.
  */
 export function nextRunAt(s: ClientUpdateSchedule | null | undefined, after: Date, tz = SCHEDULE_TIME_ZONE): Date | null {
   if (!s || !s.enabled || !isValidScheduleTime(s.time)) return null;
@@ -564,7 +564,7 @@ export function formatTime12(t: string): string {
   const h = Number(m[1]);
   const suffix = h >= 12 ? 'PM' : 'AM';
   const h12 = h % 12 === 0 ? 12 : h % 12;
-  return `${h12}:${m[2]} ${suffix} CT`;
+  return `${h12}:${m[2]} ${suffix} ET`;
 }
 
 // ── Recipients and links ─────────────────────────────────────────────────────

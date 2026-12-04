@@ -31,6 +31,7 @@
 // vendor_blacklist_cleared | vendor_expiry_added | vendor_expiry_removed,
 // with before / after snapshots carrying a `name`.
 
+import { easternDay } from '@theone/shared';
 import {
   VENDORS_PERM_KEY,
   VENDOR_BLACKLIST_PERM_KEY,
@@ -79,7 +80,7 @@ import { autoCloseTasks, openVendorTask, recomputeMissing, requiredKeys } from '
 import { HISTORY_START_SQL } from '../lib/historyStart.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const today = (): string => new Date().toISOString().slice(0, 10);
+const today = (): string => easternDay();
 const num = (v: unknown): number | null => (v === null || v === undefined ? null : Number(v));
 const iso = (d: Date | string | null): string | null => (d ? new Date(d).toISOString() : null);
 
@@ -408,8 +409,8 @@ function compileFilterRule(rule: VendorFilterRule, add: (v: unknown) => string):
       // A tri-valued tick (yes / no / never said): "no" includes never said.
       return rule.op === 'yes' ? `(${e}) IS TRUE` : rule.op === 'no' ? `(${e}) IS NOT TRUE` : null;
     case 'date': {
-      // A day is a day in Chicago, like every other date here (0024).
-      const day = `(${e} AT TIME ZONE 'America/Chicago')::date`;
+      // A day is a day in Eastern, like every other date here (0024).
+      const day = `(${e} AT TIME ZONE 'America/New_York')::date`;
       if (rule.op === 'empty') return `${e} IS NULL`;
       if (rule.op === 'not_empty') return `${e} IS NOT NULL`;
       const ops: Record<string, string> = { on: '=', before: '<', after: '>' };

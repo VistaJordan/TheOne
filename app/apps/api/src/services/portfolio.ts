@@ -10,6 +10,7 @@
 // viewer's work-order scope (0026) applies to every list and count of them
 // here, exactly as it does on the Work Orders page.
 
+import { easternDay } from '@theone/shared';
 import {
   ASSETS_PERM_KEY,
   SITES_PERM_KEY,
@@ -71,7 +72,7 @@ const clean = (v: string | null | undefined): string | null => {
 };
 const iso = (d: Date | null | undefined): string | null => (d ? d.toISOString() : null);
 const num = (v: unknown): number | null => (v === null || v === undefined ? null : Number(v));
-const today = (): string => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Chicago' });
+const today = (): string => easternDay();
 const can = (a: ActingPrincipal, key: string, action: PermAction): boolean => permAllows(a.perms, key, action, a.isSuperAdmin);
 const actorOf = (id: string | null, name: string | null, kind: 'human' | 'service' | null): FeedActor | null =>
   id ? { id, name: name ?? 'Unknown', kind: kind ?? 'human' } : null;
@@ -780,8 +781,8 @@ function assetWhere(q: AssetListQuery, p: Params, actor: ActingPrincipal): strin
   if (q.status) where.push(`x.status = ${p.add(q.status)}`);
   if (q.condition === 'none') where.push('x.condition IS NULL');
   else if (q.condition) where.push(`x.condition = ${p.add(q.condition)}`);
-  // "Today" is a day in Chicago, like every other date here (0024).
-  const day = `(now() AT TIME ZONE 'America/Chicago')::date`;
+  // "Today" is a day in Eastern, like every other date here (0024).
+  const day = `(now() AT TIME ZONE 'America/New_York')::date`;
   if (q.warranty === 'none') where.push('x.warranty_expires_on IS NULL');
   if (q.warranty === 'expired') where.push(`x.warranty_expires_on < ${day}`);
   if (q.warranty === 'expiring') where.push(`x.warranty_expires_on >= ${day} AND x.warranty_expires_on <= ${day} + 60`);

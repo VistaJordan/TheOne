@@ -7,6 +7,7 @@
  * One-way: OBI is the source of truth.
  */
 
+import { OBI_TIME_ZONE, easternDate } from '@theone/shared';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -19,7 +20,7 @@ import { errText } from '../../components/ui/Sheet';
 const KEY = ['admin', 'integrations', 'clickup'];
 
 const when = (iso: string | null) =>
-  iso ? new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '—';
+  iso ? easternDate(iso).toLocaleString('en-US', { timeZone: OBI_TIME_ZONE, month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '—';
 
 /** 'none' | native target | 'cf:<id>' — one select value per row. */
 const valueOf = (r: Pick<ClickUpMapRow, 'target' | 'cu_field_id'>) => (r.target === 'custom' ? `cf:${r.cu_field_id}` : r.target);

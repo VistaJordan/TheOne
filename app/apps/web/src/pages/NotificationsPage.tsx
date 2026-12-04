@@ -14,6 +14,7 @@
    several at once; each row has its own read / unread toggle, and opening one
    marks it read. The filter lives in the URL, so a view can be bookmarked. */
 
+import { OBI_TIME_ZONE, easternDate } from '@theone/shared';
 import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -343,7 +344,7 @@ function NoticeRow({ n, now, selected, onSelect, onRead, busy }: {
         <span className={`ntf-type ntf-g-${t.group}`}>{t.label}</span>
         {n.wo_number && <span className="ntf-wo">{n.wo_number}</span>}
         {tier !== null && <span className={`pulse-row-tier ${tierClass(tier)}`}>{TIER_LABEL[tier]}</span>}
-        <time className="ntf-when" dateTime={n.created_at} title={new Date(n.created_at).toLocaleString('en-US')}>
+        <time className="ntf-when" dateTime={n.created_at} title={new Date(n.created_at).toLocaleString('en-US', { timeZone: OBI_TIME_ZONE })}>
           {timeAgo(n.created_at, now)}
         </time>
       </span>
@@ -392,5 +393,5 @@ function timeAgo(iso: string, now: number): string {
   if (hours < 24) return `${hours}h ago`;
   const days = Math.floor(hours / 24);
   if (days < 7) return `${days}d ago`;
-  return new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: days > 300 ? 'numeric' : undefined });
+  return easternDate(at).toLocaleDateString('en-US', { timeZone: OBI_TIME_ZONE, month: 'short', day: 'numeric', year: days > 300 ? 'numeric' : undefined });
 }

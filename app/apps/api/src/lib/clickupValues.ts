@@ -70,13 +70,17 @@ export function isBlank(v: unknown): boolean {
 }
 
 /** A date / datetime value as ClickUp's epoch milliseconds, and whether the
-    time of day is meaningful. Our stamps are Chicago wall time. */
+    time of day is meaningful. Our stamps are Eastern wall time. */
 export function toCuDate(v: unknown): { ms: number; time: boolean } | null {
   if (isBlank(v)) return null;
   const s = String(v).trim();
   const d = wallToInstant(s);
   if (!d) return null;
-  return { ms: d.getTime(), time: /\d{2}:\d{2}/.test(s) };
+  // A day with no real time has always gone to ClickUp as midnight CENTRAL
+  // (1 AM Eastern, the same day on both clocks). Kept on purpose: another
+  // moment would make every date on file look changed and send it again.
+  const dayOnly = /^\d{4}-\d{2}-\d{2}([T ]00:00(:00)?)?$/.test(s);
+  return { ms: d.getTime() + (dayOnly ? 3_600_000 : 0), time: /\d{2}:\d{2}/.test(s) };
 }
 
 /** The Vista space's ClickUp status names → ours. The same table the seed
@@ -351,8 +355,8 @@ export function sig(v: unknown): string {
 // task (services/clickupFill.ts). The other half of toCuFieldValue: a value
 // as GET /task/{id} answers it, turned into what a person would have typed.
 
-const CHICAGO_WALL = new Intl.DateTimeFormat('en-CA', {
-  timeZone: 'America/Chicago',
+const EASTERN_WALL = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'America/New_York',
   year: 'numeric',
   month: '2-digit',
   day: '2-digit',
@@ -361,13 +365,13 @@ const CHICAGO_WALL = new Intl.DateTimeFormat('en-CA', {
   hourCycle: 'h23',
 });
 
-/** ClickUp's epoch milliseconds as our Chicago wall time: 'YYYY-MM-DD' for a
+/** ClickUp's epoch milliseconds as our Eastern wall time: 'YYYY-MM-DD' for a
     date field, 'YYYY-MM-DDTHH:MM' for a datetime one. */
 export function fromCuDate(v: unknown, withTime: boolean): string | null {
   if (isBlank(v)) return null;
   const ms = Number(v);
   if (!Number.isFinite(ms) || ms <= 0) return null;
-  const p = Object.fromEntries(CHICAGO_WALL.formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
+  const p = Object.fromEntries(EASTERN_WALL.formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
   const day = `${p.year}-${p.month}-${p.day}`;
   return withTime ? `${day}T${p.hour === '24' ? '00' : p.hour}:${p.minute}` : day;
 }

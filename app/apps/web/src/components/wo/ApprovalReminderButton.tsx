@@ -7,6 +7,7 @@
    decided. One reminder per approval per hour, whoever sends it — the API
    answers REMINDER_TOO_SOON otherwise, and the row says when the next may go. */
 
+import { OBI_TIME_ZONE, easternDate } from '@theone/shared';
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { APPROVAL_REMINDER_NOTE_MAX, mayRemindApprovals, type PendingApproval } from '@theone/shared';
@@ -15,9 +16,9 @@ import { ApiRequestError, getPendingApprovals, sendApprovalReminder } from '../.
 import { Icon } from '../Icon';
 
 const when = (iso: string) =>
-  new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  easternDate(iso).toLocaleString('en-US', { timeZone: OBI_TIME_ZONE, month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
-const timeOnly = (iso: string) => new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+const timeOnly = (iso: string) => easternDate(iso).toLocaleTimeString('en-US', { timeZone: OBI_TIME_ZONE, hour: 'numeric', minute: '2-digit' });
 
 export function ApprovalReminderButton({ woId, woNumber }: { woId: string; woNumber: string }) {
   const { actingAs } = useAuth();

@@ -6,6 +6,7 @@
  * tab), since it opens the same dialogs.
  */
 
+import { easternDay } from '@theone/shared';
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -216,7 +217,7 @@ function OrdersTab({ meta }: { meta: PurchasingMeta }) {
 
 function BudgetsTab() {
   const qc = useQueryClient();
-  const [year, setYear] = useState(() => new Date().getFullYear());
+  const [year, setYear] = useState(() => Number(easternDay().slice(0, 4)));
   const key = ['purchasing', 'budgets', year];
   const q = useQuery({ queryKey: key, queryFn: () => getBudgets(year), placeholderData: keepPreviousData });
   const [cc, setCc] = useState<CostCenter | 'new' | null>(null);

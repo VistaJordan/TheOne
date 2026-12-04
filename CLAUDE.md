@@ -5217,6 +5217,20 @@ only. **Problem Type Other** asks "What is the problem?" on Add work order
 longer makes clients from their old work orders; 0205 removes the client cards
 that were only theirs. Their work orders, invoices and payments are untouched.
 
+**Eastern time everywhere** (migration 0207, Elise 2026-12-04;
+`packages/shared/src/easternTime.ts`, `tests/eastern-time.test.ts`). OBI's one
+time zone is `America/New_York`, whatever the computer is set to; every
+"Chicago" / "CT" in the paragraphs above now reads Eastern, with the same clock
+figures (business hours 8 to 18, on call 12 AM to 3 PM, email schedules). A stored
+time with no zone is an Eastern clock reading, one with a zone is that moment:
+read both with `easternDate`, never `new Date`, print with `timeZone:
+OBI_TIME_ZONE`, fill and read datetime boxes with `easternInput` /
+`fromEasternInput`, take "today" from `easternDay()`. 0207 also sets the
+database's own time zone, so `CURRENT_DATE` is the Eastern day. Two exceptions:
+the email intake reads a store's own clock by its state, and a day with no time
+still goes to ClickUp as midnight Central (another moment would resend every
+date). The ClickUp sync and monitor wait until 0207 has run.
+
 ## Verify
 
 **Updates of 2026-12-03** (Elise, no migration; `tests/updates-2026-12-03.test.ts`).
