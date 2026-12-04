@@ -3,7 +3,7 @@
 // person is on elsewhere. Stored as approve on work_orders/scope.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { WO_SCOPE_CHOICES, WO_SCOPE_PERM_KEY, resolveWoScope, woScopeEntityPermKey } from '@theone/shared';
+import { WO_SCOPE_CHOICES, WO_SCOPE_PERM_KEY, resolveWoScope, withDashboardScope, woScopeEntityPermKey } from '@theone/shared';
 
 const set = (role: Record<string, Record<string, boolean>>) => ({ role, overrides: {} });
 
@@ -65,5 +65,63 @@ describe('By entity holds the person to their entity everywhere (Elise, 2026-12-
     expect(r('apps/api/src/services/clientTeams.ts')).toContain('teams: teams.filter((t) => entityVisible(actor, t.billing_entity))');
     expect(r('apps/api/src/services/clientCico.ts')).toContain('rows.rows.filter((r) => entityVisible(actor, r.billing_entity))');
     expect(r('apps/api/src/services/intake.ts')).toContain("assertEntityAllowed(actor, str(bag['21. Comp']), 'add work orders')");
+  });
+});
+
+describe('the filters offer only their entity (Elise, 2026-12-04)', () => {
+  it('trims Client, FM and Comp, and leaves the rest', async () => {
+    const { narrowOptionsToEntities } = await import('../apps/api/src/services/woFieldScope');
+    const f = (key: string, ...v: string[]) => ({ key, options: v.map((x) => ({ value: x, label: x })) });
+    const out = narrowOptionsToEntities(
+      [
+        f('client', 'PH', 'EMCOR'),
+        f('fields.Client', 'PH', 'EMCOR', 'Lids'),
+        f('fields.22. FM', 'Powerhouse', 'EMCOR', 'emc', 'Old FM'),
+        f('billing_entity', 'SFM', 'BKR'),
+        f('fields.21. Comp', 'SFM', 'BKR'),
+        f('trade', 'Plumbing'),
+      ] as never,
+      { entities: ['SFM'], clients: ['PH'], otherClients: ['EMCOR'], seenClients: ['lids', 'EMCOR'], seenFms: ['Old FM', 'EMCOR'] },
+    );
+    expect(out.map((x) => x.options?.map((o) => o.value))).toEqual([
+      ['PH'], ['PH', 'Lids'], ['Powerhouse', 'Old FM'], ['SFM'], ['SFM'], ['Plumbing'],
+    ]);
+  });
+
+  it('the catalogue route asks it', () => {
+    expect(readFileSync('apps/api/src/routes/views.ts', 'utf8')).toContain('await fieldsForActor(actor,');
+  });
+
+  const byEntity = {
+    work_orders: { view: true },
+    [WO_SCOPE_PERM_KEY]: { view: false, approve: true },
+    [woScopeEntityPermKey('SFM')]: { view: true },
+    'dashboard/boards/main/scope': { view: true },
+  };
+
+  it('a dashboard set to Everything does not lift it', () => {
+    const s = resolveWoScope(withDashboardScope(set(byEntity) as never, 'main'));
+    expect(s).toEqual({ all: false, entities: ['SFM'], own: false });
+  });
+
+  it('a client filed under another entity is not theirs because of one work order', async () => {
+    const { clientInEntitySql, entityTaskSql } = await import('../apps/api/src/services/woScope');
+    const { Params } = await import('../apps/api/src/services/woFields');
+    const ashley = { id: 'a', name: 'Ashley', isSuperAdmin: false, perms: set(byEntity) } as never;
+    const sql = clientInEntitySql(ashley, new Params()) ?? '';
+    expect(sql).toMatch(/NOT EXISTS \(SELECT 1 FROM client_team[\s\S]*NOT EXISTS \(SELECT 1 FROM client_cico_method[\s\S]*FROM task te/);
+    expect(entityTaskSql(ashley, new Params())).toContain('billing_entity');
+    const everyone = { id: 'b', name: 'Jo', isSuperAdmin: false, perms: set({ work_orders: { view: true } }) } as never;
+    expect(entityTaskSql(everyone, new Params())).toBeNull();
+  });
+
+  it('Trash, Audit, sites, vendors and Admin > Users ask it too', () => {
+    const r = (f: string) => readFileSync(f, 'utf8');
+    expect(r('apps/api/src/services/auditLog.ts')).toContain('entityOnlyScope(f.viewer)');
+    expect(r('apps/api/src/routes/admin.ts')).toContain('await assertIdsInScope(subject, ids)');
+    expect(r('apps/api/src/services/portfolio.ts')).toContain('siteInEntitySql(');
+    expect(r('apps/api/src/services/vendors.ts')).toContain('entityTaskSql(actor, wp)');
+    // Saving a person's clients keeps the ones this editor cannot see.
+    expect(r('apps/api/src/routes/admin.ts')).toContain('[...client_ids, ...hidden]');
   });
 });

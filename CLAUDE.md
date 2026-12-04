@@ -340,8 +340,17 @@ tied to no work order and asks for one on save; Add work order offers and
 accepts only their Comps (a draft's Submit too); Clients lists only the
 clients filed under their entity (an account team or check-in row there, the
 record's billing entity, or a work order of it — `clientInEntitySql`), and a
-client's teams and check-in rows only their entity's. Sites and vendors are
-not entity-bound and are unchanged.
+client's teams and check-in rows only their entity's. **Nothing of another entity on
+any page** (Elise, 2026-12-04; `entityTaskSql` / `siteInEntitySql` in
+`woScope.ts`, `services/woFieldScope.ts`): the Client, FM and Comp filters and
+pickers (`GET /wo-fields`) offer only theirs; a dashboard set to Everything does
+not lift the limit (`withDashboardScope`); a client filed under an entity (record,
+team, check-in row) is judged by that filing, work orders decide only for one
+filed nowhere; sites and assets, Trash, Admin › Audit, drafts, Client Updates,
+notices, budgets, vendor notes / jobs / preferred clients, form layouts, a
+person's clients in Admin › Users and check-in methods follow it too. Vendors
+themselves, Roles and After hours (on call) are not narrowed. A new screen that
+lists records or client names must ask `entityTaskSql` or `clientNameFilter`.
 
 **Visits** (migration 0021, `services/visits.ts`, `components/wo/CicoCard.tsx`)
 replaced the three check-in/out fields with a log: one `wo_visit` row per

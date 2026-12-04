@@ -59,7 +59,8 @@ import { geoLookup } from './geo.js';
 import { requirePerm } from './permissions.js';
 import { logTaskChanges } from './woAudit.js';
 import { Params } from './woFields.js';
-import { woScopeSql } from './woScope.js';
+import { assertEntityAllowed, entityOnlyScope, entityVisible, siteInEntitySql, woScopeSql } from './woScope.js';
+import { clientNameFilter } from './woFieldScope.js';
 import { HISTORY_START_SQL } from '../lib/historyStart.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -96,15 +97,22 @@ function woScopeClause(a: ActingPrincipal, p: Params): string {
 // and the query stays exactly what it was.
 
 export function siteAccessSql(a: ActingPrincipal, p: Params, col: string): string | null {
-  if (!a.siteRestricted || a.isSuperAdmin) return null;
-  return `${col} IN (SELECT ps.site_id FROM principal_site ps WHERE ps.principal_id = ${p.add(a.id)})`;
+  // 2026-12-04 · a By-entity person sees their entity's sites only.
+  const parts = [siteInEntitySql(a, p, col)];
+  if (a.siteRestricted && !a.isSuperAdmin) {
+    parts.push(`${col} IN (SELECT ps.site_id FROM principal_site ps WHERE ps.principal_id = ${p.add(a.id)})`);
+  }
+  const on = parts.filter(Boolean);
+  return on.length ? `(${on.join(' AND ')})` : null;
 }
 
 /** 403 for a site outside the person's list (404 handling is the caller's). */
 export async function assertSiteAccess(a: ActingPrincipal, siteId: string | null | undefined): Promise<void> {
-  if (!a.siteRestricted || a.isSuperAdmin) return;
+  const p = new Params();
+  const access = siteAccessSql(a, p, 's.id');
+  if (!access) return;
   const ok = siteId
-    ? await query<{ ok: boolean }>(`SELECT true AS ok FROM principal_site WHERE principal_id = $1 AND site_id = $2`, [a.id, siteId])
+    ? await query<{ ok: boolean }>(`SELECT true AS ok FROM site s WHERE s.id = ${p.add(siteId)} AND ${access}`, p.values)
     : { rows: [] };
   if (!ok.rows[0]) throw forbidden('That site is not one of the sites you have access to');
 }
@@ -288,15 +296,16 @@ export async function sitesMeta(actor: ActingPrincipal): Promise<SitesMetaRespon
         WHERE kind = 'human' AND status <> 'disabled' ORDER BY lower(display_name)`,
     ),
   ]);
+  const seesClient = await clientNameFilter(actor);
   return {
     counts: c,
-    clients,
+    clients: clients.filter(seesClient),
     states,
     site_types: siteTypes,
     asset_categories: categories,
     asset_types: assetTypes,
     space_types: spaceTypes,
-    billing_entities: entities.filter((e) => !isClosedEntity(e)),
+    billing_entities: entities.filter((e) => !isClosedEntity(e) && entityVisible(actor, e)),
     people: people.rows,
     can: {
       sites: { create: can(actor, SITES_PERM_KEY, 'create'), edit: can(actor, SITES_PERM_KEY, 'edit'), delete: can(actor, SITES_PERM_KEY, 'delete') },
@@ -472,6 +481,13 @@ async function placeSite(id: string, force = false): Promise<void> {
 export async function createSite(input: SiteInput, actor: ActingPrincipal): Promise<SiteDetail> {
   requirePerm(actor, SITES_PERM_KEY, 'create', 'You cannot add sites');
   checkSiteInput(input);
+  // 2026-12-04 · a By-entity person's site belongs to their entity (one with
+  // none, or another's, would vanish from their own list).
+  const ents = entityOnlyScope(actor);
+  if (ents) {
+    if (!clean(input.billing_entity) && ents.length === 1) input = { ...input, billing_entity: ents[0] };
+    assertEntityAllowed(actor, input.billing_entity, 'add sites');
+  }
   const name = clean(input.name) ?? [clean(input.client), clean(input.store_number) ? `#${clean(input.store_number)}` : null].filter(Boolean).join(' ');
   if (!name) throw badRequest('A site needs a name, or a client and a store number', { field: 'name' });
   // A hand-made record is its own external id, so (source, id) stays unique.
@@ -510,6 +526,7 @@ export async function updateSite(id: string, input: SiteInput, actor: ActingPrin
   if (!UUID_RE.test(id)) throw notFound('Site not found');
   checkSiteInput(input);
   await assertSiteAccess(actor, id);
+  if (clean(input.billing_entity)) assertEntityAllowed(actor, input.billing_entity, 'file sites');
   const before = await loadSite(id, actor);
 
   const sets: string[] = [];
@@ -1246,6 +1263,8 @@ const PLACE_CTE = `
 
 export async function previewLinkWorkOrders(actor: ActingPrincipal): Promise<LinkWorkOrdersResult> {
   requireSitesView(actor);
+  // 2026-12-04 · the sweep covers every entity's work orders at once.
+  if (entityOnlyScope(actor)) return { candidates: 0, would_link: 0, would_create: 0, skipped: 0 };
   const res = await query<{ candidates: number; would_link: number; would_create: number; skipped: number }>(
     `WITH ${PLACE_CTE}
      SELECT (SELECT count(*)::int FROM matched) AS candidates,

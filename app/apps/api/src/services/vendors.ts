@@ -78,6 +78,9 @@ import { notify } from './notices.js';
 import { requirePerm } from './permissions.js';
 import { autoCloseTasks, openVendorTask, recomputeMissing, requiredKeys } from './vendorTasks.js';
 import { HISTORY_START_SQL } from '../lib/historyStart.js';
+import { Params } from './woFields.js';
+import { entityTaskSql } from './woScope.js';
+import { clientNameFilter } from './woFieldScope.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const today = (): string => easternDay();
@@ -622,15 +625,18 @@ export async function loadExpiries(vendorIds: string[]): Promise<Map<string, Ven
   return out;
 }
 
-export async function loadNotes(vendorId: string): Promise<VendorNote[]> {
+export async function loadNotes(vendorId: string, actor: ActingPrincipal): Promise<VendorNote[]> {
+  const p = new Params();
+  const vendor = p.add(vendorId);
+  const scope = entityTaskSql(actor, p);
   const res = await query<{ id: string; kind: VendorNote['kind']; body: string; a_id: string | null; a_name: string | null; a_kind: 'human' | 'service' | null; wo_number: string | null; created_at: Date }>(
-    `SELECT n.id::text AS id, n.kind, n.body, p.id::text AS a_id, ${ACTOR_NAME_SQL} AS a_name, p.kind AS a_kind,
+    `SELECT n.id::text AS id, n.kind, n.body, p.id::text AS a_id, p.display_name AS a_name, p.kind AS a_kind,
             t.wo_number, n.created_at
        FROM vendor_note n
        LEFT JOIN principal p ON p.id = n.author_id
        LEFT JOIN task t ON t.id = n.task_id
-      WHERE n.vendor_id = $1 ORDER BY n.created_at DESC LIMIT 200`,
-    [vendorId],
+      WHERE n.vendor_id = ${vendor} ${scope ? `AND (n.task_id IS NULL OR ${scope})` : ''} ORDER BY n.created_at DESC LIMIT 200`,
+    p.values,
   );
   return res.rows.map((r) => ({
     id: r.id,
@@ -678,6 +684,10 @@ async function loadVendor(id: string, actor: ActingPrincipal): Promise<VendorDet
   const r = res.rows[0];
   if (!r) throw notFound('Vendor not found');
 
+  const wp = new Params();
+  const vendorHole = wp.add(id);
+  const woScope = entityTaskSql(actor, wp);
+  const seesClient = await clientNameFilter(actor);
   const [phones, contacts, locations, expiries, dispatchers, notes, workOrders, preferred] = await Promise.all([
     query<{ digits: string; display: string; label: string | null }>(
       `SELECT digits, display, label FROM vendor_phone WHERE vendor_id = $1 ORDER BY position, created_at`,
@@ -699,13 +709,13 @@ async function loadVendor(id: string, actor: ActingPrincipal): Promise<VendorDet
         WHERE d.vendor_id = $1 ORDER BY d.created_at`,
       [id],
     ),
-    loadNotes(id),
+    loadNotes(id, actor),
     query<{ wo_number: string; title: string; hired_at: Date; released_at: Date | null }>(
       `SELECT t.wo_number, t.title, w.hired_at, w.released_at
          FROM wo_technician w JOIN task t ON t.id = w.task_id
-        WHERE w.vendor_id = $1 AND t.deleted_at IS NULL
+        WHERE w.vendor_id = ${vendorHole} AND t.deleted_at IS NULL ${woScope ? `AND ${woScope}` : ''}
         ORDER BY w.hired_at DESC LIMIT 50`,
-      [id],
+      wp.values,
     ),
     listPreferred(id),
   ]);
@@ -756,7 +766,7 @@ async function loadVendor(id: string, actor: ActingPrincipal): Promise<VendorDet
       hired_at: iso(w.hired_at)!,
       released_at: iso(w.released_at),
     })),
-    preferred_for: preferred,
+    preferred_for: preferred.filter((r) => seesClient(r.client)),
     compliance_warning: complianceWarning(r, exp, today()),
     updated_at: iso(r.updated_at)!,
     can: {
@@ -1221,7 +1231,7 @@ export async function listNotes(id: string, actor: ActingPrincipal): Promise<Ven
     throw forbidden('You cannot read vendor notes');
   }
   await liveVendorName(id);
-  return loadNotes(id);
+  return loadNotes(id, actor);
 }
 
 export async function addNote(id: string, body: string, taskId: string | null, actor: ActingPrincipal): Promise<VendorNote[]> {
@@ -1236,7 +1246,7 @@ export async function addNote(id: string, body: string, taskId: string | null, a
     taskId,
   ]);
   await logAdminEvent({ actorId: actor.id, entity: 'vendor', entityId: id, action: 'vendor_note_added', after: { name, note: text } });
-  return loadNotes(id);
+  return loadNotes(id, actor);
 }
 
 export async function blacklistVendor(id: string, reason: string, taskId: string | null, actor: ActingPrincipal): Promise<void> {
@@ -1362,7 +1372,7 @@ export async function vendorHistory(id: string, actor: ActingPrincipal): Promise
   if (!(await inScope(actor, id))) throw forbidden('This vendor is outside the vendors you can see');
   // entity_id is text (0023): the id travels as text, never as a uuid here.
   const res = await query<{ id: string; action: string; a_id: string | null; a_name: string | null; a_kind: 'human' | 'service' | null; before: Record<string, unknown> | null; after: Record<string, unknown> | null; created_at: Date }>(
-    `SELECT a.id::text AS id, a.action, p.id::text AS a_id, p.display_name AS a_name, p.kind AS a_kind,
+    `SELECT a.id::text AS id, a.action, p.id::text AS a_id, ${ACTOR_NAME_SQL} AS a_name, p.kind AS a_kind,
             a.before, a.after, a.created_at
        FROM activity_log a LEFT JOIN principal p ON p.id = a.actor_principal_id
       WHERE a.entity_type = 'vendor' AND a.entity_id = $1::text AND a.created_at >= ${HISTORY_START_SQL}

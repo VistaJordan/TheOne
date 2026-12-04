@@ -49,7 +49,7 @@ import { notify } from './notices.js';
 import { requirePerm } from './permissions.js';
 import { logTaskChanges } from './woAudit.js';
 import { Params } from './woFields.js';
-import { assertIdsInScope, woScopeSql } from './woScope.js';
+import { assertIdsInScope, woScopeSql, entityTaskSql } from './woScope.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -946,6 +946,12 @@ export const ASSIGNEE_SQL = `COALESCE(NULLIF(t.fields->>'Assignee', ''), t.field
 export async function assignmentBoard(actor: ActingPrincipal, opts: { who?: string; search?: string; trade?: string }): Promise<AssignmentBoard> {
   requirePerm(actor, MAINT_PERM.assignment, 'view', 'You cannot open the Assignment Manager');
   const day = today();
+  // 2026-12-04 · By entity: the counts are their entity's too.
+  const lp = new Params();
+  lp.values.push(day);
+  const loadScope = entityTaskSql(actor, lp);
+  const up = new Params();
+  const openScope = entityTaskSql(actor, up);
   const [people, load] = await Promise.all([
     query<{ id: string; name: string; role_label: string | null }>(
       `SELECT p.id::text AS id, p.display_name AS name, r.label AS role_label
@@ -958,9 +964,9 @@ export async function assignmentBoard(actor: ActingPrincipal, opts: { who?: stri
               count(*) FILTER (WHERE lower(COALESCE(t.fields->>'Emergency', '')) IN ('true', 'yes'))::int AS emergencies,
               count(*) FILTER (WHERE NULLIF(t.fields->>'SLA Due Date', '') IS NOT NULL AND left(t.fields->>'SLA Due Date', 10) < $1)::int AS overdue
          FROM task t, unnest(string_to_array(${ASSIGNEE_SQL}, ',')) AS asg(n)
-        WHERE ${OPEN_SQL} AND btrim(asg.n) <> ''
+        WHERE ${OPEN_SQL} AND btrim(asg.n) <> '' ${loadScope ? `AND ${loadScope}` : ''}
         GROUP BY 1`,
-      [day],
+      lp.values,
     ),
   ]);
   const byName = new Map(load.rows.map((r) => [r.name, r]));
@@ -968,7 +974,7 @@ export async function assignmentBoard(actor: ActingPrincipal, opts: { who?: stri
     const l = byName.get(p.name.trim().toLowerCase());
     return { ...p, open: Number(l?.open ?? 0), emergencies: Number(l?.emergencies ?? 0), overdue: Number(l?.overdue ?? 0) };
   });
-  const unassigned = await query<{ n: number }>(`SELECT count(*)::int AS n FROM task t WHERE ${OPEN_SQL} AND btrim(${ASSIGNEE_SQL}) = ''`);
+  const unassigned = await query<{ n: number }>(`SELECT count(*)::int AS n FROM task t WHERE ${OPEN_SQL} AND btrim(${ASSIGNEE_SQL}) = '' ${openScope ? `AND ${openScope}` : ''}`, up.values);
 
   const p = new Params();
   const where = [OPEN_SQL];
