@@ -5267,6 +5267,12 @@ curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:5174/api/work-orders   #
   component). The same component heads the client and vendor share pages
   (`.cu-pub-logo`); the tab icon is `public/brand/OBI-favicon.svg` and the title
   OBI. The old wordmark PNGs stay in `public/brand/`, referenced nowhere.
+- **OBI installs as an app** (Elise, 2026-12-04; `public/manifest.webmanifest`,
+  icons in `public/brand/app/`, `tests/installable-app.test.ts`): Edge / Chrome
+  offer Install, phones Add to Home Screen. No service worker on purpose: the
+  installed app always loads the latest deploy. `ThemeProvider` sets the
+  `theme-color` meta to `--topbar-bg`, the installed window's title bar. The Work
+  Orders shortcut is `/` (there is no `/work-orders` list route).
 - Motion is always inside `@media (prefers-reduced-motion: no-preference)` or
   disabled under `reduce`.
 - Files are CRLF on disk (`core.autocrlf=true`, no `.gitattributes`); the

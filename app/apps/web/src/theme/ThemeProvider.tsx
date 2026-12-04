@@ -26,7 +26,11 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const [theme, setThemeState] = useState<Theme>(resolveInitialTheme);
 
   useEffect(() => {
-    document.documentElement.setAttribute('data-theme', theme);
+    const root = document.documentElement;
+    root.setAttribute('data-theme', theme);
+    // The installed app's title bar takes this colour, so it follows day / night.
+    const bar = getComputedStyle(root).getPropertyValue('--topbar-bg').trim();
+    if (bar) document.querySelector('meta[name="theme-color"]')?.setAttribute('content', bar);
   }, [theme]);
 
   const setTheme = (t: Theme) => {

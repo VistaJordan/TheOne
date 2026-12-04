@@ -1,0 +1,22 @@
+{
+  "id": "/",
+  "name": "OBI",
+  "short_name": "OBI",
+  "description": "Work orders, quotes and vendor payments for Seamless FM.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0f141b",
+  "theme_color": "#18202a",
+  "icons": [
+    { "src": "/brand/app/obi-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/brand/app/obi-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/brand/app/obi-maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "/brand/app/obi-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Work Orders", "url": "/" },
+    { "name": "Incoming Work Orders", "url": "/incoming" },
+    { "name": "Approvals", "url": "/approvals" }
+  ]
+}
