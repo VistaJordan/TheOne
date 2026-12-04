@@ -2356,6 +2356,14 @@ work order keeps its switch-on baseline), and before each update
 change is stamped `via` ecotrak / clickup / migration (`backgroundSources`)
 is taken as already in ClickUp, never sent. A task OBI itself creates still
 gets every mapped field except the flag.
+**Rule 5: ClickUp is never emptied on OBI's own account** (Elise, 2026-12-04,
+no migration; `emptiedByPeople` in `lib/clickupValues.ts`, `leaveAsItIs` in
+`services/clickup.ts`, `tests/clickup-sync-rules.test.ts`). A restore from
+Trash on 2026-12-03 sent OBI's blanks and deleted Client Quote and Cost on two
+tasks. An empty OBI field now clears ClickUp's only when the audit trail since
+the last push says a person emptied it (not a sync, rule, import or
+migration), and a work order back from the Trash sends only fields changed
+around then, never its old values.
 **The task is named by the client's number** (migration 0186, Elise
 2026-12-01; `tests/client-wo-number-on-create.test.ts`): the name is the
 Client WO # (`ext_name`), else our WO #, never the title. Add work order and a

@@ -13,10 +13,11 @@ import {
   CLICKUP_NEVER_CLEARED_TARGETS,
   CLICKUP_NEVER_SENT_TARGETS,
   backgroundSources,
+  emptiedByPeople,
   sourcesOfAuditField,
 } from '../apps/api/src/lib/clickupValues.js';
 import { listIsLast } from '../apps/api/src/lib/clickupApi.js';
-import { wants, type ConfigRow, type Resolved, type TaskRow } from '../apps/api/src/services/clickup.js';
+import { leaveAsItIs, wants, type ConfigRow, type Resolved, type TaskRow } from '../apps/api/src/services/clickup.js';
 
 const ROOT = join(__dirname, '..');
 const read = (p: string) => readFileSync(join(ROOT, p), 'utf8').replace(/\r\n/g, '\n');
@@ -68,7 +69,7 @@ describe('rule 2 · a due date is never removed', () => {
 
 describe('rule 3 · never a duplicate', () => {
   it('looks at every task that answers to the work order, held by another work order or not', () => {
-    const fn = svc.slice(svc.indexOf('async function findExisting'), svc.indexOf('async function quietSources'));
+    const fn = svc.slice(svc.indexOf('async function findExisting'), svc.indexOf('interface RecentChange'));
     expect(fn).not.toContain('NOT EXISTS (SELECT 1 FROM clickup_link');
     expect(fn).toContain('AS holder');
     expect(fn).toContain('throw new CreateBlocked(');
@@ -129,7 +130,7 @@ describe('rule 3 · the three layers found missing on 2026-12-01', () => {
     expect(live).toContain('w.deleted_at IS NULL');
   });
   it('a work order from before the switch, and an Ecotrak one, are never created on their own', () => {
-    const fn = svc.slice(svc.indexOf('async function createRefusal'), svc.indexOf('async function quietSources'));
+    const fn = svc.slice(svc.indexOf('async function createRefusal'), svc.indexOf('interface RecentChange'));
     expect(fn).toContain('if (link.legacy) {');
     expect(fn).toContain('FROM cmms_wo_link WHERE task_id = $1');
     expect(fn.indexOf('if (link.retry_create) return null;')).toBeGreaterThan(-1);
@@ -173,11 +174,47 @@ describe('rule 4 · only what people do in OBI after the switch went on', () => 
     expect(sourcesOfAuditField('fields.Due Date')).toEqual(['fields.Due Date']);
   });
   it('the update pass asks before it sends, for every task it did not just create', () => {
-    expect(svc).toContain('const quiet = await quietSources(t.id, link.since);');
+    expect(svc).toContain('const changes = await recentChanges(t.id, link.since);');
     expect(svc).toContain('COALESCE(l.synced_at, l.created_at) AS since');
   });
   it('turning the switch on still baselines every work order already here (0165)', () => {
     expect(svc).toContain("await baselineWorkOrders('all');");
+  });
+});
+
+describe('rule 5 · ClickUp is emptied only when a person emptied the field in OBI', () => {
+  const quote = { id: 'cf-q', name: 'Client Quote', type: 'text' } as unknown as ClickUpFieldDef;
+  const qcfg = { ...cfg, cu_fields: [quote] } as ConfigRow;
+  const want = (value: string | null) =>
+    wants(task({ fields: { 'Client Quote': value } }), [row('fields.Client Quote', 'custom', 'cf-q')], qcfg, none)[0];
+  const edit = (had: boolean, has: boolean, via: string | null = null) =>
+    ({ action: 'field_updated', field: 'fields.Client Quote', via, had, has });
+  const restored = { action: 'restored', field: null, via: null, had: false, has: false };
+
+  it('an empty quote nobody emptied never clears ClickUp, restored from Trash or not', () => {
+    expect(want(null).value).toBeNull();
+    expect(leaveAsItIs(want(null), [])).toBe(true);
+    expect(leaveAsItIs(want(null), [restored])).toBe(true);
+  });
+  it('a person deleting it in OBI does clear it', () => {
+    expect(leaveAsItIs(want(null), [edit(true, false)])).toBe(false);
+    expect(leaveAsItIs(want(null), [edit(true, false, 'bulk')])).toBe(false);
+  });
+  it('a sync, a rule, an import or a migration emptying it does not', () => {
+    for (const via of ['ecotrak', 'clickup', 'migration', 'automation', 'import']) {
+      expect(leaveAsItIs(want(null), [edit(true, false, via)])).toBe(true);
+    }
+    expect(emptiedByPeople([edit(true, false), edit(false, true)]).size).toBe(0);
+  });
+  it('a quote written in OBI is still sent, but a stale one back from the Trash is not', () => {
+    expect(leaveAsItIs(want('Grand total $10'), [edit(false, true)])).toBe(false);
+    expect(leaveAsItIs(want('Grand total $10'), [])).toBe(false);
+    expect(leaveAsItIs(want('Grand total $10'), [restored])).toBe(true);
+    expect(leaveAsItIs(want('Grand total $10'), [restored, edit(false, true)])).toBe(false);
+  });
+  it('an empty description is an emptying too', () => {
+    const d = wants(task({ description: null }), [row('description', 'description')], cfg, none)[0];
+    expect(leaveAsItIs(d, [])).toBe(true);
   });
 });
 
