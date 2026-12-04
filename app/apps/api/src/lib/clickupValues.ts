@@ -158,6 +158,9 @@ export function flagMove(statusName: string, weMadeItGrey: boolean): 'grey' | 'c
 //     order linked to a task that already existed starts from "everything is
 //     already there"; a change written by a background sync (Ecotrak, the
 //     ClickUp read-back, a migration) is never sent (backgroundSources).
+//  5. ClickUp is never emptied on OBI's own account (Elise, 2026-12-04, after
+//     a restore from Trash wiped a Client Quote). An empty field in OBI clears
+//     ClickUp's only when a person emptied it in OBI (emptiedByPeople).
 
 /** Native targets OBI never writes. */
 export const CLICKUP_NEVER_SENT_TARGETS: ReadonlySet<string> = new Set(['priority']);
@@ -171,12 +174,32 @@ export const CLICKUP_NEVER_CLEARED_SOURCES: ReadonlySet<string> = new Set(['fiel
 /** `via` stamps of writes no person made: never forwarded to ClickUp. */
 export const CLICKUP_BACKGROUND_VIAS: ReadonlySet<string> = new Set(['ecotrak', 'clickup', 'migration']);
 
+/** Rule 5: `via` stamps that never count as a person emptying a field. */
+export const CLICKUP_NOT_A_PERSONS_CLEAR: ReadonlySet<string> = new Set([...CLICKUP_BACKGROUND_VIAS, 'automation', 'import']);
+
 /** An audit row's field → the sync sources it feeds. */
 export function sourcesOfAuditField(field: string): string[] {
   if (field === 'status_id' || field === 'status') return ['status'];
   if (field === 'fields.35. WO Description') return [field, 'description'];
   if (field === 'fields.Client WO #') return [field, 'ext_name'];
   return [field];
+}
+
+/** Rule 5: the sources whose LATEST change (rows oldest first) is a person
+    emptying a field that held something. Only these may clear ClickUp's. */
+export function emptiedByPeople(
+  rows: readonly { field: string | null; via: string | null; had: boolean; has: boolean }[],
+): Set<string> {
+  const out = new Set<string>();
+  for (const r of rows) {
+    if (!r.field) continue;
+    const emptied = r.had && !r.has && !CLICKUP_NOT_A_PERSONS_CLEAR.has(r.via ?? '');
+    for (const s of sourcesOfAuditField(r.field)) {
+      if (emptied) out.add(s);
+      else out.delete(s);
+    }
+  }
+  return out;
 }
 
 /** The sources whose LATEST change (rows oldest first) was written by a

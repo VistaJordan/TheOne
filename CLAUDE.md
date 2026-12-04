@@ -2360,6 +2360,14 @@ work order keeps its switch-on baseline), and before each update
 change is stamped `via` ecotrak / clickup / migration (`backgroundSources`)
 is taken as already in ClickUp, never sent. A task OBI itself creates still
 gets every mapped field except the flag.
+**Rule 5: ClickUp is never emptied on OBI's own account** (Elise, 2026-12-04,
+no migration; `emptiedByPeople` in `lib/clickupValues.ts`, `leaveAsItIs` in
+`services/clickup.ts`, `tests/clickup-sync-rules.test.ts`). A restore from
+Trash on 2026-12-03 sent OBI's blanks and deleted Client Quote and Cost on two
+tasks. An empty OBI field now clears ClickUp's only when the audit trail since
+the last push says a person emptied it (not a sync, rule, import or
+migration), and a work order back from the Trash sends only fields changed
+around then, never its old values.
 **The task is named by the client's number** (migration 0186, Elise
 2026-12-01; `tests/client-wo-number-on-create.test.ts`): the name is the
 Client WO # (`ext_name`), else our WO #, never the title. Add work order and a
@@ -5358,6 +5366,12 @@ curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:5174/api/work-orders   #
   component). The same component heads the client and vendor share pages
   (`.cu-pub-logo`); the tab icon is `public/brand/OBI-favicon.svg` and the title
   OBI. The old wordmark PNGs stay in `public/brand/`, referenced nowhere.
+- **OBI installs as an app** (Elise, 2026-12-04; `public/manifest.webmanifest`,
+  icons in `public/brand/app/`, `tests/installable-app.test.ts`): Edge / Chrome
+  offer Install, phones Add to Home Screen. No service worker on purpose: the
+  installed app always loads the latest deploy. `ThemeProvider` sets the
+  `theme-color` meta to `--topbar-bg`, the installed window's title bar. The Work
+  Orders shortcut is `/` (`/work-orders` only redirects there).
 - Motion is always inside `@media (prefers-reduced-motion: no-preference)` or
   disabled under `reduce`.
 - Files are CRLF on disk (`core.autocrlf=true`, no `.gitattributes`); the
