@@ -16,8 +16,8 @@
 
 /** The roles the sheet may name. Elise, 2026-11-23: the night dispatchers
     (OM, Senior OM) are on call too, from the Vista calendar's duty rows;
-    2026-12-04: so are Admins, who take Night Manager nights. */
-export const ON_CALL_ROLE_CODES = ['am', 'tl', 'atl', 'admin', 'oa', 'om', 'senior_om'] as const;
+    2026-12-04: so are Admins, who take Night Manager nights, and OMs Under Probation. */
+export const ON_CALL_ROLE_CODES = ['am', 'tl', 'atl', 'admin', 'oa', 'om', 'senior_om', 'om_probation'] as const;
 
 /**
  * The Vista calendar's duty rows (Elise, 2026-11-23): dates run across one

@@ -4136,7 +4136,7 @@ staff grid below are skipped). A person counts on whichever duty row they are
 on, their OBI role unchanged (2026-12-04); the duty's usual roles are only
 looked at first, for a first name two people share. A "23 Nov" takes the year
 nearest today; names that match nobody are reported from yesterday on.
-`ON_CALL_ROLE_CODES` gained `om` and `senior_om`, so a night dispatcher's
+`ON_CALL_ROLE_CODES` gained `om`, `senior_om` and (2026-12-04) `om_probation`, so a night dispatcher's
 After hours widens their work-order list too. `readSheetRows` reads the whole
 tab (the calendar runs far past column Z).
 

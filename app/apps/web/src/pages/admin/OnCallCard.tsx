@@ -89,7 +89,7 @@ export function OnCallCard() {
         gets an <b>After hours</b> button in the header. It starts on all work orders, approvals and notifications, and
         one click goes back to their own jobs. Their role still decides what they can approve. Each click is logged.
         OBI reads the sheet every 15 minutes. A sheet with one row per day works too: a date (or a start and end date)
-        and the names of the AM, TL, ATL, Admin, OP Admin, OM or Senior OM on call. Names as they appear in OBI; a first name
+        and the names of the AM, TL, ATL, Admin, OP Admin, OM, Senior OM or OM Under Probation on call. Names as they appear in OBI; a first name
         is enough when only one person has it.
       </p>
 

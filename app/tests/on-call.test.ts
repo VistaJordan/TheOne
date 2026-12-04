@@ -121,12 +121,12 @@ describe('reading the sheet', () => {
   it('a person counts on whichever duty row they are on (2026-12-04)', () => {
     const p = (id: string, name: string, role: string) => ({ id, name, email: null, role });
     const r = parseOnCallSheet(
-      [['', '12/8/2026', '12/9/2026', '12/10/2026', '12/11/2026'], ['Night Dispatcher 1', 'Sammy', 'Lucas', 'Nate', 'Elio']],
-      [p('s', 'Sammy Reid', 'atl'), p('l', 'Lucas Samuels', 'atl'), p('n', 'Nate Hart', 'om'), p('n2', 'Nate Other', 'tl')],
+      [['', '12/8/2026', '12/9/2026', '12/10/2026', '12/11/2026'], ['Night Dispatcher 1', 'Sammy', 'Lucas', 'Nate', 'Elio'], ['Night Dispatcher 2', 'Sergio', '', '', '']],
+      [p('s', 'Sammy Reid', 'atl'), p('l', 'Lucas Samuels', 'atl'), p('k', 'Sergio Kane', 'om_probation'), p('n', 'Nate Hart', 'om'), p('n2', 'Nate Other', 'tl')],
       2026,
       '2026-12-08',
     );
-    expect(r.shifts.map((s) => s.principal_id)).toEqual(['s', 'l', 'n']);
+    expect(r.shifts.map((s) => s.principal_id)).toEqual(['s', 'l', 'n', 'k']);
     expect(r.unmatched.map((u) => u.text)).toEqual(['Night Dispatcher 1 · 2026-12-11: Elio']);
   });
 
