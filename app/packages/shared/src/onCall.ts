@@ -402,19 +402,22 @@ export interface OnCallNow {
 }
 
 /**
- * Which of the person's shift days is running at `now`. A shift on day D runs
- * from D at start_hour to D at end_hour (Lebanon time); an end at or before the
- * start runs past midnight into D + 1.
+ * Which of the person's shift days is running at `now`. A date on the calendar
+ * is the NIGHT of that date (Elise, 2026-12-04): a shift starting before noon
+ * starts after that date's midnight, so "4 Dec, 12 AM to 3 PM" runs on 5 Dec in
+ * Lebanon; one starting at noon or later starts on the date itself. An end at
+ * or before the start runs into the next day.
  */
 export function onCallShiftNow(days: readonly string[], now: Date, s: Pick<OnCallSettings, 'start_hour' | 'end_hour'>): OnCallNow {
   const overnight = s.end_hour <= s.start_hour;
   const t = now.getTime();
   const today = lebanonWall(now).day;
-  for (const day of [today, addDays(today, -1)]) {
+  for (const day of [today, addDays(today, -1), addDays(today, -2)]) {
     if (!days.includes(day)) continue;
-    const start = lebanonInstant(day, s.start_hour);
+    const startDay = s.start_hour < 12 ? addDays(day, 1) : day;
+    const start = lebanonInstant(startDay, s.start_hour);
     // end_hour 24 = midnight at the end of the day (Date.UTC rolls it over).
-    const end = lebanonInstant(overnight ? addDays(day, 1) : day, s.end_hour);
+    const end = lebanonInstant(overnight ? addDays(startDay, 1) : startDay, s.end_hour);
     if (t >= start.getTime() && t < end.getTime()) {
       return { day, starts_at: start.toISOString(), ends_at: end.toISOString() };
     }

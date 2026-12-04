@@ -168,7 +168,7 @@ export function OnCallCard() {
                   <option key={h} value={h}>{hourLabel(h)}</option>
                 ))}
               </select>
-              <span className="hint">Lebanon time, on the date in the sheet.</span>
+              <span className="hint">Lebanon time, the night of the date in the sheet: 12 AM for Dec 4 is the midnight between Dec 4 and Dec 5.</span>
             </label>
             <label className="field">
               <span className="lbl">Shift ends</span>

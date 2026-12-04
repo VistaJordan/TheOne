@@ -181,14 +181,14 @@ describe('the shift', () => {
     expect(ON_CALL_DEFAULT_SETTINGS.end_hour).toBe(15);
   });
 
-  it('runs on its day in Lebanon time, DST included', () => {
+  it('a date is the night that follows it, in Lebanon time, DST included (2026-12-04)', () => {
     const s = { start_hour: 0, end_hour: 15 };
     expect(lebanonInstant('2026-11-17', 0).toISOString()).toBe('2026-11-16T22:00:00.000Z');
     expect(lebanonInstant('2026-07-17', 0).toISOString()).toBe('2026-07-16T21:00:00.000Z');
-    expect(onCallShiftNow(['2026-11-17'], new Date('2026-11-16T21:59:00Z'), s).day).toBeNull();
-    expect(onCallShiftNow(['2026-11-17'], new Date('2026-11-16T22:30:00Z'), s).day).toBe('2026-11-17');
-    expect(onCallShiftNow(['2026-11-17'], new Date('2026-11-17T12:59:00Z'), s).day).toBe('2026-11-17');
-    expect(onCallShiftNow(['2026-11-17'], new Date('2026-11-17T13:00:00Z'), s).day).toBeNull();
+    expect(onCallShiftNow(['2026-11-17'], new Date('2026-11-17T21:59:00Z'), s).day).toBeNull();
+    expect(onCallShiftNow(['2026-11-17'], new Date('2026-11-17T22:30:00Z'), s).day).toBe('2026-11-17');
+    expect(onCallShiftNow(['2026-11-17'], new Date('2026-11-18T12:59:00Z'), s).day).toBe('2026-11-17');
+    expect(onCallShiftNow(['2026-11-17'], new Date('2026-11-18T13:00:00Z'), s).day).toBeNull();
   });
 
   it('an end before the start runs into the next morning', () => {

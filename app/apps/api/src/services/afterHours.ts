@@ -241,13 +241,17 @@ export interface OnCallOverview {
 }
 
 export async function onCallOverview(): Promise<OnCallOverview> {
-  const today = lebanonWall(new Date()).day;
+  const now = new Date();
+  const today = lebanonWall(now).day;
+  const yesterday = new Date(Date.parse(`${today}T12:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+  // Last night's date stays on the list while its shift still runs.
+  const from = onCallShiftNow([yesterday], now, await getOnCallSettings()).day ?? today;
   const res = await query<{ day: string; id: string; name: string; role: string | null }>(
     `SELECT to_char(s.day, 'YYYY-MM-DD') AS day, s.principal_id::text AS id, COALESCE(p.display_name, s.name) AS name, p.role
        FROM on_call_shift s LEFT JOIN principal p ON p.id = s.principal_id
       WHERE s.day >= $1::date AND s.day < $1::date + 14
       ORDER BY s.day, name`,
-    [today],
+    [from],
   );
   const byDay = new Map<string, OnCallOverview['upcoming'][number]['people']>();
   for (const r of res.rows) {
@@ -282,7 +286,7 @@ export async function afterHoursState(who: Who, opts: { sync?: boolean } = {}): 
     const today = lebanonWall(new Date()).day;
     const days = await query<{ day: string }>(
       `SELECT to_char(day, 'YYYY-MM-DD') AS day FROM on_call_shift
-        WHERE principal_id = $1 AND day BETWEEN $2::date - 1 AND $2::date`,
+        WHERE principal_id = $1 AND day BETWEEN $2::date - 2 AND $2::date`,
       [who.id, today],
     );
     const shift = onCallShiftNow(days.rows.map((r) => r.day), new Date(), settings);
