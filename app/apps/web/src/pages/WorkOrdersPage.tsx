@@ -185,6 +185,8 @@ export function WorkOrdersPage() {
   });
   const fields = fieldsQuery.data?.fields ?? [];
   const fieldByKey = useMemo(() => new Map(fields.map((f) => [f.key, f])), [fields]);
+  // The Clock column is the table's own, not a field, so the catalogue lacks it.
+  const columnChoices = useMemo(() => [...fields, { key: 'clock', label: 'Clock' }], [fields]);
   // A column whose field this person may not see (Cost, for a dispatcher) is not drawn.
   const shownColumns = useMemo(
     () => (fieldByKey.size === 0 ? view.columns : view.columns.filter((k) => k === 'clock' || k === 'wo_number' || fieldByKey.has(k))),
@@ -650,7 +652,7 @@ export function WorkOrdersPage() {
                   Sort by breach
                 </ToolButton>
                 <ColumnsMenu
-                  fields={fields}
+                  fields={columnChoices}
                   columns={shownColumns}
                   onChange={(columns) => setView({ ...view, columns })}
                 />
