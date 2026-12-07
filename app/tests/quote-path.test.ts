@@ -45,9 +45,9 @@ describe('what it reads', () => {
   });
   it('Approvals has the three sections', () => {
     const page = src('apps/web/src/pages/ApprovalsPage.tsx');
-    expect(page).toContain("quotes_unte: 'Job done / waiting for quote correction'");
+    expect(page).toContain("quotes_unte: 'Quote check'");
     expect(page).toContain("quotes_ios: 'NTE increase'");
-    expect(page).toContain("quotes_off_site: 'Waiting for approval'");
+    expect(page).toContain("quotes_off_site: 'Quote ready'");
   });
 });
 

@@ -165,9 +165,9 @@ const SECTION_LABEL: Record<Section, string> = {
   snooze: 'Snooze requests',
   rates: 'Rate changes',
   reviews: 'Manager reviews',
-  quotes_unte: 'Job done / waiting for quote correction',
+  quotes_unte: 'Quote check',
   quotes_ios: 'NTE increase',
-  quotes_off_site: 'Waiting for approval',
+  quotes_off_site: 'Quote ready',
   payments: 'Payments',
   purchases: 'Purchases',
 };
