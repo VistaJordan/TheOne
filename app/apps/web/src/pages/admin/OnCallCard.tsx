@@ -10,7 +10,7 @@ import { OBI_TIME_ZONE, easternDate, unmatchedByName } from '@theone/shared';
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { adminPermKey, hourLabel } from '@theone/shared';
+import { adminPermKey, hourLabel, timeLabel } from '@theone/shared';
 import { Icon } from '../../components/Icon';
 import { AfterHoursLog } from '../../components/AfterHoursToggle';
 import { useAuth } from '../../auth/AuthProvider';
@@ -38,7 +38,8 @@ export function OnCallCard() {
 
   const [sheet, setSheet] = useState('');
   const [tab, setTab] = useState('');
-  const [start, setStart] = useState(0);
+  const [start, setStart] = useState(23);
+  const [startMinute, setStartMinute] = useState(55);
   const [end, setEnd] = useState(15);
   const [error, setError] = useState<string | null>(null);
   const [showLog, setShowLog] = useState(false);
@@ -48,6 +49,7 @@ export function OnCallCard() {
     setSheet(s.sheet_id ? `https://docs.google.com/spreadsheets/d/${s.sheet_id}/edit${s.gid ? `#gid=${s.gid}` : ''}` : '');
     setTab(s.tab ?? '');
     setStart(s.start_hour);
+    setStartMinute(s.start_minute ?? 0);
     setEnd(s.end_hour);
   }, [s]);
 
@@ -58,7 +60,7 @@ export function OnCallCard() {
   };
   const fail = (err: unknown) => setError(err instanceof ApiRequestError ? err.message : 'The change did not save');
   const save = useMutation({
-    mutationFn: () => saveOnCall({ sheet: sheet.trim() || null, tab: tab.trim() || null, start_hour: start, end_hour: end }),
+    mutationFn: () => saveOnCall({ sheet: sheet.trim() || null, tab: tab.trim() || null, start_hour: start, start_minute: startMinute, end_hour: end }),
     onSuccess: done,
     onError: fail,
   });
@@ -163,12 +165,19 @@ export function OnCallCard() {
             </label>
             <label className="field">
               <span className="lbl">Shift starts</span>
-              <select className="fld" value={start} disabled={busy || !canEdit} onChange={(e) => setStart(Number(e.target.value))}>
-                {HOURS.filter((h) => h < 24).map((h) => (
-                  <option key={h} value={h}>{hourLabel(h)}</option>
-                ))}
-              </select>
-              <span className="hint">Lebanon time, the night of the date in the sheet: 12 AM for Dec 4 is the midnight between Dec 4 and Dec 5.</span>
+              <span className="oncall-time">
+                <select className="fld" aria-label="Hour" value={start} disabled={busy || !canEdit} onChange={(e) => setStart(Number(e.target.value))}>
+                  {HOURS.filter((h) => h < 24).map((h) => (
+                    <option key={h} value={h}>{hourLabel(h)}</option>
+                  ))}
+                </select>
+                <select className="fld" aria-label="Minute" value={startMinute} disabled={busy || !canEdit} onChange={(e) => setStartMinute(Number(e.target.value))}>
+                  {Array.from({ length: 12 }, (_, i) => i * 5).map((m) => (
+                    <option key={m} value={m}>:{String(m).padStart(2, '0')}</option>
+                  ))}
+                </select>
+              </span>
+              <span className="hint">Lebanon time, the night of the date in the sheet: 11:55 PM for Dec 7 starts on Dec 7 and runs into Dec 8. A Saturday or Sunday shift runs from Friday night to Monday.</span>
             </label>
             <label className="field">
               <span className="lbl">Shift ends</span>
@@ -219,7 +228,7 @@ export function OnCallCard() {
             </div>
           )}
 
-          <h4 className="oncall-sub">Next two weeks · {hourLabel(s.start_hour)} to {s.end_hour === 24 ? '12 AM' : hourLabel(s.end_hour)} Lebanon time</h4>
+          <h4 className="oncall-sub">Next two weeks · {timeLabel(s.start_hour, s.start_minute ?? 0)} to {s.end_hour === 24 ? '12 AM' : hourLabel(s.end_hour)} Lebanon time</h4>
           {o.upcoming.length === 0 ? (
             <p className="hint">Nobody on call in the next two weeks.</p>
           ) : (

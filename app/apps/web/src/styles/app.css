@@ -2084,6 +2084,8 @@ button.cum-tile:hover { border-color: var(--ink-3); }
 .afterhours-btn.is-on { background: var(--warn-bg); border-color: var(--warn-border); color: var(--warn); }
 .afterhours-err { font-size: 12px; color: var(--danger); }
 @media (max-width: 720px) { .afterhours-btn { font-size: 0; gap: 0; } .afterhours-btn svg { font-size: 14px; } }
+.oncall-time { display: flex; gap: 6px; }
+.oncall-time .fld { flex: 1 1 auto; }
 .oncall-sub { font-size: 13px; font-weight: 600; margin: 14px 0 0; }
 .oncall-days { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; font-size: 13px; margin: 8px 0 0; }
 .oncall-days dt { color: var(--ink-3); }

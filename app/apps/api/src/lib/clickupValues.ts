@@ -6,7 +6,7 @@
 // the automatic match is by name; `matchName` forgives case, spacing,
 // punctuation and the emoji markers ("16. Client NTE 🔴").
 
-import { CLICKUP_WRITABLE_TYPES, DONE_STATUS_NAME, clickUpFits, isOpsCompletedStatus, isOpsOrLaterStatus, type ClickUpFieldDef } from '@theone/shared';
+import { CLICKUP_WRITABLE_TYPES, DONE_STATUS_NAME, clickUpFits, isOpsCompletedStatus, isOpsOrLaterStatus, isPreOpsStatus, type ClickUpFieldDef } from '@theone/shared';
 import { wallToInstant } from './businessDays.js';
 
 export const matchName = (s: string): string =>
@@ -125,8 +125,9 @@ export const statusSent = (ours: string): boolean => !CLICKUP_STATUS_NOT_SENT.ha
     name lower-cased. */
 export function toCuStatus(ours: string, cuStatuses: string[]): string | null {
   if (cuStatuses.length === 0) return ours.toLowerCase();
-  // Ops Completed is ours alone: ClickUp stays at done/incurred (its flag says it).
-  const want = matchName(isOpsCompletedStatus(ours) ? DONE_STATUS_NAME : ours);
+  // Ops Completed is ours alone: ClickUp stays at done/incurred (its flag says
+  // it). So are BFI and Dispatcher Completed (0213).
+  const want = matchName(isOpsCompletedStatus(ours) || isPreOpsStatus(ours) ? DONE_STATUS_NAME : ours);
   const hit =
     cuStatuses.find((s) => matchName(CLICKUP_STATUS_ALIASES[s.toLowerCase()] ?? '') === want) ??
     cuStatuses.find((s) => matchName(s) === want);

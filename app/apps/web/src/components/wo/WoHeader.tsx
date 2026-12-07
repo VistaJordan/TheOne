@@ -17,7 +17,7 @@ import {
   fieldPermKey,
   mayClearEmergency,
   mayClearEscalation,
-  isDoneStatus,
+  isPreOpsStatus,
 } from '@theone/shared';
 import { useAuth } from '../../auth/AuthProvider';
 import type { ObligationSummary, Phase, WorkOrderDetailV2 } from '../../api/client';
@@ -162,7 +162,8 @@ export function WoHeader({ wo, phase, inStatusDays, obligations, onClockClick, q
     : null;
   // 2026-12-03 · in Done: what Ops Completed still needs. The API reads it; the
   // key carries what the page knows changes it, so each step filled re-asks.
-  const inDone = isDoneStatus(wo.status.name);
+  // 0213: BFI and Dispatcher Completed show what Ops Completed still needs too.
+  const inDone = isPreOpsStatus(wo.status.name);
   const opsQuery = useQuery({
     queryKey: [
       'wo-ops-pending', wo.id, quoteFilled ?? null, quoteStatus ?? null, (approvedKinds ?? []).join(), f[BFI_KEY] ?? null,

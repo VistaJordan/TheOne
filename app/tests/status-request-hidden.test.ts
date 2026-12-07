@@ -30,6 +30,9 @@ describe('REQUEST_HIDDEN_STATUS_NAMES — the five "!!" statuses', () => {
       'Ready to Invoice',
       'Cancelled / Postponed',
       'Cancelled',
+      // 0213: they move by themselves; a manager may pick them.
+      'BFI',
+      'Dispatcher Completed',
     ]);
   });
 
@@ -71,7 +74,10 @@ describe('requestableStatuses — what a request-mode person is offered', () => 
 describe('0091 is wired', () => {
   it('migration 0091 adds the column and ticks the five names; the seed ticks the same list', () => {
     // 0201 adds Cancelled with its flag on.
-    const sql = read('packages/db/migrations/0091_status_request_hidden.sql') + read('packages/db/migrations/0201_cancelled_status.sql');
+    const sql =
+      read('packages/db/migrations/0091_status_request_hidden.sql') +
+      read('packages/db/migrations/0201_cancelled_status.sql') +
+      read('packages/db/migrations/0213_bfi_dispatcher_completed.sql');
     expect(sql).toMatch(/ALTER TABLE status\s+ADD COLUMN IF NOT EXISTS request_hidden boolean NOT NULL DEFAULT false/);
     for (const name of REQUEST_HIDDEN_STATUS_NAMES) {
       expect(sql.toLowerCase()).toContain(`'${name.toLowerCase()}'`);

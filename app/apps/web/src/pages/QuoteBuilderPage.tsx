@@ -1193,6 +1193,25 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
               </>
             )}
 
+            {/* 0213: a declined quote comes back to the dispatcher as a draft. */}
+            {status === 'draft' && quote.client_decline_kind && (
+              <>
+                <span className="chip chip-danger">
+                  <Icon name="x" size={12} />
+                  {`Client declined · ${QUOTE_DECLINE_KIND_LABEL[quote.client_decline_kind]} · back to you to edit and submit`}
+                </span>
+                {quote.bfi_removed_options > 0 && gated(
+                  RESTORE_OPTIONS_LABEL,
+                  'history',
+                  canEdit,
+                  'Needs the quote-edit permission',
+                  'quote.edit',
+                  () => restoreMutation.mutate(),
+                  'lockTipRestore',
+                  false,
+                )}
+              </>
+            )}
             {(status === 'client_approved' || status === 'client_declined') && (
               <>
                 <span className={`chip ${status === 'client_approved' ? 'chip-accent' : 'chip-danger'}`}>
@@ -1298,8 +1317,10 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
                         <strong>{QUOTE_DECLINE_KIND_LABEL[k]}</strong>
                         {' — '}
                         {k === 'bfi'
-                          ? 'keep the Incurred section, remove the proposed options (kept in the history, restorable), tick Bill For Incurred and move the work order to Done.'
-                          : 'the work order goes back to Waiting for Quote to be re-quoted.'}
+                          ? 'bill for the incurred work only: the proposed options come off (kept in the history, restorable), Bill For Incurred is ticked and the work order moves to BFI.'
+                          : k === 'sent_as_quote'
+                            ? 'usually the answer to an increase asked on site: the work order goes back to Waiting for Quote.'
+                            : 'the client pushes back on the quote: the work order goes back to Waiting for Quote.'}
                       </span>
                     </label>
                   ))}
@@ -1352,8 +1373,8 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
                 {decision.kind === 'approve'
                   ? 'Posted as a client-visible update on the work order; the Teams ✅ and ClickUp comment are queued.'
                   : declineKind === 'bfi'
-                    ? 'Kept internal. Only the incurred work stays on the quote; the options can be brought back with Restore removed options.'
-                    : 'Kept internal. The round is locked; re-quote by opening a new round.'}
+                    ? 'Kept internal. Only the incurred work stays on the quote, back in draft for the dispatcher to check and submit for correction; the options can be brought back with Restore removed options.'
+                    : 'Kept internal. The quote goes back to the dispatcher as a draft to edit and submit for correction again.'}
               </span>
             </div>
             {decision.kind === 'approve' && (

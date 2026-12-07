@@ -921,7 +921,8 @@ async function main() {
   const STATUS_POSITION: Record<string, number> = {
     'Assessment Sched': 2, 'On Site (Assessment)': 3, 'Job Sched': 4, 'On Site (Job)': 5, 'PM Sched': 6,
     // 0194 — KEEP IN STEP.
-    'Done': 15, 'Ready to Invoice': 17, 'Invoiced Not Paid': 19, 'Cancelled / Postponed': 20,
+    // 0213 moved the billing statuses down two — KEEP IN STEP.
+    'Done': 15, 'Ready to Invoice': 19, 'Invoiced Not Paid': 21, 'Cancelled / Postponed': 22,
   };
   const statusIdByName = new Map<string, string>();
   const statusGroupById = new Map<string, StatusGroup>();
@@ -942,10 +943,20 @@ async function main() {
   {
     const id = await insertId(
       `INSERT INTO status (status_set_id, name, status_group, color, position, is_archive)
-       VALUES ($1, 'Ops Completed', 'done', '#2f8f6f', 16, false) RETURNING id`,
+       VALUES ($1, 'Ops Completed', 'done', '#2f8f6f', 18, false) RETURNING id`,
       [statusSetId],
     );
     statusIdByName.set('Ops Completed', id);
+    statusGroupById.set(id, 'done');
+  }
+  // 0213: BFI and Dispatcher Completed, between Done and Ops Completed — KEEP IN STEP.
+  for (const [name, color, pos] of [['BFI', '#c98a1b', 16], ['Dispatcher Completed', '#3f7fbf', 17]] as const) {
+    const id = await insertId(
+      `INSERT INTO status (status_set_id, name, status_group, color, position, is_archive)
+       VALUES ($1, $2, 'done', $3, $4, false) RETURNING id`,
+      [statusSetId, name, color, pos],
+    );
+    statusIdByName.set(name, id);
     statusGroupById.set(id, 'done');
   }
   // 0201: Cancelled, beside Cancelled / Postponed — KEEP IN STEP.
@@ -953,7 +964,7 @@ async function main() {
     const like = statusIdByName.get('Cancelled / Postponed');
     const id = await insertId(
       `INSERT INTO status (status_set_id, name, status_group, color, position, is_archive)
-       SELECT status_set_id, 'Cancelled', status_group, color, 21, false FROM status WHERE id = $1 RETURNING id`,
+       SELECT status_set_id, 'Cancelled', status_group, color, 23, false FROM status WHERE id = $1 RETURNING id`,
       [like],
     );
     statusIdByName.set('Cancelled', id);
@@ -965,7 +976,7 @@ async function main() {
   {
     const id = await insertId(
       `INSERT INTO status (status_set_id, name, status_group, color, position, is_archive)
-       VALUES ($1, 'Invoiced', 'done', '#b660e0', 18, true) RETURNING id`,
+       VALUES ($1, 'Invoiced', 'done', '#b660e0', 20, true) RETURNING id`,
       [statusSetId],
     );
     statusIdByName.set('Invoiced', id);

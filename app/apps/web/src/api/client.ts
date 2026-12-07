@@ -6,6 +6,7 @@ import type { PermDashboardInfo, PermFieldInfo, PermMap, PermissionSet } from '@
 import type { SignoffFormSubmit, SignoffFormView, SignoffShareInput, SignoffShareResult, WoSignoffResponse } from '@theone/shared';
 // 0073: a work order saved as a PDF.
 import type { WoNotificationsResponse } from '@theone/shared';
+import type { QuoteDeclineKind } from '@theone/shared';
 import type { QuoteHistoryResponse } from '@theone/shared';
 // UAT #48: reminders to managers.
 import type { OpsPending, ApprovalReminderResult, PendingApprovalKind, PendingApprovalsResponse } from '@theone/shared';
@@ -535,7 +536,7 @@ export interface QuoteListItem {
   submitted_by_name?: string | null;
   /** 0109: which kind of decline (null unless client_declined) — a BFI
       decline is ready to invoice like a client-approved quote. */
-  client_decline_kind: 'challenged' | 'bfi' | null;
+  client_decline_kind: QuoteDeclineKind | null;
   /** 2026-12-03 · how the quote is corrected (quotePath.ts). */
   correction_path: QuotePath;
   /** Corrected, above the NTE, not sent to the client yet. */
@@ -1446,7 +1447,7 @@ export function clientApproveQuote(
 /** POST …/quote/client-decline — the client declined (one option or the round). */
 export function clientDeclineQuote(
   idOrNumber: string,
-  input: { note: string; section_id: string | null; kind: 'challenged' | 'bfi' },
+  input: { note: string; section_id: string | null; kind: QuoteDeclineKind },
 ): Promise<QuoteResponse> {
   return request<QuoteResponse>(quotePath(idOrNumber, '/client-decline'), {
     method: 'POST',
@@ -3766,7 +3767,7 @@ export interface OnCallOverview {
   upcoming: { day: string; people: { id: string; name: string; role: string | null }[] }[];
 }
 export const getOnCall = (): Promise<OnCallOverview> => request<OnCallOverview>('/admin/on-call');
-export const saveOnCall = (body: { sheet: string | null; tab: string | null; start_hour: number; end_hour: number }): Promise<OnCallOverview> =>
+export const saveOnCall = (body: { sheet: string | null; tab: string | null; start_hour: number; start_minute: number; end_hour: number }): Promise<OnCallOverview> =>
   request<OnCallOverview>('/admin/on-call', { method: 'PUT', body: JSON.stringify(body) });
 /** Google's sign-in link for the on-call sheet; the browser goes there. */
 export const connectOnCallGoogle = (): Promise<{ url: string }> => post('/admin/on-call/google', { origin: window.location.origin });

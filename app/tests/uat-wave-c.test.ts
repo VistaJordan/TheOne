@@ -117,7 +117,7 @@ describe('M3 · what a gate asked for is not emptied while the work order sits t
   });
 
   it('holds the Cost from Ops Completed on', () => {
-    for (const s of DONE_OR_LATER_STATUS_NAMES) expect(gateHoldingField(s, '34. Cost', null), s).toBe(s === 'Done' ? null : 'ops');
+    for (const s of DONE_OR_LATER_STATUS_NAMES) expect(gateHoldingField(s, '34. Cost', null), s).toBe(['Done', 'BFI', 'Dispatcher Completed'].includes(s) ? null : 'ops');
     expect(gateHoldingField('Invoiced', '34. Cost', 'TBD')).toBe('ops');
     expect(gateHoldingField('Invoiced', '34. Cost', 0)).toBeNull();
     expect(gateHoldingField('On Site (Job)', '34. Cost', null)).toBeNull();
@@ -248,7 +248,8 @@ describe('M5 · the status follows the quote', () => {
     expect(fn(q, 'export async function sendQuote(')).toContain("return path === 'ios' ? sent : withStatusMove(taskId, sent, 'sent', actor);");
     expect(fn(q, 'export async function clientApproveQuote(')).toContain("await withStatusMove(taskId, approved, 'client_approved', actor)");
     // 0109: a challenged decline follows 'client_declined', a BFI one 'client_declined_bfi'.
-    expect(fn(q, 'export async function clientDeclineQuote(')).toContain('return withStatusMove(taskId, declined, quoteDeclineEvent(kind), actor);');
+    // 0213: after the quote is back in draft for the dispatcher.
+    expect(fn(q, 'export async function clientDeclineQuote(')).toContain('return withStatusMove(taskId, back, quoteDeclineEvent(kind), actor);');
   });
 });
 

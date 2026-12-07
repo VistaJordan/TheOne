@@ -85,6 +85,9 @@ export const REQUEST_HIDDEN_STATUS_NAMES = [
   'Cancelled / Postponed',
   // 0201
   'Cancelled',
+  // 0213: they move by themselves; a manager may pick them.
+  'BFI',
+  'Dispatcher Completed',
 ] as const;
 
 export const STATUS_REQUEST_HIDDEN_CODE = 'STATUS_REQUEST_HIDDEN';
@@ -248,8 +251,9 @@ export const QUOTE_EVENT_STATUS_NAME: Record<QuoteEvent, string> = {
   client_approved: 'Approved',
   // A challenged quote is re-quoted (Elise, 2026-10-29).
   client_declined: 'Waiting for Quote',
-  // Bill for incurred only: the job ends at the incurred work.
-  client_declined_bfi: 'Done',
+  // Bill for incurred only: the job ends at the incurred work, in its own
+  // status (0213, Elise 2026-12-07; it was Done).
+  client_declined_bfi: 'BFI',
   // A manager's Reject with note sends the quote back to draft, and the work
   // order back to Waiting for Quote (Elise, 2026-11-13).
   manager_rejected: 'Waiting for Quote',
@@ -262,8 +266,8 @@ const QUOTE_EVENT_FROM: Record<QuoteEvent, readonly string[]> = {
   submitted_for_correction: ['Open', 'Assessment Sched', 'On Site (Assessment)', 'Return Trip Needed', 'Waiting for Quote'],
   sent: ['Open', 'Assessment Sched', 'On Site (Assessment)', 'Return Trip Needed', 'Waiting for Quote', 'Quote Ready', 'Waiting for Advice'],
   client_approved: ['Waiting for Quote', 'Quote Ready', 'Waiting for Advice', 'Waiting for Approval'],
-  client_declined: ['Quote Ready', 'Waiting for Advice', 'Waiting for Approval'],
-  client_declined_bfi: ['Waiting for Quote', 'Quote Ready', 'Waiting for Advice', 'Waiting for Approval'],
+  client_declined: ['Quote Ready', 'Waiting for Advice', 'Waiting for Approval', 'Approved'],
+  client_declined_bfi: ['Waiting for Quote', 'Quote Ready', 'Waiting for Advice', 'Waiting for Approval', 'Approved', 'Done'],
   manager_rejected: ['Quote Ready', 'Waiting for Advice', 'Waiting for Approval'],
 };
 
@@ -342,7 +346,7 @@ export function isCancelStatusName(name: string | null | undefined): boolean {
 
 /** Statuses besides a Cancel… one that Reopen takes a work order out of
     (Elise, 2026-11-17): a finished job that has to be worked again. */
-export const REOPEN_DONE_STATUS_NAMES: readonly string[] = ['Done', 'Ops Completed'];
+export const REOPEN_DONE_STATUS_NAMES: readonly string[] = ['Done', 'BFI', 'Dispatcher Completed', 'Ops Completed'];
 
 /** Reopen is offered (and accepted) for a work order in one of these. */
 export function isReopenableStatusName(name: string | null | undefined): boolean {
@@ -375,18 +379,22 @@ export function statusBeforeCancel(
   return null;
 }
 
-// ── The client's decline, two kinds (Elise, 2026-10-29; migration 0109) ─────
-// challenged — the client pushes back: back to Waiting for Quote, re-quote in
-//              a new round (the behaviour before 0109).
-// bfi        — bill for incurred only: the Incurred section stays, the round's
-//              proposed options come off the live quote (kept, restorable with
-//              "Restore removed options"), Bill For Incurred is ticked and the
-//              work order moves to Done.
-export type QuoteDeclineKind = 'challenged' | 'bfi';
-export const QUOTE_DECLINE_KINDS: readonly QuoteDeclineKind[] = ['challenged', 'bfi'];
+// ── The client's decline, three kinds (0109; 0213, Elise 2026-12-07) ────────
+// Whatever the kind, the quote comes back to the dispatcher as a draft to
+// edit and submit for correction again.
+// bfi           — bill for incurred only: the Incurred section stays, the
+//                 round's proposed options come off the live quote (kept,
+//                 restorable with "Restore removed options"), Bill For Incurred
+//                 is ticked and the work order moves to BFI.
+// sent_as_quote — usually the answer to an increase asked on site: back to
+//                 Waiting for Quote.
+// challenged    — the client pushes back: back to Waiting for Quote.
+export type QuoteDeclineKind = 'bfi' | 'sent_as_quote' | 'challenged';
+export const QUOTE_DECLINE_KINDS: readonly QuoteDeclineKind[] = ['bfi', 'sent_as_quote', 'challenged'];
 export const QUOTE_DECLINE_KIND_LABEL: Record<QuoteDeclineKind, string> = {
-  challenged: 'Challenged',
-  bfi: 'Bill for incurred only',
+  bfi: 'BFI',
+  sent_as_quote: 'Send as quote',
+  challenged: 'Quote challenged',
 };
 /** The work-order status event a decline of this kind follows. */
 export function quoteDeclineEvent(kind: QuoteDeclineKind): QuoteEvent {
@@ -412,5 +420,7 @@ export const STATUS_GROUPING_ORDER = [
   'Waiting for Advice',
   'Quote Ready',
   'Done',
+  'BFI',
+  'Dispatcher Completed',
   'Ops Completed',
 ] as const;

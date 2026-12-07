@@ -11,7 +11,7 @@
 // step until a manager decides it; everything else is a warning.
 
 import { PHASE_BY_STATUS_NAME } from './index';
-import { isDoneStatus } from './statusGates';
+import { isDoneStatus, isPreOpsStatus } from './statusGates';
 
 // ── D2 · maker ≠ checker ─────────────────────────────────────────────────────
 
@@ -383,6 +383,8 @@ export const INVOICE_NOT_DONE_CODE = 'INVOICE_NOT_DONE';
  */
 export function invoiceAllowedForStatus(statusName: string, group: string | null | undefined, doneBeforeOps = false): boolean {
   if (isDoneStatus(statusName)) return doneBeforeOps;
+  // 0213: BFI and Dispatcher Completed come before Ops Completed.
+  if (isPreOpsStatus(statusName)) return false;
   const known = Object.keys(PHASE_BY_STATUS_NAME).find((k) => k.toLowerCase() === statusName.trim().toLowerCase());
   if (known !== undefined) {
     const phase = PHASE_BY_STATUS_NAME[known];

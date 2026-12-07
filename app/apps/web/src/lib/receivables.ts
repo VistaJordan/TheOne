@@ -22,7 +22,7 @@
 // orders. A quote a full window did not reach is an UNKNOWN fact (null),
 // never "missing" — the only real finding left must not depend on pagination.
 
-import { BFI_KEY, VISIT_MIRROR_KEYS, isDoneStatus } from '@theone/shared';
+import { BFI_KEY, VISIT_MIRROR_KEYS, isDoneStatus, isPreOpsStatus } from '@theone/shared';
 import type { QuoteListItem, WorkOrderListItemV2 } from '../api/client';
 
 /** A fact the audit reads. `null` = OBI does not track this yet, or the
@@ -233,6 +233,8 @@ export function isReadyToInvoice(
   if (wo.status.group !== 'done') return false;
   // Done still has things to fill: billing starts at Ops Completed (0194).
   if (isDoneStatus(wo.status.name) && !wo.done_before_ops) return false;
+  // 0213: BFI and Dispatcher Completed still have things to fill or correct.
+  if (isPreOpsStatus(wo.status.name) && !isDoneStatus(wo.status.name)) return false;
   const q = quoteByTask.get(wo.id);
   if (!q) return false;
   // 0109: a bill-for-incurred decline bills the incurred work.

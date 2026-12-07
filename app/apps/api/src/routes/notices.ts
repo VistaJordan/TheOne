@@ -160,6 +160,7 @@ export default async function noticeRoutes(app: FastifyInstance): Promise<void> 
         sheet: z.string().max(500).nullable(),
         tab: z.string().max(100).nullable(),
         start_hour: z.number().int().min(0).max(23),
+        start_minute: z.number().int().min(0).max(59).optional(),
         end_hour: z.number().int().min(1).max(24),
       }),
       req.body,

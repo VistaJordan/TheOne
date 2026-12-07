@@ -13,6 +13,7 @@ import {
   afterHoursWide,
   lebanonInstant,
   onCallShiftNow,
+  onCallShiftSpan,
   parseOnCallSheet,
   unmatchedByName,
   parseSheetDate,
@@ -176,9 +177,56 @@ describe('read as a connected Google account (2026-12-04)', () => {
 });
 
 describe('the shift', () => {
-  it('defaults to 12 AM – 3 PM Lebanon time', () => {
-    expect(ON_CALL_DEFAULT_SETTINGS.start_hour).toBe(0);
+  it('defaults to 11:55 PM – 3 PM the next day, Lebanon time (2026-12-07)', () => {
+    expect(ON_CALL_DEFAULT_SETTINGS.start_hour).toBe(23);
+    expect(ON_CALL_DEFAULT_SETTINGS.start_minute).toBe(55);
     expect(ON_CALL_DEFAULT_SETTINGS.end_hour).toBe(15);
+  });
+
+  // Elise's examples off the Vista calendar, December 2026 (Lebanon = UTC+2).
+  describe("Elise's examples (2026-12-07)", () => {
+    const s = ON_CALL_DEFAULT_SETTINGS;
+    const at = (iso: string) => new Date(iso);
+    it('a weekday: 7 Dec 11:55 PM to 8 Dec 3 PM', () => {
+      expect(onCallShiftNow(['2026-12-07'], at('2026-12-07T21:54:00Z'), s).day).toBeNull();
+      const now = onCallShiftNow(['2026-12-07'], at('2026-12-07T21:55:00Z'), s);
+      expect(now.day).toBe('2026-12-07');
+      expect(now.ends_at).toBe('2026-12-08T13:00:00.000Z');
+      expect(onCallShiftNow(['2026-12-07'], at('2026-12-08T12:59:00Z'), s).day).toBe('2026-12-07');
+      expect(onCallShiftNow(['2026-12-07'], at('2026-12-08T13:00:00Z'), s).day).toBeNull();
+      // Lucas's 8 Dec starts that night.
+      expect(onCallShiftNow(['2026-12-08'], at('2026-12-08T21:55:00Z'), s).day).toBe('2026-12-08');
+      expect(onCallShiftNow(['2026-12-08'], at('2026-12-08T13:30:00Z'), s).day).toBeNull();
+    });
+    it('Friday 11 Dec is its own night: 11 Dec 11:55 PM to 12 Dec 3 PM', () => {
+      expect(onCallShiftNow(['2026-12-11'], at('2026-12-11T21:55:00Z'), s).ends_at).toBe('2026-12-12T13:00:00.000Z');
+      expect(onCallShiftNow(['2026-12-11'], at('2026-12-12T13:00:00Z'), s).day).toBeNull();
+    });
+    it('Saturday and Sunday (Fady): Friday 11 Dec 11:55 PM to Monday 14 Dec 3 PM', () => {
+      const fady = ['2026-12-12', '2026-12-13'];
+      expect(onCallShiftNow(fady, at('2026-12-11T21:54:00Z'), s).day).toBeNull();
+      const fri = onCallShiftNow(fady, at('2026-12-11T21:55:00Z'), s);
+      expect(fri.day).toBe('2026-12-12');
+      expect(fri.starts_at).toBe('2026-12-11T21:55:00.000Z');
+      expect(fri.ends_at).toBe('2026-12-14T13:00:00.000Z');
+      // One shift the whole weekend, named by its Saturday (the press is kept).
+      expect(onCallShiftNow(fady, at('2026-12-13T10:00:00Z'), s).day).toBe('2026-12-12');
+      expect(onCallShiftNow(fady, at('2026-12-14T12:59:00Z'), s).day).toBe('2026-12-12');
+      expect(onCallShiftNow(fady, at('2026-12-14T13:00:00Z'), s).day).toBeNull();
+      // On only one of the two days: the same window.
+      expect(onCallShiftNow(['2026-12-13'], at('2026-12-11T22:30:00Z'), s).day).toBe('2026-12-12');
+      expect(onCallShiftNow(['2026-12-12'], at('2026-12-14T08:00:00Z'), s).day).toBe('2026-12-12');
+    });
+    it('the shift span', () => {
+      expect(onCallShiftSpan('2026-12-11')).toEqual({ key: '2026-12-11', first: '2026-12-11', last: '2026-12-11' });
+      expect(onCallShiftSpan('2026-12-12')).toEqual({ key: '2026-12-12', first: '2026-12-11', last: '2026-12-13' });
+      expect(onCallShiftSpan('2026-12-13')).toEqual({ key: '2026-12-12', first: '2026-12-11', last: '2026-12-13' });
+    });
+    it('0214 moves the saved setting only while it holds the old default', () => {
+      const mig = read('packages/db/migrations/0214_on_call_1155.sql');
+      expect(mig).toContain('"start_hour": 23, "start_minute": 55');
+      expect(mig).toContain("COALESCE((value ->> 'start_hour')::int, 0) = 0");
+    });
   });
 
   it('a date is the night that follows it, in Lebanon time, DST included (2026-12-04)', () => {

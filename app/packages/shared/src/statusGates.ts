@@ -64,6 +64,13 @@ export const DONE_STATUS_NAME = 'Done';
 export const LEGACY_DONE_STATUS_NAME = 'Done / Incurred';
 /** 0194 · the dispatcher has filled everything; billing starts here. */
 export const OPS_COMPLETED_STATUS_NAME = 'Ops Completed';
+/** 0213 (Elise, 2026-12-07) · the client declined the quote and pays for the
+    incurred work only. Ops Completed from here asks for no payment and no
+    after photo (the BFI proof: a before photo and the sign-off). */
+export const BFI_STATUS_NAME = 'BFI';
+/** 0213 · everything Ops Completed asks for is in, the quote is submitted for
+    correction and waits for a manager: the manager is the bottleneck now. */
+export const DISPATCHER_COMPLETED_STATUS_NAME = 'Dispatcher Completed';
 
 /** A status name out of the history, as the status is called today. */
 export function statusNameToday(name: string): string {
@@ -75,6 +82,17 @@ export function isDoneStatus(name: string | null | undefined): boolean {
 }
 export function isOpsCompletedStatus(name: string | null | undefined): boolean {
   return (name ?? '').trim().toLowerCase() === OPS_COMPLETED_STATUS_NAME.toLowerCase();
+}
+export function isBfiStatus(name: string | null | undefined): boolean {
+  return (name ?? '').trim().toLowerCase() === BFI_STATUS_NAME.toLowerCase();
+}
+export function isDispatcherCompletedStatus(name: string | null | undefined): boolean {
+  return (name ?? '').trim().toLowerCase() === DISPATCHER_COMPLETED_STATUS_NAME.toLowerCase();
+}
+/** The finished statuses before Ops Completed (0213): the work is done, but
+    something is still to fill or to correct. Not billable, quote still open. */
+export function isPreOpsStatus(name: string | null | undefined): boolean {
+  return isDoneStatus(name) || isBfiStatus(name) || isDispatcherCompletedStatus(name);
 }
 
 /** Bag key of rule 11.3.2's Final_Vendor_Cost: the work order's Cost — the
@@ -122,6 +140,8 @@ export const INVOICING_GATED_STATUS_NAMES: readonly string[] = ['Ready to Invoic
 export const DONE_OR_LATER_STATUS_NAMES: readonly string[] = [
   'Ready to Invoice',
   'Done',
+  'BFI',
+  'Dispatcher Completed',
   'Ops Completed',
   'Invoiced Not Paid',
   'Invoiced',
@@ -140,7 +160,7 @@ export function isDoneOrLaterStatus(statusName: string | null | undefined): bool
 
 /** Ops Completed or a billing status: everything has been filled. */
 export function isOpsOrLaterStatus(statusName: string | null | undefined): boolean {
-  return isDoneOrLaterStatus(statusName) && !isDoneStatus(statusName);
+  return isDoneOrLaterStatus(statusName) && !isPreOpsStatus(statusName);
 }
 
 /** Which gate, if any, stands in front of a status. Names compare
@@ -241,6 +261,13 @@ export function opsGateMissing(state: {
   return missing;
 }
 
+/** 0213 · Dispatcher Completed: everything Ops Completed asks for is in but
+    the manager's correction — the quote is submitted and waits for it. */
+export function dispatcherCompletedReady(missing: readonly OpsGateCheck[], quoteStatus: string | null | undefined): boolean {
+  const s = (quoteStatus ?? '').trim().toLowerCase();
+  return (s === 'pending_correction' || s === 'pending_approval') && missing.length === 1 && missing[0] === 'quote_corrected';
+}
+
 /** "Submitted" for the Quote Ready gate: the quote has left draft —
     pending_correction (a dispatcher's Submit for correction), pending_approval,
     approved, sent, or decided by the client. A quote sent back to draft by
@@ -263,7 +290,7 @@ export function quoteClientApprovalOwed(status: string | null | undefined, path:
 }
 
 /** The Ops Completed payment check (Elise, 2026-12-03): a J payment approved or
-    paid (any payment on a Bill For Incurred job). "Not Fully Paid" ticked says
+    paid; none on a Bill For Incurred job (0213). "Not Fully Paid" ticked says
     the payment is known to be missing, "No Cost" ticked (0198) says there is
     nothing to pay, and a Cost with no payment request was paid outside OBI: all
     three pass. */
@@ -279,7 +306,8 @@ export function technicianPaid(f: {
   cost: unknown;
 }): boolean {
   const ticked = (v: unknown) => v === true || String(v ?? '').trim().toLowerCase() === 'true';
-  if (f.jobPayment || (ticked(f.bfi) && f.anyPayment) || ticked(f.notFullyPaid) || ticked(f.noCost)) return true;
+  // 0213 (Elise, 2026-12-07): a Bill For Incurred job asks for no payment.
+  if (f.jobPayment || ticked(f.bfi) || ticked(f.notFullyPaid) || ticked(f.noCost)) return true;
   return !f.anyRequest && Number(String(f.cost ?? '').replace(/[$,\s]/g, '')) > 0;
 }
 

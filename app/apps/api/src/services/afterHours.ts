@@ -7,8 +7,9 @@
 //   · Who is on call is a Google Sheet (Admin › Settings › On call), read into
 //     `on_call_shift` (0155) every ON_CALL_SYNC_MINUTES when somebody asks,
 //     hourly by the client-updates cron, and on Sync now.
-//   · A shift on day D runs start_hour → end_hour Lebanon time (12 AM → 3 PM by
-//     default, `onCallShiftNow` in shared). While it runs the header shows the
+//   · A shift on day D runs start → end Lebanon time (D 11:55 PM → D+1 3 PM by
+//     default; Saturday / Sunday: Friday 11:55 PM → Monday 3 PM;
+//     `onCallShiftNow` in shared). While it runs the header shows the
 //     After hours button and the wide view is ON by default.
 //   · A press switches between the wide view and their own jobs. Each press is
 //     an audit row (`after_hours_opened` / `after_hours_closed`, entity
@@ -63,6 +64,7 @@ export interface OnCallSettingsInput {
   sheet: string | null;
   tab: string | null;
   start_hour: number;
+  start_minute?: number;
   end_hour: number;
 }
 
@@ -72,8 +74,9 @@ export async function saveOnCallSettings(actor: ActingPrincipal, input: OnCallSe
   if (input.sheet?.trim() && !ref.sheet_id) throw badRequest('Paste the Google Sheet’s link (or its id).', { field: 'sheet' });
   const start = Math.trunc(input.start_hour);
   const end = Math.trunc(input.end_hour);
-  if (!(start >= 0 && start <= 23) || !(end >= 1 && end <= 24) || start === end) {
-    throw badRequest('The shift needs a start hour (0–23) and a different end hour (1–24).', { field: 'end_hour' });
+  const startMinute = Math.trunc(input.start_minute ?? 0);
+  if (!(start >= 0 && start <= 23) || !(end >= 1 && end <= 24) || !(startMinute >= 0 && startMinute <= 59) || (start === end && startMinute === 0)) {
+    throw badRequest('The shift needs a start time and a different end hour (1–24).', { field: 'end_hour' });
   }
   const next: OnCallSettings = {
     sheet_id: ref.sheet_id,
@@ -82,6 +85,7 @@ export async function saveOnCallSettings(actor: ActingPrincipal, input: OnCallSe
     gid: ref.gid ?? (ref.sheet_id === before.sheet_id ? before.gid : null),
     tab: input.tab?.trim() || null,
     start_hour: start,
+    start_minute: startMinute,
     end_hour: end,
   };
   await query(
@@ -286,7 +290,7 @@ export async function afterHoursState(who: Who, opts: { sync?: boolean } = {}): 
     const today = lebanonWall(new Date()).day;
     const days = await query<{ day: string }>(
       `SELECT to_char(day, 'YYYY-MM-DD') AS day FROM on_call_shift
-        WHERE principal_id = $1 AND day BETWEEN $2::date - 2 AND $2::date`,
+        WHERE principal_id = $1 AND day BETWEEN $2::date - 3 AND $2::date + 2`,
       [who.id, today],
     );
     const shift = onCallShiftNow(days.rows.map((r) => r.day), new Date(), settings);

@@ -4,8 +4,9 @@
 // Admin, OM or Senior OM (`ON_CALL_ROLE_CODES`; the Vista calendar's duty
 // rows, `ON_CALL_DUTIES`). OBI reads it (services/afterHours.ts) into
 // `on_call_shift`, one row per (day, person). While a person's shift is
-// running — `start_hour` to `end_hour`, Lebanon time, on the shift's day
-// (12 AM to 3 PM by default) — the header shows them an **After hours**
+// running — `start_hour`:`start_minute` to `end_hour`, Lebanon time (11:55 PM
+// on the calendar's date to 3 PM the next day by default; a Saturday or Sunday
+// shift runs from Friday 11:55 PM to Monday 3 PM) — the header shows them an **After hours**
 // button. During the shift the wide view is ON by default: every work order
 // they may open, every approval their role may see, every notification
 // addressed to them, not only the jobs they sit on. A press switches back to
@@ -47,7 +48,9 @@ export function isOnCallRole(role: string | null | undefined): boolean {
   return !!role && (ON_CALL_ROLE_CODES as readonly string[]).includes(role);
 }
 
-export const ON_CALL_DEFAULT_START_HOUR = 0;
+/** 2026-12-07 (Elise): 11:55 PM on the calendar's date to 3 PM the next day. */
+export const ON_CALL_DEFAULT_START_HOUR = 23;
+export const ON_CALL_DEFAULT_START_MINUTE = 55;
 export const ON_CALL_DEFAULT_END_HOUR = 15;
 /** How often the sheet is read again when somebody asks (minutes). */
 export const ON_CALL_SYNC_MINUTES = 15;
@@ -62,6 +65,8 @@ export interface OnCallSettings {
   /** The tab's gid from a pasted URL, resolved to its name when read. */
   gid: string | null;
   start_hour: number;
+  /** 0–59; absent on settings saved before 2026-12-07 = 0. */
+  start_minute?: number;
   end_hour: number;
 }
 
@@ -70,6 +75,7 @@ export const ON_CALL_DEFAULT_SETTINGS: OnCallSettings = {
   tab: null,
   gid: null,
   start_hour: ON_CALL_DEFAULT_START_HOUR,
+  start_minute: ON_CALL_DEFAULT_START_MINUTE,
   end_hour: ON_CALL_DEFAULT_END_HOUR,
 };
 
@@ -381,9 +387,9 @@ export function lebanonWall(now: Date): { day: string; minutes: number } {
 }
 
 /** The instant a Lebanon wall time names (DST handled by two corrections). */
-export function lebanonInstant(day: string, hour: number): Date {
+export function lebanonInstant(day: string, hour: number, minute = 0): Date {
   const [y, m, d] = day.split('-').map(Number);
-  const target = Date.UTC(y, m - 1, d, hour);
+  const target = Date.UTC(y, m - 1, d, hour, minute);
   let t = target;
   for (let i = 0; i < 2; i++) {
     const w = lebanonWall(new Date(t));
@@ -401,25 +407,61 @@ export interface OnCallNow {
   ends_at: string | null;
 }
 
+/** 0 = Sunday … 6 = Saturday, of a YYYY-MM-DD date. */
+function weekdayOf(day: string): number {
+  const [y, m, d] = day.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+}
+
+/**
+ * The calendar dates one shift day covers (Elise, 2026-12-07): a weekday is
+ * its own night; a Saturday or Sunday is the whole weekend, Friday's night to
+ * Sunday's (so Friday 11:55 PM to Monday 3 PM by default), and is named by its
+ * Saturday whichever of the two days the calendar put the person on.
+ */
+export function onCallShiftSpan(day: string): { key: string; first: string; last: string } {
+  const wd = weekdayOf(day);
+  if (wd === 6) return { key: day, first: addDays(day, -1), last: addDays(day, 1) };
+  if (wd === 0) return { key: addDays(day, -1), first: addDays(day, -2), last: day };
+  return { key: day, first: day, last: day };
+}
+
+/** When the shift of the calendar dates first…last starts and ends. */
+function shiftWindow(first: string, last: string, s: Pick<OnCallSettings, 'start_hour' | 'start_minute' | 'end_hour'>): { start: Date; end: Date } {
+  const startMinute = s.start_minute ?? 0;
+  const overnight = s.end_hour * 60 <= s.start_hour * 60 + startMinute;
+  // A date on the calendar is the NIGHT of that date (2026-12-04): a shift
+  // starting before noon starts after that date's midnight.
+  const startDay = s.start_hour < 12 ? addDays(first, 1) : first;
+  const endBase = s.start_hour < 12 ? addDays(last, 1) : last;
+  const start = lebanonInstant(startDay, s.start_hour, startMinute);
+  // end_hour 24 = midnight at the end of the day (Date.UTC rolls it over).
+  const end = lebanonInstant(overnight ? addDays(endBase, 1) : endBase, s.end_hour);
+  return { start, end };
+}
+
 /**
  * Which of the person's shift days is running at `now`. A date on the calendar
- * is the NIGHT of that date (Elise, 2026-12-04): a shift starting before noon
- * starts after that date's midnight, so "4 Dec, 12 AM to 3 PM" runs on 5 Dec in
- * Lebanon; one starting at noon or later starts on the date itself. An end at
- * or before the start runs into the next day.
+ * is the NIGHT of that date (Elise, 2026-12-04): by default 7 Dec runs from
+ * 7 Dec 11:55 PM to 8 Dec 3 PM, Lebanon time. A shift starting before noon
+ * starts after that date's midnight. An end at or before the start runs into
+ * the next day. A Saturday or Sunday shift covers the whole weekend
+ * (`onCallShiftSpan`) and is reported by its Saturday.
  */
-export function onCallShiftNow(days: readonly string[], now: Date, s: Pick<OnCallSettings, 'start_hour' | 'end_hour'>): OnCallNow {
-  const overnight = s.end_hour <= s.start_hour;
+export function onCallShiftNow(
+  days: readonly string[],
+  now: Date,
+  s: Pick<OnCallSettings, 'start_hour' | 'start_minute' | 'end_hour'>,
+): OnCallNow {
   const t = now.getTime();
   const today = lebanonWall(now).day;
-  for (const day of [today, addDays(today, -1), addDays(today, -2)]) {
+  for (const offset of [0, -1, 1, -2, 2, -3]) {
+    const day = addDays(today, offset);
     if (!days.includes(day)) continue;
-    const startDay = s.start_hour < 12 ? addDays(day, 1) : day;
-    const start = lebanonInstant(startDay, s.start_hour);
-    // end_hour 24 = midnight at the end of the day (Date.UTC rolls it over).
-    const end = lebanonInstant(overnight ? addDays(startDay, 1) : startDay, s.end_hour);
+    const span = onCallShiftSpan(day);
+    const { start, end } = shiftWindow(span.first, span.last, s);
     if (t >= start.getTime() && t < end.getTime()) {
-      return { day, starts_at: start.toISOString(), ends_at: end.toISOString() };
+      return { day: span.key, starts_at: start.toISOString(), ends_at: end.toISOString() };
     }
   }
   return { day: null, starts_at: null, ends_at: null };
@@ -454,4 +496,11 @@ export function hourLabel(h: number): string {
   if (x === 0) return '12 AM';
   if (x === 12) return '12 PM';
   return x < 12 ? `${x} AM` : `${x - 12} PM`;
+}
+
+/** "11:55 PM" (a whole hour reads as hourLabel does). */
+export function timeLabel(h: number, minute = 0): string {
+  if (!minute) return hourLabel(h);
+  const base = hourLabel(h);
+  return base.replace(/^(\d+)/, (n) => `${n}:${String(minute).padStart(2, '0')}`);
 }

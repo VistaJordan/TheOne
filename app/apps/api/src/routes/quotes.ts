@@ -124,7 +124,7 @@ const clientApproveSchema = z.object({
 const clientDeclineSchema = z.object({
   note: z.string().trim().min(1).max(2000),
   section_id: z.string().uuid().nullable().optional(),
-  kind: z.enum(['challenged', 'bfi']).optional(),
+  kind: z.enum(['bfi', 'sent_as_quote', 'challenged']).optional(),
 });
 const rateSchema = z
   .object({

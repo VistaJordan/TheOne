@@ -5347,6 +5347,44 @@ said only in the panel's log (`teams_message`).
 Group chats only, no channels. A new message type = a `TEAMS_EVENTS` entry and
 its call.
 
+**BFI and Dispatcher Completed** (migration 0213, Elise 2026-12-07;
+`BFI_STATUS_NAME` / `DISPATCHER_COMPLETED_STATUS_NAME` / `isPreOpsStatus` /
+`dispatcherCompletedReady` in shared `statusGates.ts`, `services/opsAuto.ts`,
+`tests/bfi-dispatcher-completed.test.ts`, `tests/quote-decline-kind.test.ts`).
+Two statuses between Done and Ops Completed (positions 16, 17; Ops Completed
+and after moved down two — seed.ts in step), Done phase, `done` group,
+**Managers only**, not billable (`invoiceAllowedForStatus`, the Ready lane),
+the quote still open there (`allowedWoActions`, not `isOpsOrLaterStatus`);
+ClickUp shows both as done/incurred. **The client's decline has three kinds**
+(`QUOTE_DECLINE_KINDS`: `bfi`, `sent_as_quote`, `challenged` — "BFI", "Send as
+quote", "Quote challenged"; 0213 widens the CHECK): BFI moves the work order to
+**BFI** (from Waiting for Quote … Approved, or Done), the other two to Waiting
+for Quote; in every case the quote is recorded `client_declined` and then
+returned to **draft** (`quote_returned_to_dispatcher`, rev + 1, the round
+unlocked, a BFI one without its proposed options) for the dispatcher to edit
+and submit for correction; Restore removed options works on that draft. A BFI
+quote (`client_decline_kind = 'bfi'`, cleared by Send) is always path `unte`
+(`livePath`): Approvals › Quote check, never sent, Mark as correct is its last
+step. **BFI → Ops Completed** asks what Done does minus the payment
+(`technicianPaid`: Bill For Incurred ticked passes) and the after photo (the
+BFI proof: before + sign-off). **The automatic mover** (`autoFinishedStatus`,
+source `ops_auto`, signed "Ops completed"; after submit / approve / retract /
+reject, on entering Done or BFI, every minute): Done or BFI → Ops Completed when
+nothing is missing; → **Dispatcher Completed** when only the correction is
+missing and the quote is pending correction / approval; Dispatcher Completed →
+Ops Completed on the correction, or back to Done / BFI (the status it entered
+from) when the quote is back in draft. A move a PERSON made out of a status is
+never undone by the mover (`personLeft`; automatic and quote moves don't count).
+
+**On call: 11:55 PM to 3 PM, weekends Friday to Monday** (migration 0214, Elise
+2026-12-07; `onCallShiftSpan` / `start_minute` in shared `onCall.ts`,
+`tests/on-call.test.ts`). The calendar's date D runs D 11:55 PM → D+1 3 PM
+Lebanon time by default (`start_minute`, picked to 5 minutes in Admin ›
+Settings › On call). A person on Saturday or Sunday is on from Friday's start to
+Monday's end, one shift named by its Saturday (so a press holds all weekend);
+Friday's own person keeps Friday night too. 0214 moves the saved setting only
+while it holds the old 12 AM → 3 PM.
+
 ## Verify
 
 **Updates of 2026-12-03** (Elise, no migration; `tests/updates-2026-12-03.test.ts`).

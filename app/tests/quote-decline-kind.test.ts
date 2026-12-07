@@ -1,5 +1,6 @@
-/* 2026-10-29 (Elise, migration 0109) — the client's decline is one of two
- * kinds:
+/* 2026-10-29 (Elise, migration 0109; three kinds and BFI since 0213,
+ * 2026-12-07) — the client's decline. Whatever the kind, the quote goes back
+ * to the dispatcher as a draft. Before 0213 there were two kinds:
  *   - Challenged: the work order goes back to Waiting for Quote (re-quote);
  *   - Bill for incurred only: the Incurred section stays, the round's
  *     proposed options come off the live quote (kept in the history and
@@ -22,15 +23,19 @@ const fn = (src: string, head: string) => {
 };
 
 describe('where each decline sends the work order', () => {
-  it('two kinds', () => {
-    expect([...QUOTE_DECLINE_KINDS]).toEqual(['challenged', 'bfi']);
+  it('three kinds', () => {
+    expect([...QUOTE_DECLINE_KINDS]).toEqual(['bfi', 'sent_as_quote', 'challenged']);
+  });
+  it('send as quote → Waiting for Quote', () => {
+    expect(quoteEventStatusName(quoteDeclineEvent('sent_as_quote'), 'Waiting for Approval')).toBe('Waiting for Quote');
   });
   it('challenged → Waiting for Quote', () => {
     expect(quoteEventStatusName(quoteDeclineEvent('challenged'), 'Waiting for Approval')).toBe('Waiting for Quote');
   });
-  it('bill for incurred → Done', () => {
-    expect(quoteEventStatusName(quoteDeclineEvent('bfi'), 'Waiting for Approval')).toBe('Done');
-    expect(quoteEventStatusName(quoteDeclineEvent('bfi'), 'Quote Ready')).toBe('Done');
+  it('bill for incurred → BFI', () => {
+    expect(quoteEventStatusName(quoteDeclineEvent('bfi'), 'Waiting for Approval')).toBe('BFI');
+    expect(quoteEventStatusName(quoteDeclineEvent('bfi'), 'Quote Ready')).toBe('BFI');
+    expect(quoteEventStatusName(quoteDeclineEvent('bfi'), 'Done')).toBe('BFI');
   });
   it('a work order further along is left alone', () => {
     expect(quoteEventStatusName(quoteDeclineEvent('bfi'), 'Invoiced')).toBeNull();
@@ -54,24 +59,35 @@ describe('the API', () => {
     expect(removal).toBeGreaterThan(snap);
     expect(decline).toContain("kind = 'option' AND approved_at IS NULL");
   });
-  it('ticks Bill For Incurred before the status move (the Done gate reads it)', () => {
+  it('ticks Bill For Incurred before the status move (the Ops Completed gate reads it)', () => {
     const flag = decline.indexOf('await setBfiFlag(taskId, true, actor)');
-    const move = decline.indexOf('withStatusMove(taskId, declined, quoteDeclineEvent(kind)');
+    const move = decline.indexOf('withStatusMove(taskId, back, quoteDeclineEvent(kind)');
     expect(flag).toBeGreaterThan(-1);
     expect(move).toBeGreaterThan(flag);
   });
+  it('sends the quote back to the dispatcher as a draft, the round unlocked', () => {
+    const back = decline.indexOf("'quote_returned_to_dispatcher'");
+    expect(back).toBeGreaterThan(decline.indexOf("'quote_client_declined'"));
+    expect(decline).toMatch(/\['client_declined'\],\s+'draft',/);
+    expect(decline).toContain('SET locked = false');
+    expect(decline.indexOf('await setBfiFlag(taskId, true, actor)')).toBeGreaterThan(back);
+  });
+  it('a BFI quote is corrected under Quote check, never sent to the client', () => {
+    expect(svc).toContain("if (q.client_decline_kind === 'bfi') return 'unte';");
+  });
   it('restore brings back exactly the removed options as the next draft and unticks BFI', () => {
-    expect(restore).toContain("['client_declined']");
-    expect(restore).toContain("'draft'");
+    expect(restore).toContain("['client_declined', 'draft']");
     expect(restore).toContain('bfi_removed_at IS NOT NULL AND deleted_at IS NOT NULL');
     expect(restore).toContain('await setBfiFlag(taskId, false, actor)');
-    expect(restore).toContain("assertWoAllows(taskId, 'quote.new_round')");
+    expect(restore).toContain("cur.status === 'draft' ? 'quote.edit' : 'quote.new_round'");
   });
   it('the route and the migration exist', () => {
     expect(read('apps/api/src/routes/quotes.ts')).toContain("'/work-orders/:id/quote/restore-options'");
     const mig = read('packages/db/migrations/0109_quote_decline_kind.sql');
     expect(mig).toContain('client_decline_kind');
     expect(mig).toContain('bfi_removed_at');
+    const m213 = read('packages/db/migrations/0213_bfi_dispatcher_completed.sql');
+    expect(m213).toContain("IN ('bfi', 'sent_as_quote', 'challenged')");
   });
 });
 

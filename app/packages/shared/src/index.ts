@@ -95,6 +95,9 @@ export const PHASE_BY_STATUS_NAME: Record<string, Phase | null> = {
   'Waiting for Parts': 'Parts',
   'Ready to Invoice': 'Done',
   'Done': 'Done',
+  // 0213 — KEEP IN STEP with DONE_OR_LATER_STATUS_NAMES.
+  'BFI': 'Done',
+  'Dispatcher Completed': 'Done',
   'Ops Completed': 'Done',
   'Invoiced Not Paid': 'Invoiced',
   'Invoiced': 'Invoiced',
@@ -814,7 +817,8 @@ export function allowedWoActions(statusName: string, phase: Phase | null): WoAct
   const invoiced = phase === 'Invoiced';
   const done = phase === 'Done';
   const live = !canceled && !invoiced && !done;
-  const quoting = live || name === 'done';
+  // 0213: BFI and Dispatcher Completed are still being written and corrected.
+  const quoting = live || name === 'done' || name === 'bfi' || name === 'dispatcher completed';
   const label = statusName.trim();
 
   const map = {} as WoActionMap;
@@ -1162,7 +1166,7 @@ export interface Quote {
   client_decision_note: string | null;
   client_approved_on_site: boolean;
   /** 0109: which kind of decline (null unless client_declined). */
-  client_decline_kind: 'challenged' | 'bfi' | null;
+  client_decline_kind: import('./workflow').QuoteDeclineKind | null;
   /** 0109: proposed options a BFI decline took off the live quote and that
       "Restore removed options" can still bring back (0 = none). */
   bfi_removed_options: number;

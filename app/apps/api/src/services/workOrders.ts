@@ -29,6 +29,8 @@ import {
   allowedWoActions,
   isDoneStatus,
   isOpsCompletedStatus,
+  isBfiStatus,
+  isPreOpsStatus,
   statusNameToday,
   orderByMargin,
 } from '@theone/shared';
@@ -855,11 +857,12 @@ export async function changeStatus(
   if (fired !== null) {
     const f: { toGroup: string; fromGroup: string | null; taskId: string; toName: string } = fired;
     // 2026-12-03: finished means Ops Completed; Done still has things to fill.
-    if (isOpsCompletedStatus(f.toName) || (f.toGroup === 'done' && f.fromGroup !== 'done' && !isDoneStatus(f.toName))) {
+    if (isOpsCompletedStatus(f.toName) || (f.toGroup === 'done' && f.fromGroup !== 'done' && !isPreOpsStatus(f.toName))) {
       await proposeBillingOnCompletion(f.taskId, actorId);
     }
     // 2026-12-03: everything was already filled, so Done is not the last stop.
-    if (isDoneStatus(f.toName)) {
+    // 0213: BFI too (Dispatcher Completed or Ops Completed may follow).
+    if (isDoneStatus(f.toName) || isBfiStatus(f.toName)) {
       const { autoOpsCompleted } = await import('./opsAuto.js');
       if ((await autoOpsCompleted(f.taskId)) > 0) return (await getWorkOrderDetail(idOrWo)) ?? detail;
     }

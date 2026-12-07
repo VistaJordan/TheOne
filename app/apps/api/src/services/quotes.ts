@@ -43,7 +43,6 @@ import {
   approvedMovePlan,
   effectiveQuotePath,
   quotePathFor,
-  OPS_COMPLETED_STATUS_NAME,
   QUOTE_EVENT_STATUS_NAME,
   QUOTE_NOT_CORRECTED_CODE,
   QUOTE_NOT_CORRECTED_TEXT,
@@ -1017,6 +1016,10 @@ function totalsSections(sections: QuoteSection[], currentRound: number): TotalsS
 
 /** 2026-12-03 · how this quote is corrected, as it stands (quotePath.ts). */
 function livePath(q: QuoteRow, totals: QuoteTotals): QuotePath {
+  // 0213 (Elise, 2026-12-07): a BFI quote never goes back to the client, so it
+  // is corrected like one under the NTE — Approvals › Quote check — whatever
+  // its amount, and Mark as correct is its last step.
+  if (q.client_decline_kind === 'bfi') return 'unte';
   return quotePathFor(quoteTotalForNte(totals), moneyNum(q.nte), q.wo_on_site === true);
 }
 
@@ -1531,7 +1534,7 @@ export interface QuoteListItem {
   submitted_by_name: string | null;
   /** 0109: which kind of decline (null unless client_declined) — a BFI
       decline is ready to invoice like a client-approved quote. */
-  client_decline_kind: 'challenged' | 'bfi' | null;
+  client_decline_kind: QuoteDeclineKind | null;
   /** 2026-12-03 · which of the managers' sections it belongs to. */
   correction_path: QuotePath;
   /** Corrected, above the NTE, not sent to the client yet. A quote corrected
@@ -2432,9 +2435,10 @@ export async function submitQuote(taskId: string, actor: ActingPrincipal): Promi
   // 2026-11-16 (Elise): Submit for correction moves the work order to Quote
   // Ready without a status request (a refusal rides on status_move).
   // 2026-12-03: only a quote above the NTE with nobody on site moves it.
-  return path === 'off_site'
-    ? withStatusMove(taskId, quote, 'submitted_for_correction', actor)
-    : quote;
+  if (path === 'off_site') return withStatusMove(taskId, quote, 'submitted_for_correction', actor);
+  // 0213: a finished job whose quote was the last thing missing becomes
+  // Dispatcher Completed.
+  return afterOpsCheck(taskId, quote, actor);
 }
 
 /** Mark as correct (quotes:approve) → approved. 2026-12-03 (Elise): its own
@@ -2473,13 +2477,17 @@ export async function approveQuote(taskId: string, actor: ActingPrincipal): Prom
   return afterOpsCheck(taskId, quote, actor);
 }
 
-/** The quote was the last thing missing: the work order completes by itself. */
+/** The quote was the last thing missing: the work order completes by itself
+    (Ops Completed, or Dispatcher Completed while the manager's correction is
+    still owed), or — a quote back in draft — Dispatcher Completed goes back to
+    Done or BFI (0213). */
 async function afterOpsCheck(taskId: string, quote: Quote, actor: ActingPrincipal): Promise<Quote> {
-  const { autoOpsCompleted } = await import('./opsAuto.js');
-  if ((await autoOpsCompleted(taskId)) === 0) return quote;
+  const { autoFinishedStatus } = await import('./opsAuto.js');
+  const moved = await autoFinishedStatus(taskId);
+  if (moved.length === 0) return quote;
   return {
     ...((await getQuote(taskId, actor)) ?? quote),
-    status_move: { status: OPS_COMPLETED_STATUS_NAME, moved: true, reason: null },
+    status_move: { status: moved[moved.length - 1].to, moved: true, reason: null },
   };
 }
 
@@ -2547,7 +2555,8 @@ export async function sendQuote(taskId: string, actor: ActingPrincipal): Promise
         grand_total: pre.totals.grand_total,
       });
     },
-    'sent_by = $3, sent_at = now(), correction_path = $4',
+    // 0213: a quote declined and re-quoted goes out as a new answer.
+    'sent_by = $3, sent_at = now(), correction_path = $4, client_decline_kind = NULL',
     [actor.id, path],
   );
   await setClientQuoteFromSend(taskId, clientQuoteFieldText(pre.summary.pinned, pre.summary.auto), actor);
@@ -2661,7 +2670,9 @@ export async function rejectQuote(
   );
   // 2026-11-13 (Elise): the work order goes back to Waiting for Quote (from
   // Quote Ready and the approval statuses; a refusal rides on status_move).
-  return withStatusMove(taskId, quote, 'manager_rejected', actor);
+  const moved = await withStatusMove(taskId, quote, 'manager_rejected', actor);
+  // 0213: sent back from Dispatcher Completed → Done or BFI.
+  return moved.status_move?.moved ? moved : afterOpsCheck(taskId, moved, actor);
 }
 
 /** The statuses the submitter may take a quote back from (2026-11-10). */
@@ -2693,7 +2704,7 @@ export async function retractQuote(taskId: string, actor: ActingPrincipal): Prom
   if (q.submitted_by !== actor.id && !actor.isSuperAdmin) {
     throw forbidden('Only the person who submitted this quote can take it back', { code: 'QUOTE_NOT_YOURS' });
   }
-  return transition(
+  const back = await transition(
     taskId,
     QUOTE_RETRACTABLE_FROM,
     'draft',
@@ -2704,6 +2715,8 @@ export async function retractQuote(taskId: string, actor: ActingPrincipal): Prom
     },
     'approved_by = NULL, submitted_by = NULL, submitted_at = NULL, correction_path = NULL',
   );
+  // 0213: taken back from Dispatcher Completed → Done or BFI.
+  return afterOpsCheck(taskId, back, actor);
 }
 
 /**
@@ -3001,8 +3014,32 @@ export async function clientDeclineQuote(
     'client_decided_at = now(), client_decided_by = $3, client_decision_note = $4, client_decline_kind = $5',
     [actor.id, note, kind],
   );
+  // 0213 (Elise, 2026-12-07): whatever the kind, the quote goes back to the
+  // dispatcher as a draft — the declined round unlocked (a BFI one without its
+  // proposed options), to edit and submit for correction again. The decision
+  // stays on the quote (client_decided_*, client_decline_kind) and in its
+  // snapshot.
+  await transition(
+    taskId,
+    ['client_declined'],
+    'draft',
+    'quote_returned_to_dispatcher',
+    actor,
+    async (tx, quoteId) => {
+      await tx.query(
+        `UPDATE quote_section SET locked = false
+          WHERE quote_id = $1 AND round = $2 AND deleted_at IS NULL AND approved_at IS NULL`,
+        [quoteId, pre.current_round],
+      );
+      await addComment(tx, actor.id, taskId, 'Quote back to draft for the dispatcher to edit and submit again.', false, {
+        quote_id: quoteId,
+      });
+    },
+    'rev = rev + 1, approved_by = NULL, submitted_by = NULL, submitted_at = NULL, correction_path = NULL, sent_by = NULL, sent_at = NULL',
+  );
   if (kind === 'bfi') await setBfiFlag(taskId, true, actor);
-  return withStatusMove(taskId, declined, quoteDeclineEvent(kind), actor);
+  const back = (await getQuote(taskId, actor)) ?? declined;
+  return withStatusMove(taskId, back, quoteDeclineEvent(kind), actor);
 }
 
 /** Ticks / unticks Bill For Incurred as the person who recorded the decision
@@ -3030,9 +3067,11 @@ async function setBfiFlag(taskId: string, value: boolean, actor: ActingPrincipal
  */
 export async function restoreBfiOptions(taskId: string, actor: ActingPrincipal): Promise<Quote> {
   assertCanEdit(actor);
-  await assertWoAllows(taskId, 'quote.new_round');
   const cur = await currentStatus(taskId);
   if (!cur) throw new ApiError('NOT_FOUND', 'No quote on this work order');
+  // 0213: back in draft, restoring is an edit (open in BFI); from
+  // client_declined it opens a round.
+  await assertWoAllows(taskId, cur.status === 'draft' ? 'quote.edit' : 'quote.new_round');
   const removed = await query<{ n: number }>(
     `SELECT count(*)::int AS n FROM quote_section
       WHERE quote_id = $1 AND bfi_removed_at IS NOT NULL AND deleted_at IS NOT NULL`,
@@ -3042,9 +3081,13 @@ export async function restoreBfiOptions(taskId: string, actor: ActingPrincipal):
     throw badRequest('No options were removed for bill for incurred on this quote', { status: cur.status });
   }
   const round = await currentRoundOfQuote(cur.id);
+  // 0213: a declined quote is back in draft already; its options return to the
+  // round they were removed from. (An older one still in client_declined opens
+  // the next round, as before.)
+  const toRound = cur.status === 'draft' ? round : round + 1;
   const restored = await transition(
     taskId,
-    ['client_declined'],
+    ['client_declined', 'draft'],
     'draft',
     'quote_bfi_options_restored',
     actor,
@@ -3053,7 +3096,7 @@ export async function restoreBfiOptions(taskId: string, actor: ActingPrincipal):
         `UPDATE quote_section
             SET deleted_at = NULL, bfi_removed_at = NULL, locked = false, rejection_note = NULL, round = $2
           WHERE quote_id = $1 AND bfi_removed_at IS NOT NULL AND deleted_at IS NOT NULL`,
-        [quoteId, round + 1],
+        [quoteId, toRound],
       );
     },
     'rev = rev + 1, correction_path = NULL, approved_by = NULL, sent_by = NULL, sent_at = NULL, approved_section_id = NULL, client_decided_at = NULL, client_decided_by = NULL, client_decision_note = NULL, client_approved_on_site = false, client_decision_attachment_id = NULL, client_decline_kind = NULL',
