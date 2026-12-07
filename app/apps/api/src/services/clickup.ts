@@ -95,6 +95,7 @@ import {
   sourcesOfAuditField,
   CLICKUP_GREY_FLAG,
   flagMove,
+  foregroundSources,
   toCuStatus,
   userIds,
   WRITABLE_CU_TYPES,
@@ -675,6 +676,8 @@ interface LinkRow {
   retry_create: boolean;
   /** The last push, else when the link was made: changes since are looked at. */
   since: Date | string;
+  /** When its baseline was taken: the later of the link's birth and the last switch-on. */
+  baseline_at: Date | string;
 }
 
 export function rawValue(t: TaskRow, source: string): unknown {
@@ -1021,6 +1024,19 @@ export function leaveAsItIs(w: Want, changes: readonly RecentChange[]): boolean 
   );
 }
 
+/** 2026-12-07: the sources OBI itself changed (not a background sync) since
+    the link's baseline was taken — such a value is sent even though the
+    baseline never held its field (OBI's SharePoint folder link, 170611). */
+async function changedInObiSince(taskId: string, since: Date | string): Promise<Set<string>> {
+  const r = await query<{ field: string | null; via: string | null }>(
+    `SELECT a.field, a.after->>'via' AS via FROM activity_log a
+      WHERE a.entity_type = 'task' AND a.entity_id = $1::text AND a.created_at >= $2 AND a.field IS NOT NULL
+      ORDER BY a.id`,
+    [taskId, since],
+  );
+  return foregroundSources(r.rows);
+}
+
 /** ClickUp's reply to a value it would not take is final until the value
     changes; anything else (network, 5xx, rate limit, auth) is the run's
     problem, not the value's. */
@@ -1174,8 +1190,12 @@ async function pushOne(
   // 2026-12-01: any link with a baseline, legacy or not — a value the
   // baseline could not hold (an address not placed on the map yet) must not
   // go out with the first unrelated edit.
+  // 2026-12-07 (Elise, 170611): …unless OBI itself changed that field since
+  // the baseline — OBI's SharePoint folder link was marked "in ClickUp"
+  // without ever being sent. Such a value goes like any other change.
   if (link.baseline && !createdNow) {
-    for (const w of live) if (!(w.key in pushed)) pushed[w.key] = wantSig(w);
+    const fresh = live.some((w) => !(w.key in pushed)) ? await changedInObiSince(t.id, link.baseline_at) : new Set<string>();
+    for (const w of live) if (!(w.key in pushed) && !(w.source && fresh.has(w.source))) pushed[w.key] = wantSig(w);
   }
 
   // Rules 4 and 5: what a background sync wrote, an empty field nobody emptied
@@ -1407,7 +1427,8 @@ async function runOnce(reason: string): Promise<{ pushed: number; note: string }
         // while the duplicate check is on, so a task made for it elsewhere in
         // the meantime is found.
         `SELECT l.task_id, l.clickup_task_id, l.pushed, l.attempts, l.legacy, l.baseline, l.create_blocked, l.retry_create,
-                COALESCE(l.synced_at, l.created_at) AS since
+                COALESCE(l.synced_at, l.created_at) AS since,
+                GREATEST(l.created_at, COALESCE((SELECT resumed_at FROM clickup_config WHERE id = 1), l.created_at)) AS baseline_at
            FROM clickup_link l JOIN task t ON t.id = l.task_id
           WHERE l.dirty AND NOT l.skipped AND (l.next_try_at IS NULL OR l.next_try_at <= now())
             AND (l.clickup_task_id IS NOT NULL OR (

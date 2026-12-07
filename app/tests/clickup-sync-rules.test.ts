@@ -14,6 +14,7 @@ import {
   CLICKUP_NEVER_SENT_TARGETS,
   backgroundSources,
   emptiedByPeople,
+  foregroundSources,
   sourcesOfAuditField,
 } from '../apps/api/src/lib/clickupValues.js';
 import { listIsLast } from '../apps/api/src/lib/clickupApi.js';
@@ -168,6 +169,19 @@ describe('rule 4 · only what people do in OBI after the switch went on', () => 
     expect(backgroundSources([{ field: 'status_id', via: 'ecotrak' }, { field: 'status_id', via: null }]).has('status')).toBe(false);
     expect(backgroundSources([{ field: 'status_id', via: 'approval_task' }, { field: 'status_id', via: 'ecotrak' }]).has('status')).toBe(true);
     expect(backgroundSources([{ field: null, via: 'ecotrak' }]).size).toBe(0);
+  });
+  it('a field missing from the baseline is still sent when OBI changed it since (170611, 2026-12-07)', () => {
+    const fresh = foregroundSources([
+      { field: 'fields.28. Sharepoint Link', via: 'sharepoint' },
+      { field: 'fields.Trade', via: 'ecotrak' },
+      { field: 'fields.Store', via: 'clickup' },
+      { field: 'fields.Store', via: null },
+    ]);
+    expect([...fresh].sort()).toEqual(['fields.28. Sharepoint Link', 'fields.Store']);
+    expect(foregroundSources([{ field: 'fields.28. Sharepoint Link', via: 'clickup' }]).size).toBe(0);
+    expect(svc).toContain('await changedInObiSince(t.id, link.baseline_at)');
+    expect(svc).toContain('if (!(w.key in pushed) && !(w.source && fresh.has(w.source))) pushed[w.key] = wantSig(w);');
+    expect(svc).toContain('AS baseline_at');
   });
   it('reads the audit field the way the sync names its sources', () => {
     expect(sourcesOfAuditField('status_id')).toEqual(['status']);

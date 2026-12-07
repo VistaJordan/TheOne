@@ -215,6 +215,19 @@ export function backgroundSources(rows: readonly { field: string | null; via: st
   return new Set([...last].filter(([, b]) => b).map(([s]) => s));
 }
 
+/** The sources whose LATEST change (rows oldest first) was OBI's own — a
+    person, a rule, OBI's SharePoint folder: anything but a background sync.
+    A field missing from a link's baseline is still sent when it is here. */
+export function foregroundSources(rows: readonly { field: string | null; via: string | null }[]): Set<string> {
+  const last = new Map<string, boolean>();
+  for (const r of rows) {
+    if (!r.field) continue;
+    const background = r.via !== null && CLICKUP_BACKGROUND_VIAS.has(r.via);
+    for (const s of sourcesOfAuditField(r.field)) last.set(s, background);
+  }
+  return new Set([...last].filter(([, b]) => !b).map(([s]) => s));
+}
+
 /** 'urgent' | 'high' | 'normal' | 'low' → ClickUp's 1–4; anything else none. */
 export function toCuPriority(v: unknown): number | null {
   const s = String(v ?? '').trim().toLowerCase();
