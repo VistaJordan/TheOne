@@ -134,6 +134,10 @@ export interface Config {
   host: string;
   /** Where the browser lives — used to bounce back after the Entra round trip. */
   webOrigin: string;
+  /** The address put in links people are sent (the sign-off form). Elise,
+      2026-12-07: PUBLIC_LINK_ORIGIN, else WEB_ORIGIN — WEB_ORIGIN also signs
+      people in, so the links can say OBI without touching it. */
+  linkOrigin: string;
   authMode: 'entra' | 'bypass';
   entra: EntraConfig | null;
   google: GoogleAuthConfig | null;
@@ -370,6 +374,7 @@ function build(): Config {
     port: Number(str('API_PORT') ?? 5174),
     host: str('API_HOST') ?? '127.0.0.1',
     webOrigin,
+    linkOrigin: (str('PUBLIC_LINK_ORIGIN') ?? webOrigin).replace(/\/+$/, ''),
     authMode,
     entra,
     google: buildGoogle(webOrigin),

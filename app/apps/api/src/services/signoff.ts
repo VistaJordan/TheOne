@@ -178,12 +178,12 @@ async function sharesOf(by: { signoffId: string } | { taskId: string }): Promise
 }
 
 function publicUrl(token: string): string {
-  return `${config.webOrigin}${signoffPublicPath(token)}`;
+  return `${config.linkOrigin}${signoffPublicPath(token)}`;
 }
 
 /** 0156: the sign-off form the manager signs on (the web app's page). */
 function formUrl(token: string): string {
-  return `${config.webOrigin}${signoffFormPath(token)}`;
+  return `${config.linkOrigin}${signoffFormPath(token)}`;
 }
 
 async function present(row: SheetRow, f: Facts): Promise<WoSignoff> {
@@ -522,7 +522,7 @@ async function fileSignedCopy(
     via,
     approved: opts.approved,
   });
-  const link = `${config.webOrigin}/api/work-orders/${encodeURIComponent(f.wo_number)}/attachments/${attachment.id}`;
+  const link = `${config.linkOrigin}/api/work-orders/${encodeURIComponent(f.wo_number)}/attachments/${attachment.id}`;
   let changes: TaskChange[] = [];
   await withTransaction(async (tx) => {
     // The bag as the row holds it now, locked FOR NO KEY UPDATE for this

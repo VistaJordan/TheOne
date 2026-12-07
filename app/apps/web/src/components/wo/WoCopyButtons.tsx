@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { woCopyFull, woCopyVague } from '@theone/shared';
-import type { WorkOrderDetailV2 } from '../../api/client';
+import { getWorkOrderSignoff, type WorkOrderDetailV2 } from '../../api/client';
 import { Icon } from '../Icon';
 
 /** One labelled copy button: copies `value`, reads "Copied" for 1.2s. */
@@ -39,7 +40,12 @@ function CopyTextButton({ value, label, title }: { value: string; label: string;
  *  Copy full: WO #, address, store, scope, sign-off link. Copy vague: street + city + ZIP and
  *  the scope — for a technician not hired yet. Text built in shared woCopy.ts. */
 export function WoCopyButtons({ wo }: { wo: WorkOrderDetailV2 }) {
+  // 2026-12-07 (Elise): the sign-off link is OBI's own form for the current
+  // sheet — the same query the CICO card's sign-off panel reads. Someone the
+  // API refuses it to simply gets no link.
+  const signoff = useQuery({ queryKey: ['wo-signoff', wo.id], queryFn: () => getWorkOrderSignoff(wo.id), retry: 0 });
   const src = {
+    signoff_form_link: signoff.data?.form_link ?? null,
     wo_number: wo.wo_number,
     ext_name: wo.ext_name,
     client: wo.client,

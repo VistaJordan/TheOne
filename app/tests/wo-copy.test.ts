@@ -30,11 +30,31 @@ describe('woCopyFull', () => {
 });
 
 describe('Copy full carries the sign-off link (UAT #41)', () => {
-  it('prefills the entity form with the client WO # and the address', () => {
-    const t = woCopyFull({ ...wo, ext_name: 'C-77', fields: { ...wo.fields, '21. Comp': 'SFM' } });
-    expect(t).toContain('Sign-off link: https://seamlessfm.paperform.co/?ed9ra=C-77&bf7ou=7898%20Bradley');
+  // Elise, 2026-12-07: OBI's own sign-off form, never the old Paperform link.
+  it("copies OBI's sign-off form for the current sheet", () => {
+    const t = woCopyFull({
+      ...wo,
+      ext_name: 'C-77',
+      signoff_form_link: 'https://obi-one-vista.vercel.app/signoff/abc',
+      fields: { ...wo.fields, '21. Comp': 'SFM', '24. Sign-Off Link': 'https://seamlessfm.paperform.co/?ed9ra=C-77' },
+    });
+    expect(t.endsWith('Sign-off link: https://obi-one-vista.vercel.app/signoff/abc')).toBe(true);
+    expect(t).not.toContain('paperform');
   });
-  it('falls back to the Sign-Off Link field when the entity has no form', () => {
+  it('never copies a Paperform link, even with no sheet', () => {
+    const t = woCopyFull({ ...wo, fields: { ...wo.fields, '21. Comp': 'SFM', '24. Sign-Off Link': 'https://seamlessfm.paperform.co/?x=1' } });
+    expect(t).not.toContain('Sign-off link');
+  });
+  it("the header hands in the sheet's form link", () => {
+    const src = readFileSync(join(ROOT, 'apps/web/src/components/wo/WoCopyButtons.tsx'), 'utf8');
+    expect(src).toContain('signoff_form_link');
+  });
+  it('sign-off links use PUBLIC_LINK_ORIGIN, not the sign-in address', () => {
+    const src = readFileSync(join(ROOT, 'apps/api/src/services/signoff.ts'), 'utf8');
+    expect(src).not.toContain('config.webOrigin');
+    expect(readFileSync(join(ROOT, 'apps/api/src/config.ts'), 'utf8')).toContain("str('PUBLIC_LINK_ORIGIN')");
+  });
+  it('falls back to the Sign-Off Link field when there is no sheet', () => {
     const t = woCopyFull({ ...wo, fields: { ...wo.fields, '24. Sign-Off Link': 'https://x.test/s' } });
     expect(t.endsWith('Sign-off link: https://x.test/s')).toBe(true);
   });
