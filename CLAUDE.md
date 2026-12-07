@@ -5163,7 +5163,7 @@ quote keeps its statuses; `quote.correction_path` says how they read (`quoteStat
 which of the three Approvals sections lists it (`approvals/quotes` opens all three):
 `unte` (total at or under the NTE, an empty one too; "Quote check"),
 `ios` (above, technician on site: "NTE increase"), `off_site` (above, nobody on site: "Quote
-ready"; the three names are Elise's, 2026-12-07). Every Submit goes to pending correction (the dispatcher's button reads
+ready"; the three names are Elise's, 2026-12-07). Since the same day the band above the lists (the summary, the sections, the lanes and the filters, `.apq-top.is-pinned` in `approvals.css`) stays pinned at the top of Approvals while the list scrolls; Incoming is not pinned. Every Submit goes to pending correction (the dispatcher's button reads
 **Request increase on site** for `ios`); a manager clicks **Mark as correct** (`approveQuote`,
 no sending limit, no status move), and **Send to client** is a second click, refused before that
 (409 `QUOTE_NOT_CORRECTED`) and for `unte` (409 `QUOTE_UNDER_NTE`). Only `off_site` moves the work

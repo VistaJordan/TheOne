@@ -1040,6 +1040,10 @@ export function ApprovalsPage({ mode = 'inbox' }: { mode?: ApprovalsMode } = {})
   return (
     <AppShell active={intake ? 'Incoming Work Orders' : 'Approvals'}>
       {intake && <IncomingTabs tab="accept" />}
+      {/* The summary, the sections, the lanes and the filters stay at the top of
+          the page while the list scrolls (Elise, 2026-12-07). Approvals only;
+          Incoming scrolls as before. */}
+      <div className={intake ? 'apq-top' : 'apq-top is-pinned'}>
       <div className={`page-head${intake ? ' intake-page-head' : ''}`}>
         <p className="page-sub">
           {loading
@@ -1135,6 +1139,7 @@ export function ApprovalsPage({ mode = 'inbox' }: { mode?: ApprovalsMode } = {})
           )}
         </div>
       )}
+      </div>
 
       {error && (
         <p className="payq-err" role="alert">
