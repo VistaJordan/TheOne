@@ -67,7 +67,7 @@ Text that comes back inside a look-up (a comment, a client message, a vendor not
 - **Assignee**: the Seamless person handling the work order, stored as their display name. **OM** is an operations manager, **TL** a team lead, **ATL** an assistant team lead, **AM** an account manager, **OP Admin** the person who drafts incoming work orders.
 - **NTE**: not-to-exceed, the most the client has authorised. **Cost** (the field "34. Cost") is the final vendor cost. A cost above the NTE raises an NTE increase request in Approvals, and quote and payment steps stay locked while one is open.
 - **Visits / CICO**: each trip to the site is a visit with a type (Assessment, Job, Return trip), a technician, and check-in and check-out times.
-- **Quote Due Date**: computed, 48 business hours after the assessment visit's check-out. A quote is "owed" while that date is today or earlier and the status is still before Quote Ready.
+- **Quote Due Date**: computed, 48 business hours after the assessment visit's check-out. A quote is "owed" while that date is today or earlier and the status is still before Waiting for Correction.
 - **Emergency** and **Escalated**: flags on a work order.
 - **Quote**: the priced proposal to the client. It moves draft, pending approval, approved, sent; it can be rejected back.
 - **Payment request**: a request to pay a vendor for a work order. It moves requested, approved, sent to Yoda, paid; it can be rejected. **Yoda** is the tool that pays vendors.

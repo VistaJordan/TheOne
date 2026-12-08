@@ -84,7 +84,7 @@ const STATUS_ALIAS: Record<string, string> = {
   'job ongoing': 'On Site (Job)',
   'return trip needed': 'Return Trip Needed',
   'waiting for quote': 'Waiting for Quote',
-  'quote ready': 'Quote Ready',
+  'quote ready': 'Waiting for Correction',
   'waiting for parts': 'Waiting for Parts',
   'please order parts': 'Please Order Parts',
   '!! waiting for advice': 'Waiting for Advice',
@@ -1078,7 +1078,7 @@ async function main() {
     // payment ledger. The export has it already invoiced, which the WO-status
     // policy (0028 / allowedWoActions) would rightly lock — so the demo opens
     // in the Quote phase instead, where every quote and payment action is live.
-    const demoStatus = t.id === QUO_WO_NUMBER ? 'Quote Ready' : t.status;
+    const demoStatus = t.id === QUO_WO_NUMBER ? 'Waiting for Correction' : t.status;
     const canonicalStatus = STATUS_ALIAS[demoStatus] ?? demoStatus;
     const statusId = resolveStatusId(demoStatus);
     const statusGroup = statusGroupById.get(statusId)!;

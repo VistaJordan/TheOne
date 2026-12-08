@@ -100,7 +100,7 @@ export const IMPORT_STATUS_ALIASES: Readonly<Record<string, string>> = {
   'job ongoing': 'On Site (Job)',
   'return trip needed': 'Return Trip Needed',
   'waiting for quote': 'Waiting for Quote',
-  'quote ready': 'Quote Ready',
+  'quote ready': 'Waiting for Correction',
   'waiting for parts': 'Waiting for Parts',
   'please order parts': 'Please Order Parts',
   '!! waiting for advice': 'Waiting for Advice',

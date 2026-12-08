@@ -62,7 +62,7 @@ export function DatesCard({ wo }: DatesCardProps) {
             if (dayField) at.setDate(at.getDate() + 1);
             const past = text != null && at.getTime() < Date.now();
             // A quote that went out on time is not late just because its
-            // clock has run out (rule 2.3.3: status before Quote Ready).
+            // clock has run out (rule 2.3.3: status before Waiting for Correction).
             const overdue = isQuoteDue ? past && quoteOwedIn(wo.status?.name) : deadline && past;
             return (
               <div className="date-row" key={f.key} title={isQuoteDue ? QUOTE_DUE_HINT : undefined}>

@@ -77,7 +77,7 @@ export const ECOTRAK_PUSH_BY_STATUS_NAME: Readonly<Record<string, readonly strin
   'On Site (Job)': ['ENROUTE', 'ARRIVED'],
   'Return Trip Needed': ['RETURN_VISIT_REQUIRED'],
   'Waiting for Quote': ['SUBMITTING_PROPOSAL'],
-  'Quote Ready': [],
+  'Waiting for Correction': [],
   'Waiting for Parts': ['PENDING_PARTS'],
   'Please Order Parts': [],
   'Waiting for Advice': [],

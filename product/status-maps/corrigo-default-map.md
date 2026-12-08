@@ -18,11 +18,11 @@ The fixes from [corrigo-review.md](corrigo-review.md) are applied. A quote can't
 * On Site (Job) -> can change to: Return Trip Needed [Pause], Waiting for Quote [Pause], Waiting for Parts [Pause], Please Order Parts, Done [Check Out > OK]
 * Please Order Parts -> can change to: Return Trip Needed [Pause], Waiting for Quote [Pause], Waiting for Parts [Pause], Done [Check Out > OK], Cancelled / Postponed
 * Return Trip Needed -> can change to: Assessment Sched, Job Sched, PM Sched, On Site (Assessment) [Check In], On Site (Job) [Check In], Waiting for Advice, Waiting for Quote, Cancelled / Postponed
-* Waiting for Quote -> can change to: Assessment Sched, Job Sched, PM Sched, On Site (Assessment) [Check In], On Site (Job) [Check In], Quote Ready, Waiting for Advice, Cancelled / Postponed
-* Waiting for Parts -> can change to: Assessment Sched, Job Sched, PM Sched, On Site (Assessment) [Check In], On Site (Job) [Check In], Quote Ready, Waiting for Advice, Waiting for Approval [Submit quote], Cancelled / Postponed
-* Quote Ready -> can change to: Waiting for Advice, Waiting for Approval [Submit quote, or Resubmit Quote after a rejection], Cancelled / Postponed
+* Waiting for Quote -> can change to: Assessment Sched, Job Sched, PM Sched, On Site (Assessment) [Check In], On Site (Job) [Check In], Waiting for Correction, Waiting for Advice, Cancelled / Postponed
+* Waiting for Parts -> can change to: Assessment Sched, Job Sched, PM Sched, On Site (Assessment) [Check In], On Site (Job) [Check In], Waiting for Correction, Waiting for Advice, Waiting for Approval [Submit quote], Cancelled / Postponed
+* Waiting for Correction -> can change to: Waiting for Advice, Waiting for Approval [Submit quote, or Resubmit Quote after a rejection], Cancelled / Postponed
 * Waiting for Advice -> can change to: Assessment Sched, Job Sched, PM Sched, On Site (Assessment) [Check In], On Site (Job) [Check In], Waiting for Quote, Cancelled / Postponed
-* Waiting for Approval -> can change to: Job Sched, PM Sched, On Site (Job) [Check In] (only once the client approves); Quote Ready (once the client rejects); Cancelled / Postponed (any time)
+* Waiting for Approval -> can change to: Job Sched, PM Sched, On Site (Job) [Check In] (only once the client approves); Waiting for Correction (once the client rejects); Cancelled / Postponed (any time)
 * Done -> can change to: Ops Completed, Ready to Invoice (only work orders already in Done before 2026-12-03)
 * Ops Completed -> can change to: Ready to Invoice, Done
 * Ready to Invoice -> can change to: Invoiced
@@ -39,7 +39,7 @@ The fixes from [corrigo-review.md](corrigo-review.md) are applied. A quote can't
 **When the client acts on Corrigo**
 * NEW work order: The one creates it as New
 * Quote Approved: opens the moves out of Waiting for Approval
-* Quote Rejected: opens Waiting for Approval → Quote Ready, for a resubmit
+* Quote Rejected: opens Waiting for Approval → Waiting for Correction, for a resubmit
 * Client cancels: the bot sees **"This WO is no longer available"** and can't send chat messages or change anything. The one moves the work order to **Cancelled / Postponed**, stops all bot actions and chat messages on it, and the cancel is final (confirmed by Jack)
 
 ## What each The one status presses

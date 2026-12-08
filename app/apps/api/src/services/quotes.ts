@@ -1975,7 +1975,7 @@ export async function updateQuote(
       }
     }
 
-    // M3 (Wave C): a work order in Quote Ready (or done or later) entered on
+    // M3 (Wave C): a work order in Waiting for Correction (or done or later) entered on
     // the strength of this quote's data; emptying it there is refused, on
     // this transaction so the rewrite above rolls back with the 409.
     if (input.sections !== undefined) await assertQuoteHeld(tx, taskId);
@@ -2362,7 +2362,7 @@ async function withStatusMove(taskId: string, quote: Quote, event: QuoteEvent, a
 /**
  * 2026-12-03 (Elise) · the technician left while the increase asked on site was
  * still open. Sent and unanswered: the work order waits for approval. Not sent
- * yet: from here it is an ordinary quote above the NTE (Quote Ready). A
+ * yet: from here it is an ordinary quote above the NTE (Waiting for Correction). A
  * check-out that completed the job leaves it in Done. null = no increase open.
  */
 export async function followIncreaseAfterCheckOut(
@@ -2669,7 +2669,7 @@ export async function rejectQuote(
     'rev = rev + 1, approved_by = NULL, submitted_by = NULL, submitted_at = NULL, correction_path = NULL',
   );
   // 2026-11-13 (Elise): the work order goes back to Waiting for Quote (from
-  // Quote Ready and the approval statuses; a refusal rides on status_move).
+  // Waiting for Correction and the approval statuses; a refusal rides on status_move).
   const moved = await withStatusMove(taskId, quote, 'manager_rejected', actor);
   // 0213: sent back from Dispatcher Completed → Done or BFI.
   return moved.status_move?.moved ? moved : afterOpsCheck(taskId, moved, actor);

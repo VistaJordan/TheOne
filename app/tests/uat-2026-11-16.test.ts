@@ -1,7 +1,7 @@
 /**
  * Elise's list of 2026-11-16 (migrations 0146, 0147, 0148): OP Admin raises
  * and clears both header flags; Submit for correction moves the work order to
- * Quote Ready (a manager's reject already sends it to Waiting for Quote);
+ * Waiting for Correction (a manager's reject already sends it to Waiting for Quote);
  * specs and the note to the customer belong to each quote section; only TL /
  * ATL change TL and ATL; OM Under Probation is view-only on People; the
  * Emergency status is gone; no Tag action; a visit's phone is a US number;
@@ -33,15 +33,15 @@ describe('OP Admin and the header flags', () => {
 });
 
 describe('the status follows Submit for correction', () => {
-  it('moves to Quote Ready from the statuses before it, never backwards', () => {
-    expect(QUOTE_EVENT_STATUS_NAME.submitted_for_correction).toBe('Quote Ready');
-    expect(quoteEventStatusName('submitted_for_correction', 'Waiting for Quote')).toBe('Quote Ready');
-    expect(quoteEventStatusName('submitted_for_correction', 'On Site (Assessment)')).toBe('Quote Ready');
-    expect(quoteEventStatusName('submitted_for_correction', 'Quote Ready')).toBeNull();
+  it('moves to Waiting for Correction from the statuses before it, never backwards', () => {
+    expect(QUOTE_EVENT_STATUS_NAME.submitted_for_correction).toBe('Waiting for Correction');
+    expect(quoteEventStatusName('submitted_for_correction', 'Waiting for Quote')).toBe('Waiting for Correction');
+    expect(quoteEventStatusName('submitted_for_correction', 'On Site (Assessment)')).toBe('Waiting for Correction');
+    expect(quoteEventStatusName('submitted_for_correction', 'Waiting for Correction')).toBeNull();
     expect(quoteEventStatusName('submitted_for_correction', 'Job Sched')).toBeNull();
   });
-  it('a manager’s reject goes back to Waiting for Quote from Quote Ready', () => {
-    expect(quoteEventStatusName('manager_rejected', 'Quote Ready')).toBe('Waiting for Quote');
+  it('a manager’s reject goes back to Waiting for Quote from Waiting for Correction', () => {
+    expect(quoteEventStatusName('manager_rejected', 'Waiting for Correction')).toBe('Waiting for Quote');
   });
   it('submitQuote follows the event only for a correction submit', () => {
     const src = read('apps/api/src/services/quotes.ts');

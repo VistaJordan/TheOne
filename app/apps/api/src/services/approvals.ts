@@ -74,7 +74,7 @@ import {
 import { ApiError, badRequest, conflict, forbidden } from '../errors.js';
 import type { ActingPrincipal } from './activity.js';
 import { Params } from './woFields.js';
-import { assignedToSql, entityOnlyScope, seesWholeScope, woScopeSql } from './woScope.js';
+import { assignedToSql, entityOnlyScope, seesAllApprovals, woScopeSql } from './woScope.js';
 import { assertDispatchers } from './dataRules.js';
 import { allowFor, canViewField, requirePerm } from './permissions.js';
 import { K_COST } from './money.js';
@@ -329,7 +329,8 @@ function onTheJobSql(viewer: ActingPrincipal, p: Params): string {
   // 2026-11-17 · the person on call, with After hours on, sees them all.
   // 2026-12-01 · …and so does a By-entity person: the scope holds them to
   // their entity, inside which they see every approval.
-  if (seesWholeScope(viewer)) return '';
+  // 2026-12-08 · …and a super admin sees every approval.
+  if (seesAllApprovals(viewer)) return '';
   return `AND (a.type = 'wo_acceptance' OR a.created_by = ${p.add(viewer.id)} OR ${assignedToSql(p.add(viewer.name), 't')})`;
 }
 

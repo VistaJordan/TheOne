@@ -70,7 +70,7 @@ export const MAIN_DASHBOARD: PrebuiltDashboard = {
     { kind: 'bar', label: 'Work orders per client, all time', width: 'full', config: { metric: 'count', section: 'By client', group_field: 'client', limit: 20 } },
 
     byDispatcher('Quotes and completion', 'Waiting for Quote', 'client', 'half', status('Waiting for Quote')),
-    byDispatcher('Quotes and completion', 'Quote Ready', 'client', 'half', status('Quote Ready')),
+    byDispatcher('Quotes and completion', 'Waiting for Correction', 'client', 'half', status('Waiting for Correction')),
     byDispatcher('Quotes and completion', 'Done, quote to check: 7-11', 'client', 'half', status('Done'), { field: 'client', op: 'eq', value: '7-11' }),
     byDispatcher('Quotes and completion', 'Done, quote to check: other clients', 'client', 'half', status('Done'), { field: 'client', op: 'neq', value: '7-11' }),
     byDispatcher('Quotes and completion', 'Received over 30 days ago and still active', 'status', 'full', ...LIVE, { field: RECEIVED, op: 'lt', value: 'today-30' }),

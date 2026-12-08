@@ -12,7 +12,7 @@
 //                                        calendar is not an escalation
 //   Scheduled       'Scheduled Date'     is the day
 //   Quote           'Quote Due Date'     is the day, and the status is still
-//                                        before Quote Ready. When the day is
+//                                        before Waiting for Correction. When the day is
 //                                        today, OR EARLIER too — a missed
 //                                        quote must not vanish the day after
 //                                        it was due (rule 2.3.3)
@@ -49,7 +49,7 @@ export const DUE_SECTIONS: { key: DueSection; label: string; hint: string }[] = 
     hint: 'Due Date on or before the day, and not Job Sched or On Site (Job)',
   },
   { key: 'scheduled', label: 'Scheduled', hint: 'Scheduled Date is the day' },
-  { key: 'quote', label: 'Quote', hint: 'Quote due on the day (today: or overdue), and still not Quote Ready' },
+  { key: 'quote', label: 'Quote', hint: 'Quote due on the day (today: or overdue), and still not Waiting for Correction' },
   { key: 'parts', label: 'Parts arriving', hint: 'Material ETA is the day' },
 ];
 

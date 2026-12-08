@@ -9,7 +9,7 @@ import { STATIC_INSTRUCTIONS, buildQuestion, buildReference, describeAbilities }
 describe('a look-up only ever reads', () => {
   it('turns a work-order search into the list route with the saved-view filter shape', () => {
     const plan = planLookup('search_work_orders', {
-      filters: { rules: [{ field: 'status', op: 'in', value: ['Waiting for Quote', 'Quote Ready'] }] },
+      filters: { rules: [{ field: 'status', op: 'in', value: ['Waiting for Quote', 'Waiting for Correction'] }] },
       columns: ['fields.Assignee'],
       limit: 10,
     });
@@ -18,7 +18,7 @@ describe('a look-up only ever reads', () => {
     expect(url.pathname).toBe('/work-orders');
     expect(JSON.parse(url.searchParams.get('filters')!)).toEqual({
       match: 'all',
-      rules: [{ field: 'status', op: 'in', value: ['Waiting for Quote', 'Quote Ready'] }],
+      rules: [{ field: 'status', op: 'in', value: ['Waiting for Quote', 'Waiting for Correction'] }],
     });
     expect(url.searchParams.get('columns')).toBe('fields.Assignee');
     expect(url.searchParams.get('limit')).toBe('10');

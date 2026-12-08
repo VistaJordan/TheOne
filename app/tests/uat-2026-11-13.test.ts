@@ -85,8 +85,8 @@ describe('Zelle and Cash App always ask a manager', () => {
 });
 
 describe("A manager's quote rejection sends the work order back to Waiting for Quote", () => {
-  it('moves from Quote Ready and the approval statuses only', () => {
-    expect(quoteEventStatusName('manager_rejected', 'Quote Ready')).toBe('Waiting for Quote');
+  it('moves from Waiting for Correction and the approval statuses only', () => {
+    expect(quoteEventStatusName('manager_rejected', 'Waiting for Correction')).toBe('Waiting for Quote');
     expect(quoteEventStatusName('manager_rejected', 'Waiting for Approval')).toBe('Waiting for Quote');
     expect(quoteEventStatusName('manager_rejected', 'Waiting for Quote')).toBeNull();
     expect(quoteEventStatusName('manager_rejected', 'On Site (Job)')).toBeNull();

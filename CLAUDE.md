@@ -5401,6 +5401,17 @@ Monday's end, one shift named by its Saturday (so a press holds all weekend);
 Friday's own person keeps Friday night too. 0214 moves the saved setting only
 while it holds the old 12 AM → 3 PM.
 
+**Quote Ready is now Waiting for Correction; super admins see every approval**
+(migration 0215, Elise 2026-12-08; `tests/super-admin-approvals.test.ts`). The
+status "Quote Ready" is renamed **Waiting for Correction** everywhere (the
+status row, saved filters, cards, rules and open requests by 0215; the code,
+seed data and status maps by name). Same place, same gate, same rules; the
+older paragraphs above still say Quote Ready. ClickUp keeps its own "quote
+ready" (`CLICKUP_STATUS_ALIASES`). The Approvals page's "on the job" filter
+(0144) no longer applies to super admins (`seesAllApprovals` in `woScope.ts`,
+used by `onTheJobSql` and the `assignedOnly` queues and badge); their
+notifications are unchanged.
+
 ## Verify
 
 **Updates of 2026-12-03** (Elise, no migration; `tests/updates-2026-12-03.test.ts`).

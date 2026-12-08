@@ -16,7 +16,7 @@ describe('imported Client Quote', () => {
     expect(gates).toContain("btrim(COALESCE(t.fields ->> $2, '')) <> ''");
   });
 
-  it('counts as a quote with data (Quote Ready, Done) and as submitted (Quote Ready)', () => {
+  it('counts as a quote with data (Waiting for Correction, Done) and as submitted (Waiting for Correction)', () => {
     expect(gates).toContain('return new Set([...imported, ...res.rows.map((r) => r.task_id)]);');
     expect(gates).toContain('quoteSubmitted(r.quote_status) || imported.has(r.task_id)');
   });

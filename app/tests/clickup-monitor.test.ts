@@ -133,12 +133,12 @@ describe('Teams', () => {
   });
 
   it('one message, at most 25 lines then "…and N more", with a link to the monitor', () => {
-    const lines = Array.from({ length: 30 }, (_, i) => ({ wo_number: `WO-${i}`, label: 'Status', state: 'not_sent' as const, obi_value: 'Quote Ready', clickup_value: 'waiting for quote', detail: null }));
+    const lines = Array.from({ length: 30 }, (_, i) => ({ wo_number: `WO-${i}`, label: 'Status', state: 'not_sent' as const, obi_value: 'Waiting for Correction', clickup_value: 'waiting for quote', detail: null }));
     const card = JSON.stringify(teamsCard(lines, 'https://obi.example/admin/integrations/clickup-monitor'));
     expect(card).toContain('30 values on 30 work orders');
     expect(card).toContain('…and 5 more.');
     expect(card).toContain('clickup-monitor');
-    expect(alertLineText(lines[0])).toBe('WO-0 · Status: OBI "Quote Ready", ClickUp "waiting for quote" — Not sent to ClickUp');
+    expect(alertLineText(lines[0])).toBe('WO-0 · Status: OBI "Waiting for Correction", ClickUp "waiting for quote" — Not sent to ClickUp');
   });
 });
 

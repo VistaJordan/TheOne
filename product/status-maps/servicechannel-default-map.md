@@ -16,9 +16,9 @@ Each client starts from this map. Changes for a specific client go in that clien
 * On Site (Job) -> can change to: Return Trip Needed, Waiting for Quote, Waiting for Parts, Please Order Parts, Waiting for Approval, Done
 * Please Order Parts -> can change to: Return Trip Needed, Waiting for Quote, Waiting for Parts, Done (only while the portal shows ON SITE), Cancelled / Postponed
 * Return Trip Needed -> can change to: Assessment Sched, Job Sched, PM Sched, On Site (Assessment), On Site (Job), Waiting for Advice, Waiting for Quote, Cancelled / Postponed
-* Waiting for Quote -> can change to: Quote Ready, Waiting for Advice, Waiting for Approval, Cancelled / Postponed
+* Waiting for Quote -> can change to: Waiting for Correction, Waiting for Advice, Waiting for Approval, Cancelled / Postponed
 * Waiting for Parts -> can change to: Job Sched, On Site (Job), Waiting for Advice, Waiting for Quote, Cancelled / Postponed
-* Quote Ready -> can change to: Waiting for Advice, Waiting for Approval, Cancelled / Postponed
+* Waiting for Correction -> can change to: Waiting for Advice, Waiting for Approval, Cancelled / Postponed
 * Waiting for Advice -> can change to: Assessment Sched, Job Sched, PM Sched, On Site (Assessment), On Site (Job), Waiting for Quote, Cancelled / Postponed
 * Waiting for Approval -> can change to: Waiting for Quote (before the client approves); Job Sched, Please Order Parts or Waiting for Parts (once the client approves); Cancelled / Postponed (any time)
 * Done -> can change to: Ops Completed, Ready to Invoice (only work orders already in Done before 2026-12-03)
@@ -58,4 +58,4 @@ Each client starts from this map. Changes for a specific client go in that clien
 | Waiting for Approval | INPROGRESS/WAITING FOR APPROVAL (set by submitting the proposal) |
 | Done | COMPLETED/PENDING CONFIRMATION, always (jobs are always billable) |
 | Cancelled / Postponed | nothing (DECLINED only when declining a New work order) |
-| Assessment Sched, Job Sched, PM Sched, Quote Ready, Please Order Parts, Waiting for Advice, Ready to Invoice, Invoiced, Invoiced Not Paid | nothing |
+| Assessment Sched, Job Sched, PM Sched, Waiting for Correction, Please Order Parts, Waiting for Advice, Ready to Invoice, Invoiced, Invoiced Not Paid | nothing |

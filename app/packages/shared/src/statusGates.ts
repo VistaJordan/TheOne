@@ -2,7 +2,7 @@
 // and rules 11.3.1–11.3.4 — completion, split in two on 2026-12-03 (Elise).
 //
 // Statuses that cannot be entered empty-handed:
-//   11.2.1  Quote Ready needs the work order's quote to carry data, and —
+//   11.2.1  Waiting for Correction needs the work order's quote to carry data, and —
 //           since 2026-10-22 (Elise) — the quote SUBMITTED for approval (it
 //           has left draft) and at least one APPROVED picture on the work
 //           order (an image that passed the 1.3.x review, on the Drive tab).
@@ -34,7 +34,7 @@ export const PARTS_REQUIRED_KEY = 'Parts Required';
 
 /** Rule 11.2.1's target. Matched by name, like isQuoteOwed and the Ecotrak
     push table: the status vocabulary (0020) is the contract. */
-export const QUOTE_READY_STATUS_NAME = 'Quote Ready';
+export const QUOTE_READY_STATUS_NAME = 'Waiting for Correction';
 
 /** Rule 11.2.2's targets. */
 export const PARTS_GATED_STATUS_NAMES: readonly string[] = ['Waiting for Parts', 'Please Order Parts'];
@@ -101,7 +101,7 @@ export const FINAL_COST_KEY = '34. Cost';
 
 export type StatusGate = 'quote' | 'parts' | 'done' | 'ops' | 'billing';
 
-/** The Quote Ready gate's checks (11.2.1, widened 2026-10-22), in order:
+/** The Waiting for Correction gate's checks (11.2.1, widened 2026-10-22), in order:
     the quote carries data, it was submitted (left draft), an approved
     picture is on file. */
 export type QuoteGateCheck = 'quote' | 'quote_submitted' | 'photo';
@@ -188,7 +188,7 @@ export function statusGateFor(
 // The gates above are checked on ENTRY. While the work order stays in the
 // gated status, emptying what the gate asked for would leave it somewhere it
 // could not have entered: Parts Required while it waits for parts, the Cost,
-// and the quote from Ops Completed on, the quote in Quote Ready.
+// and the quote from Ops Completed on, the quote in Waiting for Correction.
 
 /** The gate that holds `jsonKey` while the work order sits in
     `currentStatusName`, when `nextValue` would empty it; null = the write is
@@ -268,7 +268,7 @@ export function dispatcherCompletedReady(missing: readonly OpsGateCheck[], quote
   return (s === 'pending_correction' || s === 'pending_approval') && missing.length === 1 && missing[0] === 'quote_corrected';
 }
 
-/** "Submitted" for the Quote Ready gate: the quote has left draft —
+/** "Submitted" for the Waiting for Correction gate: the quote has left draft —
     pending_correction (a dispatcher's Submit for correction), pending_approval,
     approved, sent, or decided by the client. A quote sent back to draft by
     an edit (Wave A #8) or a rejection counts as not submitted again. */
@@ -311,7 +311,7 @@ export function technicianPaid(f: {
   return !f.anyRequest && Number(String(f.cost ?? '').replace(/[$,\s]/g, '')) > 0;
 }
 
-/** Which of the Quote Ready gate's checks fail (11.2.1 as widened on
+/** Which of the Waiting for Correction gate's checks fail (11.2.1 as widened on
     2026-10-22): `quoteFilled` = quoteSectionsHaveData, `quoteSubmitted` =
     the quote left draft, `approvedPhotos` = how many APPROVED images with a
     file behind them the work order holds (the Drive tab; the uploader's own

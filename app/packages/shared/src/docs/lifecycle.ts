@@ -40,7 +40,7 @@ export const LIFECYCLE: LifecycleModel = {
       title: 'Quote',
       phases: ['Quote'],
       summary:
-        'The quote is built (by hand, or drafted by AI from a Quo call), priced from the client contract, submitted for approval and approved by a manager. Quote Ready cannot be entered with an empty quote.',
+        'The quote is built (by hand, or drafted by AI from a Quo call), priced from the client contract, submitted for approval and approved by a manager. Waiting for Correction cannot be entered with an empty quote.',
       who: ['Senior OM', 'Team Lead', 'Associate Team Lead', 'Account Manager'],
     },
     {
@@ -126,7 +126,7 @@ export const LIFECYCLE: LifecycleModel = {
       onEnter: ['Ecotrak would push: SUBMITTING_PROPOSAL.'],
     },
     {
-      status: 'Quote Ready',
+      status: 'Waiting for Correction',
       meaning: 'A quote with content exists and is ready for the manager\'s approval.',
       enteredBy: 'Change status; refused while the quote has no line item or scope line, has not been submitted for approval, or no approved picture is on the work order (rule 11.2.1, widened 2026-10-22).',
       who: 'Senior OM or a manager.',
@@ -270,9 +270,9 @@ export const LIFECYCLE: LifecycleModel = {
     { from: 'On Site (Assessment)', to: 'Waiting for Quote', label: 'check-out · clock starts', kind: 'main' },
     { from: 'On Site (Assessment)', to: 'Return Trip Needed', label: 'return trip', kind: 'exception' },
     { from: 'Return Trip Needed', to: 'On Site (Job)', label: 'return-trip check-in', kind: 'system' },
-    { from: 'Waiting for Quote', to: 'Quote Ready', label: 'quote has data', kind: 'main' },
-    { from: 'Quote Ready', to: 'Waiting for Approval', label: 'sent to client', kind: 'system' },
-    { from: 'Quote Ready', to: 'Waiting for Advice', label: 'question to client', kind: 'branch' },
+    { from: 'Waiting for Quote', to: 'Waiting for Correction', label: 'quote has data', kind: 'main' },
+    { from: 'Waiting for Correction', to: 'Waiting for Approval', label: 'sent to client', kind: 'system' },
+    { from: 'Waiting for Correction', to: 'Waiting for Advice', label: 'question to client', kind: 'branch' },
     { from: 'Waiting for Advice', to: 'Waiting for Approval', label: 'answered', kind: 'branch' },
     { from: 'Waiting for Approval', to: 'Approved', label: 'client approval recorded', kind: 'system' },
     { from: 'Waiting for Approval', to: 'Waiting for Quote', label: 'client declines · send as quote or challenged', kind: 'system' },
@@ -350,18 +350,18 @@ export const LIFECYCLE: LifecycleModel = {
     {
       key: 'quoteclock',
       title: 'The quote clock and Due Today',
-      statuses: ['Waiting for Quote', 'Quote Ready'],
+      statuses: ['Waiting for Quote', 'Waiting for Correction'],
       brd: ['2.3.1', '4.1', '4.3'],
       summary: 'Quote Due Date = assessment check-out + 48 wall-clock hours skipping Saturdays, Sundays and the holiday table, in America/New_York. Due Today shows what is due on a chosen day.',
       steps: [
-        'Due Today segments: All · Escalations (due on or before the day, not scheduled or on site) · Scheduled · Quote (owed that day, and overdue while still before Quote Ready when the day is today) · Parts arriving, each for Today, Tomorrow or any date.',
+        'Due Today segments: All · Escalations (due on or before the day, not scheduled or on site) · Scheduled · Quote (owed that day, and overdue while still before Waiting for Correction when the day is today) · Parts arriving, each for Today, Tomorrow or any date.',
         'The date turns red in the list, the Dates card and the CICO summary only while the quote is still owed.',
       ],
     },
     {
       key: 'quote',
       title: 'Building and approving the quote',
-      statuses: ['Waiting for Quote', 'Quote Ready', 'Waiting for Approval'],
+      statuses: ['Waiting for Quote', 'Waiting for Correction', 'Waiting for Approval'],
       brd: ['11.2.1', '1.5.2'],
       summary: 'One quote per work order, numbered Q-<entity>-<year>-<n>, priced from the client contract in force, submitted, approved and sent.',
       steps: [

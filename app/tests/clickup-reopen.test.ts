@@ -12,7 +12,7 @@ const status = (before: string, after: string) => ({ field: 'status', before: { 
 
 const OBI = [
   'Open', 'Assessment Sched', 'On Site (Assessment)', 'Job Sched', 'On Site (Job)', 'PM Sched', 'Return Trip Needed',
-  'Waiting for Quote', 'Quote Ready', 'Waiting for Parts', 'Please Order Parts', 'Waiting for Advice', 'Waiting for Approval',
+  'Waiting for Quote', 'Waiting for Correction', 'Waiting for Parts', 'Please Order Parts', 'Waiting for Advice', 'Waiting for Approval',
   'Approved', 'Ready to Invoice', 'Done', 'Invoiced', 'Invoiced Not Paid', 'Cancelled / Postponed',
 ];
 

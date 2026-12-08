@@ -104,7 +104,7 @@ describe('After hours', () => {
     const svc = read('apps/api/src/services/approvals.ts');
     expect(svc).toContain("AND (a.type = 'wo_acceptance' OR a.created_by = ${p.add(viewer.id)} OR ${assignedToSql(p.add(viewer.name), 't')})");
     expect(svc).toContain("${opts.allWorkOrders ? '' : onTheJobSql(viewer, p)}");
-    expect(svc).toContain('if (seesWholeScope(viewer)) return');
+    expect(svc).toContain('if (seesAllApprovals(viewer)) return');
     expect(svc).toContain('const moneyScope = woScopeSql({ ...viewer, assignedOnly: true }, qp);');
   });
 
@@ -113,7 +113,7 @@ describe('After hours', () => {
       expect(read(`apps/api/src/routes/${f}.ts`), f).toContain('withAssignedOnly(');
     }
     const scope = read('apps/api/src/services/woScope.ts');
-    expect(scope).toContain('if (!actor.assignedOnly || seesWholeScope(actor)) return base;');
+    expect(scope).toContain('if (!actor.assignedOnly || seesAllApprovals(actor)) return base;');
     expect(scope).toContain('if (scope.all || actor.afterHoursWide) return sites;');
   });
 

@@ -54,7 +54,7 @@ describe('By entity holds the person to their entity everywhere (Elise, 2026-12-
 
   it('every inbox, queue and module asks it', () => {
     const r = (f: string) => readFileSync(f, 'utf8');
-    expect(r('apps/api/src/services/approvals.ts')).toContain('if (seesWholeScope(viewer)) return');
+    expect(r('apps/api/src/services/approvals.ts')).toContain('if (seesAllApprovals(viewer)) return');
     expect(r('apps/api/src/routes/notices.ts')).toContain('const all = seesAllNotices(me);');
     expect(r('apps/api/src/services/prices.ts')).toContain('cards: cards.filter((c) => mine(c.billing_entity))');
     expect(r('apps/api/src/services/contracts.ts')).toContain('filter((c) => contractVisible(actor, c))');

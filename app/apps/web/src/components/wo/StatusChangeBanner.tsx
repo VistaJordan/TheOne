@@ -1,9 +1,9 @@
 /* The status-change request on a work order's header (0025, rules 2.4.1–3).
 
    Two states, one chip beside the status pill:
-     open       "→ Quote Ready · pending approval"   Reject · Hold · Approve (a manager)
+     open       "→ Waiting for Correction · pending approval"   Reject · Hold · Approve (a manager)
                                                      Withdraw (the requester)
-     on hold    "→ Quote Ready · on hold · by Jordan" Reject · Release · Approve (a manager)
+     on hold    "→ Waiting for Correction · on hold · by Jordan" Reject · Release · Approve (a manager)
      rejected   "Rejected: <reason> · by Jordan"      Request again · Understood
 
    An approval moves the status directly and is acknowledged as it is decided

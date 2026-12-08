@@ -53,6 +53,14 @@ export function seesWholeScope(actor: ActingPrincipal): boolean {
   return actor.afterHoursWide === true || entityOnlyScope(actor) !== null;
 }
 
+/** True when the Approvals page's queues and badge are not narrowed to the
+    work orders the person is ON: `seesWholeScope`, or a super admin (Elise,
+    2026-12-08: super admins keep track of every approval). Notifications
+    still follow `seesAllNotices`. */
+export function seesAllApprovals(actor: ActingPrincipal): boolean {
+  return actor.isSuperAdmin === true || seesWholeScope(actor);
+}
+
 /** `col` (a billing entity column) inside the By-entity list, or null when
     the person is not limited. A row with no entity is kept when `keepBlank`
     (a contract for every entity applies to theirs too). */
@@ -156,7 +164,7 @@ export function woScopeSql(actor: ActingPrincipal, p: Params, alias = 't'): stri
   // Elise 2026-11-16 · the Approvals page's queues ask for the work orders
   // the person is ON (an assigned seat), unless After hours is on.
   // 2026-11-17 · …and the person on call sees past it while After hours is on.
-  if (!actor.assignedOnly || seesWholeScope(actor)) return base;
+  if (!actor.assignedOnly || seesAllApprovals(actor)) return base;
   const mine = assignedToSql(p.add(actor.name), alias);
   return base ? `(${base} AND ${mine})` : mine;
 }
