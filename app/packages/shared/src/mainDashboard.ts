@@ -32,10 +32,17 @@ const number = (section: string, label: string, ...rules: WoFilterRule[]): Prebu
 const byDispatcher = (section: string, label: string, stack_field: string, width: 'half' | 'full', ...rules: WoFilterRule[]): PrebuiltWidget => ({
   kind: 'stacked', label, width, config: { metric: 'count', section, group_field: DISPATCHER, stack_field, limit: 20, filters: all(...rules) },
 });
-const overTime = (label: string, stack_field: string, bucket: 'day' | 'week', limit: number, from: string): PrebuiltWidget => ({
+const overTime = (
+  label: string,
+  stack_field: string,
+  bucket: 'day' | 'week',
+  limit: number,
+  from: string,
+  width: 'half' | 'full' = 'half',
+): PrebuiltWidget => ({
   kind: 'stacked',
   label,
-  width: 'half',
+  width,
   config: { metric: 'count', section: 'Received', time_field: RECEIVED, bucket, stack_field, average_line: true, limit, filters: all(...within(RECEIVED, from)) },
 });
 const byClient = (label: string, ...rules: WoFilterRule[]): PrebuiltWidget => ({
@@ -54,7 +61,8 @@ export const MAIN_DASHBOARD: PrebuiltDashboard = {
     number('Received', 'Received this month', ...within(RECEIVED, ...THIS_MONTH)),
     number('Received', 'Received last month', ...within(RECEIVED, ...LAST_MONTH)),
     { kind: 'number', label: 'Received, all time', width: 'quarter', config: { metric: 'count', section: 'Received' } },
-    overTime('Received by day, by client', 'client', 'day', 10, 'today-9'),
+    // 2026-12-08 (Elise): the whole width, so every client is named (0221).
+    overTime('Received by day, by client', 'client', 'day', 10, 'today-9', 'full'),
     overTime('Received by day, by status', 'status', 'day', 10, 'today-9'),
     overTime('Received by week, by client', 'client', 'week', 14, 'today-97'),
     overTime('Received by week, by status', 'status', 'week', 14, 'today-97'),

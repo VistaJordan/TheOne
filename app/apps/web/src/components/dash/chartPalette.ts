@@ -13,16 +13,11 @@
  * "other" wears a neutral so it never reads as one more category.
  */
 
-const SLOTS = [
-  'var(--chart-1)',
-  'var(--chart-2)',
-  'var(--chart-3)',
-  'var(--chart-4)',
-  'var(--chart-5)',
-  'var(--chart-6)',
-  'var(--chart-7)',
-  'var(--chart-8)',
-];
+/** The first eight are every card's; 9-24 exist for a full-width stacked
+    card, which names up to 24 parts (stackSeriesMax). */
+const SLOTS = Array.from({ length: 24 }, (_, i) => `var(--chart-${i + 1})`);
+/** The hues an ordinary card cycles through (colorFor). */
+const BASE_SLOTS = 8;
 
 export const CHART_OTHER = 'var(--chart-other)';
 
@@ -30,7 +25,7 @@ export function colorFor(index: number, value: string | null): string {
   // "Not set" is not a category: it wears the neutral so it never competes
   // with a real one for a hue.
   if (value === null) return CHART_OTHER;
-  return SLOTS[index % SLOTS.length];
+  return SLOTS[index % BASE_SLOTS];
 }
 
 /** A slot handed out by stackSlots (shared); none left = the neutral. */

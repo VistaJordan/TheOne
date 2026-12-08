@@ -524,6 +524,9 @@ export async function metricWidget(
   /** 0049 · the board's filter bar (client, store, …), ANDed into every
       work-order card. Other sources ignore it: an invoice has no trade. */
   page?: WoFilterSet | null,
+  /** 2026-12-08 · how many named parts a stacked card draws (its width,
+      stackSeriesMax); the rest fold into Other. */
+  maxSeries?: number,
 ): Promise<WidgetAnswer> {
   // 0049 · a card over the money records takes its own path.
   if (config.source && config.source !== 'work_orders') {
@@ -610,7 +613,7 @@ export async function metricWidget(
       `SELECT ${x} AS x, ${s} AS s, ${agg} AS n ${WO_FROM} WHERE ${where}${overTime ? ` AND ${x} IS NOT NULL` : ''} GROUP BY 1, 2`,
       p.values,
     );
-    const { other, ...stack } = foldStack(res.rows.map((r) => ({ ...r, n: Number(r.n ?? 0) })), { limit, overTime });
+    const { other, ...stack } = foldStack(res.rows.map((r) => ({ ...r, n: Number(r.n ?? 0) })), { limit, overTime, maxSeries });
     return { total, buckets: [], other, stack };
   }
 

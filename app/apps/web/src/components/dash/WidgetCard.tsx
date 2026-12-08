@@ -26,7 +26,7 @@ import { Link } from 'react-router-dom';
 import { useLinkNav } from '../../lib/linkNav';
 import type { Clickish } from '../../lib/linkNav';
 import type { WidgetConfig, WidgetResult, DashboardWidget, TimeBucket, WoFilterRule } from '@theone/shared';
-import { SOURCE_DRILL_PATH, WIDGET_SOURCE_NOUNS, andFilters, bucketRule, formatBucket, stackSlots, widgetSubtitle } from '@theone/shared';
+import { SOURCE_DRILL_PATH, STACK_OTHER_LABEL, WIDGET_SOURCE_NOUNS, andFilters, bucketRule, formatBucket, stackSlots, widgetSubtitle } from '@theone/shared';
 import { Icon } from '../Icon';
 import { filterUrl } from '../../lib/woView';
 import { formatDuration } from '../../lib/duration';
@@ -171,7 +171,7 @@ export function WidgetCard({
     const slots = stackSlots(series, stacks ?? [series]);
     const parts = series.map((v, i) => ({ name: v ?? 'Not set', raw: v, color: colorAt(slots[i]), rest: false }));
     if (columns.some((c) => c.parts[series.length] > 0)) {
-      parts.push({ name: EVERYTHING_ELSE, raw: null, color: CHART_OTHER, rest: true });
+      parts.push({ name: STACK_OTHER_LABEL, raw: null, color: CHART_OTHER, rest: true });
     }
     return {
       parts,

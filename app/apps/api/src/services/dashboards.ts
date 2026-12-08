@@ -30,6 +30,7 @@ import {
   dashboardRef,
   dashboardViewPref,
   MAIN_DASHBOARD_KEY,
+  stackSeriesMax,
   normalizeDashboardView,
   permAllows,
   withDashboardScope,
@@ -433,7 +434,7 @@ export async function readDashboardData(
         return { widget_id: widget.id, total: 0, buckets: [], other: 0, error: WIDGET_NOT_AVAILABLE };
       }
       try {
-        const out = await metricWidget(widget.config, counted, period, page);
+        const out = await metricWidget(widget.config, counted, period, page, stackSeriesMax(widget.width));
         return { widget_id: widget.id, ...out };
       } catch (err) {
         return {
