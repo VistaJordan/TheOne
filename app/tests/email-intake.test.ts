@@ -17,6 +17,7 @@ import {
   intakeAddressLine,
   intakeMatchProblem,
   intakeRuleFor,
+  intakeSourceForPortal,
   type IntakeClientRule,
   parseCorrigo,
   parseOpenWrench,
@@ -437,7 +438,18 @@ describe('0217 · a client named on its own record', () => {
     expect(read('apps/api/src/services/emailIntake.ts')).toMatch(/email\.clientRules = await intakeClientRules\(source\)/);
     expect(read('packages/db/migrations/0217_client_email_intake.sql')).toMatch(/ADD COLUMN IF NOT EXISTS email_intake_match text/);
     expect(readFileSync(join(ROOT, 'apps/api/src/services/portfolioExtras.ts'), 'latin1')).toMatch(/emailIntakeInput\(input, id, before\)/);
-    expect(read('apps/web/src/pages/ClientsPage.tsx')).toMatch(/'Work orders by email'/);
+    const page = read('apps/web/src/pages/ClientsPage.tsx');
+    expect(page).toMatch(/const intakeSource = intakeSourceForPortal\(d\.portal_type\)/);
+    expect(page).toMatch(/EMAIL_INTAKE_MATCH_LABEL\[intakeSource\]/);
+  });
+  it('the source is the client portal, no second question', () => {
+    expect(intakeSourceForPortal('ServiceChannel')).toBe('servicechannel');
+    expect(intakeSourceForPortal('Service Channel')).toBe('servicechannel');
+    expect(intakeSourceForPortal('Corrigo')).toBe('corrigo');
+    expect(intakeSourceForPortal('SeamGo')).toBe('seamgo');
+    expect(intakeSourceForPortal('Ecotrak')).toBeNull();
+    expect(intakeSourceForPortal(null)).toBeNull();
+    expect(readFileSync(join(ROOT, 'apps/api/src/services/portfolioExtras.ts'), 'latin1')).toMatch(/intakeSourceForPortal\(input\.portal_type/);
   });
 });
 

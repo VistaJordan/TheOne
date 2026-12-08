@@ -281,7 +281,6 @@ export default async function portfolioRoutes(app: FastifyInstance): Promise<voi
       notes: text(4000),
       sharepoint_folder: text(200),
       clickup_name: text(200),
-      email_intake_source: z.enum(['servicechannel', 'corrigo', 'seamgo']).nullable().optional(),
       email_intake_match: text(120),
       is_active: z.boolean().optional(),
     })

@@ -20,7 +20,7 @@ import {
   sharePointSafeName,
   EMAIL_INTAKE_CLIENT_SOURCE_LABEL,
   intakeMatchProblem,
-  isEmailIntakeClientSource,
+  intakeSourceForPortal,
   type EmailIntakeClientSource,
 } from '@theone/shared';
 import type {
@@ -379,19 +379,18 @@ const CLIENT_DIFF: (keyof ClientDetail)[] = [
 ];
 
 /**
- * 0217 (Elise, 2026-12-08) · how the email intake finds the client: a source
- * and the name its email gives the client, set together (no source = neither).
- * Returns the two values to store, or undefined when the input names neither.
- * Refuses a name another client holds for the same source (409).
+ * 0217 (Elise, 2026-12-08) · how the email intake finds the client: the name
+ * its work order email gives it. The source is the client's Client portal
+ * (ServiceChannel, Corrigo or SeamGo; no second question); another portal
+ * clears both. Returns the two values to store, or undefined when the input
+ * touches neither the portal nor the name. Refuses a name another client
+ * holds for the same source (409).
  */
 async function emailIntakeInput(input: ClientInput, id: string | null, before?: ClientDetail): Promise<{ source: EmailIntakeClientSource | null; match: string | null } | undefined> {
-  if (input.email_intake_source === undefined && input.email_intake_match === undefined) return undefined;
-  const rawSource = input.email_intake_source !== undefined ? input.email_intake_source : (before?.email_intake_source ?? null);
-  const source = rawSource && isEmailIntakeClientSource(rawSource) ? rawSource : null;
-  if (rawSource && !source) throw badRequest('Pick ServiceChannel, Corrigo or SeamGo', { code: 'VALIDATION', field: 'email_intake_source' });
+  if (input.portal_type === undefined && input.email_intake_match === undefined) return undefined;
+  const source = intakeSourceForPortal(input.portal_type !== undefined ? input.portal_type : (before?.portal_type ?? null));
   let match = clean((input.email_intake_match !== undefined ? input.email_intake_match : before?.email_intake_match) ?? null);
-  if (!source) return { source: null, match: null };
-  if (!match) throw badRequest(`Type the name the ${EMAIL_INTAKE_CLIENT_SOURCE_LABEL[source]} email gives the client`, { code: 'VALIDATION', field: 'email_intake_match' });
+  if (!source || !match) return { source: null, match: null };
   if (source === 'seamgo') match = match.toUpperCase();
   const problem = intakeMatchProblem(source, match);
   if (problem) throw badRequest(problem, { code: 'VALIDATION', field: 'email_intake_match' });

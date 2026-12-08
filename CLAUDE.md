@@ -2672,9 +2672,11 @@ No seed twin: the seed truncates neither table.
 2026-12-08; `EMAIL_INTAKE_CLIENT_SOURCES` / `intakeRuleFor` /
 `intakeMatchProblem` in shared `emailIntake.ts`, `emailIntakeInput` in
 `services/portfolioExtras.ts`, `tests/email-intake.test.ts`). ServiceChannel,
-Corrigo and SeamGo send every client the same email, so Clients › Edit has
-**Work orders by email** (`client.email_intake_source`) and the name the email
-gives the client (`email_intake_match`): ServiceChannel the customer segment of
+Corrigo and SeamGo send every client the same email, so a client whose
+**Client portal** is ServiceChannel, Corrigo or SeamGo (`intakeSourceForPortal`,
+stored as `client.email_intake_source`; no second question, Elise 2026-12-08;
+SeamGo joined `CLIENT_PORTAL_TYPES`) gets a box on Clients › Edit for the name
+the email gives it (`email_intake_match`, optional, hint with an example): ServiceChannel the customer segment of
 the subject, Corrigo what follows "received from" (whole words, case and
 punctuation ignored, longest first), SeamGo the work order prefix (exact,
 upper-cased). The run passes the active clients' rules as

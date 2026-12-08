@@ -204,10 +204,27 @@ export const EMAIL_INTAKE_CLIENT_SOURCE_LABEL: Record<EmailIntakeClientSource, s
 /** What to type, per source: the part of the email that names the client
     (never the whole subject, which changes with every work order). */
 export const EMAIL_INTAKE_MATCH_HINT: Record<EmailIntakeClientSource, string> = {
-  servicechannel: 'The customer name in the subject, after the work order number: "New Service Request | Location ID: … | P3 | 12345678 | Menards | …" → Menards.',
-  corrigo: 'The name after "received from" in the subject: "Work order #ABC-123 received from Pollo Campero" → Pollo Campero.',
-  seamgo: 'The letters before the first dash of the work order number: "SUN-UJ-UJ-51-161" → SUN.',
+  servicechannel: 'Copy the customer name from the email’s subject, the part after the work order number. Example: subject “New Service Request | Location ID: 1234 | P2 - 24 Hours | 87654321 | CAVA Group | Dallas | TX” → type CAVA Group.',
+  corrigo: 'Copy the name after “received from” in the email’s subject. Example: subject “New work order #ABC-123 received from Pollo Campero” → type Pollo Campero.',
+  seamgo: 'Copy the letters before the first dash of the work order number. Example: work order SUN-UJ-UJ-51-161 → type SUN.',
 };
+
+/** The box's label, per source. */
+export const EMAIL_INTAKE_MATCH_LABEL: Record<EmailIntakeClientSource, string> = {
+  servicechannel: 'Client name in the ServiceChannel email',
+  corrigo: 'Client name in the Corrigo email',
+  seamgo: 'SeamGo work order prefix',
+};
+
+/** 2026-12-08 (Elise) · the source follows the client's Client portal: no
+    second question. Spacing and capitals ignored ("Service Channel"). */
+export function intakeSourceForPortal(portal: string | null | undefined): EmailIntakeClientSource | null {
+  const k = String(portal ?? '').toLowerCase().replace(/[^a-z]/g, '');
+  if (k === 'servicechannel') return 'servicechannel';
+  if (k === 'corrigo') return 'corrigo';
+  if (k === 'seamgo') return 'seamgo';
+  return null;
+}
 
 export interface IntakeClientRule {
   source: EmailIntakeClientSource;

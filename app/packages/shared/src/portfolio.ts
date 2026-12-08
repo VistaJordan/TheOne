@@ -547,7 +547,7 @@ export interface ClientInput {
   notes?: string | null;
   sharepoint_folder?: string | null;
   clickup_name?: string | null;
-  email_intake_source?: EmailIntakeClientSource | null;
+  /** The source is not sent: it is the Client portal (0217). */
   email_intake_match?: string | null;
   is_active?: boolean;
 }
@@ -564,7 +564,7 @@ export interface ClientsListResponse {
   can: { create: boolean; edit: boolean; delete: boolean };
 }
 
-export const CLIENT_PORTAL_TYPES = ['Ecotrak', 'Corrigo', 'ServiceChannel', 'Email', 'Other'] as const;
+export const CLIENT_PORTAL_TYPES = ['Ecotrak', 'Corrigo', 'ServiceChannel', 'SeamGo', 'Email', 'Other'] as const;
 
 // ── Asset management requests ────────────────────────────────────────────────
 

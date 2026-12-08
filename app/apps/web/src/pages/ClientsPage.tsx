@@ -15,10 +15,9 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import {
   CLIENT_PORTAL_TYPES,
   CLIENT_TEAM_HOUSE,
-  EMAIL_INTAKE_CLIENT_SOURCES,
-  EMAIL_INTAKE_CLIENT_SOURCE_LABEL,
   EMAIL_INTAKE_MATCH_HINT,
-  isEmailIntakeClientSource,
+  EMAIL_INTAKE_MATCH_LABEL,
+  intakeSourceForPortal,
   usPhoneInputValue,
   usPhoneProblem,
 } from '@theone/shared';
@@ -180,7 +179,7 @@ function newClientMissing(d: Draft, team: Record<'billing_entity' | 'am' | 'tl' 
   return need.filter(([, v]) => v.trim() === '').map(([k]) => k);
 }
 
-type Draft = Record<'name' | 'code' | 'billing_entity' | 'contact_name' | 'contact_email' | 'contact_phone' | 'billing_email' | 'address' | 'portal_type' | 'payment_terms' | 'notes' | 'sharepoint_folder' | 'clickup_name' | 'email_intake_source' | 'email_intake_match', string> & { is_active: boolean };
+type Draft = Record<'name' | 'code' | 'billing_entity' | 'contact_name' | 'contact_email' | 'contact_phone' | 'billing_email' | 'address' | 'portal_type' | 'payment_terms' | 'notes' | 'sharepoint_folder' | 'clickup_name' | 'email_intake_match', string> & { is_active: boolean };
 
 function ClientFormDialog({ client, meta, onClose, onSaved }: {
   client: ClientDetail | null;
@@ -196,7 +195,6 @@ function ClientFormDialog({ client, meta, onClose, onSaved }: {
     billing_email: client?.billing_email ?? '', address: client?.address ?? '', portal_type: client?.portal_type ?? '',
     payment_terms: client?.payment_terms ?? '', notes: client?.notes ?? '', sharepoint_folder: client?.sharepoint_folder ?? '',
     clickup_name: client?.clickup_name ?? '',
-    email_intake_source: client?.email_intake_source ?? '',
     email_intake_match: client?.email_intake_match ?? '',
     is_active: client?.is_active ?? true,
   });
@@ -211,6 +209,7 @@ function ClientFormDialog({ client, meta, onClose, onSaved }: {
   // The client is saved but its team was refused: the dialog stays open to say so.
   const [created, setCreated] = useState<ClientDetail | null>(null);
   const txt = (k: keyof Draft) => (d[k] as string).trim() || null;
+  const intakeSource = intakeSourceForPortal(d.portal_type);
   const inUse = Boolean(client && (client.work_orders > 0 || client.sites > 0));
   // 2026-11-17 (Elise) · Contact phone is a US number; a phone stored before
   // the rule is only checked once it is changed (the API does the same).
@@ -234,8 +233,8 @@ function ClientFormDialog({ client, meta, onClose, onSaved }: {
         address: txt('address'), portal_type: txt('portal_type'), payment_terms: txt('payment_terms'), notes: txt('notes'), is_active: d.is_active,
         sharepoint_folder: txt('sharepoint_folder'),
         clickup_name: txt('clickup_name'),
-        email_intake_source: isEmailIntakeClientSource(d.email_intake_source) ? d.email_intake_source : null,
-        email_intake_match: isEmailIntakeClientSource(d.email_intake_source) ? txt('email_intake_match') : null,
+        // The source is the Client portal (the API reads it from there too).
+        email_intake_match: intakeSource ? txt('email_intake_match') : null,
       };
       if (client) return updateClient(client.id, input);
       return createClient(input).then(async (res) => {
@@ -356,23 +355,21 @@ function ClientFormDialog({ client, meta, onClose, onSaved }: {
             'How ClickUp names the client: its choice in ClickUp’s “22. FM” (e.g. “GreenThumbIndustries” for Green Thumb). Work orders sent to ClickUp carry it, and ClickUp’s tasks are matched back to the client by it.',
             !req,
           )}
-          {/* 0217 (Elise, 2026-12-08) · a new client for the email intake. */}
-          {field(
-            'Work orders by email',
-            <select className="fld" value={d.email_intake_source} onChange={(e) => set('email_intake_source', e.target.value)}>
-              <option value="">Not by email</option>
-              {EMAIL_INTAKE_CLIENT_SOURCES.map((x) => <option key={x} value={x}>{EMAIL_INTAKE_CLIENT_SOURCE_LABEL[x]}</option>)}
-            </select>,
-            false,
-            'The work order emails this client’s work comes in by. Their emails share one template, so the client only needs the name the email gives it.',
-            true,
-          )}
-          {isEmailIntakeClientSource(d.email_intake_source) &&
+          {/* 0217 (Elise, 2026-12-08) · a ServiceChannel, Corrigo or SeamGo
+              client: how its work order email names it (the source is the
+              Client portal above). */}
+          {intakeSource &&
             field(
-              d.email_intake_source === 'seamgo' ? 'Work order prefix' : 'Client name in the email',
-              <input className="fld" value={d.email_intake_match} onChange={(e) => set('email_intake_match', d.email_intake_source === 'seamgo' ? e.target.value.toUpperCase() : e.target.value)} />,
-              false,
-              EMAIL_INTAKE_MATCH_HINT[d.email_intake_source],
+              EMAIL_INTAKE_MATCH_LABEL[intakeSource],
+              <input
+                className="fld"
+                value={d.email_intake_match}
+                placeholder={intakeSource === 'seamgo' ? 'SUN' : d.name.trim() || undefined}
+                onChange={(e) => set('email_intake_match', intakeSource === 'seamgo' ? e.target.value.toUpperCase() : e.target.value)}
+              />,
+              true,
+              EMAIL_INTAKE_MATCH_HINT[intakeSource],
+              true,
             )}
           {field('Notes', <textarea className="fld" rows={3} value={d.notes} onChange={(e) => set('notes', e.target.value)} />, true, undefined, true)}
           {client && (
@@ -492,7 +489,7 @@ export function ClientDetailPage() {
     ['Billing address', c.address],
     ['SharePoint folder', c.sharepoint_folder],
     ['ClickUp FM name', c.clickup_name],
-    ['Work orders by email', c.email_intake_source ? `${EMAIL_INTAKE_CLIENT_SOURCE_LABEL[c.email_intake_source]} · ${c.email_intake_match ?? ''}` : null],
+    ...((s) => (s ? [[EMAIL_INTAKE_MATCH_LABEL[s], c.email_intake_match] as [string, string | null]] : []))(intakeSourceForPortal(c.portal_type)),
     ['Notes', c.notes],
   ];
   return shell(
