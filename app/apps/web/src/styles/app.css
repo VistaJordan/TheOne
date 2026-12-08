@@ -1876,6 +1876,9 @@ a.dash-widget-total:hover strong { color: var(--accent-text); }
 .dash-filter > span { font-size: 11px; font-weight: 600; color: var(--ink-2); }
 .dash-filter .fld { min-height: 30px; font-size: 12px; }
 .dash-filters .linkbtn { margin-bottom: 7px; }
+/* Hide cancelled (2026-12-08): a tick, level with the boxes. */
+.dash-filter.dash-filter-check { flex-direction: row; align-items: center; gap: 6px; min-width: 0; min-height: 30px; cursor: pointer; }
+.dash-filter.dash-filter-check > span { font-size: 12px; }
 
 .dash-gauge {
   position: relative;

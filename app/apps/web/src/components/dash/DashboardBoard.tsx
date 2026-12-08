@@ -14,7 +14,9 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  CANCELLED_STATUS_FALLBACK,
   EMPTY_DASHBOARD_VIEW,
+  isCancelStatusName,
   LIVE_DEFAULT_SECONDS,
   PAGE_FILTER_FIELDS,
   PERIOD_FIELD,
@@ -108,7 +110,17 @@ export function DashboardBoard({ dashboard, onDeleted }: { dashboard: Dashboard;
   const span = useMemo(() => resolvePeriod(period), [period]);
   const catalogue = useWoCatalogue();
   const filters = useMemo(() => offeredPageFilters(view.filters, (k) => catalogue.get(k)?.options), [view.filters, catalogue]);
-  const filterSet = useMemo(() => pageFiltersToSet(filters), [filters]);
+  // Elise, 2026-12-08: cancelled work orders are left out of every card until
+  // the person unticks Hide cancelled (their view remembers it). The statuses
+  // are the ones named Cancel…, read off the live list.
+  const cancelled = useMemo(() => {
+    const names = (catalogue.get('status')?.options ?? []).map((o) => o.value).filter(isCancelStatusName);
+    return names.length > 0 ? names : CANCELLED_STATUS_FALLBACK;
+  }, [catalogue]);
+  const filterSet = useMemo(
+    () => pageFiltersToSet(filters, view.show_cancelled ? [] : cancelled),
+    [filters, view.show_cancelled, cancelled],
+  );
   // The same narrowing on the list a card opens, so the two always agree.
   const narrowing = useMemo<WoFilterRule[]>(
     () => [
@@ -241,7 +253,8 @@ export function DashboardBoard({ dashboard, onDeleted }: { dashboard: Dashboard;
           {own ? `${sharedWith}. ` : ''}
           Each card counts the work orders you can see
           {span.from ? ', received in this period' : ''}
-          {filterSet ? ', narrowed by the filters' : ''}.
+          {filters.some((f) => f.value.trim() !== '') ? ', narrowed by the filters' : ''}
+          {view.show_cancelled ? '' : ', cancelled left out'}.
           {liveEvery ? ` Re-reads every ${liveEvery / 1000}s.` : ''}
         </span>
         <span className="dash-bar-tools">
@@ -344,7 +357,12 @@ export function DashboardBoard({ dashboard, onDeleted }: { dashboard: Dashboard;
         )}
       </div>
 
-      <PageFilterBar filters={filters} onChange={(next) => saveView.mutate({ ...view, filters: next })} />
+      <PageFilterBar
+        filters={filters}
+        onChange={(next) => saveView.mutate({ ...view, filters: next })}
+        hideCancelled={!view.show_cancelled}
+        onHideCancelled={(hide) => saveView.mutate({ ...view, show_cancelled: !hide })}
+      />
 
       {error && (
         <div className="callout" role="alert">
@@ -617,9 +635,13 @@ function ShareDialog({
 function PageFilterBar({
   filters,
   onChange,
+  hideCancelled,
+  onHideCancelled,
 }: {
   filters: PageFilter[];
   onChange: (next: PageFilter[]) => void;
+  hideCancelled: boolean;
+  onHideCancelled: (hide: boolean) => void;
 }) {
   const catalogue = useWoCatalogue();
   const valueOf = (key: string) => filters.find((f) => f.field === key)?.value ?? '';
@@ -660,6 +682,10 @@ function PageFilterBar({
           </label>
         );
       })}
+      <label className="dash-filter dash-filter-check" title="Untick to count cancelled work orders too">
+        <input type="checkbox" checked={hideCancelled} onChange={(e) => onHideCancelled(e.target.checked)} />
+        <span>Hide cancelled</span>
+      </label>
       {active > 0 && (
         <button type="button" className="linkbtn" onClick={() => onChange([])}>
           Clear

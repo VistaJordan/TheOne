@@ -38,6 +38,9 @@ export interface DashboardView {
   order: string[];
   filters: PageFilter[];
   period: DashboardPeriod;
+  /** Cancelled work orders counted too (Elise, 2026-12-08). Off by default:
+      every card leaves them out until the person removes that filter. */
+  show_cancelled: boolean;
 }
 
 export const PERSONAL_CARD_PREFIX = 'mine-';
@@ -51,6 +54,7 @@ export const EMPTY_DASHBOARD_VIEW: DashboardView = {
   order: [],
   filters: [],
   period: DEFAULT_PERIOD,
+  show_cancelled: false,
 };
 
 export function dashboardViewPref(ref: string): string {
@@ -98,6 +102,7 @@ export function normalizeDashboardView(raw: unknown, configOk: (c: unknown) => b
     period: (PERIOD_PRESETS as readonly unknown[]).includes(period.preset)
       ? { preset: period.preset as DashboardPeriod['preset'], offset: typeof period.offset === 'number' ? Math.min(0, Math.trunc(period.offset)) : 0 }
       : DEFAULT_PERIOD,
+    show_cancelled: raw.show_cancelled === true,
   };
 }
 

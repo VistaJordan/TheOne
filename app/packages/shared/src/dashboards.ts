@@ -283,11 +283,17 @@ export function offeredPageFilters(
   });
 }
 
-/** The board's filter bar as filter rules, ANDed into every card. */
-export function pageFiltersToSet(filters: PageFilter[]): WoFilterSet | null {
-  const rules = filters
+/** The statuses that mean cancelled, when the status list has not loaded yet. */
+export const CANCELLED_STATUS_FALLBACK: readonly string[] = ['Cancelled / Postponed', 'Cancelled'];
+
+/** The board's filter bar as filter rules, ANDed into every card. With
+    `withoutStatuses` (Elise, 2026-12-08: the cancelled ones, on by default)
+    the cards also leave out the work orders in those statuses. */
+export function pageFiltersToSet(filters: PageFilter[], withoutStatuses: readonly string[] = []): WoFilterSet | null {
+  const rules: WoFilterSet['rules'] = filters
     .filter((f) => f.field && f.value.trim() !== '')
     .map((f) => ({ field: f.field, op: 'eq' as const, value: f.value.trim() }));
+  if (withoutStatuses.length > 0) rules.push({ field: 'status', op: 'not_in', value: [...withoutStatuses] });
   return rules.length === 0 ? null : { match: 'all', rules };
 }
 
