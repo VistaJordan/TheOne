@@ -322,40 +322,31 @@ function pctText(p: number): string {
   return `${parseFloat(p.toFixed(3))}%`;
 }
 
-/** Greedy wrap to `width`, `indent` on every line, `firstIndent` on the first. */
-function wrap(text: string, width: number, indent = '', firstIndent = indent): string[] {
+/**
+ * One paragraph on ONE line, `firstIndent` in front (Elise, 2026-12-08). The
+ * text used to be hard-wrapped at 38 columns, so a copy, the Client Quote field
+ * and ClickUp broke the sentence mid-line wherever it was pasted; now the place
+ * it is shown wraps it to its own width. `_width` / `_indent` are kept so the
+ * callers read as before.
+ */
+function wrap(text: string, _width: number, _indent = '', firstIndent = _indent): string[] {
   const words = text.trim().split(/\s+/).filter(Boolean);
   if (words.length === 0) return [];
-  const out: string[] = [];
-  let line = firstIndent;
-  let pad = firstIndent;
-  for (const word of words) {
-    const candidate = line === pad ? line + word : `${line} ${word}`;
-    if (candidate.length > width && line !== pad) {
-      out.push(line);
-      line = indent + word;
-      pad = indent;
-    } else {
-      line = candidate;
-    }
-  }
-  out.push(line);
-  return out;
+  return [firstIndent + words.join(' ')];
 }
 
 /**
- * A money row: label on the left, amount right-aligned to column 38. A label
- * too long to share the line wraps first and the amount lands on its last line
- * (truncating a client-facing description to fit would lose words).
+ * A money row: label on the left, amount right-aligned to column 38 when the
+ * label fits; a longer label stays whole on the same line, two spaces before
+ * the amount (never wrapped, never cut).
  */
 function amountRows(label: string, amount: number, indent = '  '): string[] {
   const amt = money(amount);
-  const lines = wrap(label, SUMMARY_WIDTH - amt.length - 2, indent);
-  if (lines.length === 0) return [indent + amt.padStart(SUMMARY_WIDTH - indent.length)];
-  const last = lines[lines.length - 1];
-  const gap = Math.max(2, SUMMARY_WIDTH - last.length - amt.length);
-  lines[lines.length - 1] = last + ' '.repeat(gap) + amt;
-  return lines;
+  const text = label.trim().split(/\s+/).filter(Boolean).join(' ');
+  if (!text) return [indent + amt.padStart(SUMMARY_WIDTH - indent.length)];
+  const head = indent + text;
+  const gap = Math.max(2, SUMMARY_WIDTH - head.length - amt.length);
+  return [head + ' '.repeat(gap) + amt];
 }
 
 /** Work-order context the summary header is built from. */
