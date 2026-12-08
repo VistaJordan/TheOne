@@ -105,6 +105,7 @@ import {
   incurredScopeToPrint,
 } from '@theone/shared';
 import { ApiError, badRequest, conflict, forbidden } from '../errors.js';
+import { QUOTE_TOTAL_MAX, QUOTE_TOTAL_MAX_CODE, quoteTotalMaxSentence } from '@theone/shared';
 import type { ActingPrincipal } from './activity.js';
 import type { AutomationEvent } from './automations.js';
 import { evaluateForTask } from './obligations.js';
@@ -1941,25 +1942,33 @@ export async function updateQuote(
           ],
         );
         const sectionId = secRes.rows[0].id;
-        let linePos = 0;
-        for (const line of section.lines ?? []) {
+        // Elise, 2026-12-08 · a section may hold any number of lines, so they
+        // go in as ONE statement (unnest) rather than one round trip each.
+        const ls = section.lines ?? [];
+        if (ls.length > 0) {
           await tx.query(
             `INSERT INTO quote_line
                (section_id, line_type, description, qty, rate, day_value, day, ot, position, uom, tax_pct, markup_pct)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+             SELECT $1::uuid, x.line_type, x.description, x.qty, x.rate, x.day_value, x.day, x.ot, x.position, x.uom,
+                    x.tax_pct, x.markup_pct
+               FROM unnest($2::text[], $3::text[], $4::numeric[], $5::numeric[], $6::text[], $7::int[], $8::boolean[],
+                           $9::int[], $10::text[], $11::numeric[], $12::numeric[])
+                 AS x(line_type, description, qty, rate, day_value, day, ot, position, uom, tax_pct, markup_pct)`,
             [
               sectionId,
-              line.line_type,
-              line.description,
-              line.qty,
-              line.rate,
-              line.day_value ?? (line.day != null ? `Day ${line.day}` : null),
-              line.day ?? null,
-              lineBillsOt(line),
-              linePos++,
-              line.uom?.trim() || null,
-              line.tax_pct ?? 0,
-              line.markup_pct ?? 0,
+              ls.map((l) => l.line_type),
+              ls.map((l) => l.description),
+              ls.map((l) => l.qty),
+              ls.map((l) => l.rate),
+              ls.map((l) => l.day_value ?? (l.day != null ? `Day ${l.day}` : null)),
+              ls.map((l) => l.day ?? null),
+              ls.map((line) =>
+                lineBillsOt(line),
+              ),
+              ls.map((_l, i) => i),
+              ls.map((l) => l.uom?.trim() || null),
+              ls.map((l) => l.tax_pct ?? 0),
+              ls.map((l) => l.markup_pct ?? 0),
             ],
           );
         }
@@ -1974,6 +1983,12 @@ export async function updateQuote(
     // The builder autosaves the whole form, so most PUTs change nothing; an
     // identical snapshot logs no row rather than a "revised" that revised nothing.
     const after = await snapshotQuote(tx, cur.id);
+    // Elise, 2026-12-08 · the quote and each of its options stop at $5M; the
+    // save rolls back with the 400 (a save that lowers it is always taken).
+    const top = quoteTopTotal.get(after) ?? 0;
+    if (top > QUOTE_TOTAL_MAX && top > (quoteTopTotal.get(before) ?? 0) - 0.005) {
+      throw badRequest(quoteTotalMaxSentence(top), { code: QUOTE_TOTAL_MAX_CODE, total: top, max: QUOTE_TOTAL_MAX });
+    }
     if (JSON.stringify(before) !== JSON.stringify(after)) {
       await logQuoteActivity(tx, actor.id, taskId, 'quote_updated', before, { ...after, round });
       // 0083 (#23) sent a quote edited while pending approval back to draft;
@@ -2016,6 +2031,10 @@ interface QuoteSnapshot extends Record<string, unknown> {
   lines: string[];
   sections: unknown[];
 }
+
+/** The dearest total of a snapshot (grand total or any option's), kept beside
+    it rather than in it so the audit row is unchanged. */
+const quoteTopTotal = new WeakMap<QuoteSnapshot, number>();
 
 async function snapshotQuote(tx: Queryable, quoteId: string): Promise<QuoteSnapshot> {
   const head = (
@@ -2154,7 +2173,7 @@ async function snapshotQuote(tx: Queryable, quoteId: string): Promise<QuoteSnaps
     tax_applies: quoteTaxApplies(head?.billing_entity),
   });
 
-  return {
+  const snapshot: QuoteSnapshot = {
     name: head?.number ? `Quote ${head.number}` : 'Quote',
     quote_id: quoteId,
     number: head?.number ?? null,
@@ -2173,6 +2192,8 @@ async function snapshotQuote(tx: Queryable, quoteId: string): Promise<QuoteSnaps
     lines,
     sections,
   };
+  quoteTopTotal.set(snapshot, quoteTotalForNte(totals));
+  return snapshot;
 }
 
 async function logQuoteActivity(

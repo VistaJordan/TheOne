@@ -54,6 +54,15 @@ export function withinMoneyBound(n: number): boolean {
   return Number.isFinite(n) && Math.abs(n) <= MONEY_MAX;
 }
 
+/** Elise, 2026-12-08 · a quote (its grand total, and every option's) may not
+    pass $5,000,000. The number of sections, lines and scope lines is not
+    limited. */
+export const QUOTE_TOTAL_MAX = 5_000_000;
+export const QUOTE_TOTAL_MAX_CODE = 'QUOTE_TOTAL_MAX';
+export function quoteTotalMaxSentence(total: number): string {
+  return `A quote cannot total more than ${usd(QUOTE_TOTAL_MAX)}. This one comes to ${usd(total)}: lower a price or split the work into another quote.`;
+}
+
 // ── #24 · payment purpose codes ──────────────────────────────────────────────
 
 /**

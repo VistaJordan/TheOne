@@ -57,6 +57,8 @@ import { PERCENT_MAX, QUOTE_TEMPLATE_DESCRIPTION_MAX, QUOTE_TEMPLATE_NAME_MAX, t
 
 const idParamsSchema = z.object({ id: z.string().min(1) });
 
+const QUOTE_BODY_LIMIT = 4 * 1024 * 1024;
+
 const lineSchema = z.object({
   line_type: z.enum(['service', 'labor', 'part', 'material', 'fee', 'discount', 'trip']),
   description: z.string().trim().min(1).max(500),
@@ -80,12 +82,13 @@ export const sectionSchema = z.object({
   // Blank lines are allowed and stored (2026-10-22): the five-line default
   // opens with three blanks and a reload must show the list as it was left.
   // Everything that prints the list skips them (visibleScopeLines).
-  scope_lines: z.array(z.string().trim().max(1000)).max(50).optional(),
+  // Elise, 2026-12-08 · no limit on how many scope lines, lines or sections.
+  scope_lines: z.array(z.string().trim().max(1000)).optional(),
   // 0146 · each section's own specs (internal) and note to the customer.
   specs: z.string().max(8000).nullable().optional(),
   note_to_customer: z.string().max(8000).nullable().optional(),
   include_in_summary: z.boolean().optional(),
-  lines: z.array(lineSchema).max(100).optional(),
+  lines: z.array(lineSchema).optional(),
 });
 
 const pctSchema = z
@@ -103,8 +106,8 @@ const updateSchema = z
     specs: z.string().max(8000).nullable().optional(),
     note_to_customer: z.string().max(8000).nullable().optional(),
     /** null clears the pin and hands the summary back to the auto-generator. */
-    summary_pinned: z.string().max(20000).nullable().optional(),
-    sections: z.array(sectionSchema).max(20).optional(),
+    summary_pinned: z.string().max(1_000_000).nullable().optional(),
+    sections: z.array(sectionSchema).optional(),
     /** 0048 · the document fields. */
     document_type: z.enum(['quote', 'proposal', 'estimate']).optional(),
     currency: z.string().trim().min(3).max(3).optional(),
@@ -144,7 +147,7 @@ const rateSchema = z
     checked with the same section schema PUT /quote uses. */
 const templateContentSchema = z
   .object({
-    sections: z.array(sectionSchema).min(1).max(20),
+    sections: z.array(sectionSchema).min(1),
     specs: z.string().max(8000).nullable(),
     note_to_customer: z.string().max(8000).nullable(),
   })
@@ -274,7 +277,9 @@ export default async function quoteRoutes(app: FastifyInstance): Promise<void> {
     return reply.status(201).send({ quote });
   });
 
-  app.put('/work-orders/:id/quote', async (req) => {
+  // Elise, 2026-12-08 · a quote may hold any number of lines: the save takes
+  // up to 4 MB (Vercel's own request cap is 4.5 MB), not Fastify's 1 MB.
+  app.put('/work-orders/:id/quote', { bodyLimit: QUOTE_BODY_LIMIT }, async (req) => {
     const taskId = await taskIdOf(req);
     assertRawMoney(req.rawBody);
     const input = parse(updateSchema, req.body);

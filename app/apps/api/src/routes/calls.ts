@@ -88,7 +88,7 @@ const importSchema = z
 /** The builder's section tree plus the two free-text fields the AI fills. */
 const draftBodySchema = z
   .object({
-    sections: z.array(sectionSchema).min(1).max(20),
+    sections: z.array(sectionSchema).min(1),
     specs: z.string().max(8000).nullable(),
     note_to_customer: z.string().max(8000).nullable(),
   })
