@@ -8,6 +8,7 @@
 
 import { usd } from '../../lib/quoteTotals';
 import { Icon } from '../Icon';
+import { CopyButton } from '../CopyButton';
 
 interface SummaryCardProps {
   /** The API's generated text. */
@@ -26,6 +27,8 @@ export function SummaryCard({ auto, pinned, grandTotal, editable, onPinnedChange
     <section className="card">
       <div className="card-head">
         <h2 className="card-title grow">Summary</h2>
+        {/* Elise, 2026-12-08 · copy the quote text in one click. */}
+        {text.trim() !== '' && <CopyButton value={text} label="Copy the quote text" size={14} />}
         {editable && pinned !== null && (
           <button
             type="button"
