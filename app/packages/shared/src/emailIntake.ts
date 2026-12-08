@@ -182,6 +182,72 @@ export interface IntakeEmail {
   attachmentNames?: string[];
   /** Trulieve: a pdf is on the email. */
   hasPdf?: boolean;
+  /** 0217 · the clients whose record says how this source's email names them
+      (Clients › Edit › Work orders by email). Read only where the built-in
+      table for the source has no match. */
+  clientRules?: IntakeClientRule[];
+}
+
+// ── A client named on its own record (0217, Elise 2026-12-08) ───────────────
+
+/** The sources whose emails share one template, so a new client needs only
+    the name the email gives it. */
+export const EMAIL_INTAKE_CLIENT_SOURCES = ['servicechannel', 'corrigo', 'seamgo'] as const;
+export type EmailIntakeClientSource = (typeof EMAIL_INTAKE_CLIENT_SOURCES)[number];
+
+export const EMAIL_INTAKE_CLIENT_SOURCE_LABEL: Record<EmailIntakeClientSource, string> = {
+  servicechannel: 'ServiceChannel',
+  corrigo: 'Corrigo',
+  seamgo: 'SeamGo',
+};
+
+/** What to type, per source: the part of the email that names the client
+    (never the whole subject, which changes with every work order). */
+export const EMAIL_INTAKE_MATCH_HINT: Record<EmailIntakeClientSource, string> = {
+  servicechannel: 'The customer name in the subject, after the work order number: "New Service Request | Location ID: … | P3 | 12345678 | Menards | …" → Menards.',
+  corrigo: 'The name after "received from" in the subject: "Work order #ABC-123 received from Pollo Campero" → Pollo Campero.',
+  seamgo: 'The letters before the first dash of the work order number: "SUN-UJ-UJ-51-161" → SUN.',
+};
+
+export interface IntakeClientRule {
+  source: EmailIntakeClientSource;
+  /** As typed on the client record. */
+  match: string;
+  /** The client record's name. */
+  client: string;
+}
+
+export function isEmailIntakeClientSource(v: unknown): v is EmailIntakeClientSource {
+  return typeof v === 'string' && (EMAIL_INTAKE_CLIENT_SOURCES as readonly string[]).includes(v);
+}
+
+/** Case, punctuation and spacing ignored: "Pollo  Campero," = "pollo campero". */
+export function intakeMatchKey(s: string): string {
+  return String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+}
+
+/** Why a typed match cannot be used, else null. */
+export function intakeMatchProblem(source: EmailIntakeClientSource, match: string): string | null {
+  const key = intakeMatchKey(match);
+  if (source === 'seamgo') {
+    return /^[A-Za-z0-9]{2,10}$/.test(match.trim()) ? null : 'For SeamGo, type the letters before the first dash of the work order number (e.g. SUN).';
+  }
+  if (key.replace(/ /g, '').length < 3) return 'Type at least 3 letters of the name the email gives the client.';
+  return null;
+}
+
+/** The rule naming this email's client: SeamGo by the exact prefix; the
+    others when the name appears in `text` as whole words. */
+export function intakeRuleFor(rules: IntakeClientRule[] | undefined, source: EmailIntakeClientSource, text: string): IntakeClientRule | null {
+  const mine = (rules ?? []).filter((r) => r.source === source && r.match.trim() !== '');
+  if (source === 'seamgo') {
+    const p = text.trim().toUpperCase();
+    return mine.find((r) => r.match.trim().toUpperCase() === p) ?? null;
+  }
+  const hay = ` ${intakeMatchKey(text)} `;
+  // The longest name first, so "Pollo Campero Express" beats "Pollo Campero".
+  const sorted = [...mine].sort((a, b) => intakeMatchKey(b.match).length - intakeMatchKey(a.match).length);
+  return sorted.find((r) => intakeMatchKey(r.match) !== '' && hay.includes(` ${intakeMatchKey(r.match)} `)) ?? null;
 }
 
 export interface ParsedIntake {
@@ -682,7 +748,9 @@ export function parseServiceChannel(email: IntakeEmail): ParsedIntake {
     const i = lines.findIndex((l) => /^Tracking\s+Number/i.test(l));
     if (i > 0) customer = lines[i - 1];
   }
-  const client = SERVICECHANNEL_CLIENTS.find((c) => c.match.test(customer)) ?? null;
+  const client: ScClient | null =
+    SERVICECHANNEL_CLIENTS.find((c) => c.match.test(customer)) ??
+    ((r) => (r ? { match: /$^/, clients: [r.client], store: r.client, afm: 'notes' as const } : null))(intakeRuleFor(email.clientRules, 'servicechannel', customer));
 
   // Address block after "Location ID:" — name / street / (suite or "-") / "City ST zip".
   const CSZ = /^(.+?),?\s+([A-Za-z]{2})\s+(\d{5})(?:\s*[-–—]\s*\d{4})?\s*$/;
@@ -1126,7 +1194,11 @@ export function parseCorrigo(email: IntakeEmail): ParsedIntake {
     if (!m) m = text.match(/WORK\s*ORDER\s*#\s*([A-Za-z0-9.\-]+)/i);
     if (m) woNumber = m[1].trim().replace(/[.,;]+$/, '');
   }
-  const client = CORRIGO_CLIENTS.find((c) => c.match.test(hay)) ?? null;
+  // 0217 · a client named on its record by what follows "received from".
+  const receivedFrom = (subject.replace(/\s+/g, ' ').match(/received\s+from\s+(.+)$/i)?.[1] ?? '').trim();
+  const client: CorrigoClient | null =
+    CORRIGO_CLIENTS.find((c) => c.match.test(hay)) ??
+    ((r) => (r ? { key: r.client, clients: [r.client], match: /$^/ } : null))(intakeRuleFor(email.clientRules, 'corrigo', receivedFrom || subject));
 
   let nte: number | null = null;
   {
@@ -1298,7 +1370,8 @@ export function parseSeamGo(email: IntakeEmail): ParsedIntake {
   woNumber = woNumber.trim();
 
   const prefix = (woNumber.split('-')[0] || '').toUpperCase();
-  const client = SEAMGO_CLIENTS[prefix] ?? null;
+  const client: { clients: string[]; store?: string } | null =
+    SEAMGO_CLIENTS[prefix] ?? ((r) => (r ? { clients: [r.client] } : null))(intakeRuleFor(email.clientRules, 'seamgo', prefix));
 
   const location = row('Location');
   const contact = row('Contact');

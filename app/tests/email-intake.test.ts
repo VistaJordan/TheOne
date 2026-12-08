@@ -15,6 +15,9 @@ import {
   corrigoIsWorkOrderSubject,
   corrigoTrade,
   intakeAddressLine,
+  intakeMatchProblem,
+  intakeRuleFor,
+  type IntakeClientRule,
   parseCorrigo,
   parseOpenWrench,
   parseSeamGo,
@@ -160,6 +163,19 @@ describe('ServiceChannel (the TN….htm file)', () => {
     expect(serviceChannelDue('Whenever', 'Dec 09, 2026 08:00 AM', RECEIVED, 'TX').dueMs).toBe(tx(2026, 11, 9));
     expect(serviceChannelDue('Whenever', '', RECEIVED, 'TX').dueMs).toBeNull();
   });
+
+  it('0217 · a new customer named on a client record files under that client', () => {
+    const subject = base.subject.replace('The Cheesecake Factory', 'Brand New Burgers LLC');
+    const rules: IntakeClientRule[] = [{ source: 'servicechannel', match: 'Brand New Burgers', client: 'Brand New Burgers' }];
+    const p = parseServiceChannel({ ...base, subject, clientRules: rules });
+    expect(p.problems).toEqual([]);
+    expect(p.clients).toEqual(['Brand New Burgers']);
+    expect(p.store).toBe('Brand New Burgers');
+    // Without the record, the customer is unknown, as before.
+    expect(parseServiceChannel({ ...base, subject }).problems.join(' ')).toMatch(/Unknown ServiceChannel customer/);
+    // The built-in table still wins for the clients it knows.
+    expect(parseServiceChannel({ ...base, clientRules: [{ source: 'servicechannel', match: 'Cheesecake Factory', client: 'Other' }] }).clients[0]).toBe('Cheesecake Factory');
+  });
 });
 
 describe('OpenWrench', () => {
@@ -275,6 +291,15 @@ describe('SeamGo', () => {
     const none = parseSeamGo({ ...base, subject: 'Hello', html: '<p>nothing here</p>' });
     expect(none.problems.join(' ')).toMatch(/No work order number/);
   });
+
+  it('0217 · a new prefix named on a client record files under that client', () => {
+    const subject = 'New Work Order Assigned: ABC-1-2';
+    const h = html.replace('SUN-UJ-UJ-51-161', 'ABC-1-2');
+    const p = parseSeamGo({ ...base, subject, html: h, clientRules: [{ source: 'seamgo', match: 'abc', client: 'Abc Fitness' }] });
+    expect(p.problems).toEqual([]);
+    expect(p.clients).toEqual(['Abc Fitness']);
+    expect(p.store).toBe('Urban Juicer #51');
+  });
 });
 
 describe('Trulieve (Accelix)', () => {
@@ -375,6 +400,44 @@ describe('Corrigo (CorrigoPro)', () => {
     expect(corrigoTrade('HVAC PM visit')).toBe('HVAC PM');
     expect(corrigoTrade('water on the floor')).toBe('Plumbing');
     expect(corrigoTrade('broken shelf')).toBe('Handyman');
+  });
+
+  it('0217 · a new client named after "received from" on a client record files under it', () => {
+    const t = text.replace('WKS Restaurant Group', 'Taco Town Inc');
+    const subject = 'New work order #TT-1 received from Taco Town Inc';
+    const rules: IntakeClientRule[] = [
+      { source: 'corrigo', match: 'Taco Town', client: 'Taco Town' },
+      { source: 'servicechannel', match: 'Taco Town Inc', client: 'Wrong source' },
+    ];
+    const p = parseCorrigo({ ...base, subject, text: t, clientRules: rules });
+    expect(p.clients).toEqual(['Taco Town']);
+    expect(p.store).toBe('Taco Town');
+  });
+});
+
+describe('0217 · a client named on its own record', () => {
+  it('matches whole words, case and punctuation ignored; SeamGo by the exact prefix', () => {
+    const r: IntakeClientRule[] = [
+      { source: 'corrigo', match: 'Pollo', client: 'A' },
+      { source: 'corrigo', match: 'Pollo Campero Express', client: 'B' },
+      { source: 'seamgo', match: 'SUN', client: 'C' },
+    ];
+    expect(intakeRuleFor(r, 'corrigo', 'POLLO-CAMPERO express!')?.client).toBe('B');
+    expect(intakeRuleFor(r, 'corrigo', 'Pollos Hermanos')).toBeNull();
+    expect(intakeRuleFor(r, 'seamgo', 'sun')?.client).toBe('C');
+    expect(intakeRuleFor(r, 'seamgo', 'SUNX')).toBeNull();
+  });
+  it('refuses a name too short to be safe, and a SeamGo prefix that is not one', () => {
+    expect(intakeMatchProblem('servicechannel', 'AB')).toMatch(/at least 3/);
+    expect(intakeMatchProblem('servicechannel', 'Menards')).toBeNull();
+    expect(intakeMatchProblem('seamgo', 'SUN-UJ')).toMatch(/letters before the first dash/);
+    expect(intakeMatchProblem('seamgo', 'RFT')).toBeNull();
+  });
+  it('the service reads the rules, the record stores them, the form asks for them', () => {
+    expect(read('apps/api/src/services/emailIntake.ts')).toMatch(/email\.clientRules = await intakeClientRules\(source\)/);
+    expect(read('packages/db/migrations/0217_client_email_intake.sql')).toMatch(/ADD COLUMN IF NOT EXISTS email_intake_match text/);
+    expect(readFileSync(join(ROOT, 'apps/api/src/services/portfolioExtras.ts'), 'latin1')).toMatch(/emailIntakeInput\(input, id, before\)/);
+    expect(read('apps/web/src/pages/ClientsPage.tsx')).toMatch(/'Work orders by email'/);
   });
 });
 

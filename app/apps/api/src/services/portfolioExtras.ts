@@ -18,6 +18,10 @@ import {
   isClosedEntity,
   usPhoneProblem,
   sharePointSafeName,
+  EMAIL_INTAKE_CLIENT_SOURCE_LABEL,
+  intakeMatchProblem,
+  isEmailIntakeClientSource,
+  type EmailIntakeClientSource,
 } from '@theone/shared';
 import type {
   AdminPortfolioResponse,
@@ -109,6 +113,8 @@ type ClientSqlRow = {
   notes: string | null;
   sharepoint_folder: string | null;
   clickup_name: string | null;
+  email_intake_source: EmailIntakeClientSource | null;
+  email_intake_match: string | null;
   updated_at: Date;
 };
 
@@ -128,7 +134,8 @@ function clientSelect(a: ActingPrincipal, p: Params): string {
              WHERE x.deleted_at IS NULL AND s.deleted_at IS NULL AND ${same.replace('%s', 's.client')} ${mine}) AS assets,
            (SELECT count(*)::int FROM task t WHERE t.deleted_at IS NULL AND ${same.replace('%s', 't.client')} ${scope}) AS work_orders,
            (SELECT count(*)::int FROM task t WHERE ${OPEN_WO} AND ${same.replace('%s', 't.client')} ${scope}) AS open_work_orders,
-           c.created_at, c.billing_email, c.address, c.payment_terms, c.notes, c.sharepoint_folder, c.clickup_name, c.updated_at
+           c.created_at, c.billing_email, c.address, c.payment_terms, c.notes, c.sharepoint_folder, c.clickup_name,
+           c.email_intake_source, c.email_intake_match, c.updated_at
       FROM client c
       LEFT JOIN principal m ON m.id = c.account_manager`;
 }
@@ -260,6 +267,8 @@ async function loadClient(id: string, actor: ActingPrincipal): Promise<ClientDet
     notes: r.notes,
     sharepoint_folder: r.sharepoint_folder,
     clickup_name: r.clickup_name,
+    email_intake_source: r.email_intake_source,
+    email_intake_match: r.email_intake_match,
     site_list: sites.items,
     recent_work_orders: recent,
     contracts: contracts.rows.filter((c) => !c.billing_entity?.trim() || entityVisible(actor, c.billing_entity)).map((c) => ({ id: c.id, name: c.name, status: c.active ? (c.ends_on ? `until ${c.ends_on}` : 'active') : 'inactive' })),
@@ -343,6 +352,8 @@ export async function createClient(input: ClientInput, actor: ActingPrincipal): 
   }
   if (input.sharepoint_folder) { cols.push('sharepoint_folder'); vals.push(input.sharepoint_folder); }
   if (input.account_manager) { cols.push('account_manager'); vals.push(input.account_manager); }
+  const intake = await emailIntakeInput(input, null);
+  if (intake?.source) { cols.push('email_intake_source', 'email_intake_match'); vals.push(intake.source, intake.match); }
   const ins = await query<{ id: string }>(
     `INSERT INTO client (${cols.join(', ')}) VALUES (${cols.map((_, i) => `$${i + 1}`).join(', ')}) RETURNING id::text AS id`,
     vals,
@@ -364,8 +375,36 @@ export async function createClient(input: ClientInput, actor: ActingPrincipal): 
 
 const CLIENT_DIFF: (keyof ClientDetail)[] = [
   'name', 'code', 'billing_entity', 'contact_name', 'contact_email', 'contact_phone', 'billing_email', 'address',
-  'portal_type', 'payment_terms', 'notes', 'sharepoint_folder', 'clickup_name', 'is_active',
+  'portal_type', 'payment_terms', 'notes', 'sharepoint_folder', 'clickup_name', 'email_intake_source', 'email_intake_match', 'is_active',
 ];
+
+/**
+ * 0217 (Elise, 2026-12-08) · how the email intake finds the client: a source
+ * and the name its email gives the client, set together (no source = neither).
+ * Returns the two values to store, or undefined when the input names neither.
+ * Refuses a name another client holds for the same source (409).
+ */
+async function emailIntakeInput(input: ClientInput, id: string | null, before?: ClientDetail): Promise<{ source: EmailIntakeClientSource | null; match: string | null } | undefined> {
+  if (input.email_intake_source === undefined && input.email_intake_match === undefined) return undefined;
+  const rawSource = input.email_intake_source !== undefined ? input.email_intake_source : (before?.email_intake_source ?? null);
+  const source = rawSource && isEmailIntakeClientSource(rawSource) ? rawSource : null;
+  if (rawSource && !source) throw badRequest('Pick ServiceChannel, Corrigo or SeamGo', { code: 'VALIDATION', field: 'email_intake_source' });
+  let match = clean((input.email_intake_match !== undefined ? input.email_intake_match : before?.email_intake_match) ?? null);
+  if (!source) return { source: null, match: null };
+  if (!match) throw badRequest(`Type the name the ${EMAIL_INTAKE_CLIENT_SOURCE_LABEL[source]} email gives the client`, { code: 'VALIDATION', field: 'email_intake_match' });
+  if (source === 'seamgo') match = match.toUpperCase();
+  const problem = intakeMatchProblem(source, match);
+  if (problem) throw badRequest(problem, { code: 'VALIDATION', field: 'email_intake_match' });
+  const other = await query<{ name: string }>(
+    `SELECT name FROM client WHERE deleted_at IS NULL AND email_intake_source = $1
+        AND lower(btrim(email_intake_match)) = lower(btrim($2)) AND ($3::uuid IS NULL OR id <> $3::uuid) LIMIT 1`,
+    [source, match, id],
+  );
+  if (other.rows[0]) {
+    throw conflict(`${other.rows[0].name} already uses "${match}" for ${EMAIL_INTAKE_CLIENT_SOURCE_LABEL[source]} emails`, { field: 'email_intake_match' });
+  }
+  return { source, match };
+}
 
 export async function updateClient(id: string, input: ClientInput, actor: ActingPrincipal): Promise<ClientDetail> {
   requirePerm(actor, CLIENTS_PERM_KEY, 'edit', 'You cannot edit clients');
@@ -408,6 +447,10 @@ export async function updateClient(id: string, input: ClientInput, actor: Acting
   for (const c of CLIENT_TEXT) if (input[c] !== undefined) set(c, clean(input[c] as string | null));
   if (input.sharepoint_folder !== undefined) set('sharepoint_folder', spFolderInput(input).sharepoint_folder ?? null);
   if (input.account_manager !== undefined) set('account_manager', input.account_manager);
+  {
+    const intake = await emailIntakeInput(input, id, before);
+    if (intake) { set('email_intake_source', intake.source); set('email_intake_match', intake.match); }
+  }
   if (input.is_active !== undefined) set('is_active', input.is_active);
   if (sets.length > 0) {
     vals.push(id);

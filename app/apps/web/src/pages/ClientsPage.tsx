@@ -12,7 +12,16 @@ import type { ReactNode } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useLinkNav } from '../lib/linkNav';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CLIENT_PORTAL_TYPES, CLIENT_TEAM_HOUSE, usPhoneInputValue, usPhoneProblem } from '@theone/shared';
+import {
+  CLIENT_PORTAL_TYPES,
+  CLIENT_TEAM_HOUSE,
+  EMAIL_INTAKE_CLIENT_SOURCES,
+  EMAIL_INTAKE_CLIENT_SOURCE_LABEL,
+  EMAIL_INTAKE_MATCH_HINT,
+  isEmailIntakeClientSource,
+  usPhoneInputValue,
+  usPhoneProblem,
+} from '@theone/shared';
 import type { ClientDetail, ClientInput, ClientsListResponse, ClientTeamInput } from '@theone/shared';
 import { ApiRequestError, createClient, deleteClient, getClient, getClientHistory, getClientTeams, getClientTeamsOverview, listClients, saveClientTeam, updateClient } from '../api/client';
 import { AppShell } from '../components/AppShell';
@@ -172,7 +181,7 @@ function newClientMissing(d: Draft, team: Record<'billing_entity' | 'am' | 'tl' 
   return need.filter(([, v]) => v.trim() === '').map(([k]) => k);
 }
 
-type Draft = Record<'name' | 'code' | 'billing_entity' | 'contact_name' | 'contact_email' | 'contact_phone' | 'billing_email' | 'address' | 'portal_type' | 'payment_terms' | 'notes' | 'sharepoint_folder' | 'clickup_name', string> & { is_active: boolean };
+type Draft = Record<'name' | 'code' | 'billing_entity' | 'contact_name' | 'contact_email' | 'contact_phone' | 'billing_email' | 'address' | 'portal_type' | 'payment_terms' | 'notes' | 'sharepoint_folder' | 'clickup_name' | 'email_intake_source' | 'email_intake_match', string> & { is_active: boolean };
 
 function ClientFormDialog({ client, meta, onClose, onSaved }: {
   client: ClientDetail | null;
@@ -188,6 +197,8 @@ function ClientFormDialog({ client, meta, onClose, onSaved }: {
     billing_email: client?.billing_email ?? '', address: client?.address ?? '', portal_type: client?.portal_type ?? '',
     payment_terms: client?.payment_terms ?? '', notes: client?.notes ?? '', sharepoint_folder: client?.sharepoint_folder ?? '',
     clickup_name: client?.clickup_name ?? '',
+    email_intake_source: client?.email_intake_source ?? '',
+    email_intake_match: client?.email_intake_match ?? '',
     is_active: client?.is_active ?? true,
   });
   const [problem, setProblem] = useState<string | null>(null);
@@ -224,6 +235,8 @@ function ClientFormDialog({ client, meta, onClose, onSaved }: {
         address: txt('address'), portal_type: txt('portal_type'), payment_terms: txt('payment_terms'), notes: txt('notes'), is_active: d.is_active,
         sharepoint_folder: txt('sharepoint_folder'),
         clickup_name: txt('clickup_name'),
+        email_intake_source: isEmailIntakeClientSource(d.email_intake_source) ? d.email_intake_source : null,
+        email_intake_match: isEmailIntakeClientSource(d.email_intake_source) ? txt('email_intake_match') : null,
       };
       if (client) return updateClient(client.id, input);
       return createClient(input).then(async (res) => {
@@ -344,6 +357,24 @@ function ClientFormDialog({ client, meta, onClose, onSaved }: {
             'How ClickUp names the client: its choice in ClickUp’s “22. FM” (e.g. “GreenThumbIndustries” for Green Thumb). Work orders sent to ClickUp carry it, and ClickUp’s tasks are matched back to the client by it.',
             !req,
           )}
+          {/* 0217 (Elise, 2026-12-08) · a new client for the email intake. */}
+          {field(
+            'Work orders by email',
+            <select className="fld" value={d.email_intake_source} onChange={(e) => set('email_intake_source', e.target.value)}>
+              <option value="">Not by email</option>
+              {EMAIL_INTAKE_CLIENT_SOURCES.map((x) => <option key={x} value={x}>{EMAIL_INTAKE_CLIENT_SOURCE_LABEL[x]}</option>)}
+            </select>,
+            false,
+            'The work order emails this client’s work comes in by. Their emails share one template, so the client only needs the name the email gives it.',
+            true,
+          )}
+          {isEmailIntakeClientSource(d.email_intake_source) &&
+            field(
+              d.email_intake_source === 'seamgo' ? 'Work order prefix' : 'Client name in the email',
+              <input className="fld" value={d.email_intake_match} onChange={(e) => set('email_intake_match', d.email_intake_source === 'seamgo' ? e.target.value.toUpperCase() : e.target.value)} />,
+              false,
+              EMAIL_INTAKE_MATCH_HINT[d.email_intake_source],
+            )}
           {field('Notes', <textarea className="fld" rows={3} value={d.notes} onChange={(e) => set('notes', e.target.value)} />, true, undefined, true)}
           {client && (
             <label className="tmap-check pf-field">
@@ -462,6 +493,7 @@ export function ClientDetailPage() {
     ['Billing address', c.address],
     ['SharePoint folder', c.sharepoint_folder],
     ['ClickUp name', c.clickup_name],
+    ['Work orders by email', c.email_intake_source ? `${EMAIL_INTAKE_CLIENT_SOURCE_LABEL[c.email_intake_source]} · ${c.email_intake_match ?? ''}` : null],
     ['Notes', c.notes],
   ];
   return shell(

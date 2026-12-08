@@ -32,6 +32,9 @@ import {
   EMAIL_INTAKE_COMP,
   EMAIL_INTAKE_LABELS,
   EMAIL_INTAKE_PARSERS,
+  isEmailIntakeClientSource,
+  type EmailIntakeClientSource,
+  type IntakeClientRule,
   EMAIL_INTAKE_SOURCES,
   GMAIL_OAUTH_CALLBACK_PATH,
   INTEGRATIONS_PERM_KEY,
@@ -299,6 +302,17 @@ interface Handled {
   note: string | null;
 }
 
+/** 0217 · the clients whose record names how this source's email names them
+    (Clients › Edit › Work orders by email). Active clients only. */
+async function intakeClientRules(source: EmailIntakeClientSource): Promise<IntakeClientRule[]> {
+  const r = await query<{ name: string; match: string }>(
+    `SELECT name, btrim(email_intake_match) AS match FROM client
+      WHERE deleted_at IS NULL AND is_active AND email_intake_source = $1 AND NULLIF(btrim(email_intake_match), '') IS NOT NULL`,
+    [source],
+  );
+  return r.rows.map((x) => ({ source, match: x.match, client: x.name }));
+}
+
 async function handleMessage(source: EmailIntakeSource, mailbox: string, token: string, gid: string, existingRowId: string | null): Promise<Handled> {
   const def = EMAIL_INTAKE[source];
   let msg: GmailMessage | null = null;
@@ -322,6 +336,7 @@ async function handleMessage(source: EmailIntakeSource, mailbox: string, token: 
       pdf = msg.attachments.find((a) => /pdf/i.test(a.mimeType) || /\.pdf$/i.test(a.fileName)) ?? null;
       email.hasPdf = pdf !== null;
     }
+    if (isEmailIntakeClientSource(source)) email.clientRules = await intakeClientRules(source);
     const parsed = EMAIL_INTAKE_PARSERS[source](email);
     if (parsed.skip) res = { outcome: 'skipped', note: parsed.skip, woNumber: parsed.woNumber || null, taskId: null };
     else if (!parsed.ok) res = { outcome: 'error', note: parsed.problems.join(' '), woNumber: parsed.woNumber || null, taskId: null };

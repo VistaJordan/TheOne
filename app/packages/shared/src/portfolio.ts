@@ -7,6 +7,7 @@
 
 import type { FeedActor } from './index';
 import type { PermNode } from './permissions';
+import type { EmailIntakeClientSource } from './emailIntake';
 
 export const SITES_PERM_KEY = 'sites';
 export const ASSETS_PERM_KEY = 'assets';
@@ -519,6 +520,11 @@ export interface ClientDetail extends ClientRow {
       "22. FM" the sync sends for it, and reads back as this client. Null = the
       sync's built-in spelling table, else the record's own name. */
   clickup_name: string | null;
+  /** 0217 (2026-12-08) · how the email intake ("Entramos") finds this client
+      in a ServiceChannel, Corrigo or SeamGo email: the source, and the name
+      the email gives the client (SeamGo: the work order number's prefix). */
+  email_intake_source: EmailIntakeClientSource | null;
+  email_intake_match: string | null;
   site_list: SiteRow[];
   recent_work_orders: SiteWorkOrder[];
   contracts: { id: string; name: string; status: string | null }[];
@@ -541,6 +547,8 @@ export interface ClientInput {
   notes?: string | null;
   sharepoint_folder?: string | null;
   clickup_name?: string | null;
+  email_intake_source?: EmailIntakeClientSource | null;
+  email_intake_match?: string | null;
   is_active?: boolean;
 }
 
