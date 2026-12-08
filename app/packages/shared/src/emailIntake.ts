@@ -228,8 +228,9 @@ export function intakeSourceForPortal(portal: string | null | undefined): EmailI
 
 export interface IntakeClientRule {
   source: EmailIntakeClientSource;
-  /** As typed on the client record. */
-  match: string;
+  /** The name the email gives the client, as typed on its record; null =
+      the client's own name is what the email says. */
+  match: string | null;
   /** The client record's name. */
   client: string;
 }
@@ -238,9 +239,10 @@ export function isEmailIntakeClientSource(v: unknown): v is EmailIntakeClientSou
   return typeof v === 'string' && (EMAIL_INTAKE_CLIENT_SOURCES as readonly string[]).includes(v);
 }
 
-/** Case, punctuation and spacing ignored: "Pollo  Campero," = "pollo campero". */
+/** Case, punctuation and spacing ignored: "Pollo  Campero," = "pollo campero";
+    an apostrophe joins ("Macy's" = "Macys"). */
 export function intakeMatchKey(s: string): string {
-  return String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  return String(s || '').toLowerCase().replace(/['’]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
 }
 
 /** Why a typed match cannot be used, else null. */
@@ -253,18 +255,50 @@ export function intakeMatchProblem(source: EmailIntakeClientSource, match: strin
   return null;
 }
 
-/** The rule naming this email's client: SeamGo by the exact prefix; the
-    others when the name appears in `text` as whole words. */
-export function intakeRuleFor(rules: IntakeClientRule[] | undefined, source: EmailIntakeClientSource, text: string): IntakeClientRule | null {
-  const mine = (rules ?? []).filter((r) => r.source === source && r.match.trim() !== '');
+/** What `pickIntakeClient` found: the client, or the clients that tie. */
+export interface IntakeClientPick {
+  client: string | null;
+  ambiguous: string[];
+}
+
+/**
+ * 2026-12-08 (Elise) · the client of an email is decided by the client
+ * records alone: the value the subject gives (ServiceChannel's customer,
+ * Corrigo's "received from", SeamGo's prefix) is compared with each client's
+ * "name in the email" first, then with the client's own name — case and
+ * punctuation ignored, the name found as whole words inside the value, the
+ * longest match winning. SeamGo is the exact prefix, its field only. Two
+ * different clients tied = `ambiguous`, nothing picked.
+ */
+export function pickIntakeClient(rules: IntakeClientRule[] | undefined, source: EmailIntakeClientSource, value: string): IntakeClientPick {
+  const mine = (rules ?? []).filter((r) => r.source === source);
   if (source === 'seamgo') {
-    const p = text.trim().toUpperCase();
-    return mine.find((r) => r.match.trim().toUpperCase() === p) ?? null;
+    const p = value.trim().toUpperCase();
+    const hits = [...new Set(mine.filter((r) => (r.match ?? '').trim().toUpperCase() === p && p !== '').map((r) => r.client))];
+    return hits.length === 1 ? { client: hits[0], ambiguous: [] } : { client: null, ambiguous: hits.length > 1 ? hits : [] };
   }
-  const hay = ` ${intakeMatchKey(text)} `;
-  // The longest name first, so "Pollo Campero Express" beats "Pollo Campero".
-  const sorted = [...mine].sort((a, b) => intakeMatchKey(b.match).length - intakeMatchKey(a.match).length);
-  return sorted.find((r) => intakeMatchKey(r.match) !== '' && hay.includes(` ${intakeMatchKey(r.match)} `)) ?? null;
+  const hay = ` ${intakeMatchKey(value)} `;
+  const best = (keyOf: (r: IntakeClientRule) => string): IntakeClientPick | null => {
+    let top = 0;
+    let who: string[] = [];
+    for (const r of mine) {
+      const key = intakeMatchKey(keyOf(r));
+      if (key.replace(/ /g, '').length < 2 || !hay.includes(` ${key} `)) continue;
+      if (key.length > top) { top = key.length; who = [r.client]; }
+      else if (key.length === top && !who.includes(r.client)) who.push(r.client);
+    }
+    if (who.length === 0) return null;
+    return who.length === 1 ? { client: who[0], ambiguous: [] } : { client: null, ambiguous: who };
+  };
+  return best((r) => r.match ?? '') ?? best((r) => r.client) ?? { client: null, ambiguous: [] };
+}
+
+/** The refusal when no client (or several) answers to the value. */
+export function intakeClientProblem(source: EmailIntakeClientSource, value: string, pick: IntakeClientPick): string {
+  const label = EMAIL_INTAKE_CLIENT_SOURCE_LABEL[source];
+  if (pick.ambiguous.length > 0) return `Several clients match "${value}" for ${label}: ${pick.ambiguous.join(', ')}. Make their name in the email different (Clients › Edit).`;
+  if (!value.trim()) return `The ${label} email does not say which client it is for.`;
+  return `No client has "${value}" for ${label}. Open the client in Clients › Edit, set its Client portal to ${label} and type ${source === 'seamgo' ? 'this prefix' : 'this name'} in the box under it, then Retry.`;
 }
 
 export interface ParsedIntake {
@@ -623,28 +657,14 @@ export function parseSevenEleven(email: IntakeEmail): ParsedIntake {
 
 // ── ServiceChannel (Parse Email v3) ──────────────────────────────────────────
 
-interface ScClient {
-  match: RegExp;
-  clients: string[];
-  store: string | ((customer: string) => string);
-  afm: 'notes' | 'none';
-}
-
-/** The customer line (the 5th segment of the subject) → our client. Add a row
-    for a new ServiceChannel client. `clients` = our record names, ClickUp's
-    spelling last. */
-export const SERVICECHANNEL_CLIENTS: ScClient[] = [
-  { match: /cheesecake/i, clients: ['Cheesecake Factory', 'CHEESECAKE FACTORY'], store: 'Cheesecake Factory', afm: 'notes' },
-  { match: /qdoba/i, clients: ['Qdoba', 'QDOBA'], store: 'Qdoba', afm: 'notes' },
-  { match: /savory mb|mobettah/i, clients: ["Mobettah's", 'Mobettahs'], store: 'Mobettahs', afm: 'none' },
-  { match: /servicechannel\.com/i, clients: ['DoorDash'], store: 'DoorDash', afm: 'notes' },
-  { match: /macy/i, clients: ["Macy's", 'MACYS'], store: "Macy's", afm: 'notes' },
-  { match: /jrsk/i, clients: ['JRSK', 'jrsk'], store: (cust) => (/dba\s+away/i.test(cust) ? 'Away' : 'JRSK'), afm: 'notes' },
-  { match: /rural king/i, clients: ['Rural King'], store: 'Rural King', afm: 'notes' },
-  { match: /first watch/i, clients: ['First Watch'], store: 'First Watch', afm: 'notes' },
-  { match: /menards/i, clients: ['Menards'], store: 'Menards', afm: 'notes' },
-  { match: /habit burger/i, clients: ['Habit Burger'], store: 'Habit Burger', afm: 'notes' },
-];
+/** 2026-12-08 (Elise) · WHICH client is the client records' business
+    (`pickIntakeClient`); only the Store some clients file under, and those
+    with no facility manager to read, stay here, keyed by the client's name. */
+export const SERVICECHANNEL_STORE: Record<string, string | ((customer: string) => string)> = {
+  "Mobettah's": 'Mobettahs',
+  JRSK: (cust) => (/dba\s+away/i.test(cust) ? 'Away' : 'JRSK'),
+};
+export const SERVICECHANNEL_NO_AFM = ["Mobettah's"];
 
 /** Location Notes labels holding the facility manager's NAME, most specific
     first; the first one present wins. */
@@ -765,9 +785,8 @@ export function parseServiceChannel(email: IntakeEmail): ParsedIntake {
     const i = lines.findIndex((l) => /^Tracking\s+Number/i.test(l));
     if (i > 0) customer = lines[i - 1];
   }
-  const client: ScClient | null =
-    SERVICECHANNEL_CLIENTS.find((c) => c.match.test(customer)) ??
-    ((r) => (r ? { match: /$^/, clients: [r.client], store: r.client, afm: 'notes' as const } : null))(intakeRuleFor(email.clientRules, 'servicechannel', customer));
+  const pick = pickIntakeClient(email.clientRules, 'servicechannel', customer);
+  const client = pick.client;
 
   // Address block after "Location ID:" — name / street / (suite or "-") / "City ST zip".
   const CSZ = /^(.+?),?\s+([A-Za-z]{2})\s+(\d{5})(?:\s*[-–—]\s*\d{4})?\s*$/;
@@ -879,7 +898,7 @@ export function parseServiceChannel(email: IntakeEmail): ParsedIntake {
     return s;
   };
   let afm = '';
-  if (client && client.afm !== 'none') {
+  if (client && !SERVICECHANNEL_NO_AFM.includes(client)) {
     afm = facilityManagerName() || nameFromCaller(caller);
   }
 
@@ -889,13 +908,13 @@ export function parseServiceChannel(email: IntakeEmail): ParsedIntake {
   if (!/scalert\.com/i.test(email.from)) out.problems.push(`The sender is not scalert.com (${email.from}).`);
   if (!woNumber) out.problems.push('No work order number in the subject or the .htm file.');
   if (!htm) out.problems.push(`No TN….htm file attached (seen: ${(email.attachmentNames ?? []).join(', ') || 'none'}).`);
-  if (!client) out.problems.push(`Unknown ServiceChannel customer "${customer}".`);
+  if (!client) out.problems.push(intakeClientProblem('servicechannel', customer, pick));
   if (htm && (!city || !state || !zip)) out.problems.push('Could not read the address (city, state, ZIP).');
 
   Object.assign(out, {
     woNumber,
-    clients: client ? client.clients : [],
-    store: client ? (typeof client.store === 'function' ? client.store(customer) : client.store) : '',
+    clients: client ? [client] : [],
+    store: client ? ((st) => (typeof st === 'function' ? st(customer) : (st ?? client)))(SERVICECHANNEL_STORE[client]) : '',
     street,
     city,
     state,
@@ -1147,25 +1166,30 @@ export function parseTrulieve(email: IntakeEmail): ParsedIntake {
 
 // ── Corrigo (CorrigoPro alerts) ──────────────────────────────────────────────
 
-interface CorrigoClient {
-  key: string;
-  clients: string[];
-  match: RegExp;
-}
+/** 2026-12-08 (Elise) · WHICH client is the client records' business
+    (`pickIntakeClient` on the name after "received from"); only the Store
+    of a few stays here, keyed by the client's name (WKS and AMC read the
+    "Requested By" line in `corrigoStore`). */
+export const CORRIGO_STORE: Record<string, string> = {
+  RMH: "Applebee's",
+  'Learning Experience': 'The Learning Experience',
+  "Basha's": 'Bashas',
+  'Biscuit Ville': 'Biscuitville',
+  "Wendy's Corp": "Wendy's",
+};
 
-/** First match wins, so WKS stays ahead of Wendy's own network. */
-export const CORRIGO_CLIENTS: CorrigoClient[] = [
-  { key: 'WKS', clients: ['WKS'], match: /WKS\s+Restaurant\s+Group/i },
-  { key: 'RMH', clients: ['RMH'], match: /RMH\s+Holdings\s+Applebee'?s/i },
-  { key: 'AMC', clients: ['AMC'], match: /AMC\s+Theatres/i },
-  { key: 'Bashas', clients: ["Basha's", 'Bashas'], match: /Bashas/i },
-  { key: 'Biscuitville', clients: ['Biscuitville', 'Biscuit Ville'], match: /Biscuitville/i },
-  { key: 'Vuori', clients: ['Vuori'], match: /Vuori/i },
-  { key: 'Learning', clients: ['Learning Experience', 'The Learning Experience', 'Learning'], match: /The\s+Learning\s+Experience/i },
-  { key: 'OXXO', clients: ['OXXO'], match: /Southwest\s+Convenience\s+Stores/i },
-  { key: "Wendy's", clients: ["Wendy's Corp", "Wendy's"], match: /Wendy'?s\s+Work\s+Order\s+Network/i },
-  { key: 'Pollo Campero', clients: ['Pollo Campero'], match: /Pollo\s+Campero/i },
-];
+function corrigoStore(client: string | null, requestedBy: string): string {
+  if (!client) return requestedBy;
+  if (client === 'WKS') {
+    if (/^DEN\b/i.test(requestedBy)) return "Denny's";
+    if (/^KKD\b/i.test(requestedBy)) return 'Krispy Kreme';
+    if (/^WEN\b/i.test(requestedBy)) return "Wendy's";
+    if (/^EPL\b/i.test(requestedBy)) return 'El Pollo Loco';
+    return requestedBy;
+  }
+  if (client === 'AMC') return ('AMC Theatres ' + requestedBy).trim();
+  return CORRIGO_STORE[client] ?? client;
+}
 
 const CORRIGO_PLUMBING_WORDS = ['plumb', 'water', 'drain', 'faucet', 'sink', 'toilet', 'leak', 'sewer', 'sewage', 'septic', 'pipe', 'backflow', 'grease trap', 'urinal'];
 
@@ -1211,11 +1235,12 @@ export function parseCorrigo(email: IntakeEmail): ParsedIntake {
     if (!m) m = text.match(/WORK\s*ORDER\s*#\s*([A-Za-z0-9.\-]+)/i);
     if (m) woNumber = m[1].trim().replace(/[.,;]+$/, '');
   }
-  // 0217 · a client named on its record by what follows "received from".
+  // 2026-12-08 · the client is the name after "received from" (else the
+  // body's Customer Name line), matched against the client records.
   const receivedFrom = (subject.replace(/\s+/g, ' ').match(/received\s+from\s+(.+)$/i)?.[1] ?? '').trim();
-  const client: CorrigoClient | null =
-    CORRIGO_CLIENTS.find((c) => c.match.test(hay)) ??
-    ((r) => (r ? { key: r.client, clients: [r.client], match: /$^/ } : null))(intakeRuleFor(email.clientRules, 'corrigo', receivedFrom || subject));
+  const corrigoCustomer = receivedFrom || (text.match(/Customer\s+Name\s*:\s*([^\n]+)/i)?.[1] ?? '').trim();
+  const pick = pickIntakeClient(email.clientRules, 'corrigo', corrigoCustomer);
+  const client = pick.client;
 
   let nte: number | null = null;
   {
@@ -1284,24 +1309,14 @@ export function parseCorrigo(email: IntakeEmail): ParsedIntake {
     }
   }
 
-  const key = client?.key ?? '';
-  let store = requestedBy;
-  if (key === 'WKS') {
-    if (/^DEN\b/i.test(requestedBy)) store = "Denny's";
-    else if (/^KKD\b/i.test(requestedBy)) store = 'Krispy Kreme';
-    else if (/^WEN\b/i.test(requestedBy)) store = "Wendy's";
-    else if (/^EPL\b/i.test(requestedBy)) store = 'El Pollo Loco';
-  } else if (key === 'RMH') store = "Applebee's";
-  else if (key === 'AMC') store = ('AMC Theatres ' + requestedBy).trim();
-  else if (key === 'Learning') store = 'The Learning Experience';
-  else if (key) store = key;
+  const store = corrigoStore(client, requestedBy);
 
   if (!woNumber) out.problems.push('No "work order #…" number in the subject or the body.');
-  if (!client) out.problems.push(`No Corrigo client named (known: ${CORRIGO_CLIENTS.map((c) => c.key).join(', ')}).`);
+  if (!client) out.problems.push(intakeClientProblem('corrigo', corrigoCustomer, pick));
 
   Object.assign(out, {
     woNumber,
-    clients: client ? client.clients : [],
+    clients: client ? [client] : [],
     store,
     street,
     city,
@@ -1335,12 +1350,12 @@ export function corrigoIsWorkOrderSubject(subject: string): boolean {
 
 // ── SeamGo (alerts@seamgofm.com, Parse Email - SeamGo) ───────────────────────
 
-/** The work order number's prefix → our client record(s), and the Store when
-    it is fixed (else the card's Client row). */
-export const SEAMGO_CLIENTS: Record<string, { clients: string[]; store?: string }> = {
-  SUN: { clients: ['Sun Holdings', 'SunHoldings'] },
-  RFT: { clients: ['Riser Fitness'], store: 'Club Pilates' },
-  PLG: { clients: ['Portland Leather'], store: 'Portland Leather' },
+/** 2026-12-08 (Elise) · the work order number's prefix names the client on
+    its record ("SeamGo work order prefix"); only a fixed Store stays here,
+    keyed by the client's name (else the card's Client row). */
+export const SEAMGO_STORE: Record<string, string> = {
+  'Riser Fitness': 'Club Pilates',
+  'Portland Leather': 'Portland Leather',
 };
 
 /** Priority → the due date, that many days after the email arrived. */
@@ -1387,8 +1402,8 @@ export function parseSeamGo(email: IntakeEmail): ParsedIntake {
   woNumber = woNumber.trim();
 
   const prefix = (woNumber.split('-')[0] || '').toUpperCase();
-  const client: { clients: string[]; store?: string } | null =
-    SEAMGO_CLIENTS[prefix] ?? ((r) => (r ? { clients: [r.client] } : null))(intakeRuleFor(email.clientRules, 'seamgo', prefix));
+  const pick = pickIntakeClient(email.clientRules, 'seamgo', prefix);
+  const client = pick.client;
 
   const location = row('Location');
   const contact = row('Contact');
@@ -1468,12 +1483,12 @@ export function parseSeamGo(email: IntakeEmail): ParsedIntake {
 
   if (!/seamgofm\.com/i.test(email.from)) out.problems.push(`The sender is not seamgofm.com (${email.from}).`);
   if (!woNumber) out.problems.push('No work order number in the subject or the email.');
-  else if (!client) out.problems.push(`Unknown work order prefix "${prefix}" (known: ${Object.keys(SEAMGO_CLIENTS).join(', ')}).`);
+  else if (!client) out.problems.push(intakeClientProblem('seamgo', prefix, pick));
 
   Object.assign(out, {
     woNumber,
-    clients: client?.clients ?? [],
-    store: client?.store ?? row('Client'),
+    clients: client ? [client] : [],
+    store: (client && SEAMGO_STORE[client]) || row('Client'),
     street,
     city,
     state,

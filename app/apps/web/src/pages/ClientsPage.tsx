@@ -209,7 +209,9 @@ function ClientFormDialog({ client, meta, onClose, onSaved }: {
   // The client is saved but its team was refused: the dialog stays open to say so.
   const [created, setCreated] = useState<ClientDetail | null>(null);
   const txt = (k: keyof Draft) => (d[k] as string).trim() || null;
-  const intakeSource = intakeSourceForPortal(d.portal_type);
+  // The Client portal decides; a client marked for a source without one
+  // (the clients the intake knew before, Elise 2026-12-08) keeps its source.
+  const intakeSource = intakeSourceForPortal(d.portal_type) ?? client?.email_intake_source ?? null;
   const inUse = Boolean(client && (client.work_orders > 0 || client.sites > 0));
   // 2026-11-17 (Elise) · Contact phone is a US number; a phone stored before
   // the rule is only checked once it is changed (the API does the same).
@@ -489,7 +491,7 @@ export function ClientDetailPage() {
     ['Billing address', c.address],
     ['SharePoint folder', c.sharepoint_folder],
     ['ClickUp FM name', c.clickup_name],
-    ...((s) => (s ? [[EMAIL_INTAKE_MATCH_LABEL[s], c.email_intake_match] as [string, string | null]] : []))(intakeSourceForPortal(c.portal_type)),
+    ...((s) => (s ? [[EMAIL_INTAKE_MATCH_LABEL[s], c.email_intake_match] as [string, string | null]] : []))(intakeSourceForPortal(c.portal_type) ?? c.email_intake_source),
     ['Notes', c.notes],
   ];
   return shell(

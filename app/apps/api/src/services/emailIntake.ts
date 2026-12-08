@@ -33,6 +33,7 @@ import {
   EMAIL_INTAKE_LABELS,
   EMAIL_INTAKE_PARSERS,
   isEmailIntakeClientSource,
+  intakeSourceForPortal,
   type EmailIntakeClientSource,
   type IntakeClientRule,
   EMAIL_INTAKE_SOURCES,
@@ -302,15 +303,18 @@ interface Handled {
   note: string | null;
 }
 
-/** 0217 · the clients whose record names how this source's email names them
-    (Clients › Edit › Work orders by email). Active clients only. */
+/** 2026-12-08 (Elise) · the clients of this source decide which client an
+    email is for: every active client whose record names the source (its
+    name in the email) or whose Client portal is it, with that name (null =
+    the client's own name). Nothing in code lists clients any more. */
 async function intakeClientRules(source: EmailIntakeClientSource): Promise<IntakeClientRule[]> {
-  const r = await query<{ name: string; match: string }>(
-    `SELECT name, btrim(email_intake_match) AS match FROM client
-      WHERE deleted_at IS NULL AND is_active AND email_intake_source = $1 AND NULLIF(btrim(email_intake_match), '') IS NOT NULL`,
-    [source],
+  const r = await query<{ name: string; src: string | null; portal: string | null; match: string | null }>(
+    `SELECT name, email_intake_source AS src, portal_type AS portal, NULLIF(btrim(email_intake_match), '') AS match
+       FROM client WHERE deleted_at IS NULL AND is_active`,
   );
-  return r.rows.map((x) => ({ source, match: x.match, client: x.name }));
+  return r.rows
+    .filter((x) => (x.src && x.match ? x.src : intakeSourceForPortal(x.portal) ?? x.src) === source)
+    .map((x) => ({ source, match: x.src === source ? x.match : null, client: x.name }));
 }
 
 async function handleMessage(source: EmailIntakeSource, mailbox: string, token: string, gid: string, existingRowId: string | null): Promise<Handled> {

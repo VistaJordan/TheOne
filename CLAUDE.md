@@ -2668,24 +2668,31 @@ table's). Clients › Edit has **ClickUp FM name** (Elise 2026-12-08: the label 
 matched (55 clients, so nothing it sends changes) and the folders found under `2026 - SFM` (25 more).
 No seed twin: the seed truncates neither table.
 
-**A new email-intake client is set up on its record** (migration 0217, Elise
-2026-12-08; `EMAIL_INTAKE_CLIENT_SOURCES` / `intakeRuleFor` /
-`intakeMatchProblem` in shared `emailIntake.ts`, `emailIntakeInput` in
+**The client records decide an email's client** (migrations 0217 + 0218,
+Elise 2026-12-08; `pickIntakeClient` / `intakeClientProblem` /
+`intakeSourceForPortal` / `intakeMatchKey` in shared `emailIntake.ts`,
+`intakeClientRules` in `services/emailIntake.ts`, `emailIntakeInput` in
 `services/portfolioExtras.ts`, `tests/email-intake.test.ts`). ServiceChannel,
-Corrigo and SeamGo send every client the same email, so a client whose
-**Client portal** is ServiceChannel, Corrigo or SeamGo (`intakeSourceForPortal`,
-stored as `client.email_intake_source`; no second question, Elise 2026-12-08;
-SeamGo joined `CLIENT_PORTAL_TYPES`) gets a box on Clients › Edit for the name
-the email gives it (`email_intake_match`, optional, hint with an example): ServiceChannel the customer segment of
-the subject, Corrigo what follows "received from" (whole words, case and
-punctuation ignored, longest first), SeamGo the work order prefix (exact,
-upper-cased). The run passes the active clients' rules as
-`IntakeEmail.clientRules`; each parser reads them only when its built-in table
-(`SERVICECHANNEL_CLIENTS`, `CORRIGO_CLIENTS`, `SEAMGO_CLIENTS`) finds nothing,
-so the clients on file are unchanged. A match files under the record's name
-(Store = the name; SeamGo keeps the card's Client row), so its SharePoint
-folder and ClickUp name (0216) follow. One client per source + name (unique
-index, 409 naming the other). Not for 7-Eleven, OpenWrench or Trulieve.
+Corrigo and SeamGo send every client the same email, and NO client list is in
+code any more: the parser reads the value the subject gives — ServiceChannel
+the customer segment, Corrigo the name after "received from" (else the body's
+Customer Name line), SeamGo the work order prefix — and matches it against the
+active clients of that source (`client.email_intake_source`, else the Client
+portal): their **name in the email** (`email_intake_match`) first, then their
+own name; case, punctuation and spaces ignored, an apostrophe joins
+("Macy's" = "MACYS"), the name found as whole words inside the value, longest
+wins, a tie = an Error naming both; SeamGo is the exact prefix, field only.
+No match = Error "No client has "X" for ServiceChannel…" (fix the profile,
+Retry). Clients › Edit draws the box when the Client portal is one of the
+three (SeamGo joined `CLIENT_PORTAL_TYPES`) or the record already has a
+source; the label and an example per source (`EMAIL_INTAKE_MATCH_LABEL` /
+`_HINT`). 0218 filled the 25 clients the code listed (from the subjects
+received to date, else the old keyword), never touching their Client portal
+(setting it would turn on the portal's status order and message outbox for
+their work orders). Only the Store stays in code, keyed by the client
+(`SERVICECHANNEL_STORE`, `SERVICECHANNEL_NO_AFM`, `CORRIGO_STORE` +
+`corrigoStore` for WKS / AMC, `SEAMGO_STORE`). One client per source + name
+(unique index, 409). Not for 7-Eleven, OpenWrench or Trulieve.
 
 **Import from ClickUp** (Elise, 2026-12-02, no migration; shared `clickupImport.ts`, `services/clickupImport.ts`, `POST /work-orders/import-clickup`, `components/wo/list/ImportFromClickUpButton.tsx`, `tests/clickup-import.test.ts`). Beside Add work order on Incoming Work Orders (both tabs), for `CLICKUP_IMPORT_ROLES` (oa, atl, tl, am, admin) and super admins (`mayImportFromClickUp`, 403 otherwise; code, not a Roles row): type the work order as ClickUp has it (task name = Client WO #, or the WO-… custom id) and **Sync**. READ ONLY against ClickUp: `getTaskByCustomId`, then the space copy by name / custom key; several tasks = the dialog lists them to pick. Refused (409 `CLICKUP_ALREADY_IN_OBI`) when a link holds the task or a work order (Trash too) has its number, name or Ecotrak ID. WO # = custom id, else name; Client WO # = name; status = ClickUp's through `CLICKUP_STATUS_ALIASES`, else Open; `created` source `clickup` by the person. Fields: `fillEmptyFromClickUp` (the one-time fill's rules, misfits listed back), the SharePoint Link (folder row skipped when it came), then AM / TL / ATL, portal type, Date Created as Add work order fills them, the create rules, and ClickUp's assignee as Assignee when an active dispatcher (`accountForClickUpPerson`: by email, else by name, "Trainee" beside our name ignored; `updateWorkOrderFields` as the importer). The `clickup_link` row is written with the task, held 10 minutes (`next_try_at`), then given `pushed` = `baseline` = its values, so the sync sends nothing back and never creates a second task.
 

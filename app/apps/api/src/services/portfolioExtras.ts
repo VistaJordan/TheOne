@@ -388,7 +388,8 @@ const CLIENT_DIFF: (keyof ClientDetail)[] = [
  */
 async function emailIntakeInput(input: ClientInput, id: string | null, before?: ClientDetail): Promise<{ source: EmailIntakeClientSource | null; match: string | null } | undefined> {
   if (input.portal_type === undefined && input.email_intake_match === undefined) return undefined;
-  const source = intakeSourceForPortal(input.portal_type !== undefined ? input.portal_type : (before?.portal_type ?? null));
+  // The Client portal decides; else the source the record already has.
+  const source = intakeSourceForPortal(input.portal_type !== undefined ? input.portal_type : (before?.portal_type ?? null)) ?? before?.email_intake_source ?? null;
   let match = clean((input.email_intake_match !== undefined ? input.email_intake_match : before?.email_intake_match) ?? null);
   if (!source || !match) return { source: null, match: null };
   if (source === 'seamgo') match = match.toUpperCase();

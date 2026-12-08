@@ -16,7 +16,7 @@ import {
   corrigoTrade,
   intakeAddressLine,
   intakeMatchProblem,
-  intakeRuleFor,
+  pickIntakeClient,
   intakeSourceForPortal,
   type IntakeClientRule,
   parseCorrigo,
@@ -36,6 +36,22 @@ const read = (p: string) => readFileSync(join(ROOT, p), 'utf8');
 
 // Monday 2026-11-30 09:00 in Chicago.
 const RECEIVED = Date.UTC(2026, 10, 30, 15, 0);
+
+/** 2026-12-08 · the client records decide the client: these are the names in
+    the email migration 0218 gives the clients the code listed before. */
+const RULES: IntakeClientRule[] = (
+  [
+    ['AMC', 'corrigo', 'AMC Theatres'], ['OXXO', 'corrigo', 'Southwest Convenience Stores'], ['Pollo Campero', 'corrigo', 'Pollo Campero'],
+    ["Basha's", 'corrigo', 'Bashas'], ['WKS', 'corrigo', 'WKS Restaurant Group'], ['Vuori', 'corrigo', 'Vuori'],
+    ['Learning Experience', 'corrigo', 'The Learning Experience'], ['Biscuit Ville', 'corrigo', 'Biscuitville'], ['RMH', 'corrigo', 'RMH'],
+    ["Wendy's Corp", 'corrigo', "Wendy's"],
+    ['DoorDash', 'servicechannel', 'ServiceChannel.com, Inc.'], ["Mobettah's", 'servicechannel', 'Savory MB'], ['Qdoba', 'servicechannel', 'Qdoba'],
+    ['Menards', 'servicechannel', 'Menards'], ['Cheesecake Factory', 'servicechannel', 'Cheesecake Factory'], ["Love's Travel", 'servicechannel', 'Loves'],
+    ['CAVA', 'servicechannel', 'CAVA'], ["Macy's", 'servicechannel', "Macy's"], ['JRSK', 'servicechannel', 'JRSK'],
+    ['Rural King', 'servicechannel', 'Rural King'], ['First Watch', 'servicechannel', 'First Watch'], ['Habit Burger', 'servicechannel', 'Habit Burger'],
+    ['Sun Holdings', 'seamgo', 'SUN'], ['Riser Fitness', 'seamgo', 'RFT'], ['Portland Leather', 'seamgo', 'PLG'],
+  ] as const
+).map(([client, source, match]) => ({ client, source, match }));
 
 function email(over: Partial<IntakeEmail>): IntakeEmail {
   return { subject: '', from: '', receivedMs: RECEIVED, html: '', text: '', ...over };
@@ -114,6 +130,7 @@ describe('ServiceChannel (the TN….htm file)', () => {
     from: 'ServiceRequest@scalert.com',
     htm,
     attachmentNames: ['TN87654321.htm'],
+    clientRules: RULES,
   });
 
   it('reads the subject, the address block, the Caller table and the notes', () => {
@@ -137,7 +154,7 @@ describe('ServiceChannel (the TN….htm file)', () => {
     expect(noFm.afm).toBe('Bob Roe');
     const none = parseServiceChannel({
       ...base,
-      subject: base.subject.replace('The Cheesecake Factory', 'Savory MB LLC'),
+      subject: base.subject.replace('The Cheesecake Factory', 'Savory MB Stores, LLC'),
       htm: htm.replace(/Facility Manager Name: Jane Doe Phone: 555-1212 Regional Facilities Manager: Bob Roe/, ''),
     });
     expect(none.clients[0]).toBe("Mobettah's");
@@ -149,7 +166,7 @@ describe('ServiceChannel (the TN….htm file)', () => {
     expect(p.ok).toBe(false);
     expect(p.problems.join(' ')).toMatch(/scalert\.com/);
     expect(p.problems.join(' ')).toMatch(/TN….htm.*x\.pdf/);
-    expect(p.problems.join(' ')).toMatch(/Unknown ServiceChannel customer "Nobody Inc"/);
+    expect(p.problems.join(' ')).toMatch(/No client has "Nobody Inc" for ServiceChannel/);
   });
 
   it('turns the priority into a due date at noon, store time', () => {
@@ -172,10 +189,12 @@ describe('ServiceChannel (the TN….htm file)', () => {
     expect(p.problems).toEqual([]);
     expect(p.clients).toEqual(['Brand New Burgers']);
     expect(p.store).toBe('Brand New Burgers');
-    // Without the record, the customer is unknown, as before.
-    expect(parseServiceChannel({ ...base, subject }).problems.join(' ')).toMatch(/Unknown ServiceChannel customer/);
-    // The built-in table still wins for the clients it knows.
-    expect(parseServiceChannel({ ...base, clientRules: [{ source: 'servicechannel', match: 'Cheesecake Factory', client: 'Other' }] }).clients[0]).toBe('Cheesecake Factory');
+    // Without the record, no client.
+    expect(parseServiceChannel({ ...base, subject, clientRules: [] }).problems.join(' ')).toMatch(/No client has "Brand New Burgers LLC" for ServiceChannel/);
+    // Nothing in code decides: a record holding the name wins.
+    expect(parseServiceChannel({ ...base, clientRules: [{ source: 'servicechannel', match: 'Cheesecake Factory', client: 'Other' }] }).clients[0]).toBe('Other');
+    // A client of the portal whose name the subject already carries needs nothing typed.
+    expect(parseServiceChannel({ ...base, subject: base.subject.replace('The Cheesecake Factory', 'CAVA'), clientRules: [{ source: 'servicechannel', match: null, client: 'CAVA' }] }).clients).toEqual(['CAVA']);
   });
 });
 
@@ -241,14 +260,14 @@ describe('SeamGo', () => {
     ],
     'Two lights are out in the dining room.<br>Please replace the ballasts.',
   );
-  const base = email({ subject: 'New Work Order Assigned: SUN-UJ-UJ-51-161', from: 'SeamGo <alerts@seamgofm.com>', html });
+  const base = email({ subject: 'New Work Order Assigned: SUN-UJ-UJ-51-161', from: 'SeamGo <alerts@seamgofm.com>', html, clientRules: RULES });
 
   it('reads the card the way the n8n workflow did', () => {
     const p = parseSeamGo(base);
     expect(p.problems).toEqual([]);
     expect(p.ok).toBe(true);
     expect(p.woNumber).toBe('SUN-UJ-UJ-51-161');
-    expect(p.clients).toEqual(['Sun Holdings', 'SunHoldings']);
+    expect(p.clients).toEqual(['Sun Holdings']);
     expect(p.store).toBe('Urban Juicer #51');
     expect([p.street, p.city, p.state, p.zip]).toEqual(['1200 Main St', 'Dallas', 'TX', '75201']);
     expect(p.address).toBe('1200 Main St, Dallas, TX 75201, USA');
@@ -288,7 +307,7 @@ describe('SeamGo', () => {
     expect(parseSeamGo({ ...base, from: 'someone@example.com' }).problems.join(' ')).toMatch(/sender is not seamgofm\.com/);
     const unknown = parseSeamGo({ ...base, subject: 'New Work Order Assigned: ABC-1-2', html: html.replace('SUN-UJ-UJ-51-161', 'ABC-1-2') });
     expect(unknown.ok).toBe(false);
-    expect(unknown.problems.join(' ')).toMatch(/Unknown work order prefix "ABC" \(known: SUN, RFT, PLG\)/);
+    expect(unknown.problems.join(' ')).toMatch(/No client has "ABC" for SeamGo/);
     const none = parseSeamGo({ ...base, subject: 'Hello', html: '<p>nothing here</p>' });
     expect(none.problems.join(' ')).toMatch(/No work order number/);
   });
@@ -356,7 +375,7 @@ describe('Corrigo (CorrigoPro)', () => {
     'On-Site By: 12/01/26 2:00 PM',
   ].join('\n');
   const html = '<div>Problem</div><hr><div>No power to the walk-in</div><div>----</div><div>Breaker keeps tripping</div><div>Details</div><div>more</div>';
-  const base = email({ subject: 'New work order #WKS123-456 received from WKS Restaurant Group', from: 'alerts@am.corrigopro.com', text, html });
+  const base = email({ subject: 'New work order #WKS123-456 received from WKS Restaurant Group', from: 'alerts@am.corrigopro.com', text, html, clientRules: RULES });
 
   it('reads the number, the client, the NTE, the address, the problem and the On-Site By', () => {
     const p = parseCorrigo(base);
@@ -383,7 +402,7 @@ describe('Corrigo (CorrigoPro)', () => {
   it('refuses an email that names no known client', () => {
     const p = parseCorrigo({ ...base, subject: 'work order #X1', text: text.replace('WKS Restaurant Group', 'Someone Else') });
     expect(p.ok).toBe(false);
-    expect(p.problems.join(' ')).toMatch(/No Corrigo client named/);
+    expect(p.problems.join(' ')).toMatch(/No client has "Someone Else" for Corrigo/);
   });
 
   it('files only a work order email: a message about a work order is skipped (Elise, 2026-12-02)', () => {
@@ -423,10 +442,17 @@ describe('0217 · a client named on its own record', () => {
       { source: 'corrigo', match: 'Pollo Campero Express', client: 'B' },
       { source: 'seamgo', match: 'SUN', client: 'C' },
     ];
-    expect(intakeRuleFor(r, 'corrigo', 'POLLO-CAMPERO express!')?.client).toBe('B');
-    expect(intakeRuleFor(r, 'corrigo', 'Pollos Hermanos')).toBeNull();
-    expect(intakeRuleFor(r, 'seamgo', 'sun')?.client).toBe('C');
-    expect(intakeRuleFor(r, 'seamgo', 'SUNX')).toBeNull();
+    expect(pickIntakeClient(r, 'corrigo', 'POLLO-CAMPERO express!').client).toBe('B');
+    expect(pickIntakeClient(r, 'corrigo', 'Pollos Hermanos').client).toBeNull();
+    expect(pickIntakeClient(r, 'seamgo', 'sun').client).toBe('C');
+    expect(pickIntakeClient(r, 'seamgo', 'SUNX').client).toBeNull();
+    // An apostrophe joins: "Macy's" = "MACYS".
+    expect(pickIntakeClient(RULES, 'servicechannel', 'MACYS INC').client).toBe("Macy's");
+    // The field first, then the client's own name.
+    expect(pickIntakeClient([{ source: 'corrigo', match: null, client: 'Taco Town' }], 'corrigo', 'Taco Town LLC').client).toBe('Taco Town');
+    // Two clients tied: nothing picked, both named.
+    const tie = pickIntakeClient([{ source: 'corrigo', match: 'Acme', client: 'A' }, { source: 'corrigo', match: 'acme', client: 'B' }], 'corrigo', 'Acme');
+    expect(tie).toEqual({ client: null, ambiguous: ['A', 'B'] });
   });
   it('refuses a name too short to be safe, and a SeamGo prefix that is not one', () => {
     expect(intakeMatchProblem('servicechannel', 'AB')).toMatch(/at least 3/);
