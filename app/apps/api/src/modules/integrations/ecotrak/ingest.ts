@@ -998,7 +998,11 @@ async function upsertOne(
     if (!('Trade' in patch)) col('trade', before.trade, trade);
     col('city', before.city, common[6]);
     col('state', before.state, common[7]);
-    col('date_received', before.date_received, common[9]);
+    // 0220 · the day of Date-Time Received wins (the database keeps it): Ecotrak's
+    // day is the column only while the field is empty, so only then is it a change.
+    if (bagBlank({ ...(before.fields ?? {}), ...patch }['Date-Time Received'])) {
+      col('date_received', before.date_received, common[9]);
+    }
     col('priority', before.priority, common[11]);
     col('site_id', before.site_id, siteId);
     col('asset_id', before.asset_id, assetId);

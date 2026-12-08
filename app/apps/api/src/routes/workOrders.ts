@@ -341,6 +341,17 @@ function requireFieldEdit(req: FastifyRequest, catalogueKeys: string[]): string 
 
 // The bulk patch names promoted columns directly (client, nte, …) and custom
 // keys under `fields`; both become catalogue keys for the per-field gate.
+/** 0220: "Date received" is the day of Date-Time Received, which the database
+    keeps; a bulk edit of the day writes the field (a bare date), so the two
+    never part and the audit row names the field people see. */
+const RECEIVED_FIELD_KEY = 'Date-Time Received';
+function receivedDayAsField(patch: z.output<typeof bulkPatchSchema>): z.output<typeof bulkPatchSchema> {
+  if (patch.date_received === undefined) return patch;
+  const { date_received, ...rest } = patch;
+  if (rest.fields && RECEIVED_FIELD_KEY in rest.fields) return rest;
+  return { ...rest, fields: { ...(rest.fields ?? {}), [RECEIVED_FIELD_KEY]: date_received } };
+}
+
 function patchKeys(patch: z.output<typeof bulkPatchSchema>): string[] {
   const { status_id: _s, home_list_id: _h, fields, ...cols } = patch;
   return [
@@ -482,7 +493,8 @@ export default async function workOrdersRoutes(app: FastifyInstance): Promise<vo
   });
 
   app.post('/work-orders/bulk', async (req) => {
-    const { ids, patch } = parse(bulkBodySchema, req.body);
+    const { ids, patch: asSent } = parse(bulkBodySchema, req.body);
+    const patch = receivedDayAsField(asSent);
     const { p } = acting(req);
     // A status move is its own grant; routing (home list) rides with it.
     // Writing field VALUES takes the edit grant, then every key named.
