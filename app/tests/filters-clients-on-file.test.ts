@@ -21,11 +21,25 @@ describe('client filters list clients on file only', () => {
       { value: 'RCS', label: 'RCS' },
       { value: 'Wingstop', label: 'Wingstop' },
     ];
-    const kept = keepFmOptionsOnFile(opts, ['PH', 'Wingstop']).map((o) => o.value);
-    expect(kept).toContain('Wingstop');
-    expect(kept).toContain('Powerhouse');
-    expect(kept).not.toContain('JDE');
-    expect(kept).not.toContain('RCS');
+    const kept = keepFmOptionsOnFile(opts, ['PH', 'Wingstop']);
+    const values = kept.map((o) => o.value);
+    expect(values).toContain('Wingstop');
+    expect(values).toContain('Powerhouse');
+    expect(values).not.toContain('JDE');
+    expect(values).not.toContain('RCS');
+  });
+
+  it('shows each FM option under the name in the Clients tab, value unchanged, once per client', () => {
+    const opts = [
+      { value: 'Powerhouse', label: 'Powerhouse' },
+      { value: 'KINDERCARE', label: 'KINDERCARE' },
+    ];
+    const kept = keepFmOptionsOnFile(opts, ['PH', 'KinderCare']);
+    expect(kept).toEqual([
+      { value: 'KINDERCARE', label: 'KinderCare' },
+      { value: 'Powerhouse', label: 'PH' },
+    ]);
+    expect(kept.map((o) => o.label)).not.toContain('Powerhouse');
   });
 
   it('the catalogue narrows the Client and FM options', () => {

@@ -362,7 +362,9 @@ FM options of the catalogue (every filter, the dashboard bar) and the client
 lists of Sites / Assets, Purchasing budgets, vendor inductions, preferred
 vendor rules and form layouts offer a name only when it is a client record (not
 removed; inactive ones kept). An FM option is kept when a client on file is it,
-directly or through the ClickUp alias table. A new client list must ask the same.
+directly or through the ClickUp alias table, and is shown under that client's
+name ("PH", not "Powerhouse"; the value is unchanged so the filter still
+matches), once per client. A new client list must ask the same.
 
 **Visits** (migration 0021, `services/visits.ts`, `components/wo/CicoCard.tsx`)
 replaced the three check-in/out fields with a log: one `wo_visit` row per

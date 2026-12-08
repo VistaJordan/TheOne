@@ -418,15 +418,24 @@ export function keepClientsOnFile(names: readonly string[], onFile: readonly str
 
 /** Pure. The FM is the Client under ClickUp's spelling ("Powerhouse" for PH),
     so an FM option is kept when a client on file is that option, directly or
-    through the ClickUp alias table. */
-export function keepFmOptionsOnFile<O extends { value: string; label?: string }>(options: readonly O[], onFile: readonly string[]): O[] {
-  const keep = new Set<string>();
+    through the ClickUp alias table — and (Elise, 2026-12-08) it is SHOWN under
+    the client's name in the Clients tab ("PH", not "Powerhouse"), its value
+    unchanged so the filter still finds the work orders. One entry per client;
+    when two clients land on one option, the one spelled like it names it. */
+export function keepFmOptionsOnFile<O extends { value: string; label?: string }>(options: readonly O[], onFile: readonly string[]): (O & { label: string })[] {
+  const norm = (v: string) => v.trim().toLowerCase();
+  const labelOf = new Map<string, string>();
   const withName = options.map((o) => ({ ...o, name: o.value }));
   for (const c of onFile) {
     const hit = findOptionFor('22. FM', withName, c);
-    if (hit) keep.add(hit.value);
+    if (!hit) continue;
+    const had = labelOf.get(hit.value);
+    if (had === undefined || (norm(c) === norm(hit.value) && norm(had) !== norm(hit.value))) labelOf.set(hit.value, c);
   }
-  return options.filter((o) => keep.has(o.value));
+  return options
+    .filter((o) => labelOf.has(o.value))
+    .map((o) => ({ ...o, label: labelOf.get(o.value) as string }))
+    .sort((a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: 'base' }));
 }
 
 /** Every client record on file (not removed), by name. */
