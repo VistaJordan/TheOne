@@ -2662,7 +2662,7 @@ next hourly sweep or Run now.
 `22. FM`: `getConfig()` (services/clickup.ts) reloads every record's value, `findOptionFor('22. FM')`
 asks it before `CLICKUP_OPTION_ALIASES` (now only the fallback), and `clickUpClientAlias` reads
 ClickUp's value back as the record that names it (a record with its own name is never found by the
-table's). Clients › Edit has **ClickUp name** (suggestions = the `22. FM` options the sync last read,
+table's). Clients › Edit has **ClickUp FM name** (Elise 2026-12-08: the label says it is the FM field) (suggestions = the `22. FM` options the sync last read,
 `ClientsListResponse.clickup_names`) beside SharePoint folder; a new client needs both
 (`CLIENT_REQUIRED_ON_CREATE`). 0216 filled, only where empty, the `22. FM` option the sync already
 matched (55 clients, so nothing it sends changes) and the folders found under `2026 - SFM` (25 more).

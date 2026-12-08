@@ -324,7 +324,7 @@ const CLIENT_REQUIRED_ON_CREATE: [keyof ClientInput, string][] = [
   // 0216 (Elise, 2026-12-08) · where its work orders are filed, and how
   // ClickUp names it: a new client starts with both.
   ['sharepoint_folder', 'SharePoint folder'],
-  ['clickup_name', 'ClickUp name'],
+  ['clickup_name', 'ClickUp FM name'],
 ];
 
 export async function createClient(input: ClientInput, actor: ActingPrincipal): Promise<ClientDetail> {

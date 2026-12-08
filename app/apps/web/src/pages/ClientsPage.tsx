@@ -119,7 +119,7 @@ export function ClientsPage() {
                     <th>Contact</th>
                     <th>Portal</th>
                     <th>SharePoint folder</th>
-                    <th>ClickUp name</th>
+                    <th>ClickUp FM name</th>
                     {th('Sites', 'sites')}
                     {th('Assets', 'assets')}
                     {th('Open', 'open')}
@@ -175,7 +175,7 @@ function newClientMissing(d: Draft, team: Record<'billing_entity' | 'am' | 'tl' 
     ['Code', d.code], ['Contact name', d.contact_name], ['Contact phone', d.contact_phone], ['Contact email', d.contact_email],
     ['Billing email', d.billing_email], ['Billing entity', d.billing_entity], ['Client portal', d.portal_type],
     ['Payment terms', d.payment_terms], ['Billing address', d.address],
-    ['SharePoint folder', d.sharepoint_folder], ['ClickUp name', d.clickup_name],
+    ['SharePoint folder', d.sharepoint_folder], ['ClickUp FM name', d.clickup_name],
   ];
   return need.filter(([, v]) => v.trim() === '').map(([k]) => k);
 }
@@ -347,7 +347,7 @@ function ClientFormDialog({ client, meta, onClose, onSaved }: {
             !req,
           )}
           {field(
-            'ClickUp name',
+            'ClickUp FM name',
             <>
               <input className="fld" list="cl-clickup-names" value={d.clickup_name} placeholder={d.name.trim() || undefined} onChange={(e) => set('clickup_name', e.target.value)} />
               <datalist id="cl-clickup-names">{(meta?.clickup_names ?? []).map((x) => <option key={x} value={x} />)}</datalist>
@@ -491,7 +491,7 @@ export function ClientDetailPage() {
     ['Payment terms', c.payment_terms],
     ['Billing address', c.address],
     ['SharePoint folder', c.sharepoint_folder],
-    ['ClickUp name', c.clickup_name],
+    ['ClickUp FM name', c.clickup_name],
     ['Work orders by email', c.email_intake_source ? `${EMAIL_INTAKE_CLIENT_SOURCE_LABEL[c.email_intake_source]} · ${c.email_intake_match ?? ''}` : null],
     ['Notes', c.notes],
   ];

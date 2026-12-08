@@ -307,7 +307,7 @@ export const CLICKUP_OPTION_ALIASES: Record<string, Record<string, string>> = {
 };
 
 /** 0216 (Elise, 2026-12-08) · each client record names its own ClickUp
-    spelling (`client.clickup_name`, Clients › Edit › ClickUp name). The sync's
+    spelling (`client.clickup_name`, Clients › Edit › ClickUp FM name). The sync's
     `getConfig()` reloads this copy, so every pass that sends a Client to
     ClickUp's "22. FM" reads what the record says; the alias table above is
     only the fallback for a record with none. Keyed by `matchName(name)`. */

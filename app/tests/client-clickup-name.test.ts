@@ -70,13 +70,13 @@ describe('wiring', () => {
   it('the record, the form and the migration', () => {
     expect(read('packages/db/migrations/0216_client_clickup_name.sql')).toMatch(/ALTER TABLE client ADD COLUMN IF NOT EXISTS clickup_name text/);
     const svc = readFileSync('apps/api/src/services/portfolioExtras.ts', 'latin1');
-    expect(svc).toMatch(/\['sharepoint_folder', 'SharePoint folder'\],\s*\['clickup_name', 'ClickUp name'\]/);
+    expect(svc).toMatch(/\['sharepoint_folder', 'SharePoint folder'\],\s*\['clickup_name', 'ClickUp FM name'\]/);
     expect(svc).toMatch(/clickup_names: cuNames/);
     const page = read('apps/web/src/pages/ClientsPage.tsx');
-    expect(page).toMatch(/'ClickUp name'/);
-    expect(page).toMatch(/\['SharePoint folder', d\.sharepoint_folder\], \['ClickUp name', d\.clickup_name\]/);
+    expect(page).toMatch(/'ClickUp FM name'/);
+    expect(page).toMatch(/\['SharePoint folder', d\.sharepoint_folder\], \['ClickUp FM name', d\.clickup_name\]/);
     // The Clients list shows both as columns.
-    expect(page).toMatch(/<th>SharePoint folder<\/th>\s*<th>ClickUp name<\/th>/);
+    expect(page).toMatch(/<th>SharePoint folder<\/th>\s*<th>ClickUp FM name<\/th>/);
     expect(svc).toMatch(/sharepoint_folder: r\.sharepoint_folder,\s*clickup_name: r\.clickup_name,\s*is_active/);
   });
 });
