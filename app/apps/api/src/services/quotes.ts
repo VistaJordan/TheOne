@@ -2483,6 +2483,9 @@ export async function approveQuote(taskId: string, actor: ActingPrincipal): Prom
     'approved_by = $3, submitted_by = COALESCE(submitted_by, $3), submitted_at = COALESCE(submitted_at, now()), correction_path = $4',
     [actor.id, path],
   );
+  // 2026-12-08 (Elise): the manager corrected it — Quote Check is ticked, and
+  // the ClickUp sync ticks ClickUp's Quote Check box with it.
+  await setQuoteCheck(taskId, actor);
   if (path !== 'unte') return quote;
   // It never goes to the client, so the Client Quote field is filled here.
   await setClientQuoteFromSend(taskId, clientQuoteFieldText(quote.summary.pinned, quote.summary.auto), actor);
@@ -2590,6 +2593,27 @@ export function clientQuoteFieldText(pinned: string | null, auto: string): strin
   const text = pinned ?? auto;
   if (header && text.startsWith(header + '\n\n')) return text.slice(header.length + 2).trim();
   return text.trim();
+}
+
+/** The work order's Quote Check box (AR section; ClickUp's "Quote Check"). */
+export const QUOTE_CHECK_FIELD_KEY = 'Quote Check';
+
+/**
+ * 2026-12-08 (Elise): Mark as correct ticks Quote Check, as the manager's
+ * edit — audited, and the ClickUp sync ticks ClickUp's Quote Check box like
+ * any change made in OBI. Every correction path (under the NTE, increase on
+ * site, off site). After the commit; never undoes the correction.
+ */
+async function setQuoteCheck(taskId: string, actor: ActingPrincipal): Promise<void> {
+  try {
+    const { updateWorkOrderFields } = await import('./woFieldValues.js');
+    await updateWorkOrderFields(taskId, { [`fields.${QUOTE_CHECK_FIELD_KEY}`]: true }, actor.id);
+  } catch (err) {
+    console.error('[quotes] could not tick Quote Check', {
+      task_id: taskId,
+      message: err instanceof Error ? err.message : String(err),
+    });
+  }
 }
 
 /** The work order's Client Quote field (All fields; ClickUp's "Client Quote"). */
