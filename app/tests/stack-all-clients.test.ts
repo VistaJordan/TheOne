@@ -1,6 +1,7 @@
-/* A full-width stacked card names every client it has room for (Elise,
- * 2026-12-08): up to 24, each its own colour; past that the smallest fold into
- * "Other" (no longer "Everything else" on these cards). */
+/* A stacked card set to name every part (`stack_all`, Elise 2026-12-08) names
+ * up to 24 clients, each its own colour, in a taller chart; past that the
+ * smallest fold into "Other" (no longer "Everything else" on these cards).
+ * Received by day, by client is such a card, back at half width (0222). */
 
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -20,22 +21,21 @@ const src = (rel: string) => readFileSync(new URL(`../${rel}`, import.meta.url),
 const clients = (n: number) => Array.from({ length: n }, (_, i) => ({ x: '2026-12-08', s: `Client ${i + 1}`, n: i + 1 }));
 
 describe('how many clients a stacked card names', () => {
-  it('full width names up to 24, narrower cards 8', () => {
-    expect(stackSeriesMax('full')).toBe(STACK_MAX_SERIES_FULL);
+  it('a stack_all card names up to 24, any other 8', () => {
+    expect(stackSeriesMax({ stack_all: true })).toBe(STACK_MAX_SERIES_FULL);
     expect(STACK_MAX_SERIES_FULL).toBe(24);
-    expect(stackSeriesMax('half')).toBe(STACK_MAX_SERIES);
-    expect(stackSeriesMax('quarter')).toBe(STACK_MAX_SERIES);
+    expect(stackSeriesMax({})).toBe(STACK_MAX_SERIES);
     expect(stackSeriesMax(undefined)).toBe(STACK_MAX_SERIES);
   });
 
   it('every client is named when they fit, and nothing is left for Other', () => {
-    const out = foldStack(clients(20), { limit: 10, overTime: true, maxSeries: stackSeriesMax('full') });
+    const out = foldStack(clients(20), { limit: 10, overTime: true, maxSeries: stackSeriesMax({ stack_all: true }) });
     expect(out.series).toHaveLength(20);
     expect(out.columns[0].parts[20]).toBe(0);
   });
 
   it('past 24 the smallest fold into Other and the column still adds up', () => {
-    const out = foldStack(clients(30), { limit: 10, overTime: true, maxSeries: stackSeriesMax('full') });
+    const out = foldStack(clients(30), { limit: 10, overTime: true, maxSeries: stackSeriesMax({ stack_all: true }) });
     expect(out.series).toHaveLength(24);
     expect(out.series).not.toContain('Client 1');
     const col = out.columns[0];
@@ -53,18 +53,36 @@ describe('how many clients a stacked card names', () => {
 });
 
 describe('the card and its colours', () => {
-  it('Received by day, by client ships full width, and 0221 widens the one on file', () => {
+  it('Received by day, by client ships half width naming every client, and 0222 sets the one on file', () => {
     const card = MAIN_DASHBOARD.widgets.find((w) => w.label === 'Received by day, by client');
-    expect(card?.width).toBe('full');
-    const sql = src('packages/db/migrations/0221_received_by_client_full_width.sql');
-    expect(sql).toMatch(/SET width = 'full'/);
+    expect(card?.width).toBe('half');
+    expect(card?.config.stack_all).toBe(true);
+    const sql = src('packages/db/migrations/0222_received_by_client_half_width.sql');
+    expect(sql).toMatch(/SET width = 'half'/);
+    expect(sql).toContain(`config = w.config || '{"stack_all": true}'::jsonb`);
     expect(sql).toMatch(/w\.label = 'Received by day, by client'/);
   });
 
-  it('the API asks for as many parts as the card is wide', () => {
-    expect(src('apps/api/src/services/dashboards.ts')).toContain(
-      'metricWidget(widget.config, counted, period, page, stackSeriesMax(widget.width))',
+  it('the chart is taller when it names more than eight', () => {
+    expect(src('apps/web/src/components/dash/WidgetCharts.tsx')).toContain('(chart.parts.length > 9 ? 120 : 0)');
+  });
+
+  it('the tooltip lists the most work orders first, Other last', () => {
+    expect(src('apps/web/src/components/dash/WidgetCharts.tsx')).toContain(
+      '.sort((x, y) => Number(x.p.name === STACK_OTHER_LABEL) - Number(y.p.name === STACK_OTHER_LABEL) || y.v - x.v)',
     );
+  });
+
+  it('the card editor keeps the setting and offers it', () => {
+    const dlg = src('apps/web/src/components/dash/CardDialog.tsx');
+    expect(dlg).toContain('...(stackAll ? { stack_all: true } : {})');
+    expect(dlg).toContain('Name every value (up to 24), in a taller chart');
+  });
+
+  it('the API asks for as many parts as the card says, the preview too', () => {
+    const dash = src('apps/api/src/services/dashboards.ts');
+    expect(dash).toContain('metricWidget(widget.config, counted, period, page, stackSeriesMax(widget.config))');
+    expect(dash).toContain('metricWidget(config, counted, period, page, stackSeriesMax(config))');
     expect(src('apps/api/src/services/woMetrics.ts')).toContain('{ limit, overTime, maxSeries }');
   });
 

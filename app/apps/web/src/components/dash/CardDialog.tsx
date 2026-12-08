@@ -161,6 +161,7 @@ export function CardDialog({
   const [along, setAlong] = useState<'date' | 'field'>(widget?.config.time_field || !widget ? 'date' : 'field');
   const [stackField, setStackField] = useState(widget?.config.stack_field ?? '');
   const [average, setAverage] = useState(widget ? Boolean(widget.config.average_line) : true);
+  const [stackAll, setStackAll] = useState(Boolean(widget?.config.stack_all));
   const [limit, setLimit] = useState(widget?.config.limit ? String(widget.config.limit) : '');
   const [statuses, setStatuses] = useState<string[]>(widget?.config.source_status ?? []);
   const [overdue, setOverdue] = useState(Boolean(widget?.config.source_overdue));
@@ -199,7 +200,7 @@ export function CardDialog({
         // A span's line runs along when the span ended; there is no date to pick.
         ...(overTime ? { time_field: spanning ? SPAN_END_FIELD : timeField, bucket } : {}),
         ...(figure || overTime ? {} : { group_field: groupField }),
-        ...(stacked ? { stack_field: stackField, average_line: average } : {}),
+        ...(stacked ? { stack_field: stackField, average_line: average, ...(stackAll ? { stack_all: true } : {}) } : {}),
         ...(!figure && Number(limit) >= 1 ? { limit: Math.min(WIDGET_MAX_LIMIT, Math.round(Number(limit))) } : {}),
         ...(otherSource
           ? {
@@ -462,6 +463,13 @@ export function CardDialog({
               <label className="ck">
                 <input type="checkbox" checked={average} onChange={(e) => setAverage(e.target.checked)} />
                 <span>Show the average</span>
+              </label>
+            )}
+
+            {stacked && (
+              <label className="ck">
+                <input type="checkbox" checked={stackAll} onChange={(e) => setStackAll(e.target.checked)} />
+                <span>Name every value (up to 24), in a taller chart</span>
               </label>
             )}
 

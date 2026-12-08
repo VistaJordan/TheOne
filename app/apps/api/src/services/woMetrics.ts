@@ -524,8 +524,8 @@ export async function metricWidget(
   /** 0049 · the board's filter bar (client, store, …), ANDed into every
       work-order card. Other sources ignore it: an invoice has no trade. */
   page?: WoFilterSet | null,
-  /** 2026-12-08 · how many named parts a stacked card draws (its width,
-      stackSeriesMax); the rest fold into Other. */
+  /** 2026-12-08 · how many named parts a stacked card draws
+      (stackSeriesMax: 24 with `stack_all`, else 8); the rest fold into Other. */
   maxSeries?: number,
 ): Promise<WidgetAnswer> {
   // 0049 · a card over the money records takes its own path.

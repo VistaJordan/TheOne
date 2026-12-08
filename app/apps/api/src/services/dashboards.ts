@@ -434,7 +434,7 @@ export async function readDashboardData(
         return { widget_id: widget.id, total: 0, buckets: [], other: 0, error: WIDGET_NOT_AVAILABLE };
       }
       try {
-        const out = await metricWidget(widget.config, counted, period, page, stackSeriesMax(widget.width));
+        const out = await metricWidget(widget.config, counted, period, page, stackSeriesMax(widget.config));
         return { widget_id: widget.id, ...out };
       } catch (err) {
         return {
@@ -470,7 +470,7 @@ export async function previewWidget(
   if (!widgetFieldsVisible(config, viewer)) {
     return { widget_id: 'preview', total: 0, buckets: [], other: 0, error: WIDGET_NOT_AVAILABLE };
   }
-  const out = await metricWidget(config, counted, period, page);
+  const out = await metricWidget(config, counted, period, page, stackSeriesMax(config));
   return { widget_id: 'preview', ...out };
 }
 

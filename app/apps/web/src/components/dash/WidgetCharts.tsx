@@ -37,6 +37,7 @@ import {
   YAxis,
 } from 'recharts';
 import type { ChartDatum, StackedChart } from './chartPalette';
+import { STACK_OTHER_LABEL } from '@theone/shared';
 
 /** What Recharts hands a custom tooltip — narrowed to the part we read. */
 interface TooltipProps {
@@ -186,7 +187,9 @@ export function WidgetStacked({
   const columnOf = (d: unknown) => ((d as { payload?: Row }).payload ?? (d as Row)).raw;
   return (
     <>
-      <ResponsiveContainer width="100%" height={chart.flat ? 260 : 300}>
+      {/* 2026-12-08 (Elise): with more than eight named parts the columns are
+          drawn taller, so a client with one work order still shows. */}
+      <ResponsiveContainer width="100%" height={(chart.flat ? 260 : 300) + (chart.parts.length > 9 ? 120 : 0)}>
         <ComposedChart data={chart.columns} margin={{ top: 22, right: 8, bottom: 4, left: 0 }} barCategoryGap="22%">
           <CartesianGrid stroke="var(--chart-grid)" vertical={false} />
           <XAxis
@@ -221,15 +224,18 @@ export function WidgetStacked({
               return (
                 <div className="chart-tip is-stack">
                   <b>{row.name}: {fmt(row.total)}</b>
-                  {chart.parts.map((p, i) =>
-                    row.values[i] > 0 ? (
+                  {/* 2026-12-08 (Elise): the most work orders first; Other stays last. */}
+                  {chart.parts
+                    .map((p, i) => ({ p, v: row.values[i] }))
+                    .filter((x) => x.v > 0)
+                    .sort((x, y) => Number(x.p.name === STACK_OTHER_LABEL) - Number(y.p.name === STACK_OTHER_LABEL) || y.v - x.v)
+                    .map(({ p, v }) => (
                       <span key={p.name} className="chart-tip-row">
                         <span className="chart-tip-dot" style={{ background: p.color }} aria-hidden="true" />
                         <span className="chart-tip-name">{p.name}</span>
-                        <span className="chart-tip-val">{fmt(row.values[i])}</span>
+                        <span className="chart-tip-val">{fmt(v)}</span>
                       </span>
-                    ) : null,
-                  )}
+                    ))}
                 </div>
               );
             }}

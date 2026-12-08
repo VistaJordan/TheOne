@@ -3,20 +3,20 @@
 // this folds them: the newest (or biggest) columns, the biggest parts, and one
 // "Other" part for the rest, so every column still adds up.
 //
-// 2026-12-08 (Elise): a card the whole width of the board names every part it
-// can (up to STACK_MAX_SERIES_FULL, one hue each); only past that do the
-// smallest fold into Other. A narrower card keeps STACK_MAX_SERIES.
+// 2026-12-08 (Elise): a card set to name every part (`stack_all`) names up to
+// STACK_MAX_SERIES_FULL, one hue each, in a taller chart; only past that do the
+// smallest fold into Other. Any other stacked card keeps STACK_MAX_SERIES.
 
-/** One hue per named part on a half or quarter card; the rest wear the neutral (chartPalette.ts). */
+/** One hue per named part; the rest wear the neutral (chartPalette.ts). */
 export const STACK_MAX_SERIES = 8;
-/** A full-width card has room for this many named parts (the palette's slots). */
+/** A `stack_all` card names up to this many parts (the palette's slots). */
 export const STACK_MAX_SERIES_FULL = 24;
 /** The tail part's name on a stacked card. */
 export const STACK_OTHER_LABEL = 'Other';
 
-/** How many named parts a stacked card of this width draws. */
-export function stackSeriesMax(width: string | null | undefined): number {
-  return width === 'full' ? STACK_MAX_SERIES_FULL : STACK_MAX_SERIES;
+/** How many named parts a stacked card draws. */
+export function stackSeriesMax(config: { stack_all?: boolean } | null | undefined): number {
+  return config?.stack_all ? STACK_MAX_SERIES_FULL : STACK_MAX_SERIES;
 }
 
 export interface WidgetStackColumn {
