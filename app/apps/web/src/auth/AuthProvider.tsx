@@ -20,6 +20,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { permAllows, type PermAction } from '@theone/shared';
 import {
   getMe,
@@ -78,6 +79,7 @@ function canFor(u: SessionUser | null): Can {
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [me, setMe] = useState<MeResponse>(EMPTY);
   const [loading, setLoading] = useState(true);
+  const queryClient = useQueryClient();
 
   const refresh = useCallback(async () => {
     try {
@@ -128,16 +130,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           window.location.href = '/sign-in';
         }
       },
+      // Elise, 2026-12-08 · everything cached belongs to the person viewed
+      // before: the field catalogue (every Client / Comp / FM filter), the
+      // lists, the counts. Reset it so each screen reloads as the new person —
+      // otherwise a By-entity person shows the super admin's clients for minutes.
       impersonate: async (principalId: string) => {
         await apiStartImpersonating(principalId);
         await refresh();
+        await queryClient.resetQueries();
       },
       stopImpersonating: async () => {
         await apiStopImpersonating();
         await refresh();
+        await queryClient.resetQueries();
       },
     };
-  }, [loading, me, refresh]);
+  }, [loading, me, refresh, queryClient]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

@@ -3398,7 +3398,11 @@ histories; Admin › Audit carries `viewing_as` (drawn under the name) and a
 activity_log (`vendor_map_log.principal_id` counts the map open against the
 viewed person). The read-only lists, `downloadLinkProps` and
 `READ_ONLY_HINT` are gone; the switcher's chip reads **Changes logged as
-you** (`VIEWING_AS_HINT`). **Keep me signed in**: `session.remember`,
+you** (`VIEWING_AS_HINT`). Starting or stopping a view resets the browser's
+query cache (`impersonate` / `stopImpersonating` in `AuthProvider.tsx`, Elise
+2026-12-08, `tests/view-as-reset-cache.test.ts`): the field catalogue behind
+every Client / Comp / FM filter was kept 5 minutes, so a By-entity person
+viewed as showed the super admin's clients. **Keep me signed in**: `session.remember`,
 `auth_transaction.remember` (carries the tick through the Microsoft round
 trip; `/auth/login?remember=1`, `remember: true` on dev-login and
 test-login); `createSession` / `sessionLifetimeMs` / `setSessionCookie` in
