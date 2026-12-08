@@ -75,9 +75,9 @@ const pool: Queryable = { query };
 
 // ── #11 · clients ────────────────────────────────────────────────────────────
 
-export async function clientRecordNames(q: Queryable = pool): Promise<{ name: string; is_active: boolean }[]> {
-  const res = await q.query<{ name: string; is_active: boolean }>(
-    `SELECT name, is_active FROM client WHERE deleted_at IS NULL`,
+export async function clientRecordNames(q: Queryable = pool): Promise<{ name: string; is_active: boolean; clickup_name: string | null }[]> {
+  const res = await q.query<{ name: string; is_active: boolean; clickup_name: string | null }>(
+    `SELECT name, is_active, NULLIF(btrim(clickup_name), '') AS clickup_name FROM client WHERE deleted_at IS NULL`,
   );
   return res.rows;
 }

@@ -495,6 +495,9 @@ export interface ClientRow {
   contact_email: string | null;
   contact_phone: string | null;
   portal_type: string | null;
+  /** 2026-12-08 · its SharePoint folder and its ClickUp "22. FM" name, shown on the list. */
+  sharepoint_folder: string | null;
+  clickup_name: string | null;
   is_active: boolean;
   sites: number;
   assets: number;
@@ -512,6 +515,10 @@ export interface ClientDetail extends ClientRow {
       when it is not spelled like the record ("Flynn" for Flynn Group). Null =
       found by name when OBI first files one of its work orders. */
   sharepoint_folder: string | null;
+  /** 0216 (2026-12-08) · how ClickUp names this client: the option of ClickUp's
+      "22. FM" the sync sends for it, and reads back as this client. Null = the
+      sync's built-in spelling table, else the record's own name. */
+  clickup_name: string | null;
   site_list: SiteRow[];
   recent_work_orders: SiteWorkOrder[];
   contracts: { id: string; name: string; status: string | null }[];
@@ -533,6 +540,7 @@ export interface ClientInput {
   payment_terms?: string | null;
   notes?: string | null;
   sharepoint_folder?: string | null;
+  clickup_name?: string | null;
   is_active?: boolean;
 }
 
@@ -543,6 +551,8 @@ export interface ClientsListResponse {
   /** The people whose role is AM — what the Account manager picker offers. */
   account_managers: FeedActor[];
   billing_entities: string[];
+  /** 0216 · the options of ClickUp's "22. FM" (as last read), for the ClickUp name box. */
+  clickup_names: string[];
   can: { create: boolean; edit: boolean; delete: boolean };
 }
 

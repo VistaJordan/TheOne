@@ -47,7 +47,7 @@ export function ecotrakCustomerName(wo: Pick<EcotrakWorkOrder, 'customer'>): str
  */
 export function resolveEcotrakClient(
   name: string | null,
-  records: readonly { name: string; is_active: boolean }[],
+  records: readonly { name: string; is_active: boolean; clickup_name?: string | null }[],
 ): string | null {
   if (!name) return null;
   const candidates = [...(ECOTRAK_CLIENT_ALIASES[looseKey(name)] ?? []), name];

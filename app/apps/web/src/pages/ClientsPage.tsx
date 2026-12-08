@@ -110,6 +110,8 @@ export function ClientsPage() {
                     )}
                     <th>Contact</th>
                     <th>Portal</th>
+                    <th>SharePoint folder</th>
+                    <th>ClickUp name</th>
                     {th('Sites', 'sites')}
                     {th('Assets', 'assets')}
                     {th('Open', 'open')}
@@ -132,6 +134,9 @@ export function ClientsPage() {
                       {showTeams && <ClientTeamCells clientId={c.id} teams={teamsBy.get(c.id) ?? []} vocab={teamsQ.data} />}
                       <td>{[c.contact_name, c.contact_email ?? c.contact_phone].filter(Boolean).join(' · ') || '—'}</td>
                       <td>{c.portal_type ?? '—'}</td>
+                      {/* 2026-12-08 · how SharePoint and ClickUp name this client. */}
+                      <td>{c.sharepoint_folder ?? '—'}</td>
+                      <td>{c.clickup_name ?? '—'}</td>
                       <td className="num">{c.sites}</td>
                       <td className="num">{c.assets}</td>
                       <td className="num">{c.open_work_orders > 0 ? <b>{c.open_work_orders}</b> : 0}</td>
@@ -162,11 +167,12 @@ function newClientMissing(d: Draft, team: Record<'billing_entity' | 'am' | 'tl' 
     ['Code', d.code], ['Contact name', d.contact_name], ['Contact phone', d.contact_phone], ['Contact email', d.contact_email],
     ['Billing email', d.billing_email], ['Billing entity', d.billing_entity], ['Client portal', d.portal_type],
     ['Payment terms', d.payment_terms], ['Billing address', d.address],
+    ['SharePoint folder', d.sharepoint_folder], ['ClickUp name', d.clickup_name],
   ];
   return need.filter(([, v]) => v.trim() === '').map(([k]) => k);
 }
 
-type Draft = Record<'name' | 'code' | 'billing_entity' | 'contact_name' | 'contact_email' | 'contact_phone' | 'billing_email' | 'address' | 'portal_type' | 'payment_terms' | 'notes' | 'sharepoint_folder', string> & { is_active: boolean };
+type Draft = Record<'name' | 'code' | 'billing_entity' | 'contact_name' | 'contact_email' | 'contact_phone' | 'billing_email' | 'address' | 'portal_type' | 'payment_terms' | 'notes' | 'sharepoint_folder' | 'clickup_name', string> & { is_active: boolean };
 
 function ClientFormDialog({ client, meta, onClose, onSaved }: {
   client: ClientDetail | null;
@@ -181,6 +187,7 @@ function ClientFormDialog({ client, meta, onClose, onSaved }: {
     contact_name: client?.contact_name ?? '', contact_email: client?.contact_email ?? '', contact_phone: client?.contact_phone ?? '',
     billing_email: client?.billing_email ?? '', address: client?.address ?? '', portal_type: client?.portal_type ?? '',
     payment_terms: client?.payment_terms ?? '', notes: client?.notes ?? '', sharepoint_folder: client?.sharepoint_folder ?? '',
+    clickup_name: client?.clickup_name ?? '',
     is_active: client?.is_active ?? true,
   });
   const [problem, setProblem] = useState<string | null>(null);
@@ -216,6 +223,7 @@ function ClientFormDialog({ client, meta, onClose, onSaved }: {
         contact_name: txt('contact_name'), contact_email: txt('contact_email'), contact_phone: txt('contact_phone'), billing_email: txt('billing_email'),
         address: txt('address'), portal_type: txt('portal_type'), payment_terms: txt('payment_terms'), notes: txt('notes'), is_active: d.is_active,
         sharepoint_folder: txt('sharepoint_folder'),
+        clickup_name: txt('clickup_name'),
       };
       if (client) return updateClient(client.id, input);
       return createClient(input).then(async (res) => {
@@ -323,8 +331,18 @@ function ClientFormDialog({ client, meta, onClose, onSaved }: {
             'SharePoint folder',
             <input className="fld" value={d.sharepoint_folder} placeholder={d.name.trim() || undefined} onChange={(e) => set('sharepoint_folder', e.target.value)} />,
             true,
-            'The client’s folder name in SharePoint, under the year and Comp (e.g. “Flynn” for Flynn Group). Work orders are filed inside it. Empty: OBI uses a folder spelled like the name, and makes none until one is set.',
+            'The client’s folder name in SharePoint, under the year and Comp (e.g. “Flynn” for Flynn Group). Work orders are filed inside it; OBI makes it there when it is not there yet (a new year, a new client).',
+            !req,
+          )}
+          {field(
+            'ClickUp name',
+            <>
+              <input className="fld" list="cl-clickup-names" value={d.clickup_name} placeholder={d.name.trim() || undefined} onChange={(e) => set('clickup_name', e.target.value)} />
+              <datalist id="cl-clickup-names">{(meta?.clickup_names ?? []).map((x) => <option key={x} value={x} />)}</datalist>
+            </>,
             true,
+            'How ClickUp names the client: its choice in ClickUp’s “22. FM” (e.g. “GreenThumbIndustries” for Green Thumb). Work orders sent to ClickUp carry it, and ClickUp’s tasks are matched back to the client by it.',
+            !req,
           )}
           {field('Notes', <textarea className="fld" rows={3} value={d.notes} onChange={(e) => set('notes', e.target.value)} />, true, undefined, true)}
           {client && (
@@ -443,6 +461,7 @@ export function ClientDetailPage() {
     ['Payment terms', c.payment_terms],
     ['Billing address', c.address],
     ['SharePoint folder', c.sharepoint_folder],
+    ['ClickUp name', c.clickup_name],
     ['Notes', c.notes],
   ];
   return shell(

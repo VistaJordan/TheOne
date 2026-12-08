@@ -306,20 +306,44 @@ export const CLICKUP_OPTION_ALIASES: Record<string, Record<string, string>> = {
   },
 };
 
-/** The client record a ClickUp spelling stands for, read backwards from the
-    sync's own alias table (record name → ClickUp's "22. FM" option): an
-    export's "7-Eleven" is our "7-11", "GreenThumbIndustries" our "Green
-    Thumb". One list for both directions, so the two cannot drift. */
+/** 0216 (Elise, 2026-12-08) · each client record names its own ClickUp
+    spelling (`client.clickup_name`, Clients › Edit › ClickUp name). The sync's
+    `getConfig()` reloads this copy, so every pass that sends a Client to
+    ClickUp's "22. FM" reads what the record says; the alias table above is
+    only the fallback for a record with none. Keyed by `matchName(name)`. */
+let clientClickUpNames = new Map<string, string>();
+export function setClientClickUpNames(rows: readonly { name: string; clickup_name: string | null }[]): void {
+  const next = new Map<string, string>();
+  for (const r of rows) {
+    const cu = (r.clickup_name ?? '').trim();
+    if (cu) next.set(matchName(r.name), cu);
+  }
+  clientClickUpNames = next;
+}
+/** The ClickUp spelling of one of our clients: the record's, else the alias table's. */
+export function clickUpNameForClient(name: string): string | undefined {
+  return clientClickUpNames.get(matchName(name)) ?? CLICKUP_OPTION_ALIASES[matchName('22. FM')]?.[matchName(name)];
+}
+
+/** The client record a ClickUp spelling stands for: the record whose ClickUp
+    name (0216) it is, else read backwards from the sync's own alias table
+    (record name → ClickUp's "22. FM" option): an export's "7-Eleven" is our
+    "7-11", "GreenThumbIndustries" our "Green Thumb". One list for both
+    directions, so the two cannot drift. */
 export function clickUpClientAlias(
   cell: string,
-  records: readonly { name: string; is_active: boolean }[],
+  records: readonly { name: string; is_active: boolean; clickup_name?: string | null }[],
 ): string | null {
   const aliases = CLICKUP_OPTION_ALIASES[matchName('22. FM')] ?? {};
   // Spaces dropped too: the export's Client column says "Innovative Renal
   // Care" where the FM option says "InnovativeRenalCare".
   const squash = (s: string) => matchName(s).replace(/ /g, '');
   const want = squash(cell);
+  if (!want) return null;
+  const named = records.filter((rec) => rec.is_active && (rec.clickup_name ?? '').trim() !== '' && squash(rec.clickup_name as string) === want);
+  if (named.length === 1) return named[0].name;
   const hit = records.find((rec) => {
+    if ((rec.clickup_name ?? '').trim() !== '') return false; // the record's own ClickUp name decides
     const alias = aliases[matchName(rec.name)];
     return rec.is_active && alias !== undefined && squash(alias) === want;
   });
@@ -332,7 +356,9 @@ export function clickUpClientAlias(
 
 /** `findOption`, after the alias table for that field. */
 export function findOptionFor<O extends { name?: string; label?: string }>(fieldName: string, options: O[], value: string): O | undefined {
-  const alias = CLICKUP_OPTION_ALIASES[matchName(fieldName)]?.[matchName(value)];
+  const alias = matchName(fieldName) === matchName('22. FM')
+    ? clickUpNameForClient(value)
+    : CLICKUP_OPTION_ALIASES[matchName(fieldName)]?.[matchName(value)];
   return (alias ? findOption(options, alias) : undefined) ?? findOption(options, value);
 }
 

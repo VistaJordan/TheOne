@@ -252,7 +252,7 @@ export function dueOnReceivedDay(received: unknown, due: unknown): string | null
 export async function bagFromTask(task: ReopenTask): Promise<{ bag: Record<string, unknown>; notes: string[] }> {
   const notes: string[] = [];
   const bag: Record<string, unknown> = {};
-  let clientRows: { name: string; is_active: boolean }[] | null = null;
+  let clientRows: { name: string; is_active: boolean; clickup_name: string | null }[] | null = null;
   for (const c of fillCandidates(task, await fillMap(task))) {
     try {
       const f = await resolveField(`fields.${c.jsonKey}`);
@@ -263,7 +263,7 @@ export async function bagFromTask(task: ReopenTask): Promise<{ bag: Record<strin
       } catch (e) {
         // ClickUp's "22. FM" spells some clients its own way (Powerhouse = PH).
         if (c.jsonKey !== K.client) throw e;
-        clientRows ??= (await query<{ name: string; is_active: boolean }>(`SELECT name, is_active FROM client`)).rows;
+        clientRows ??= (await query<{ name: string; is_active: boolean; clickup_name: string | null }>(`SELECT name, is_active, NULLIF(btrim(clickup_name), '') AS clickup_name FROM client`)).rows;
         const alias = clickUpClientAlias(String(c.raw), clientRows);
         if (!alias) throw e;
         value = await normalizeFieldValue(f, alias);

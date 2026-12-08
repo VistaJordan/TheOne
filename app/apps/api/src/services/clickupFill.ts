@@ -146,10 +146,10 @@ function mirrorValue(cast: 'text' | 'numeric' | 'date', v: unknown): unknown {
   return String(v);
 }
 
-let clientRecords: { at: number; rows: { name: string; is_active: boolean }[] } | null = null;
-async function clients(): Promise<{ name: string; is_active: boolean }[]> {
+let clientRecords: { at: number; rows: { name: string; is_active: boolean; clickup_name: string | null }[] } | null = null;
+async function clients(): Promise<{ name: string; is_active: boolean; clickup_name: string | null }[]> {
   if (clientRecords && Date.now() - clientRecords.at < 60_000) return clientRecords.rows;
-  const r = await query<{ name: string; is_active: boolean }>(`SELECT name, is_active FROM client`);
+  const r = await query<{ name: string; is_active: boolean; clickup_name: string | null }>(`SELECT name, is_active, NULLIF(btrim(clickup_name), '') AS clickup_name FROM client`);
   clientRecords = { at: Date.now(), rows: r.rows };
   return r.rows;
 }

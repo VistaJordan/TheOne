@@ -108,6 +108,7 @@ type ClientSqlRow = {
   payment_terms: string | null;
   notes: string | null;
   sharepoint_folder: string | null;
+  clickup_name: string | null;
   updated_at: Date;
 };
 
@@ -127,7 +128,7 @@ function clientSelect(a: ActingPrincipal, p: Params): string {
              WHERE x.deleted_at IS NULL AND s.deleted_at IS NULL AND ${same.replace('%s', 's.client')} ${mine}) AS assets,
            (SELECT count(*)::int FROM task t WHERE t.deleted_at IS NULL AND ${same.replace('%s', 't.client')} ${scope}) AS work_orders,
            (SELECT count(*)::int FROM task t WHERE ${OPEN_WO} AND ${same.replace('%s', 't.client')} ${scope}) AS open_work_orders,
-           c.created_at, c.billing_email, c.address, c.payment_terms, c.notes, c.sharepoint_folder, c.updated_at
+           c.created_at, c.billing_email, c.address, c.payment_terms, c.notes, c.sharepoint_folder, c.clickup_name, c.updated_at
       FROM client c
       LEFT JOIN principal m ON m.id = c.account_manager`;
 }
@@ -143,6 +144,8 @@ function mapClient(r: ClientSqlRow): ClientRow {
     contact_email: r.contact_email,
     contact_phone: r.contact_phone,
     portal_type: r.portal_type,
+    sharepoint_folder: r.sharepoint_folder,
+    clickup_name: r.clickup_name,
     is_active: r.is_active,
     sites: r.sites,
     assets: r.assets,
@@ -185,13 +188,14 @@ export async function listClients(q: ClientListQuery, actor: ActingPrincipal): P
   if ((q.show ?? 'active') === 'active') where.push('c.is_active');
   if (q.show === 'inactive') where.push('NOT c.is_active');
   const sort = CLIENT_SORTS[q.sort ?? 'name'] ?? CLIENT_SORTS.name;
-  const [rows, people, entities] = await Promise.all([
+  const [rows, people, entities, cuNames] = await Promise.all([
     query<ClientSqlRow>(
       `${select} WHERE ${where.join(' AND ')} ORDER BY ${sort} ${q.dir === 'desc' ? 'DESC' : 'ASC'} NULLS LAST, lower(c.name) LIMIT 2000`,
       p.values,
     ),
     query<FeedActor & { role: string | null }>(`SELECT id::text AS id, display_name AS name, kind, role FROM principal WHERE kind = 'human' AND status <> 'disabled' ORDER BY lower(display_name)`),
     query<{ v: string }>(`SELECT DISTINCT btrim(billing_entity) AS v FROM task WHERE deleted_at IS NULL AND btrim(COALESCE(billing_entity, '')) <> '' ORDER BY 1`),
+    clickUpFmOptions(),
   ]);
   return {
     items: rows.rows.map(mapClient),
@@ -199,8 +203,23 @@ export async function listClients(q: ClientListQuery, actor: ActingPrincipal): P
     people: people.rows.map(({ role: _role, ...p }) => p),
     account_managers: people.rows.filter((p) => p.role === CLIENT_TEAM_SEAT_ROLE.am).map(({ role: _role, ...p }) => p),
     billing_entities: entities.rows.map((r) => r.v).filter((e) => entityVisible(actor, e) && !isClosedEntity(e)),
+    clickup_names: cuNames,
     can: { create: can(actor, CLIENTS_PERM_KEY, 'create'), edit: can(actor, CLIENTS_PERM_KEY, 'edit'), delete: can(actor, CLIENTS_PERM_KEY, 'delete') },
   };
+}
+
+/** 0216 · the options of ClickUp's "22. FM" as the sync last read the List
+ *  (clickup_config.cu_fields; nothing is asked of ClickUp here). */
+async function clickUpFmOptions(): Promise<string[]> {
+  type Opt = { name?: string; label?: string };
+  const r = await query<{ cu_fields: unknown }>(`SELECT cu_fields FROM clickup_config WHERE id = 1`).catch(() => null);
+  const raw = r?.rows[0]?.cu_fields;
+  const fields = Array.isArray(raw) ? (raw as { name?: string; options?: Opt[]; type_config?: { options?: Opt[] } }[]) : [];
+  const key = (s: string) => s.toLowerCase().replace(/^\s*\d+\.\s*/, '').replace(/[^a-z0-9]/g, '');
+  const fm = fields.find((f) => key(f.name ?? '') === 'fm');
+  const opts = fm?.options ?? fm?.type_config?.options ?? [];
+  const names = opts.map((o) => (o.name ?? o.label ?? '').trim()).filter((n) => n !== '');
+  return [...new Set(names)].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
 }
 
 async function loadClient(id: string, actor: ActingPrincipal): Promise<ClientDetail> {
@@ -240,6 +259,7 @@ async function loadClient(id: string, actor: ActingPrincipal): Promise<ClientDet
     payment_terms: r.payment_terms,
     notes: r.notes,
     sharepoint_folder: r.sharepoint_folder,
+    clickup_name: r.clickup_name,
     site_list: sites.items,
     recent_work_orders: recent,
     contracts: contracts.rows.filter((c) => !c.billing_entity?.trim() || entityVisible(actor, c.billing_entity)).map((c) => ({ id: c.id, name: c.name, status: c.active ? (c.ends_on ? `until ${c.ends_on}` : 'active') : 'inactive' })),
@@ -256,6 +276,7 @@ export async function getClient(id: string, actor: ActingPrincipal): Promise<Cli
 
 const CLIENT_TEXT: (keyof ClientInput)[] = [
   'code', 'billing_entity', 'contact_name', 'contact_email', 'contact_phone', 'billing_email', 'address', 'portal_type', 'payment_terms', 'notes',
+  'clickup_name',
 ];
 
 /** 2026-11-17 (Elise) Â· a client's Contact phone is a US number, stored as
@@ -291,6 +312,10 @@ const CLIENT_REQUIRED_ON_CREATE: [keyof ClientInput, string][] = [
   ['portal_type', 'Client portal'],
   ['payment_terms', 'Payment terms'],
   ['address', 'Billing address'],
+  // 0216 (Elise, 2026-12-08) · where its work orders are filed, and how
+  // ClickUp names it: a new client starts with both.
+  ['sharepoint_folder', 'SharePoint folder'],
+  ['clickup_name', 'ClickUp name'],
 ];
 
 export async function createClient(input: ClientInput, actor: ActingPrincipal): Promise<ClientDetail> {
@@ -339,7 +364,7 @@ export async function createClient(input: ClientInput, actor: ActingPrincipal): 
 
 const CLIENT_DIFF: (keyof ClientDetail)[] = [
   'name', 'code', 'billing_entity', 'contact_name', 'contact_email', 'contact_phone', 'billing_email', 'address',
-  'portal_type', 'payment_terms', 'notes', 'sharepoint_folder', 'is_active',
+  'portal_type', 'payment_terms', 'notes', 'sharepoint_folder', 'clickup_name', 'is_active',
 ];
 
 export async function updateClient(id: string, input: ClientInput, actor: ActingPrincipal): Promise<ClientDetail> {

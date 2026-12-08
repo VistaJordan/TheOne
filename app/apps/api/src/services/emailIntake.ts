@@ -373,7 +373,7 @@ async function handleMessage(source: EmailIntakeSource, mailbox: string, token: 
 /** The client record an email names: the first of its names on file — the
     exact name (case and spaces ignored), then without punctuation, then the
     ClickUp spelling (CLICKUP_OPTION_ALIASES, read backwards). */
-export function resolveIntakeClient(names: string[], records: readonly { name: string; is_active: boolean }[]): string | null {
+export function resolveIntakeClient(names: string[], records: readonly { name: string; is_active: boolean; clickup_name?: string | null }[]): string | null {
   for (const n of names) {
     const hit =
       matchClientRecord(n, records) ??

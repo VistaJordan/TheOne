@@ -79,6 +79,7 @@ import {
   isBlank,
   bareName,
   findOptionFor,
+  setClientClickUpNames,
   idKey,
   matchName,
   notPermitted,
@@ -139,6 +140,10 @@ export async function getConfig(): Promise<ConfigRow> {
   const r = await query<ConfigRow>(`SELECT * FROM clickup_config WHERE id = 1`);
   const row = r.rows[0];
   if (!row) throw new ApiError('CONFLICT', 'ClickUp is not set up on this database (migration 0078)');
+  // 0216 · each client's ClickUp name, for every wants() that follows.
+  await query<{ name: string; clickup_name: string | null }>(
+    `SELECT name, clickup_name FROM client WHERE deleted_at IS NULL AND NULLIF(btrim(clickup_name), '') IS NOT NULL`,
+  ).then((c) => setClientClickUpNames(c.rows), (e: unknown) => console.warn("[clickup] could not read each client's ClickUp name:", e));
   return row;
 }
 
