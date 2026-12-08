@@ -4149,8 +4149,10 @@ each column is a day; only the duty rows labelled in the first column are
 read — Night Manager, Night Dispatcher 1–4, Night Admin (Night Payer and the
 staff grid below are skipped). A person counts on whichever duty row they are
 on, their OBI role unchanged (2026-12-04); the duty's usual roles are only
-looked at first, for a first name two people share. A "23 Nov" takes the year
-nearest today; names that match nobody are reported from yesterday on.
+looked at first, for a first name two people share. The date row's years are
+read in order (`calendarColumns`, 2026-12-08): the year goes up at each Dec → Jan,
+and the row starts in the year that puts today inside it, so last December's
+"8 Dec" is never read as this year's; names that match nobody are reported from yesterday on.
 **Managers only** (2026-12-04): `ON_CALL_ROLE_CODES` = am / tl / atl / admin;
 dispatchers and OP Admins are read for name matching alone
 (`ON_CALL_SHEET_ROLE_CODES`), and only unmatched Night Manager names are reported. `readSheetRows` reads the whole

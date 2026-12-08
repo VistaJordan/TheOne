@@ -262,6 +262,62 @@ function sheetDateNear(cell: string, defaultYear?: number, refDay?: string): str
   return best;
 }
 
+/**
+ * The calendar's date row → column → day (Elise, 2026-12-08). Its dates carry
+ * no year ("8 Dec") and the row runs for more than a year, so last December's
+ * "8 Dec" must not be read as this year's (it put last year's managers on this
+ * year's nights). The years are read in order across the row: the year goes up
+ * each time the dates go back in the year (Dec → Jan), and the whole row takes
+ * the starting year that puts today inside it (else nearest to it). A cell
+ * that writes its year keeps it.
+ */
+function calendarColumns(cells: readonly unknown[], defaultYear?: number, refDay?: string): Map<number, string> {
+  const cols = new Map<number, string>();
+  if (!refDay) {
+    cells.forEach((c, j) => {
+      const d = sheetDateNear(String(c ?? ''), defaultYear, refDay);
+      if (d) cols.set(j, d);
+    });
+    return cols;
+  }
+  // Month and day of each yearless cell (2000 is a leap year: 29 Feb reads).
+  const yearless: { j: number; md: string; offset: number }[] = [];
+  let offset = 0;
+  let prev = '';
+  cells.forEach((c, j) => {
+    const text = String(c ?? '');
+    const exact = parseSheetDate(text);
+    if (exact) {
+      cols.set(j, exact);
+      return;
+    }
+    const d = parseSheetDate(text, 2000);
+    if (!d) return;
+    const md = d.slice(5);
+    if (prev && md < prev) offset += 1;
+    prev = md;
+    yearless.push({ j, md, offset });
+  });
+  if (yearless.length === 0) return cols;
+  const ref = Date.parse(`${refDay}T00:00:00Z`);
+  const refYear = Number(refDay.slice(0, 4));
+  const last = yearless[yearless.length - 1].offset;
+  let best: { base: number; miss: number } | null = null;
+  for (let base = refYear - last - 1; base <= refYear + 1; base += 1) {
+    let miss = Infinity;
+    for (const y of yearless) {
+      const day = validDay(base + y.offset, Number(y.md.slice(0, 2)), Number(y.md.slice(3)));
+      if (day) miss = Math.min(miss, Math.abs(Date.parse(`${day}T00:00:00Z`) - ref));
+    }
+    if (!best || miss < best.miss) best = { base, miss };
+  }
+  for (const y of yearless) {
+    const day = validDay(best!.base + y.offset, Number(y.md.slice(0, 2)), Number(y.md.slice(3)));
+    if (day) cols.set(y.j, day);
+  }
+  return cols;
+}
+
 /** A cell split into the names it holds; role words and weekdays dropped. */
 function namePieces(cell: string): string[] {
   const out: string[] = [];
@@ -287,11 +343,7 @@ function parseOnCallGrid(
   defaultYear?: number,
   refDay?: string,
 ): OnCallParseResult {
-  const cols = new Map<number, string>();
-  rows[dateRow].forEach((c, j) => {
-    const d = sheetDateNear(String(c ?? ''), defaultYear, refDay);
-    if (d) cols.set(j, d);
-  });
+  const cols = calendarColumns(rows[dateRow], defaultYear, refDay);
   const firstDateCol = Math.min(...cols.keys());
   const reportFrom = refDay ? addDays(refDay, -1) : '';
   const anyone = makeMatcher(people.filter((p) => isSheetRole(p.role)));

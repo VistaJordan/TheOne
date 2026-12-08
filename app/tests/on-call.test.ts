@@ -131,6 +131,26 @@ describe('reading the sheet', () => {
     expect(r.unmatched).toEqual([]);
   });
 
+  it("last year's December is not this year's: the calendar's years run in order (2026-12-08)", () => {
+    const p = (id: string, name: string, role: string) => ({ id, name, email: null, role });
+    // Dec 2025 → Jan 2026 → … → Dec 2026, no years written, as on the Vista calendar.
+    const dates = ['8 Dec', '9 Dec', '31 Dec', '1 Jan', '15 Jun', '7 Dec', '8 Dec', '9 Dec'];
+    const r = parseOnCallSheet(
+      [
+        ['', ...dates],
+        ['Night Manager', 'Gloria', 'Charles', '', '', '', 'Charles', 'Lucas', 'Gloria'],
+      ],
+      [p('g', 'Gloria Smith', 'tl'), p('c', 'Charles Saul', 'tl'), p('l', 'Lucas Samuels', 'atl')],
+      2026,
+      '2026-12-08',
+    );
+    const on = (day: string) => r.shifts.filter((s) => s.day === day).map((s) => s.principal_id);
+    expect(on('2026-12-08')).toEqual(['l']);
+    expect(on('2026-12-09')).toEqual(['g']);
+    expect(on('2026-12-07')).toEqual(['c']);
+    expect(on('2025-12-08')).toEqual(['g']);
+  });
+
   it('lists each unmatched name once, with every night it stands on (2026-12-04)', () => {
     expect(
       unmatchedByName([
