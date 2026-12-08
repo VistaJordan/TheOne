@@ -1967,7 +1967,7 @@ POST = make it now, whatever the switch says; `work_orders/attachments`
 create / `clients` edit). The work order's header draws only the link,
 once the folder exists (`linkOnly`, Elise 2026-12-01): no failure text,
 no pending state, no Retry there — Admin › Settings lists failures; the
-client record keeps the full chip. Audit: `sharepoint_folder_created` (entity task
+client record no longer draws one (Elise 2026-12-08: its folder name is in the details). Audit: `sharepoint_folder_created` (entity task
 or client), `sharepoint_file_copied`. Not built: deleting or renaming
 folders, backfilling old records, per-Comp site overrides.
 
