@@ -365,6 +365,9 @@ async function customDistinctOptions(): Promise<Record<string, FieldOption[]>> {
   return out;
 }
 
+/** The FM dropdown's bag key; FM is the Client under ClickUp's spelling. */
+const FM_FIELD_KEY = '22. FM';
+
 export interface FieldCatalogue {
   fields: FieldDescriptor[];
   default_columns: string[];
@@ -500,6 +503,13 @@ export async function getFieldCatalogue(): Promise<FieldCatalogue> {
           return comps ? { value: r.v, label: r.v, comps } : { value: r.v, label: r.v };
         }),
       };
+    }
+    // FM is the Client under ClickUp's spelling (Elise, 2026-12-08: "the FM
+    // should be the values of the clients we have"), so its pickers and
+    // filters offer the client records, and a filter on it reads the Client
+    // (`exprFor`). The field's own ClickUp options still check a write.
+    if (f.key === `fields.${FM_FIELD_KEY}`) {
+      return { ...f, options: clientRecords.rows.map((r) => ({ value: r.v, label: r.v })) };
     }
     if (f.key === 'fields.Assignee') {
       return { ...f, options: dispatchers.rows.map((r) => ({ value: r.v, label: r.v })) };
@@ -660,6 +670,14 @@ function realDayGuard(raw: string, then: string): string {
  */
 function exprFor(f: ResolvedField, p: Params, forceText = false): string {
   if (!f.custom) return f.sql as string;
+  // FM = the Client: most work orders leave FM empty and the rest spell it
+  // ClickUp's way ("Powerhouse" for PH), so "FM is Cava" asks the Client,
+  // falling back to the FM text only when the work order names no client.
+  if (f.jsonKey === FM_FIELD_KEY) {
+    const c = p.add(CLIENT_FIELD_KEY);
+    const fm = p.add(FM_FIELD_KEY);
+    return `COALESCE(NULLIF(btrim(t.fields->>${c}), ''), NULLIF(btrim(t.client), ''), t.fields->>${fm})`;
+  }
   const k = p.add(f.jsonKey);
   const raw = `(t.fields->>${k})`;
   if (forceText) return raw;
