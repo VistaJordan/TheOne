@@ -2485,7 +2485,7 @@ export async function approveQuote(taskId: string, actor: ActingPrincipal): Prom
   );
   // 2026-12-08 (Elise): the manager corrected it — Quote Check is ticked, and
   // the ClickUp sync ticks ClickUp's Quote Check box with it.
-  await setQuoteCheck(taskId, actor);
+  await setQuoteCheck(taskId, true, actor);
   if (path !== 'unte') return quote;
   // It never goes to the client, so the Client Quote field is filled here.
   await setClientQuoteFromSend(taskId, clientQuoteFieldText(quote.summary.pinned, quote.summary.auto), actor);
@@ -2602,14 +2602,16 @@ export const QUOTE_CHECK_FIELD_KEY = 'Quote Check';
  * 2026-12-08 (Elise): Mark as correct ticks Quote Check, as the manager's
  * edit — audited, and the ClickUp sync ticks ClickUp's Quote Check box like
  * any change made in OBI. Every correction path (under the NTE, increase on
- * site, off site). After the commit; never undoes the correction.
+ * site, off site). Sending the quote back to the dispatcher (rejectQuote)
+ * unticks it, and the next Mark as correct ticks it again. After the commit;
+ * never undoes the quote act.
  */
-async function setQuoteCheck(taskId: string, actor: ActingPrincipal): Promise<void> {
+async function setQuoteCheck(taskId: string, value: boolean, actor: ActingPrincipal): Promise<void> {
   try {
     const { updateWorkOrderFields } = await import('./woFieldValues.js');
-    await updateWorkOrderFields(taskId, { [`fields.${QUOTE_CHECK_FIELD_KEY}`]: true }, actor.id);
+    await updateWorkOrderFields(taskId, { [`fields.${QUOTE_CHECK_FIELD_KEY}`]: value }, actor.id);
   } catch (err) {
-    console.error('[quotes] could not tick Quote Check', {
+    console.error('[quotes] could not set Quote Check', {
       task_id: taskId,
       message: err instanceof Error ? err.message : String(err),
     });
@@ -2704,6 +2706,9 @@ export async function rejectQuote(
     },
     'rev = rev + 1, approved_by = NULL, submitted_by = NULL, submitted_at = NULL, correction_path = NULL',
   );
+  // 2026-12-08 (Elise): sent back = no longer corrected — Quote Check unticked
+  // (ClickUp's with it) until the next Mark as correct.
+  await setQuoteCheck(taskId, false, actor);
   // 2026-11-13 (Elise): the work order goes back to Waiting for Quote (from
   // Waiting for Correction and the approval statuses; a refusal rides on status_move).
   const moved = await withStatusMove(taskId, quote, 'manager_rejected', actor);

@@ -1,5 +1,6 @@
 // 2026-12-08 (Elise) · Mark as correct ticks the work order's Quote Check box,
-// which the ClickUp sync carries to ClickUp's Quote Check. Source pins; the
+// sending the quote back unticks it; the ClickUp sync carries both to
+// ClickUp's Quote Check. Source pins; the
 // suite opens no database.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
@@ -19,7 +20,7 @@ function fn(file: string, signature: string): string {
 describe('Mark as correct ticks Quote Check', () => {
   it('approveQuote ticks it on every correction path, after the transition', () => {
     const body = fn(quotes, 'export async function approveQuote(');
-    const tick = body.indexOf('await setQuoteCheck(taskId, actor)');
+    const tick = body.indexOf('await setQuoteCheck(taskId, true, actor)');
     expect(tick).toBeGreaterThan(body.indexOf("'quote_approved'"));
     expect(tick).toBeLessThan(body.indexOf("if (path !== 'unte') return quote"));
   });
@@ -28,8 +29,15 @@ describe('Mark as correct ticks Quote Check', () => {
     expect(quotes).toContain("export const QUOTE_CHECK_FIELD_KEY = 'Quote Check'");
     const body = quotes.slice(quotes.indexOf('async function setQuoteCheck('));
     const own = body.slice(0, body.indexOf('\n}\n'));
-    expect(own).toContain('updateWorkOrderFields(taskId, { [`fields.${QUOTE_CHECK_FIELD_KEY}`]: true }, actor.id)');
+    expect(own).toContain('updateWorkOrderFields(taskId, { [`fields.${QUOTE_CHECK_FIELD_KEY}`]: value }, actor.id)');
     expect(own).toContain('catch (err)');
+  });
+
+  it('sending the quote back to the dispatcher unticks it, after the transition', () => {
+    const body = fn(quotes, 'export async function rejectQuote(');
+    const untick = body.indexOf('await setQuoteCheck(taskId, false, actor)');
+    expect(untick).toBeGreaterThan(body.indexOf("'quote_rejected'"));
+    expect(untick).toBeLessThan(body.indexOf('withStatusMove('));
   });
 
   it('the field exists as a checkbox and the ClickUp sync does not hold it back', () => {
