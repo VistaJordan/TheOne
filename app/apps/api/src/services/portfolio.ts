@@ -58,7 +58,7 @@ import { logAdminEvent } from './adminAudit.js';
 import { geoLookup } from './geo.js';
 import { requirePerm } from './permissions.js';
 import { logTaskChanges } from './woAudit.js';
-import { Params } from './woFields.js';
+import { Params, clientNamesOnFile, keepClientsOnFile } from './woFields.js';
 import { assertEntityAllowed, entityOnlyScope, entityVisible, siteInEntitySql, woScopeSql } from './woScope.js';
 import { clientNameFilter } from './woFieldScope.js';
 import { HISTORY_START_SQL } from '../lib/historyStart.js';
@@ -299,7 +299,7 @@ export async function sitesMeta(actor: ActingPrincipal): Promise<SitesMetaRespon
   const seesClient = await clientNameFilter(actor);
   return {
     counts: c,
-    clients: clients.filter(seesClient),
+    clients: keepClientsOnFile(clients, await clientNamesOnFile()).filter(seesClient),
     states,
     site_types: siteTypes,
     asset_categories: categories,

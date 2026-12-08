@@ -77,7 +77,7 @@ import { assertCompletionAssignees, assertDispatchers, assertSupportTrainees, as
 import { addressWritten, fillFromAddress } from './addressFill.js';
 import { assertEntityAllowed, entityOnlyScope, entityTaskSql, entityVisible } from './woScope.js';
 import { clientNameFilter } from './woFieldScope.js';
-import { Params } from './woFields.js';
+import { Params, clientNamesOnFile, keepClientsOnFile } from './woFields.js';
 
 const PERM_KEY = 'work_orders';
 
@@ -195,7 +195,7 @@ export async function listFormLayoutsAdmin(actor: ActingPrincipal): Promise<{ la
     query<{ v: string }>(`SELECT DISTINCT btrim(client) AS v FROM task WHERE deleted_at IS NULL AND btrim(COALESCE(client, '')) <> '' ORDER BY 1`),
   ]);
   const seesClient = await clientNameFilter(actor);
-  return { layouts: layouts.filter((l) => seesClient(l.client)), form: { fields: form.fields }, clients: clients.rows.map((r) => r.v).filter(seesClient) };
+  return { layouts: layouts.filter((l) => seesClient(l.client)), form: { fields: form.fields }, clients: keepClientsOnFile(clients.rows.map((r) => r.v), await clientNamesOnFile()).filter(seesClient) };
 }
 
 export async function saveFormLayout(id: string | null, input: WoFormLayoutInput, actor: ActingPrincipal): Promise<{ layouts: WoFormLayout[]; form: WoCreateForm; clients: string[] }> {

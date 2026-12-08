@@ -56,7 +56,7 @@ import { requireVendorAdmin } from './vendorMap.js';
 import { dispatchCandidates } from './vendorSuggest.js';
 import { assertVendorInScope, requireVendorsView } from './vendors.js';
 import { logTaskChanges } from './woAudit.js';
-import { Params } from './woFields.js';
+import { Params, clientNamesOnFile, keepClientsOnFile } from './woFields.js';
 import { entityTaskSql, vendorBrandSql } from './woScope.js';
 import { clientNameFilter } from './woFieldScope.js';
 
@@ -542,7 +542,7 @@ export async function vendorQualifications(vendorId: string, actor: ActingPrinci
     inductions: inductions.rows.filter((i) => seesClient(i.client)).map((i) => ({ ...i, state: inductionState(i.completed_on, i.expires_on, day) })),
     consumables: used.rows.map((u) => ({ wo_number: u.wo_number, name: u.name, qty: Number(u.qty), unit: u.unit, unit_cost: num(u.unit_cost), added_at: u.added_at.toISOString() })),
     skill_list: list.rows,
-    clients: clients.rows.map((c) => c.name).filter(seesClient),
+    clients: keepClientsOnFile(clients.rows.map((c) => c.name), await clientNamesOnFile()).filter(seesClient),
     can: { edit: can(actor, 'vendors', 'edit') },
   };
 }

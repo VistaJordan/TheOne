@@ -88,6 +88,7 @@ import {
   listVendorTrades,
   loadExpiries,
 } from './vendors.js';
+import { clientNamesOnFile, keepClientsOnFile } from './woFields.js';
 import { clientNameFilter } from './woFieldScope.js';
 import { theirTechniciansSql } from './paymentVendors.js';
 import { hiddenVendorBrands, vendorBrandSql } from './woScope.js';
@@ -764,7 +765,7 @@ export async function adminVendors(actor: ActingPrincipal): Promise<AdminVendors
     preferred,
     suggest,
     usage,
-    clients: clients.rows.map((r) => r.v).filter(seesClient),
+    clients: keepClientsOnFile(clients.rows.map((r) => r.v), await clientNamesOnFile()).filter(seesClient),
     wo_trades: woTrades.rows.map((r) => r.v),
   };
 }

@@ -93,7 +93,7 @@ import { assertTierAllows, listApprovalTiers, tierSummary } from './approvalTier
 import { notify } from './notices.js';
 import { requirePerm } from './permissions.js';
 import { logTaskChanges } from './woAudit.js';
-import { Params } from './woFields.js';
+import { Params, clientNamesOnFile, keepClientsOnFile } from './woFields.js';
 import { entityOnlyScope, woScopeSql, entityTaskSql } from './woScope.js';
 import { clientNameFilter } from './woFieldScope.js';
 
@@ -588,7 +588,7 @@ export async function budgetsView(actor: ActingPrincipal, yearRaw?: number): Pro
     rows: out,
     afes,
     cost_centers: out.map((r) => r.cost_center),
-    clients: clients.rows.map((c) => c.name).filter(seesClient),
+    clients: keepClientsOnFile(clients.rows.map((c) => c.name), await clientNamesOnFile()).filter(seesClient),
     totals: { budget: round2(out.reduce((s, r) => s + (r.budget ?? 0), 0)), actual: round2(out.reduce((s, r) => s + r.actual, 0)), committed: round2(out.reduce((s, r) => s + r.committed, 0)) },
     can: { edit: can(actor, PURCHASING_PERM.budgets, 'edit') },
   };

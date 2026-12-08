@@ -355,6 +355,14 @@ hidden from the Vendors pages, the map, suggestions, technician search and Reque
 payment; Both or a blank brand is everyone's, and one hired on a work order still
 shows on it. Roles and After hours (on call) are not narrowed. A new screen that
 lists records or client names must ask `entityTaskSql` or `clientNameFilter`.
+**Client filters list only clients on file** (Elise, 2026-12-08, no migration;
+`keepClientsOnFile` / `keepFmOptionsOnFile` / `clientNamesOnFile` in
+`services/woFields.ts`, `tests/filters-clients-on-file.test.ts`): the Client and
+FM options of the catalogue (every filter, the dashboard bar) and the client
+lists of Sites / Assets, Purchasing budgets, vendor inductions, preferred
+vendor rules and form layouts offer a name only when it is a client record (not
+removed; inactive ones kept). An FM option is kept when a client on file is it,
+directly or through the ClickUp alias table. A new client list must ask the same.
 
 **Visits** (migration 0021, `services/visits.ts`, `components/wo/CicoCard.tsx`)
 replaced the three check-in/out fields with a log: one `wo_visit` row per

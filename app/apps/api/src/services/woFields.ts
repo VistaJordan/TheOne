@@ -18,6 +18,7 @@
 import { AGE_BANDS, RELATIVE_DATE_RE, STATUS_GROUPING_ORDER } from '@theone/shared';
 import { query } from '../db.js';
 import { ApiError } from '../errors.js';
+import { findOptionFor } from '../lib/clickupValues.js';
 import { CLIENT_FIELD_KEY, DISPATCHER_ROLE_CODES, ROLE_LIMITED_PERSON_FIELDS, SCREEN_HIDDEN_FIELD_KEYS, defaultClientSafe, seatRoleForField } from '@theone/shared';
 
 export type FieldType = 'text' | 'number' | 'money' | 'date' | 'datetime' | 'select' | 'boolean';
@@ -396,6 +397,44 @@ async function clientCompsByName(): Promise<Map<string, string[]>> {
   return out;
 }
 
+/**
+ * Elise, 2026-12-08 · a list of clients offered in a filter or a picker names
+ * only clients ON FILE (a client record in the Clients tab, not removed —
+ * inactive ones included, their old work orders stay findable). A name typed
+ * on a work order that is no client record is not offered. Pure.
+ */
+export function keepClientsOnFile(names: readonly string[], onFile: readonly string[]): string[] {
+  const files = new Set(onFile.map((n) => n.trim().toLowerCase()));
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const n of names) {
+    const k = n.trim().toLowerCase();
+    if (!k || !files.has(k) || seen.has(k)) continue;
+    seen.add(k);
+    out.push(n);
+  }
+  return out;
+}
+
+/** Pure. The FM is the Client under ClickUp's spelling ("Powerhouse" for PH),
+    so an FM option is kept when a client on file is that option, directly or
+    through the ClickUp alias table. */
+export function keepFmOptionsOnFile<O extends { value: string; label?: string }>(options: readonly O[], onFile: readonly string[]): O[] {
+  const keep = new Set<string>();
+  const withName = options.map((o) => ({ ...o, name: o.value }));
+  for (const c of onFile) {
+    const hit = findOptionFor('22. FM', withName, c);
+    if (hit) keep.add(hit.value);
+  }
+  return options.filter((o) => keep.has(o.value));
+}
+
+/** Every client record on file (not removed), by name. */
+export async function clientNamesOnFile(): Promise<string[]> {
+  const r = await query<{ v: string }>(`SELECT name AS v FROM client WHERE deleted_at IS NULL ORDER BY lower(name)`);
+  return r.rows.map((x) => x.v);
+}
+
 /** Everything the filter builder and column picker need, in one round trip. */
 export async function getFieldCatalogue(): Promise<FieldCatalogue> {
   const [custom, distinct, statuses, groups] = await Promise.all([
@@ -423,7 +462,7 @@ export async function getFieldCatalogue(): Promise<FieldCatalogue> {
   // Wave D: the Client dropdown reads the client RECORDS (#11) and the
   // Assignee seat offers only active dispatchers (M22, D3) — the same lists
   // the API checks a write against (services/dataRules.ts).
-  const [clientRecords, dispatchers] = await Promise.all([
+  const [clientRecords, dispatchers, onFile] = await Promise.all([
     query<{ v: string }>(
       `SELECT name AS v FROM client WHERE deleted_at IS NULL AND is_active ORDER BY lower(name)`,
     ),
@@ -433,7 +472,14 @@ export async function getFieldCatalogue(): Promise<FieldCatalogue> {
         ORDER BY lower(display_name)`,
       [[...DISPATCHER_ROLE_CODES]],
     ),
+    clientNamesOnFile(),
   ]);
+  // 2026-12-08 · the Client and FM filters offer only clients on file.
+  const coreClient = core.find((f) => f.key === 'client');
+  if (coreClient?.options) {
+    const kept = new Set(keepClientsOnFile(coreClient.options.map((o) => String(o.value)), onFile));
+    coreClient.options = coreClient.options.filter((o) => kept.has(String(o.value)));
+  }
   const clientComps = await clientCompsByName();
   const customWithOptions = custom.map((f) => {
     if (f.key === `fields.${CLIENT_FIELD_KEY}`) {
@@ -448,6 +494,10 @@ export async function getFieldCatalogue(): Promise<FieldCatalogue> {
     }
     if (f.key === 'fields.Assignee') {
       return { ...f, options: dispatchers.rows.map((r) => ({ value: r.v, label: r.v })) };
+    }
+    if (f.key === 'fields.22. FM') {
+      const fmOptions = customDistinct[f.key] ?? f.options;
+      return fmOptions ? { ...f, options: keepFmOptionsOnFile(fmOptions, onFile) } : f;
     }
     return customDistinct[f.key] ? { ...f, options: customDistinct[f.key] } : f;
   });
