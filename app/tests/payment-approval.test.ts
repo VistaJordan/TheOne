@@ -3,7 +3,7 @@
  * Two pure rules and the source pins that keep them wired:
  *   - paymentApprovalVerdict: since UAT #33 (2026-11-16) every request waits
  *     for a second person unless the requester could approve it themselves.
- *   - statusMoveNeedsNoApproval: Waiting for Correction is internal, so a request-mode
+ *   - statusMoveNeedsNoApproval: Quote Ready is internal, so a request-mode
  *     person moves to it directly instead of raising a status request.
  *   - Approve on a payment asks the 6.2.3 amount band again (0076 had
  *     stopped), and the Approvals inbox approves a payment with no confirm
@@ -77,11 +77,11 @@ describe('paymentApprovalVerdict — under $500 needs nobody; above it the band 
   });
 });
 
-describe('statusMoveNeedsNoApproval — Waiting for Correction is internal', () => {
-  it('matches Waiting for Correction by name, case folded, and nothing else', () => {
-    expect(NO_APPROVAL_STATUS_NAMES).toEqual(['Waiting for Correction']);
-    expect(statusMoveNeedsNoApproval('Waiting for Correction')).toBe(true);
-    expect(statusMoveNeedsNoApproval(' waiting for correction ')).toBe(true);
+describe('statusMoveNeedsNoApproval — Quote Ready is internal', () => {
+  it('matches Quote Ready by name, case folded, and nothing else', () => {
+    expect(NO_APPROVAL_STATUS_NAMES).toEqual(['Quote Ready']);
+    expect(statusMoveNeedsNoApproval('Quote Ready')).toBe(true);
+    expect(statusMoveNeedsNoApproval(' quote ready ')).toBe(true);
     expect(statusMoveNeedsNoApproval('Waiting for Quote')).toBe(false);
     expect(statusMoveNeedsNoApproval('Done')).toBe(false);
     // 2026-12-03: Ops Completed is never a request, its gate decides…
@@ -99,7 +99,7 @@ describe('statusMoveNeedsNoApproval — Waiting for Correction is internal', () 
     expect(statusMoveNeedsNoApproval('On Site (Job)')).toBe(false);
     expect(statusMoveNeedsNoApproval('On Site (Job)', 'Job Sched')).toBe(false);
     expect(statusMoveNeedsNoApproval('On Site (Assessment)', 'Assessment Sched')).toBe(false);
-    expect(statusMoveNeedsNoApproval('Waiting for Correction', 'Assessment Sched')).toBe(true);
+    expect(statusMoveNeedsNoApproval('Quote Ready', 'Assessment Sched')).toBe(true);
   });
 });
 
@@ -116,7 +116,7 @@ describe('the wiring (source pins)', () => {
 
   it('the status menu skips the request for a no-approval status', () => {
     const src = read('apps/web/src/components/StatusChangeMenu.tsx');
-    // 2026-11-04: one test for every direct move (Waiting for Correction, OA's Approved).
+    // 2026-11-04: one test for every direct move (Quote Ready, OA's Approved).
     expect(src).toContain('if (!movesDirectly(s.name))');
     expect(src).toContain("mode === 'direct' || statusMoveNeedsNoApproval(name, current.name)");
   });

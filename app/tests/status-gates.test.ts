@@ -21,10 +21,10 @@ import {
 } from '../packages/shared/src/statusGates';
 
 describe('statusGateFor — which status opens which gate', () => {
-  it('gates Waiting for Correction on the quote (11.2.1)', () => {
+  it('gates Quote Ready on the quote (11.2.1)', () => {
     expect(statusGateFor(QUOTE_READY_STATUS_NAME)).toBe('quote');
-    expect(statusGateFor('waiting for correction')).toBe('quote');
-    expect(statusGateFor('  Waiting for Correction ')).toBe('quote');
+    expect(statusGateFor('quote ready')).toBe('quote');
+    expect(statusGateFor('  Quote Ready ')).toBe('quote');
   });
 
   it('gates both parts statuses on the parts list (11.2.2)', () => {
@@ -93,7 +93,7 @@ describe('quoteSubmitted — the quote has left draft (11.2.1, 2026-10-22)', () 
   });
 });
 
-describe('quoteGateMissing — what Waiting for Correction finds missing', () => {
+describe('quoteGateMissing — what Quote Ready finds missing', () => {
   it('lists the three checks in the rule\'s order', () => {
     expect(QUOTE_GATE_CHECKS).toEqual(['quote', 'quote_submitted', 'photo']);
   });
@@ -116,12 +116,12 @@ describe('quoteGateMissing — what Waiting for Correction finds missing', () =>
   });
 
   it('names each missing check in the sentence and the tag', () => {
-    expect(describeStatusGate('quote', 'Waiting for Correction', ['quote_submitted'])).toBe('Missing step:\n- Must submit the quote');
-    expect(describeStatusGate('quote', 'Waiting for Correction', ['quote_submitted', 'photo'])).toBe(
+    expect(describeStatusGate('quote', 'Quote Ready', ['quote_submitted'])).toBe('Missing step:\n- Must submit the quote');
+    expect(describeStatusGate('quote', 'Quote Ready', ['quote_submitted', 'photo'])).toBe(
       'Missing steps:\n- Must submit the quote\n- Must add 1 approved pic',
     );
     // Unknown = every check, so nobody is told less than the gate asks.
-    expect(describeStatusGate('quote', 'Waiting for Correction')).toBe(
+    expect(describeStatusGate('quote', 'Quote Ready')).toBe(
       'Missing steps:\n- Must have a quote\n- Must submit the quote\n- Must add 1 approved pic',
     );
     expect(statusGateTag('quote', ['quote'])).toBe('Needs quote');

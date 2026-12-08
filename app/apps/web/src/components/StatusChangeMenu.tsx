@@ -152,7 +152,7 @@ export function StatusChangeMenu({
   // 2026-11-04 (Elise): the move to Approved records the client's approval
   // on the quote, so it opens a dialog first (how, which option).
   const [approving, setApproving] = useState<{ id: string; name: string } | null>(null);
-  /** A move that goes straight through, no request: Waiting for Correction (and
+  /** A move that goes straight through, no request: Quote Ready (and
       Assessment Sched → On Site (Job)) for anyone in request mode, Approved
       for OA (managers move everything directly). */
   const movesDirectly = (name: string) =>
@@ -188,7 +188,7 @@ export function StatusChangeMenu({
 
   const mutation = useMutation({
     mutationFn: async (s: { id: string; name: string; approval?: { note: string; section_id: string | null } }) => {
-      // A status that needs no approval (Waiting for Correction — internal, nothing
+      // A status that needs no approval (Quote Ready — internal, nothing
       // changes for the client) moves directly even in request mode; the
       // API lets a create-only actor through for exactly those.
       if (!movesDirectly(s.name)) {

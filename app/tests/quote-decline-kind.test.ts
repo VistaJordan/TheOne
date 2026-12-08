@@ -34,7 +34,7 @@ describe('where each decline sends the work order', () => {
   });
   it('bill for incurred → BFI', () => {
     expect(quoteEventStatusName(quoteDeclineEvent('bfi'), 'Waiting for Approval')).toBe('BFI');
-    expect(quoteEventStatusName(quoteDeclineEvent('bfi'), 'Waiting for Correction')).toBe('BFI');
+    expect(quoteEventStatusName(quoteDeclineEvent('bfi'), 'Quote Ready')).toBe('BFI');
     expect(quoteEventStatusName(quoteDeclineEvent('bfi'), 'Done')).toBe('BFI');
   });
   it('a work order further along is left alone', () => {

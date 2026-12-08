@@ -47,7 +47,7 @@ describe('what it reads', () => {
     const page = src('apps/web/src/pages/ApprovalsPage.tsx');
     expect(page).toContain("quotes_unte: 'Quote check'");
     expect(page).toContain("quotes_ios: 'NTE increase'");
-    expect(page).toContain("quotes_off_site: 'Quote ready'");
+    expect(page).toContain("quotes_off_site: 'Waiting for correction'");
   });
 });
 

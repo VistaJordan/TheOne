@@ -30,7 +30,6 @@ const PHASE_BY_STATUS_NAME: Record<string, Phase | null> = {
   'return trip needed': 'Assessment',
   'waiting for quote': 'Quote',
   'quote ready': 'Quote',
-  'waiting for correction': 'Quote',
   'waiting for advice': 'Approval',
   'waiting for approval': 'Approval',
   'approved': 'Approval',

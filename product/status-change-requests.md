@@ -59,7 +59,7 @@ nothing left to look at:
   (clears the row without a new request).
 
 The work-order header mirrors the same state as a chip beside the status pill:
-"→ Waiting for Correction · pending approval", "→ Waiting for Correction · approved" or "Rejected:
+"→ Quote Ready · pending approval", "→ Quote Ready · approved" or "Rejected:
 <reason>", with the same Continue / Request again / Understood actions, until
 acknowledged.
 

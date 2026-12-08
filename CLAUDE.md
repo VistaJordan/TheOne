@@ -5439,13 +5439,16 @@ Monday's end, one shift named by its Saturday (so a press holds all weekend);
 Friday's own person keeps Friday night too. 0214 moves the saved setting only
 while it holds the old 12 AM → 3 PM.
 
-**Quote Ready is now Waiting for Correction; super admins see every approval**
-(migration 0215, Elise 2026-12-08; `tests/super-admin-approvals.test.ts`). The
-status "Quote Ready" is renamed **Waiting for Correction** everywhere (the
-status row, saved filters, cards, rules and open requests by 0215; the code,
-seed data and status maps by name). Same place, same gate, same rules; the
-older paragraphs above still say Quote Ready. ClickUp keeps its own "quote
-ready" (`CLICKUP_STATUS_ALIASES`). The Approvals page's "on the job" filter
+**Super admins see every approval; the Approvals section "Waiting for
+correction"** (migrations 0215 + 0219, Elise 2026-12-08;
+`tests/super-admin-approvals.test.ts`). The work-order STATUS is **Quote
+Ready** — never rename it. 0215 renamed the status to Waiting for Correction
+by mistake; Elise had asked for the Approvals SECTION (`quotes_off_site`:
+above the NTE, nobody on site) to read **Waiting for correction**
+(`SECTION_LABEL` in `ApprovalsPage.tsx`, was "Quote ready"). 0219 puts the
+status name back and undoes 0215's rewrites of saved filters, cards, rules
+and open requests; the code, seed data and status maps say Quote Ready
+again. The Approvals page's "on the job" filter
 (0144) no longer applies to super admins (`seesAllApprovals` in `woScope.ts`,
 used by `onTheJobSql` and the `assignedOnly` queues and badge); their
 notifications are unchanged.

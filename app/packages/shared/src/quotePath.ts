@@ -5,7 +5,7 @@
 //             end: it never goes to the client. An empty quote is under NTE.
 //   ios       above the NTE with the technician on site ("increase on site").
 //             The work order's status does not move while they are there.
-//   off_site  above the NTE, nobody on site: Waiting for Correction, then Waiting for
+//   off_site  above the NTE, nobody on site: Quote Ready, then Waiting for
 //             Approval once it is sent.
 //
 // Marking a quote correct and sending it are two clicks; above the NTE a quote

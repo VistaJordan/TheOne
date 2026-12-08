@@ -73,7 +73,7 @@ interface WoHeaderProps {
   /** Clicking a clock chip scrolls the rail's Obligations card into view. */
   onClockClick?: () => void;
   /** Rule 11.2.1: whether the quote carries data (false = missing or empty,
-      null/undefined = not known here), so the status menu can tag Waiting for Correction. */
+      null/undefined = not known here), so the status menu can tag Quote Ready. */
   quoteFilled?: boolean | null;
   /** 11.2.1 (2026-10-22): the quote's status — null = no quote, undefined =
       not loaded yet. */
@@ -153,7 +153,7 @@ export function WoHeader({ wo, phase, inStatusDays, obligations, onClockClick, q
         .filter((a) => a.has_file && a.review_status === 'approved' && a.kind)
         .map((a) => a.kind as string)
     : null;
-  // 11.2.1 (2026-10-22): Waiting for Correction needs one approved picture — an image
+  // 11.2.1 (2026-10-22): Quote Ready needs one approved picture — an image
   // with a file behind it, whatever its kind.
   const approvedPhotos = attachments.data
     ? attachments.data.items.filter(

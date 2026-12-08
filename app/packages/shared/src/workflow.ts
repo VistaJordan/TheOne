@@ -21,12 +21,12 @@ export function isStatusRequestMode(perms: PermissionSet, isSuperAdmin = false):
 }
 
 /** Statuses a request-mode person moves to DIRECTLY, no approval task
-    (Elise, 2026-10-22): Waiting for Correction is internal — it changes nothing on the
+    (Elise, 2026-10-22): Quote Ready is internal — it changes nothing on the
     client's side, so a manager has nothing to decide. The API lets a
     `work_orders/status` create-only actor PATCH straight to one of these;
     the status menu skips the request for them. Matched by name, case
     folded; the gates (11.2.1: a quote with data) still apply. */
-export const NO_APPROVAL_STATUS_NAMES = ['Waiting for Correction'] as const;
+export const NO_APPROVAL_STATUS_NAMES = ['Quote Ready'] as const;
 
 /** Moves a request-mode person makes DIRECTLY because they are the path
     most jobs take (Elise, 2026-11-15): Assessment Sched → On Site (Job)
@@ -229,7 +229,7 @@ export function fillableOnCreate(catalogueKey: string): boolean {
 }
 
 // ── M5 · the status follows the quote ────────────────────────────────────────
-// The lifecycle (docs/lifecycle.ts): Waiting for Correction → Waiting for Approval when
+// The lifecycle (docs/lifecycle.ts): Quote Ready → Waiting for Approval when
 // the quote goes to the client; → Approved when the client says yes. A
 // decline sends the work order back to Waiting for Quote (Yoda: re-quote in a
 // new round). Matched by name, and a status that does not exist is skipped.
@@ -243,10 +243,10 @@ export type QuoteEvent =
   | 'manager_rejected';
 
 export const QUOTE_EVENT_STATUS_NAME: Record<QuoteEvent, string> = {
-  // A dispatcher's Submit for correction puts the work order in Waiting for Correction
-  // directly — no status request (Elise, 2026-11-16). The Waiting for Correction gate
+  // A dispatcher's Submit for correction puts the work order in Quote Ready
+  // directly — no status request (Elise, 2026-11-16). The Quote Ready gate
   // still runs (a submitted quote with data and an approved photo).
-  submitted_for_correction: 'Waiting for Correction',
+  submitted_for_correction: 'Quote Ready',
   sent: 'Waiting for Approval',
   client_approved: 'Approved',
   // A challenged quote is re-quoted (Elise, 2026-10-29).
@@ -264,11 +264,11 @@ export const QUOTE_EVENT_STATUS_NAME: Record<QuoteEvent, string> = {
     a late decision never pulls it backwards. */
 const QUOTE_EVENT_FROM: Record<QuoteEvent, readonly string[]> = {
   submitted_for_correction: ['Open', 'Assessment Sched', 'On Site (Assessment)', 'Return Trip Needed', 'Waiting for Quote'],
-  sent: ['Open', 'Assessment Sched', 'On Site (Assessment)', 'Return Trip Needed', 'Waiting for Quote', 'Waiting for Correction', 'Waiting for Advice'],
-  client_approved: ['Waiting for Quote', 'Waiting for Correction', 'Waiting for Advice', 'Waiting for Approval'],
-  client_declined: ['Waiting for Correction', 'Waiting for Advice', 'Waiting for Approval', 'Approved'],
-  client_declined_bfi: ['Waiting for Quote', 'Waiting for Correction', 'Waiting for Advice', 'Waiting for Approval', 'Approved', 'Done'],
-  manager_rejected: ['Waiting for Correction', 'Waiting for Advice', 'Waiting for Approval'],
+  sent: ['Open', 'Assessment Sched', 'On Site (Assessment)', 'Return Trip Needed', 'Waiting for Quote', 'Quote Ready', 'Waiting for Advice'],
+  client_approved: ['Waiting for Quote', 'Quote Ready', 'Waiting for Advice', 'Waiting for Approval'],
+  client_declined: ['Quote Ready', 'Waiting for Advice', 'Waiting for Approval', 'Approved'],
+  client_declined_bfi: ['Waiting for Quote', 'Quote Ready', 'Waiting for Advice', 'Waiting for Approval', 'Approved', 'Done'],
+  manager_rejected: ['Quote Ready', 'Waiting for Advice', 'Waiting for Approval'],
 };
 
 /** The status a quote event moves the work order to, or null to leave it. */
@@ -418,7 +418,7 @@ export const STATUS_GROUPING_ORDER = [
   'Waiting for Parts',
   'Waiting for Approval',
   'Waiting for Advice',
-  'Waiting for Correction',
+  'Quote Ready',
   'Done',
   'BFI',
   'Dispatcher Completed',

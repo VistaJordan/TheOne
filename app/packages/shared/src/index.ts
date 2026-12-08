@@ -84,7 +84,7 @@ export const PHASE_BY_STATUS_NAME: Record<string, Phase | null> = {
   'On Site (Assessment)': 'Assessment',
   'Return Trip Needed': 'Assessment',
   'Waiting for Quote': 'Quote',
-  'Waiting for Correction': 'Quote',
+  'Quote Ready': 'Quote',
   'Waiting for Advice': 'Approval',
   'Waiting for Approval': 'Approval',
   'Approved': 'Approval',
@@ -2212,13 +2212,13 @@ export const DUE_DATE_KEY = 'Due Date';
 export const COMPUTED_KEYS: string[] = [QUOTE_DUE_KEY];
 
 /** True while a quote is still owed on a work order in this status — before
-    "Waiting for Correction" or anything after it in the pipeline (rule 2.3.3's "Quote
+    "Quote Ready" or anything after it in the pipeline (rule 2.3.3's "Quote
     Ready or equivalent submitted status"). Cancelled (phase null) owes
     nothing. An unknown status (phase unknown) owes nothing either, so the
     Due Today view never shouts about a status it cannot place. */
 export function isQuoteOwed(statusName: string | null | undefined, phase: Phase | null | undefined): boolean {
   if (!statusName || !phase) return false;
-  if (statusName === 'Waiting for Correction') return false;
+  if (statusName === 'Quote Ready') return false;
   return phase === 'Intake' || phase === 'Assessment' || phase === 'Quote';
 }
 

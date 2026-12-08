@@ -95,7 +95,7 @@ export const CLICKUP_STATUS_ALIASES: Record<string, string> = {
   'job ongoing': 'On Site (Job)',
   'return trip needed': 'Return Trip Needed',
   'waiting for quote': 'Waiting for Quote',
-  'quote ready': 'Waiting for Correction',
+  'quote ready': 'Quote Ready',
   'waiting for parts': 'Waiting for Parts',
   'please order parts': 'Please Order Parts',
   '!! waiting for advice': 'Waiting for Advice',

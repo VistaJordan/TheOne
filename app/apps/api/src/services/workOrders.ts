@@ -773,7 +773,7 @@ export async function changeStatus(
     // No-op change: return without writing a log row.
     if (currentStatusId === statusId) return;
 
-    // Rules 11.2.1 / 11.2.2: Waiting for Correction needs a quote with data; Waiting for
+    // Rules 11.2.1 / 11.2.2: Quote Ready needs a quote with data; Waiting for
     // Parts / Please Order Parts need the Parts Required list. A 409 here
     // covers the single move, an approved request and an automation's status
     // action alike (the engine records the refusal as an errored run).

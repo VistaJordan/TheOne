@@ -1,5 +1,5 @@
 // Rules 11.2.1 / 11.2.2 — the "Quoting & Parts" gate, database half.
-// (11.2.1 widened 2026-10-22: Waiting for Correction also needs the quote submitted and
+// (11.2.1 widened 2026-10-22: Quote Ready also needs the quote submitted and
 // one approved picture — quoteGateMissingFor below.)
 //
 // The vocabulary (which status opens which gate, what "filled" means, the
@@ -123,7 +123,7 @@ export async function assertOnSiteMove(q: Queryable, taskId: string, targetStatu
 
 /**
  * Rule 11.2.1 (as widened on 2026-10-22) against the rows, for several work
- * orders at once: what the Waiting for Correction gate finds missing on each. The
+ * orders at once: what the Quote Ready gate finds missing on each. The
  * quote's data is the 11.2.1 question above; "submitted" is the quote row's
  * status having left draft (one quote per task, 0003); a "picture" is an
  * attachment with a file in storage, an image content type and
@@ -374,7 +374,7 @@ export function assertGateHoldsFields(
 }
 
 /** M3 for the quote: 409 when a quote write leaves the quote without data
-    while the work order sits in Waiting for Correction or in Ops Completed or later. Asked on the
+    while the work order sits in Quote Ready or in Ops Completed or later. Asked on the
     quote's own transaction after the write, so a refusal rolls it back. */
 export async function assertQuoteHeld(q: Queryable, taskId: string): Promise<void> {
   const res = await q.query<{ name: string }>(

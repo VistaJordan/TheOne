@@ -167,7 +167,7 @@ const SECTION_LABEL: Record<Section, string> = {
   reviews: 'Manager reviews',
   quotes_unte: 'Quote check',
   quotes_ios: 'NTE increase',
-  quotes_off_site: 'Quote ready',
+  quotes_off_site: 'Waiting for correction',
   payments: 'Payments',
   purchases: 'Purchases',
 };

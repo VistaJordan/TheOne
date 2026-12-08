@@ -124,9 +124,9 @@ describe('M3 · what a gate asked for is not emptied while the work order sits t
     expect(gateHoldingField('Ops Completed', 'Admin Comment', null)).toBeNull();
   });
 
-  it('holds the quote in Waiting for Correction and from Ops Completed on', () => {
+  it('holds the quote in Quote Ready and from Ops Completed on', () => {
     expect(statusHoldsQuote('Done')).toBe(false);
-    expect(statusHoldsQuote('Waiting for Correction')).toBe(true);
+    expect(statusHoldsQuote('Quote Ready')).toBe(true);
     expect(statusHoldsQuote('Invoiced')).toBe(true);
     expect(statusHoldsQuote('Waiting for Quote')).toBe(false);
     expect(statusHoldsQuote(null)).toBe(false);
@@ -231,7 +231,7 @@ describe('M5 · the status follows the quote', () => {
   });
 
   it('moves forward from the quote and approval statuses only', () => {
-    expect(quoteEventStatusName('sent', 'Waiting for Correction')).toBe('Waiting for Approval');
+    expect(quoteEventStatusName('sent', 'Quote Ready')).toBe('Waiting for Approval');
     expect(quoteEventStatusName('sent', 'Waiting for Quote')).toBe('Waiting for Approval');
     expect(quoteEventStatusName('sent', 'Waiting for Approval')).toBeNull();
     expect(quoteEventStatusName('sent', 'On Site (Job)')).toBeNull();

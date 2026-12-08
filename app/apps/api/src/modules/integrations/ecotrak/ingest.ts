@@ -56,7 +56,7 @@ const INTERNAL_STATUS_BY_ECOTRAK: Record<string, string> = {
   ACCEPTED: 'Open',
   REASSIGN: 'Open',
   SUBMITTING_PROPOSAL: 'Waiting for Quote',
-  PROPOSAL_SUBMITTED: 'Waiting for Correction',
+  PROPOSAL_SUBMITTED: 'Quote Ready',
   PROPOSAL_APPROVED: 'Approved',
   PROPOSAL_REJECTED: 'Done',
   ENROUTE: 'On Site (Job)',

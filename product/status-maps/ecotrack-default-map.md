@@ -17,8 +17,8 @@ This is Jack's original map with the decisions from the review applied. The reas
 * On Site (Assessment) -> can change to: Return Trip Needed, Waiting for Quote, Waiting for Advice
 * On Site (Job) -> can change to: Done, Return Trip Needed, Please Order Parts, Waiting for Parts, Waiting for Quote, Waiting for Advice
 * Return Trip Needed -> can change to: Job Sched, Please Order Parts, Waiting for Parts, Waiting for Advice, Cancelled / Postponed
-* Waiting for Quote -> can change to: Waiting for Correction, Waiting for Advice, Cancelled / Postponed
-* Waiting for Correction -> can change to: Waiting for Approval (submitting the proposal), Cancelled / Postponed
+* Waiting for Quote -> can change to: Quote Ready, Waiting for Advice, Cancelled / Postponed
+* Quote Ready -> can change to: Waiting for Approval (submitting the proposal), Cancelled / Postponed
 * Waiting for Approval -> can change to: Job Sched, Please Order Parts or Waiting for Parts (once the client approves); Done or Return Trip Needed (once the client rejects); Cancelled / Postponed (any time)
 * Please Order Parts -> can change to: Waiting for Parts, Waiting for Advice, Cancelled / Postponed
 * Waiting for Parts -> can change to: Job Sched, Cancelled / Postponed
@@ -46,7 +46,7 @@ This is Jack's original map with the decisions from the review applied. The reas
 
 ### General rules
 1. **Remember the last push.** Every work order stores the last EcoTrack status pushed. A move is allowed only if its push is allowed in EcoTrack from that status.
-2. **Internal statuses push nothing.** These are the statuses with no EcoTrack equivalent: Assessment Sched, Job Sched, PM Sched, Waiting for Correction, Please Order Parts, Waiting for Advice, Ready to Invoice, Invoiced and Invoiced Not Paid. Cancelled / Postponed also pushes nothing, because EcoTrack doesn't let us set Canceled.
+2. **Internal statuses push nothing.** These are the statuses with no EcoTrack equivalent: Assessment Sched, Job Sched, PM Sched, Quote Ready, Please Order Parts, Waiting for Advice, Ready to Invoice, Invoiced and Invoiced Not Paid. Cancelled / Postponed also pushes nothing, because EcoTrack doesn't let us set Canceled.
 3. **Starting a new visit.** When a work order moves into Assessment Sched or Job Sched while the portal shows Arrived or Pending Parts, push **Return Visit Required**. This fixes two problems:
    - From Pending Parts, EcoTrack can't move to En route, so the visit would get stuck.
    - From Arrived, the new visit would otherwise never show on the portal.
@@ -81,9 +81,9 @@ This is Jack's original map with the decisions from the review applied. The reas
 | On Site (Job) | Please Order Parts, Waiting for Advice | nothing | |
 | **Return Trip Needed** | Job Sched, Please Order Parts, Waiting for Advice, Cancelled / Postponed | nothing | |
 | Return Trip Needed | Waiting for Parts | Pending Parts | |
-| **Waiting for Quote** | Waiting for Correction, Waiting for Advice, Cancelled / Postponed | nothing | |
-| **Waiting for Correction** | Waiting for Approval | Submitting the proposal sets Proposal Submitted | |
-| Waiting for Correction | Cancelled / Postponed | nothing | |
+| **Waiting for Quote** | Quote Ready, Waiting for Advice, Cancelled / Postponed | nothing | |
+| **Quote Ready** | Waiting for Approval | Submitting the proposal sets Proposal Submitted | |
+| Quote Ready | Cancelled / Postponed | nothing | |
 | **Waiting for Approval** | Job Sched | nothing | Portal shows Proposal Approved |
 | Waiting for Approval | Please Order Parts | nothing | Portal shows Proposal Approved |
 | Waiting for Approval | Waiting for Parts | Pending Parts | Portal shows Proposal Approved |

@@ -1492,7 +1492,7 @@ a.bd-row:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; 
   color: var(--ink-2);
 }
 
-/* A pick a request-mode person moves to DIRECTLY (Waiting for Correction — internal,
+/* A pick a request-mode person moves to DIRECTLY (Quote Ready — internal,
    no approval task): the same tag shape in the ok tone. */
 .status-menu-ecotrak.status-menu-direct {
   border-color: var(--ok-border);

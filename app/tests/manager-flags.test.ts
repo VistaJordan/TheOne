@@ -131,7 +131,7 @@ describe('a status change is decided on the work order (2026-10-27)', () => {
   it('approving a move into Approved needs a note, on the API too', () => {
     expect(statusApprovalNeedsNote('Approved')).toBe(true);
     expect(statusApprovalNeedsNote('approved ')).toBe(true);
-    expect(statusApprovalNeedsNote('Waiting for Correction')).toBe(false);
+    expect(statusApprovalNeedsNote('Quote Ready')).toBe(false);
     expect(src('apps/api/src/services/approvals.ts')).toContain('statusApprovalNeedsNote(hit.rows[0].name) && !note?.trim()');
   });
 });

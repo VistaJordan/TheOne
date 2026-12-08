@@ -752,7 +752,7 @@ export default async function workOrdersRoutes(app: FastifyInstance): Promise<vo
     const { id } = parse(idParamsSchema, req.params);
     const { status_id, note, section_id } = parse(statusBodySchema, req.body);
     // A request-mode person (status create without edit, rule 2.4.1) may
-    // still move DIRECTLY to a status that needs no approval — Waiting for Correction,
+    // still move DIRECTLY to a status that needs no approval — Quote Ready,
     // internal, nothing changes for the client (Elise, 2026-10-22). OA moves
     // straight to Approved too (2026-11-04: "all OA+ positions can edit the
     // status to approved"). Assessment Sched → On Site (Job) is the path most
