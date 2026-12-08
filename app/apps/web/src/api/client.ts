@@ -1131,6 +1131,8 @@ export interface Obligation extends ObligationSummary {
 /** A work-order row with its worst open obligation (S5 Clock column). */
 export interface WorkOrderListItemV2 extends WorkOrderListItem {
   worst_obligation?: ObligationSummary | null;
+  /** 2026-12-08 · the open status change request, a chip beside the Status pill. */
+  status_request?: import('@theone/shared').ListStatusRequest | null;
 }
 
 export interface WorkOrderListResponseV2 extends Omit<WorkOrderListResponse, 'items'> {

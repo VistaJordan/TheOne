@@ -5453,6 +5453,8 @@ again. The Approvals page's "on the job" filter
 used by `onTheJobSql` and the `assignedOnly` queues and badge); their
 notifications are unchanged.
 
+**The open status request beside the Status pill** (Elise, 2026-12-08, no migration; shared `listStatusRequest.ts` pure, `openStatusRequestsByTask` in `services/workOrders.ts`, `tests/list-status-request.test.ts`). Every Work Orders list row (and every list on the same table: Due Today, Escalation Tracker, Incoming › Unassigned) carries `status_request` — the OPEN `status_change` approval task, one query per page like the Clock column; a decided one waiting for its acknowledgement stays on the header only. The Status cell draws a dashed chip after the pill (`.wo-req`, amber = waiting, grey `.is-hold` = on hold since 0123): "→ Assessment Sched", "→ On Site (Job) · check-in", "→ Waiting for Quote · on hold"; its title says who asked and when, and a click opens the work order (its header decides). Grouped, each heading adds "N requests waiting" / "N on hold" for its rows on the page (`groupRequestCounts`). No new permission: whoever sees the row sees the chip.
+
 ## Verify
 
 **Updates of 2026-12-03** (Elise, no migration; `tests/updates-2026-12-03.test.ts`).

@@ -44,6 +44,7 @@ import { computeMoney } from './money.js';
 import { getBindableQuoteTotal } from './quotes.js';
 import { assertOnSiteMove, assertStatusGate, importedClientQuoteTaskIds } from './statusGates.js';
 import { visitRequestLabel } from '@theone/shared';
+import type { ListStatusRequest } from '@theone/shared';
 import { assertStatusOrder } from './statusOrder.js';
 import { intakeMissingFor } from './intakeGate.js';
 import { obligationsReady, worstObligationsByTask, evaluateForTask } from './obligations.js';
@@ -100,6 +101,56 @@ export interface ListFilters {
  */
 export interface WorkOrderListItemS5 extends WorkOrderListItem {
   worst_obligation: ObligationSummary | null;
+  /** 2026-12-08 · the open status change / check-in / check-out request, drawn
+      as a chip beside the Status pill (shared `listStatusRequest.ts`). */
+  status_request: ListStatusRequest | null;
+}
+
+/**
+ * The open status change request of each work order on the page, one query
+ * for the whole page (like the Clock column). Only `open` requests: a decided
+ * one waiting for its acknowledgement stays on the work order's header.
+ */
+async function openStatusRequestsByTask(ids: string[]): Promise<Map<string, ListStatusRequest>> {
+  const out = new Map<string, ListStatusRequest>();
+  if (ids.length === 0) return out;
+  const res = await query<{
+    id: string;
+    task_id: string;
+    detail: { from_status_name?: string; to_status_name?: string; to_status_id?: string; visit?: { action?: string } } | null;
+    from_name: string | null;
+    to_name: string | null;
+    held: boolean;
+    rb_name: string | null;
+    created_at: string;
+  }>(
+    `SELECT DISTINCT ON (a.task_id)
+            a.id::text AS id, a.task_id::text AS task_id, a.detail,
+            fs.name AS from_name, ts.name AS to_name,
+            (a.held_at IS NOT NULL) AS held,
+            rb.display_name AS rb_name,
+            to_char((COALESCE(a.updated_at, a.created_at) AT TIME ZONE 'UTC'), 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS created_at
+       FROM approval_task a
+       LEFT JOIN status fs    ON fs.id::text = a.detail->>'from_status_id'
+       LEFT JOIN status ts    ON ts.id::text = a.detail->>'to_status_id'
+       LEFT JOIN principal rb ON rb.id = a.created_by
+      WHERE a.task_id = ANY($1::uuid[]) AND a.type = 'status_change' AND a.status = 'open'
+      ORDER BY a.task_id, a.updated_at DESC`,
+    [ids],
+  );
+  for (const r of res.rows) {
+    const action = r.detail?.visit?.action;
+    out.set(r.task_id, {
+      approval_task_id: r.id,
+      kind: action === 'check_in' ? 'check_in' : action === 'check_out' ? 'check_out' : 'status',
+      from_status_name: r.from_name ?? r.detail?.from_status_name ?? '',
+      to_status_name: r.to_name ?? r.detail?.to_status_name ?? '',
+      on_hold: r.held,
+      requested_by: r.rb_name,
+      requested_at: r.created_at,
+    });
+  }
+  return out;
 }
 
 export interface WorkOrderListResponseS5 extends Omit<WorkOrderListResponse, 'items'> {
@@ -335,11 +386,16 @@ export async function listWorkOrders(
   // The Clock column is decorated with a SECOND, small query rather than folded
   // into the projection above: one `IN (…)` over the page's ids is cheaper than
   // a correlated subquery per row, and it keeps the S1 projection untouched.
-  const worst = await worstObligationsByTask(rows.rows.map((r) => r.id));
+  const pageIds = rows.rows.map((r) => r.id);
+  const [worst, requests] = await Promise.all([
+    worstObligationsByTask(pageIds),
+    openStatusRequestsByTask(pageIds),
+  ]);
   const items: WorkOrderListItemS5[] = rows.rows.map((r) => {
     const w = worst.get(r.id);
     return {
       ...mapListItem(r, customByAlias),
+      status_request: requests.get(r.id) ?? null,
       worst_obligation: w
         ? {
             id: w.id,
