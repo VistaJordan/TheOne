@@ -728,16 +728,23 @@ async function upsertOne(
     return;
   }
   // …and only an acceptance made after the switch last went on.
+  // 2026-12-08 (Elise) · the FIRST time we saw it waiting for us is when it was
+  // assigned to us: Ecotrak's own "updated" time on that sighting (else when we
+  // read it) is the work order's Date-Time Received, not when it was raised.
+  let assignedAt: Date | null = null;
   if (!prior) {
     const seen = onSince
-      ? await tx.query(
-          `SELECT 1 FROM cmms_event_raw
+      ? await tx.query<{ updated: string | null; received_at: Date }>(
+          `SELECT payload->>'date_updated' AS updated, received_at FROM cmms_event_raw
             WHERE connection_id = $1 AND external_id = $2 AND received_at >= $3::timestamptz
               AND upper(external_status) = ANY($4::text[])
+            ORDER BY received_at, id
             LIMIT 1`,
           [conn.id, externalId, onSince.toISOString(), [...WAITING_ON_ECOTRAK]],
         )
       : { rows: [] };
+    const first = seen.rows[0];
+    if (first) assignedAt = ecotrakInstant(first.updated) ?? first.received_at;
     if (!ecotrakAcceptedSinceOn(wo, onSince, seen.rows.length > 0)) {
       res.beforeOn++;
       return;
@@ -839,8 +846,22 @@ async function upsertOne(
   if (client) fields['Client'] = client;
   if (woDescription) fields['35. WO Description'] = woDescription;
   // …and what is filled only while EMPTY: Trade, Comp, Received on, Due Date.
-  const fill = await checkedFill(ecotrakFillWhenEmpty(wo, generalTrade));
-  const receivedDay = ecotrakWallTime(wo.date_created)?.slice(0, 10) ?? (wo.date_created ? wo.date_created.slice(0, 10) : null);
+  // A refresh fills an EMPTY Received on the same way: the first time we saw it waiting.
+  if (!assignedAt && prior) {
+    const first = await tx.query<{ updated: string | null; received_at: Date }>(
+      `SELECT payload->>'date_updated' AS updated, received_at FROM cmms_event_raw
+        WHERE connection_id = $1 AND external_id = $2 AND upper(external_status) = ANY($3::text[])
+        ORDER BY received_at, id LIMIT 1`,
+      [conn.id, externalId, [...WAITING_ON_ECOTRAK]],
+    );
+    const row = first.rows[0];
+    if (row) assignedAt = ecotrakInstant(row.updated) ?? row.received_at;
+  }
+  const fill = await checkedFill(ecotrakFillWhenEmpty(wo, generalTrade, assignedAt));
+  const receivedDay =
+    (typeof fill['Date-Time Received'] === 'string' ? fill['Date-Time Received'].slice(0, 10) : null) ??
+    ecotrakWallTime(wo.date_created)?.slice(0, 10) ??
+    (wo.date_created ? wo.date_created.slice(0, 10) : null);
 
   // 0119 · Ecotrak's NTE (the raised one when there is one). It goes into the
   // Client NTE FIELD, which `task.nte` mirrors — never the column alone.

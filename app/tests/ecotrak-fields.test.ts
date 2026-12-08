@@ -73,6 +73,22 @@ describe('the fields', () => {
     const f = ecotrakFillWhenEmpty({ date_created: '2026-11-30T18:00:00Z', current_eta: '2026-11-28T15:00:00Z' }, null);
     expect(f).toEqual({ '21. Comp': 'SFM', 'Date-Time Received': '2026-11-30T13:00' });
   });
+  it('Received on is when it was assigned to us, not when the client raised it (2026-12-08)', () => {
+    // 8127273: raised 30 Nov 3:19 PM, first seen waiting for us 6 Dec 4:33 PM (Eastern).
+    const f = ecotrakFillWhenEmpty(
+      { date_created: '2026-11-30T20:19:00Z', current_eta: '2026-12-09T15:00:00Z' },
+      null,
+      new Date('2026-12-06T21:33:00Z'),
+    );
+    expect(f['Date-Time Received']).toBe('2026-12-06T16:33');
+    expect(f['Due Date']).toBe('2026-12-09T10:00');
+    // An ETA before the assignment day is left out, as before.
+    const g = ecotrakFillWhenEmpty({ date_created: '2026-11-30T20:19:00Z', current_eta: '2026-12-02T15:00:00Z' }, null, new Date('2026-12-06T21:33:00Z'));
+    expect(g['Due Date']).toBeUndefined();
+    const ingest = readFileSync(new URL('../apps/api/src/modules/integrations/ecotrak/ingest.ts', import.meta.url), 'utf8');
+    expect(ingest).toContain('ecotrakFillWhenEmpty(wo, generalTrade, assignedAt)');
+    expect(ingest).toMatch(/payload->>'date_updated' AS updated, received_at FROM cmms_event_raw[\s\S]{0,300}ORDER BY received_at, id/);
+  });
   it('uses the very keys "Fill before assigning" reads', () => {
     const gate = new Set(INTAKE_REQUIRED_FIELDS.map((x) => x.key));
     for (const k of ['21. Comp', 'Trade', 'Due Date', 'Date-Time Received']) expect(gate.has(k)).toBe(true);

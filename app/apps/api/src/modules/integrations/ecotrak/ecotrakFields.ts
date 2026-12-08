@@ -101,14 +101,20 @@ export function ecotrakWallTime(raw: string | null | undefined): string | null {
  * never overwritten): Trade, Comp, Received on to the minute, and the Due
  * Date from Ecotrak's current ETA — left out when it falls before the day the
  * work order was received (the editor would refuse that pair).
+ *
+ * Received on (Elise, 2026-12-08) is when the work order was ASSIGNED to us
+ * (`assignedAt`: the first time the sync saw it waiting for our acceptance),
+ * not when the client raised it; Ecotrak's creation time only when we never
+ * saw it waiting.
  */
 export function ecotrakFillWhenEmpty(
   wo: Pick<EcotrakWorkOrder, 'current_eta' | 'date_created'>,
   generalTrade: string | null,
+  assignedAt: Date | null = null,
 ): Record<string, unknown> {
   const out: Record<string, unknown> = { '21. Comp': ECOTRAK_COMP };
   if (generalTrade) out['Trade'] = generalTrade;
-  const received = ecotrakWallTime(wo.date_created);
+  const received = assignedAt ? wallStamp(assignedAt) : ecotrakWallTime(wo.date_created);
   if (received) out['Date-Time Received'] = received;
   const due = ecotrakWallTime(wo.current_eta);
   if (due && (!received || due.slice(0, 10) >= received.slice(0, 10))) out['Due Date'] = due;

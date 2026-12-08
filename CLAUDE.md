@@ -2143,8 +2143,12 @@ Filled only while EMPTY (`ecotrakFillWhenEmpty`, each checked by
 `validateBagValues`; on create always, on a refresh only while `Assignee` is
 blank): `Trade` (the general trade — the sync used to write only the column,
 so the 11.1.1 gate kept asking), `21. Comp` = SFM (+ `billing_entity`),
-`Date-Time Received` and `Due Date` = `current_eta` (Chicago wall time; left
-out when before the received day), then AM / TL / ATL through
+`Date-Time Received` and `Due Date` = `current_eta` (Eastern wall time; left
+out when before the received day; **Date-Time Received is when the work order
+was ASSIGNED to us**, Elise 2026-12-08: Ecotrak's `date_updated` on the first
+`cmms_event_raw` row that saw it waiting (PENDING_SP_ACCEPTANCE / UNASSIGNED /
+REASSIGN), else that row's `received_at`; Ecotrak's `date_created` only when it
+was never seen waiting — it matched the Teams posts to the minute), then AM / TL / ATL through
 `fillFromClientTeam`. A Trade a person set is what the trade column mirrors.
 `backfillFields` (each ingest run, 20 GETs): linked, live-group, unassigned
 work orders whose Comp is empty are read again and run through the refresh
