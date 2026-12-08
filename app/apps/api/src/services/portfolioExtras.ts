@@ -471,6 +471,11 @@ export async function updateClient(id: string, input: ClientInput, actor: Acting
   if (Object.keys(a).length > 0) {
     await logAdminEvent({ actorId: actor.id, entity: 'client', entityId: id, action: 'client_updated', before: { name: before.name, ...b }, after: { name: after.name, ...a } });
   }
+  // 2026-12-08 · a new ClickUp FM name goes to its work orders’ tasks.
+  if ('clickup_name' in a) {
+    const { requeueClientWorkOrders } = await import('./clickup.js');
+    await requeueClientWorkOrders(after.name).catch((e: unknown) => console.warn('[clients] could not queue the ClickUp FM:', e));
+  }
   return after;
 }
 

@@ -1375,6 +1375,73 @@ async function markDirty(cfg: ConfigRow): Promise<void> {
 
 let running: Promise<{ pushed: number; note: string }> | null = null;
 
+/** How old OBI's copy of the List's fields, statuses and members may get
+    before a run reads them again (3 calls). */
+export const VOCABULARY_REFRESH_MINUTES = 15;
+
+/** The dropdown options of every field, as one comparable string. */
+export function dropdownOptionsKey(fields: readonly ClickUpFieldDef[] | null | undefined): string {
+  return JSON.stringify(
+    (fields ?? [])
+      .filter((f) => Array.isArray(f.options))
+      .map((f) => [f.id, (f.options ?? []).map((o) => `${o.id}=${o.name}`).sort()])
+      .sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
+  );
+}
+
+/**
+ * 2026-12-08 (Elise: CAVA, Corner Bakery Cafe, Baseline Fitness and Love's
+ * Travel were added to ClickUp's "22. FM", but OBI's copy of the List dated
+ * from 2026-11-30 and 16 tasks went without their FM). The copy used to be
+ * read only by the panel's refresh button. Now a run reads it again once it
+ * is VOCABULARY_REFRESH_MINUTES old, and when an option was added or renamed
+ * every link ClickUp had refused a value for as "not an option" is queued
+ * again, so the value goes out on its own. Never throws: a failed read is
+ * tried again next run.
+ */
+async function refreshVocabularyIfStale(cfg: ConfigRow): Promise<void> {
+  if (!cfg.list_id) return;
+  const age = cfg.fetched_at ? Date.now() - new Date(cfg.fetched_at).getTime() : Infinity;
+  if (age < VOCABULARY_REFRESH_MINUTES * 60_000) return;
+  try {
+    const s = await fetchStructure(cfg.list_id);
+    await query(
+      `UPDATE clickup_config SET list_name = $1, cu_fields = $2::jsonb, cu_statuses = $3::jsonb, cu_members = $4::jsonb,
+              team_id = COALESCE($5, team_id), space_id = COALESCE($6, space_id), fetched_at = now() WHERE id = 1`,
+      [s.name, JSON.stringify(s.fields), JSON.stringify(s.statuses), JSON.stringify(s.members), s.teamId, s.spaceId],
+    );
+    if (dropdownOptionsKey(s.fields) !== dropdownOptionsKey(cfg.cu_fields)) await requeueRefusedOptions();
+  } catch (e) {
+    console.warn("[clickup] could not re-read the List's fields:", e);
+  }
+}
+
+/** Every link holding a value ClickUp refused as "not an option", queued again. */
+export async function requeueRefusedOptions(): Promise<number> {
+  const r = await query(
+    `UPDATE clickup_link SET dirty = true, dirty_since = now(), next_try_at = NULL, attempts = 0
+      WHERE NOT skipped AND clickup_task_id IS NOT NULL
+        AND (pushed->'__errors')::text LIKE '%is not an option%'`,
+  );
+  return r.rowCount ?? 0;
+}
+
+/**
+ * 2026-12-08 · a client's ClickUp FM name (Clients › Edit) changed: its work
+ * orders that have a ClickUp task are queued, so their "22. FM" is sent again
+ * under the new name (the value differs from what was sent, so it goes).
+ */
+export async function requeueClientWorkOrders(clientName: string): Promise<number> {
+  const r = await query(
+    `UPDATE clickup_link l SET dirty = true, dirty_since = now(), next_try_at = NULL, attempts = 0
+       FROM task t
+      WHERE t.id = l.task_id AND t.deleted_at IS NULL AND NOT l.skipped AND l.clickup_task_id IS NOT NULL
+        AND lower(btrim(COALESCE(NULLIF(btrim(t.fields->>'Client'), ''), t.client, ''))) = lower(btrim($1))`,
+    [clientName],
+  );
+  return r.rowCount ?? 0;
+}
+
 /** One run: mark, then push until the queue is empty or the budget is spent. */
 export function runClickUpSync(reason: string): Promise<{ pushed: number; note: string }> {
   running ??= runOnce(reason).finally(() => {
@@ -1405,6 +1472,8 @@ async function runOnce(reason: string): Promise<{ pushed: number; note: string }
     let refreshed = false;
     let indexed = false;
     const start = await getConfig();
+    // 2026-12-08 · ClickUp's dropdown options, re-read on their own.
+    await refreshVocabularyIfStale(start);
     // 0165 · a database where ClickUp was already on: the work orders with
     // no link (or a skipped one) get their baseline once.
     if (start.legacy_pending && start.sync_from) await baselineWorkOrders('unlinked');

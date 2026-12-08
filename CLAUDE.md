@@ -2667,6 +2667,15 @@ table's). Clients › Edit has **ClickUp FM name** (Elise 2026-12-08: the label 
 (`CLIENT_REQUIRED_ON_CREATE`). 0216 filled, only where empty, the `22. FM` option the sync already
 matched (55 clients, so nothing it sends changes) and the folders found under `2026 - SFM` (25 more).
 No seed twin: the seed truncates neither table.
+**The options are re-read; a new name is sent** (Elise, 2026-12-08, no migration;
+`refreshVocabularyIfStale` / `requeueRefusedOptions` / `requeueClientWorkOrders` in
+`services/clickup.ts`, `tests/clickup-vocabulary-refresh.test.ts`). The List’s fields, statuses
+and members used to be read only by the panel’s refresh button (the copy dated from 2026-11-30, so
+16 tasks for Baseline Fitness, CAVA, Corner Bakery Cafe and Love’s Travel went without their FM after
+those options were added). Each run now reads them again once the copy is
+`VOCABULARY_REFRESH_MINUTES` (15) old; when a dropdown’s options changed, every link whose
+`pushed.__errors` holds a "not an option" refusal is queued again. Saving a client’s ClickUp FM name
+queues its work orders that have a task, so the FM goes out under the new name.
 
 **The client records decide an email's client** (migrations 0217 + 0218,
 Elise 2026-12-08; `pickIntakeClient` / `intakeClientProblem` /
