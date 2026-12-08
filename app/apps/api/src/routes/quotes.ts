@@ -66,7 +66,8 @@ const lineSchema = z.object({
   rate: zMoney('Rate', 0),
   /** Legacy verbatim Day text — kept for older clients; `day` is the real column. */
   day_value: z.string().trim().max(40).nullable().optional(),
-  day: z.number().int().min(1).max(60).nullable().optional(),
+  // Elise, 2026-12-08 · a multi-day job may run any number of days.
+  day: z.number().int().min(1).nullable().optional(),
   ot: z.boolean().optional(),
   /** 0048 · unit of measure, and the line's own tax and markup percentages. */
   uom: z.string().trim().max(20).nullable().optional(),

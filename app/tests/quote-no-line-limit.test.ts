@@ -18,3 +18,14 @@ describe('quotes: any number of lines, $5M total (Elise, 2026-12-08)', () => {
     expect(service).toMatch(/top > QUOTE_TOTAL_MAX/);
   });
 });
+
+describe('multi-day jobs have no last day (Elise, 2026-12-08)', () => {
+  it('the server takes any day and the builder offers one past the latest', async () => {
+    expect(routes).toMatch(/day: z\.number\(\)\.int\(\)\.min\(1\)\.nullable\(\)/);
+    const { dayChoices } = await import('../apps/web/src/lib/quoteDraft');
+    const line = (day_value: string) => ({ line_type: 'labor', day_value }) as never;
+    const choices = dayChoices([line('1'), line('14'), line('1')], 2);
+    expect(choices.length).toBe(15);
+    expect(choices[14]).toBe('15');
+  });
+});

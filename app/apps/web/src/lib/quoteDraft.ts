@@ -50,9 +50,10 @@ export const LEGACY_LINE_TYPES: { value: QuoteLineType; label: string }[] = [
 /** Picking Trip on a line with no description names it "Trip". */
 export const TRIP_LINE_TYPE: QuoteLineType = 'trip';
 
-/** The Day column's options (Yoda `Day` int). Every line opens on Day 1 and
-    the column is drawn only on a multi-day job (2026-10-22). */
-export const DAY_VALUES = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'];
+/** The Day column (Yoda `Day` int). Every line opens on Day 1 and the column
+    is drawn only on a multi-day job (2026-10-22). Since 2026-12-08 (Elise)
+    there is no last day: the choices run to one past the latest day used
+    (`dayChoices`), so a job may go on as many days as it needs. */
 
 /** 'Option A', 'Option B', … derived from position among the option sections —
     the letter is never stored, so deleting A promotes B. */
@@ -284,8 +285,8 @@ export function closeDayGaps(lines: DraftLine[]): DraftLine[] {
 export function dayChoices(lines: readonly DraftLine[], index: number): string[] {
   const latest = lines.reduce((m, l, i) => (i === index ? m : Math.max(m, Number(dayOf(l)) || 1)), 1);
   const own = Number(lines[index] ? dayOf(lines[index]) : '1') || 1;
-  const top = Math.min(Math.max(latest + 1, own), Number(DAY_VALUES[DAY_VALUES.length - 1]));
-  return DAY_VALUES.filter((d) => Number(d) <= top);
+  const top = Math.max(latest + 1, own);
+  return Array.from({ length: top }, (_v, i) => String(i + 1));
 }
 
 /** A new option opens with the five default "Required is to…" lines
