@@ -17,6 +17,8 @@
    The dropdowns and the advanced filter (`filter`, rules joined by AND / OR)
    narrow the list and the board alike. */
 
+import { OBI_TIME_ZONE, easternDate } from '@theone/shared';
+import { useSearchAsYouType } from '../hooks/useSearchAsYouType';
 import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -82,7 +84,7 @@ export function StatusDot({ status, defs }: { status: string; defs: VendorStatus
 }
 
 const day = (iso: string | null) =>
-  iso ? new Date(iso.length === 10 ? `${iso}T12:00:00` : iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '—';
+  iso ? easternDate(iso.length === 10 ? `${iso}T12:00:00` : iso).toLocaleDateString('en-US', { timeZone: OBI_TIME_ZONE, month: 'short', day: 'numeric', year: 'numeric' }) : '—';
 const money = (n: number | null) => (n == null ? '—' : `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
 
 export function VendorsPage() {
@@ -142,6 +144,8 @@ export function VendorsPage() {
   });
 
   const [searchText, setSearchText] = useState(sp.get('search') ?? '');
+  // The list follows the box as it is typed: no Enter needed.
+  useSearchAsYouType(searchText, sp.get('search') ?? '', (search) => set({ search }));
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [allMatching, setAllMatching] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);

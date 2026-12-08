@@ -1,7 +1,7 @@
 /* 0057 · The technician box of a visit: still a plain text box (a name can be
    typed by hand, as before), with the records underneath as you type — the
-   technicians hired on this work order first, then anyone on file, whoever
-   owns them. Picking one fills the phone too and remembers which record it
+   technicians hired on this work order first, then the ones on file (a
+   dispatcher's own only; everyone else finds them all). Picking one fills the phone too and remembers which record it
    was, which is what puts that technician on the picker's own map next time. */
 
 import { useEffect, useRef, useState } from 'react';

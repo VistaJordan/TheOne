@@ -13,14 +13,18 @@
 //   - The creating code (Add work order, intake, planned maintenance, the
 //     import; Add client; approving a file) calls `fileWorkOrder` /
 //     `fileClient` / `fileAttachment` AFTER its commit. Each is bounded and
-//     never throws: a failure is written on the row, and the hourly sweep
-//     (`sweepSharePoint`, on the client-updates cron) retries it, up to
+//     never throws: a failure is written on the row, and the 10-minute sweep
+//     (`sweepSharePoint`, the sharepoint-run cron) retries it, up to
 //     MAX_ATTEMPTS. The sweep also files anything created by a path that
 //     does not call us (the Ecotrak sync, which this module must not touch).
 //   - A work-order folder needs its client folder. The client is matched by
 //     name against Clients; an unknown name fails with a clear reason rather
 //     than spawning a near-duplicate tree beside the real one (the lesson
 //     the Ecotrak sync learned).
+//   - 2026-12-02 (Elise) · never a second folder for a client: the client's
+//     folder is the record's SharePoint folder name, else one found under the
+//     entity folder by name (remembered on the record), and a near-miss stops
+//     the filing until a person names the folder (resolveClientFolder).
 //   - Nothing here deletes or renames in SharePoint. A deleted work order
 //     keeps its folder; a renamed client keeps its old folder.
 //
@@ -30,8 +34,16 @@
 import { get as blobGet } from '@vercel/blob';
 import {
   SHAREPOINT_DEFAULTS,
+  SHAREPOINT_FROM_CLIENT_FOLDER,
   cleanSharePointSettings,
+  closeClientFolderMessage,
+  matchClientFolder,
+  matchWoFolder,
+  missingClientFolderMessage,
   sharePointClientPath,
+  sharePointEntityPath,
+  sharePointSafeName,
+  sharePointWoFolderName,
   sharePointWoNumber,
   sharePointWoPath,
   sharePointYearOf,
@@ -44,15 +56,18 @@ import {
   type SharePointSettings,
   type SharePointTestResult,
 } from '@theone/shared';
-import { query } from '../db.js';
+import { SHAREPOINT_LINK_FIELD_KEY } from '@theone/shared';
+import { query, withTransaction } from '../db.js';
 import { ApiError, conflict } from '../errors.js';
-import { ensureFolderPath, forgetDrives, getItemByPath, graphConfigured, resolveDrive, uploadFile } from '../lib/graphDrive.js';
+import { ensureFolderPath, forgetDrives, getItemByPath, graphConfigured, itemFromLink, listFolderNames, resolveDrive, uploadFile, type ResolvedDrive } from '../lib/graphDrive.js';
 import type { ActingPrincipal } from './activity.js';
 import { logAdminEvent } from './adminAudit.js';
 import { integrationOn, integrationOnSince } from './integrations.js';
 import { allowFor, requirePerm } from './permissions.js';
+import { serviceActorId } from './serviceActors.js';
+import { logTaskChanges } from './woAudit.js';
 
-const MAX_ATTEMPTS = 6;
+const MAX_ATTEMPTS = 36; // six hours of 10-minute runs
 /** How many rows one sweep may touch — the cron tick must stay short. */
 const SWEEP_BATCH = 40;
 
@@ -195,13 +210,19 @@ interface TaskPlace {
   created_at: string;
   deleted_at: string | null;
   fm: string | null;
+  /** The SharePoint Link the work order already holds (ClickUp's, or ours). */
+  link: string | null;
+  /** Synced from Ecotrak: its folder is the one ClickUp makes (2026-12-02). */
+  ecotrak: boolean;
 }
 
 async function loadTask(taskId: string): Promise<TaskPlace | null> {
   const res = await query<TaskPlace>(
     `SELECT id::text AS id, wo_number, ext_name, client, city, state, billing_entity,
             date_received::text AS date_received, created_at::text AS created_at, deleted_at::text AS deleted_at,
-            NULLIF(btrim(fields->>'22. FM'), '') AS fm
+            NULLIF(btrim(fields->>'22. FM'), '') AS fm,
+            NULLIF(btrim(fields->>'${SHAREPOINT_LINK_FIELD_KEY}'), '') AS link,
+            EXISTS (SELECT 1 FROM cmms_wo_link e WHERE e.task_id = task.id) AS ecotrak
        FROM task WHERE id = $1::uuid`,
     [taskId],
   );
@@ -212,12 +233,14 @@ interface ClientPlace {
   id: string;
   name: string;
   billing_entity: string | null;
+  /** 2026-12-02 · its folder's name in SharePoint, when known. */
+  sharepoint_folder: string | null;
 }
 
 /** The client on file whose name matches, spelled as the record spells it. */
 async function clientByName(name: string): Promise<ClientPlace | null> {
   const res = await query<ClientPlace>(
-    `SELECT id::text AS id, name, billing_entity FROM client
+    `SELECT id::text AS id, name, billing_entity, NULLIF(btrim(sharepoint_folder), '') AS sharepoint_folder FROM client
       WHERE deleted_at IS NULL AND lower(btrim(name)) = lower(btrim($1)) LIMIT 1`,
     [name],
   );
@@ -225,11 +248,22 @@ async function clientByName(name: string): Promise<ClientPlace | null> {
 }
 
 async function loadClient(clientId: string): Promise<ClientPlace | null> {
-  const res = await query<ClientPlace>(`SELECT id::text AS id, name, billing_entity FROM client WHERE id = $1::uuid AND deleted_at IS NULL`, [clientId]);
+  const res = await query<ClientPlace>(
+    `SELECT id::text AS id, name, billing_entity, NULLIF(btrim(sharepoint_folder), '') AS sharepoint_folder
+       FROM client WHERE id = $1::uuid AND deleted_at IS NULL`,
+    [clientId],
+  );
   return res.rows[0] ?? null;
 }
 
-type Plan = { ok: true; path: string; clientPath: string; name: string } | { ok: false; why: string; skip: boolean; name: string };
+/** Where it goes. `entityPath` + the client's folder + `leaf` (the work
+    order's folder name; '' for a client) is `path`. `client` is the record,
+    whose `sharepoint_folder` (when set) names the client's folder; when it is
+    not set, the folder is looked for under `entityPath` before one is made
+    (`resolveClientFolder`). */
+type Plan =
+  | { ok: true; path: string; clientPath: string; name: string; entityPath: string; client: ClientPlace; leaf: string; woNumber: string | null }
+  | { ok: false; why: string; skip: boolean; name: string };
 
 /** Where a work order's folder goes, or why it cannot go anywhere. */
 async function planTask(s: SharePointSettings, t: TaskPlace): Promise<Plan> {
@@ -241,29 +275,121 @@ async function planTask(s: SharePointSettings, t: TaskPlace): Promise<Plan> {
   const client = await clientByName(clientName);
   if (!client) return { ok: false, why: `No client named "${clientName}" is on file — add it under Clients`, skip: false, name };
   const year = sharePointYearOf(t.date_received, t.created_at);
-  const place = { year, entity, client: client.name };
+  const place = { year, entity, client: client.sharepoint_folder ?? client.name };
+  const wo = { ...place, number: sharePointWoNumber(t.wo_number, t.ext_name), city: t.city, state: t.state };
   return {
     ok: true,
     name,
     clientPath: sharePointClientPath(s, place),
-    path: sharePointWoPath(s, { ...place, number: sharePointWoNumber(t.wo_number, t.ext_name), city: t.city, state: t.state }),
+    path: sharePointWoPath(s, wo),
+    entityPath: sharePointEntityPath(s, year, entity),
+    client,
+    leaf: sharePointWoFolderName(s, wo),
+    woNumber: wo.number,
   };
 }
 
 function planClient(s: SharePointSettings, c: ClientPlace, now = new Date()): Plan {
   const entity = (c.billing_entity ?? '').trim();
   if (entity === '') return { ok: false, why: 'The client has no billing entity — set one on its record', skip: true, name: c.name };
-  const path = sharePointClientPath(s, { year: now.getUTCFullYear(), entity, client: c.name });
-  return { ok: true, name: c.name, path, clientPath: path };
+  const year = now.getUTCFullYear();
+  const path = sharePointClientPath(s, { year, entity, client: c.sharepoint_folder ?? c.name });
+  return { ok: true, name: c.name, path, clientPath: path, entityPath: sharePointEntityPath(s, year, entity), client: c, leaf: '', woNumber: null };
+}
+
+/**
+ * 2026-12-02 (Elise) · never a second folder for a client. With no
+ * SharePoint folder on the client record, the folders under the entity folder
+ * are read (`matchClientFolder`): the same name is used, and remembered on the
+ * client so the next work order goes straight there; a close one stops the
+ * filing with a sentence for a person to settle on the client record, and so
+ * does none — a client folder is made only under the name a person wrote on
+ * the record. Returns the full path.
+ */
+async function resolveClientFolder(driveId: string, plan: Extract<Plan, { ok: true }>, actorId: string | null): Promise<string> {
+  const clientFolder = await resolveClientSegment(driveId, plan, actorId);
+  const clientPath = [plan.entityPath, sharePointSafeName(clientFolder)].filter((p) => p !== '').join('/');
+  if (plan.leaf === '') return clientPath;
+  // The work order's own folder, when the client folder already holds one
+  // under its number spelled another way ("WO#8133555, Hurricane,WV"): use it.
+  if (plan.woNumber) {
+    const existing = matchWoFolder(plan.woNumber, await listFolderNames(driveId, clientPath));
+    if (existing) return `${clientPath}/${existing}`;
+  }
+  return `${clientPath}/${plan.leaf}`;
+}
+
+/** The client's folder name under the entity folder (see resolveClientFolder). */
+async function resolveClientSegment(driveId: string, plan: Extract<Plan, { ok: true }>, actorId: string | null): Promise<string> {
+  if (plan.client.sharepoint_folder) return plan.client.sharepoint_folder;
+  const folders = await listFolderNames(driveId, plan.entityPath);
+  const m = matchClientFolder(plan.client.name, folders);
+  if (m.kind === 'close') throw new Error(closeClientFolderMessage(plan.client.name, m.folders, plan.entityPath));
+  if (m.kind === 'same') {
+    try {
+      const upd = await query(
+        `UPDATE client SET sharepoint_folder = $2, updated_at = now()
+          WHERE id = $1::uuid AND NULLIF(btrim(sharepoint_folder), '') IS NULL`,
+        [plan.client.id, m.folder],
+      );
+      if ((upd.rowCount ?? 0) > 0) {
+        await logAdminEvent({
+          actorId: actorId ?? (await serviceActorId('SharePoint', 'SP')),
+          entity: 'client',
+          entityId: plan.client.id,
+          action: 'client_updated',
+          before: { name: plan.client.name, sharepoint_folder: null },
+          after: { name: plan.client.name, sharepoint_folder: m.folder, via: 'sharepoint', found_under: plan.entityPath },
+        });
+      }
+    } catch (e) {
+      console.error('[sharepoint] remembering the client folder failed', plan.client.id, e);
+    }
+    return m.folder;
+  }
+  throw new Error(missingClientFolderMessage(plan.client.name, plan.entityPath));
 }
 
 // ── Making folders ───────────────────────────────────────────────────────────
 
-async function driveFor(s: SharePointSettings): Promise<{ driveId: string }> {
+async function driveFor(s: SharePointSettings): Promise<{ driveId: string; drive: ResolvedDrive }> {
   if (!graphConfigured()) throw new Error('SharePoint credentials are not set on the server');
   if (!s.site_url) throw new Error('No SharePoint site URL is on file');
   const d = await resolveDrive(s.site_url, s.library);
-  return { driveId: d.driveId };
+  return { driveId: d.driveId, drive: d };
+}
+
+/** Sentence on an Ecotrak work order's row while ClickUp's folder is awaited. */
+export const WAITING_FOR_CLICKUP_FOLDER = 'Waiting for the SharePoint link ClickUp makes for Ecotrak work orders';
+
+/**
+ * 2026-12-02 (Elise) · a work order that already holds a SharePoint Link (the
+ * folder ClickUp's automation made, or an imported one) is filed THERE: the
+ * folder the link points to is recorded as its folder, nothing is made. Null
+ * when the link is not a folder of the library. Never throws.
+ */
+async function adoptLinkedFolder(s: SharePointSettings, t: TaskPlace, actorId: string | null): Promise<FolderRow | null> {
+  if (!t.link) return null;
+  try {
+    const { drive } = await driveFor(s);
+    const it = await itemFromLink(drive, t.link);
+    if (!it?.folder) return null;
+    const row = await armFolder('work_order', t.id, t.wo_number, it.path);
+    await query(
+      `UPDATE sharepoint_folder SET path = $2, status = 'created', error = NULL, item_id = $3, web_url = $4, updated_at = now()
+        WHERE id = $1`,
+      [row.id, it.path, it.id, it.webUrl],
+    );
+    await query(
+      `INSERT INTO activity_log (actor_principal_id, entity_type, entity_id, action, field, before, after)
+       VALUES ($1, 'task', $2, 'sharepoint_folder_linked', 'sharepoint:folder', NULL, $3::jsonb)`,
+      [actorId ?? (await serviceActorId('SharePoint', 'SP')), t.id, JSON.stringify({ name: t.wo_number, path: it.path, web_url: it.webUrl, from: 'sharepoint_link' })],
+    );
+    return await folderFor('work_order', t.id);
+  } catch (e) {
+    console.error('[sharepoint] adopting the linked folder failed', t.id, e);
+    return null;
+  }
 }
 
 function errText(e: unknown): string {
@@ -271,17 +397,57 @@ function errText(e: unknown): string {
   return m.length > 500 ? `${m.slice(0, 497)}…` : m;
 }
 
+/**
+ * 2026-12-01 (Elise) · the folder OBI made is the work order's SharePoint
+ * Link (`28. Sharepoint Link`, the head of the Drive tab). Written only while
+ * the field is empty — a link ClickUp gave stays — under the row lock, as an
+ * audited change `via: 'sharepoint'`. No automations are dispatched (nothing
+ * a rule keys on happened). Never throws.
+ */
+async function writeFolderLink(taskId: string, webUrl: string | null, actorId: string | null): Promise<void> {
+  if (!webUrl) return;
+  try {
+    const actor = actorId ?? (await serviceActorId('SharePoint', 'SP'));
+    await withTransaction(async (tx) => {
+      const t = await tx.query<{ fields: Record<string, unknown> | null }>(
+        `SELECT fields FROM task WHERE id = $1::uuid FOR NO KEY UPDATE`,
+        [taskId],
+      );
+      if (!t.rows[0]) return;
+      const fields = t.rows[0].fields ?? {};
+      const raw = fields[SHAREPOINT_LINK_FIELD_KEY];
+      if (typeof raw === 'string' && raw.trim() !== '') return;
+      const merged = { ...fields, [SHAREPOINT_LINK_FIELD_KEY]: webUrl };
+      await tx.query(`UPDATE task SET fields = $1::jsonb, updated_at = now() WHERE id = $2::uuid`, [JSON.stringify(merged), taskId]);
+      await logTaskChanges(tx, actor, taskId, [{ field: `fields.${SHAREPOINT_LINK_FIELD_KEY}`, before: null, after: webUrl }], 'sharepoint');
+    });
+  } catch (e) {
+    console.error('[sharepoint] writeFolderLink failed', taskId, e);
+  }
+}
+
 /** One attempt at a folder row: make the path, record the outcome. */
-async function attemptFolder(s: SharePointSettings, row: FolderRow, actorId: string | null): Promise<SharePointFolderRef> {
+async function attemptFolder(
+  s: SharePointSettings,
+  row: FolderRow,
+  actorId: string | null,
+  plan: Extract<Plan, { ok: true }>,
+): Promise<SharePointFolderRef> {
   try {
     const { driveId } = await driveFor(s);
+    const path = await resolveClientFolder(driveId, plan, actorId);
+    if (path !== row.path) {
+      await query(`UPDATE sharepoint_folder SET path = $2, updated_at = now() WHERE id = $1`, [row.id, path]);
+      row = { ...row, path };
+    }
     const item = await ensureFolderPath(driveId, row.path);
     await markFolder(row.id, { status: 'created', error: null, item_id: item.id, web_url: item.webUrl, bump: true });
+    if (row.kind === 'work_order') await writeFolderLink(row.entity_id, item.webUrl, actorId);
     await query(
       `INSERT INTO activity_log (actor_principal_id, entity_type, entity_id, action, field, before, after)
        VALUES ($1, $2, $3, 'sharepoint_folder_created', 'sharepoint:folder', NULL, $4::jsonb)`,
       [
-        actorId,
+        actorId ?? (await serviceActorId('SharePoint', 'SP')),
         row.kind === 'work_order' ? 'task' : 'client',
         row.entity_id,
         JSON.stringify({ name: row.entity_name, path: row.path, web_url: item.webUrl, kind: row.kind }),
@@ -306,6 +472,26 @@ export async function fileWorkOrder(taskId: string, actorId: string | null, forc
     if (!force && !s.wo_folders) return null;
     const t = await loadTask(taskId);
     if (!t) return null;
+    // 2026-12-02 (Elise: "it should only work on the work orders created
+    // after it's on") · unforced, nothing created before the later of the
+    // Integrations switch and the work-order switch is filed or retried. Only
+    // a person's "Create folder now" (force) reaches an older one.
+    if (!force) {
+      const start = await woStart(s);
+      if (!start || !(await createdSince(t.id, start))) return null;
+    }
+    // 2026-12-02 (Elise) · a work order with a link is filed in that folder;
+    // an Ecotrak one never gets a folder from OBI — ClickUp's automation
+    // makes it, and its link is read from ClickUp a minute later
+    // (fillEcotrakSharePointLinks), which files the work order then.
+    const adopted = await adoptLinkedFolder(s, t, actorId);
+    if (adopted) return mapFolder(adopted);
+    if (t.ecotrak) {
+      const row = await armFolder('work_order', t.id, t.wo_number, '');
+      if (row.status === 'created') return mapFolder(row);
+      await markFolder(row.id, { status: 'pending', error: WAITING_FOR_CLICKUP_FOLDER });
+      return mapFolder({ ...row, status: 'pending', error: WAITING_FOR_CLICKUP_FOLDER });
+    }
     const plan = await planTask(s, t);
     if (!plan.ok) {
       const row = await armFolder('work_order', t.id, t.wo_number, '');
@@ -314,8 +500,11 @@ export async function fileWorkOrder(taskId: string, actorId: string | null, forc
       return mapFolder({ ...row, status: plan.skip ? 'skipped' : 'failed', error: plan.why, attempts: row.attempts + 1 });
     }
     const row = await armFolder('work_order', t.id, t.wo_number, plan.path);
-    if (row.status === 'created') return mapFolder(row);
-    return await attemptFolder(s, row, actorId);
+    if (row.status === 'created') {
+      await writeFolderLink(t.id, row.web_url, actorId);
+      return mapFolder(row);
+    }
+    return await attemptFolder(s, row, actorId, plan);
   } catch (e) {
     console.error('[sharepoint] fileWorkOrder failed', taskId, e);
     return null;
@@ -338,10 +527,32 @@ export async function fileClient(clientId: string, actorId: string | null, force
     }
     const row = await armFolder('client', c.id, c.name, plan.path);
     if (row.status === 'created') return mapFolder(row);
-    return await attemptFolder(s, row, actorId);
+    return await attemptFolder(s, row, actorId, plan);
   } catch (e) {
     console.error('[sharepoint] fileClient failed', clientId, e);
     return null;
+  }
+}
+
+/**
+ * 2026-12-02 (Elise) · ClickUp's link has just reached an Ecotrak work order:
+ * file it in that folder and copy the approved files that were waiting.
+ * Never throws.
+ */
+export async function fileFromClickUpLink(taskId: string): Promise<void> {
+  try {
+    if (!integrationOn('sharepoint')) return;
+    const made = await fileWorkOrder(taskId, null, true);
+    if (made?.status !== 'created') return;
+    const waiting = await query<{ id: string }>(
+      `SELECT a.id::text AS id FROM attachment a
+        WHERE a.task_id = $1::uuid AND a.review_status = 'approved' AND a.storage_key IS NOT NULL
+          AND NOT EXISTS (SELECT 1 FROM sharepoint_file f WHERE f.attachment_id = a.id AND f.status = 'copied')`,
+      [taskId],
+    );
+    for (const r of waiting.rows) await fileAttachment(r.id, null);
+  } catch (e) {
+    console.error('[sharepoint] fileFromClickUpLink failed', taskId, e);
   }
 }
 
@@ -381,27 +592,58 @@ export async function skipWorkOrderFolders(taskIds: string[], reason: string): P
   }
 }
 
-/**
- * 2026-11-30 (Elise: "everything done before it was on should not affect
- * it") · the moment from which work orders are SharePoint's: the later of the
- * copy-files switch and the Integrations switch. A file is copied only for a
- * work order created since then, or one that already has its folder (made by
- * "Create folder now"). Null = no start known (nothing is copied).
- */
-async function filesStart(s: SharePointSettings): Promise<string | null> {
-  if (!s.copy_files_since) return null;
+/** The later of a setting's own stamp and the Integrations switch's. Null = none. */
+async function laterOfOn(stamp: string | null): Promise<string | null> {
+  if (!stamp) return null;
   const onSince = await integrationOnSince('sharepoint');
-  return onSince && onSince.getTime() > new Date(s.copy_files_since).getTime()
-    ? onSince.toISOString()
-    : s.copy_files_since;
+  return onSince && onSince.getTime() > new Date(stamp).getTime() ? onSince.toISOString() : stamp;
 }
 
-async function workOrderIsSharePoints(taskId: string, start: string): Promise<boolean> {
+/**
+ * 2026-11-30 / 2026-12-02 (Elise: "it should only work on the work orders
+ * created after it's on") · the moment from which work orders are
+ * SharePoint's: every approved file of a work order created since then is
+ * copied. An older work order's are copied only when ADDED since
+ * `filesAddedFrom` (0196). Null = no start known (nothing is copied).
+ */
+async function filesStart(s: SharePointSettings): Promise<string | null> {
+  return laterOfOn(s.copy_files_since);
+}
+
+/**
+ * 2026-12-03 (Elise: automatic "for the files added" from now on) · a file
+ * added since this moment is copied whatever its work order's age (0196 stamped
+ * it). Never earlier than `start`, so turning the switch off and on still
+ * starts from when it is on.
+ */
+async function filesAddedFrom(start: string): Promise<string> {
+  const res = await query<{ at: string | null }>(`SELECT value->>'at' AS at FROM sharepoint_setting WHERE key = 'files_from'`);
+  const at = res.rows[0]?.at;
+  if (!at) return 'infinity';
+  return new Date(at).getTime() > new Date(start).getTime() ? at : start;
+}
+
+/** Whether an unforced copy may take this file: its work order is recent, it was added recently, or it was asked for. */
+async function fileIsCovered(attachmentId: string, start: string): Promise<boolean> {
   const res = await query<{ ok: boolean }>(
     `SELECT (t.created_at >= $2::timestamptz
-             OR EXISTS (SELECT 1 FROM sharepoint_folder f
-                         WHERE f.kind = 'work_order' AND f.entity_id = t.id::text AND f.status = 'created')) AS ok
-       FROM task t WHERE t.id = $1::uuid`,
+             OR a.created_at >= $3::timestamptz
+             OR EXISTS (SELECT 1 FROM sharepoint_file f WHERE f.attachment_id = a.id AND f.requested)) AS ok
+       FROM attachment a JOIN task t ON t.id = a.task_id
+      WHERE a.id = $1::uuid`,
+    [attachmentId, start, await filesAddedFrom(start)],
+  );
+  return res.rows[0]?.ok === true;
+}
+
+/** Same for folders: the work-order switch and the Integrations switch. */
+async function woStart(s: SharePointSettings): Promise<string | null> {
+  return laterOfOn(s.wo_folders_since);
+}
+
+async function createdSince(taskId: string, start: string): Promise<boolean> {
+  const res = await query<{ ok: boolean }>(
+    `SELECT (t.created_at >= $2::timestamptz) AS ok FROM task t WHERE t.id = $1::uuid`,
     [taskId, start],
   );
   return res.rows[0]?.ok === true;
@@ -416,6 +658,7 @@ interface FileRow {
   status: SharePointFileStatus;
   error: string | null;
   attempts: number;
+  item_id: string | null;
 }
 
 interface AttachmentBytes {
@@ -425,6 +668,7 @@ interface AttachmentBytes {
   storage_key: string | null;
   content_type: string | null;
   review_status: string;
+  kind: string | null;
 }
 
 /** A stored file's bytes (also read by the ClickUp comments, 0166). */
@@ -455,7 +699,7 @@ export async function fileAttachment(attachmentId: string, actorId: string | nul
     if (!force && !s.copy_files) return;
     const a = (
       await query<AttachmentBytes>(
-        `SELECT id::text AS id, task_id::text AS task_id, file_name, storage_key, content_type, review_status
+        `SELECT id::text AS id, task_id::text AS task_id, file_name, storage_key, content_type, review_status, kind
            FROM attachment WHERE id = $1::uuid`,
         [attachmentId],
       )
@@ -464,7 +708,7 @@ export async function fileAttachment(attachmentId: string, actorId: string | nul
     if (a.review_status !== 'approved') return;
     if (!force) {
       const start = await filesStart(s);
-      if (!start || !(await workOrderIsSharePoints(a.task_id, start))) return;
+      if (!start || !(await fileIsCovered(a.id, start))) return;
     }
     const row = (
       await query<FileRow>(
@@ -473,11 +717,18 @@ export async function fileAttachment(attachmentId: string, actorId: string | nul
          ON CONFLICT (attachment_id) DO UPDATE
            SET file_name = EXCLUDED.file_name,
                status = CASE WHEN sharepoint_file.status = 'copied' THEN 'copied' ELSE 'pending' END
-         RETURNING attachment_id::text AS attachment_id, task_id::text AS task_id, file_name, status, error, attempts`,
+         RETURNING attachment_id::text AS attachment_id, task_id::text AS task_id, file_name, status, error, attempts, item_id`,
         [a.id, a.task_id, a.file_name],
       )
     ).rows[0];
     if (row.status === 'copied') return;
+    // 2026-12-03 · it has a SharePoint id, so it is already there (a run with no
+    // person behind it used to fail on the log line AFTER the upload, and every
+    // retry added a duplicate).
+    if (row.item_id) {
+      await query(`UPDATE sharepoint_file SET status = 'copied', error = NULL WHERE attachment_id = $1::uuid`, [a.id]);
+      return;
+    }
     await attemptFile(s, row, a, actorId);
   } catch (e) {
     console.error('[sharepoint] fileAttachment failed', attachmentId, e);
@@ -504,6 +755,11 @@ async function attemptFile(s: SharePointSettings, row: FileRow, a: AttachmentByt
     let folder = await folderFor('work_order', a.task_id);
     if (!folder || folder.status !== 'created') {
       const made = await fileWorkOrder(a.task_id, actorId, true);
+      if (made?.status === 'pending' && made.error === WAITING_FOR_CLICKUP_FOLDER) {
+        // Ecotrak: copied when ClickUp's link arrives (fileFromClickUpLink).
+        await mark('pending', WAITING_FOR_CLICKUP_FOLDER);
+        return;
+      }
       if (!made || made.status !== 'created') {
         await mark('failed', made?.error ? `Folder: ${made.error}` : 'The work-order folder could not be made');
         return;
@@ -513,12 +769,16 @@ async function attemptFile(s: SharePointSettings, row: FileRow, a: AttachmentByt
     if (!folder) throw new Error('The work-order folder row vanished');
     const { driveId } = await driveFor(s);
     const bytes = await readBlob(a.storage_key);
-    const item = await uploadFile(driveId, folder.path, a.file_name, bytes, a.content_type ?? 'application/octet-stream');
-    await mark('copied', null, { path: `${folder.path}/${item.name}`, item_id: item.id, web_url: item.webUrl });
+    // 2026-12-03 (Elise) · a From client file goes in its own folder inside the
+    // work order's, made with the first such file and never before.
+    const into = a.kind === 'client' ? `${folder.path}/${SHAREPOINT_FROM_CLIENT_FOLDER}` : folder.path;
+    if (into !== folder.path) await ensureFolderPath(driveId, into);
+    const item = await uploadFile(driveId, into, a.file_name, bytes, a.content_type ?? 'application/octet-stream');
+    await mark('copied', null, { path: `${into}/${item.name}`, item_id: item.id, web_url: item.webUrl });
     await query(
       `INSERT INTO activity_log (actor_principal_id, entity_type, entity_id, action, field, before, after)
        VALUES ($1, 'task', $2, 'sharepoint_file_copied', $3, NULL, $4::jsonb)`,
-      [actorId, a.task_id, `attachment:${a.id}`, JSON.stringify({ file_name: item.name, path: `${folder.path}/${item.name}`, web_url: item.webUrl })],
+      [actorId ?? (await serviceActorId('SharePoint', 'SP')), a.task_id, `attachment:${a.id}`, JSON.stringify({ file_name: item.name, path: `${into}/${item.name}`, web_url: item.webUrl })],
     );
   } catch (e) {
     await mark('failed', errText(e));
@@ -536,7 +796,7 @@ export interface SweepResult {
 }
 
 /**
- * The hourly tick (and the "Run now" button): retry what failed, and file
+ * The 10-minute tick (and the "Run now" button): retry what failed, and file
  * what the switches cover but nothing has filed yet. Bounded per run.
  */
 export async function sweepSharePoint(actorId: string | null = null): Promise<SweepResult> {
@@ -580,6 +840,10 @@ export async function sweepSharePoint(actorId: string | null = null): Promise<Sw
       `SELECT t.id::text AS id FROM task t
         WHERE t.deleted_at IS NULL AND t.created_at >= $1::timestamptz
           AND NOT EXISTS (SELECT 1 FROM sharepoint_folder f WHERE f.kind = 'work_order' AND f.entity_id = t.id::text)
+          -- 2026-12-01 (Elise) · a work order synced from Ecotrak takes its
+          -- SharePoint Link from ClickUp; OBI makes folders only for the work
+          -- orders it creates (Add work order, drafts, Entramos, PM, import).
+          AND NOT EXISTS (SELECT 1 FROM cmms_wo_link e WHERE e.task_id = t.id)
         ORDER BY t.created_at LIMIT $2`,
       [since(s.wo_folders_since), SWEEP_BATCH],
     );
@@ -617,26 +881,44 @@ export async function sweepSharePoint(actorId: string | null = null): Promise<Sw
     if (made?.status === 'created') out.folders_created++;
   }
 
+  // 2b. 2026-12-01 · folders made before the link was written onto the work
+  //     order: fill the SharePoint Link where it is still empty.
+  //     Only work orders created since the switch went on (2026-12-02).
+  const unlinked = await query<{ entity_id: string; web_url: string }>(
+    `SELECT f.entity_id, f.web_url FROM sharepoint_folder f
+       JOIN task t ON t.id::text = f.entity_id
+      WHERE f.kind = 'work_order' AND f.status = 'created' AND f.web_url IS NOT NULL
+        AND COALESCE(btrim(t.fields->>'${SHAREPOINT_LINK_FIELD_KEY}'), '') = ''
+        AND t.created_at >= COALESCE($2::timestamptz, 'infinity'::timestamptz)
+      ORDER BY f.updated_at DESC LIMIT $1`,
+    [SWEEP_BATCH, onSince ? onSince.toISOString() : null],
+  );
+  for (const r of unlinked.rows) await writeFolderLink(r.entity_id, r.web_url, actorId);
+
   // 3. Files: approved since the switch went on and never copied, then the
   //    failed ones.
   if (s.copy_files && s.copy_files_since) {
+    const addedFrom = await filesAddedFrom(since(s.copy_files_since) ?? s.copy_files_since);
     const fresh = await query<{ id: string }>(
       `SELECT a.id::text AS id FROM attachment a
         JOIN task t ON t.id = a.task_id
         WHERE a.task_id IS NOT NULL AND a.review_status = 'approved' AND a.storage_key IS NOT NULL
           AND COALESCE(a.reviewed_at, a.created_at) >= $1::timestamptz
-          -- 2026-11-30 · only work orders created since, or already filed.
-          AND (t.created_at >= $1::timestamptz
-               OR EXISTS (SELECT 1 FROM sharepoint_folder sf
-                           WHERE sf.kind = 'work_order' AND sf.entity_id = t.id::text AND sf.status = 'created'))
+          -- 2026-12-03 · a work order created since the switch went on, or a
+          -- file added since 0196 to any work order.
+          AND (t.created_at >= $1::timestamptz OR a.created_at >= $3::timestamptz)
           AND NOT EXISTS (SELECT 1 FROM sharepoint_file f WHERE f.attachment_id = a.id)
+          -- Just approved: its own copy is still on the way, a second would duplicate it.
+          AND ($4::boolean OR COALESCE(a.reviewed_at, a.created_at) < now() - interval '5 minutes')
         ORDER BY a.created_at LIMIT $2`,
-      [since(s.copy_files_since), SWEEP_BATCH],
+      [since(s.copy_files_since), SWEEP_BATCH, addedFrom, actorId !== null],
     );
     const failed = await query<{ id: string }>(
       `SELECT attachment_id::text AS id FROM sharepoint_file
-        WHERE status IN ('pending', 'failed') AND attempts < $1 ORDER BY updated_at LIMIT $2`,
-      [MAX_ATTEMPTS, SWEEP_BATCH],
+        WHERE status IN ('pending', 'failed') AND attempts < $1
+          AND ($3::boolean OR status = 'failed' OR updated_at < now() - interval '5 minutes')
+        ORDER BY requested DESC, updated_at LIMIT $2`,
+      [MAX_ATTEMPTS, SWEEP_BATCH, actorId !== null],
     );
     for (const r of [...fresh.rows, ...failed.rows]) {
       out.files_tried++;

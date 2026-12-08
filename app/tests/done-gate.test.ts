@@ -1,140 +1,134 @@
-/* Rules 11.3.1 – 11.3.3 — the "Job is Done" gate, vocabulary half. The
- * database half (services/statusGates.ts, doneGateMissingFor) reads the
- * visit log, the Cost bag key and the quote; these pin what each check
- * means and what the person reads when the move is refused. */
+/* Completion in two statuses (Elise, 2026-12-03). Done needs only the
+ * check-out; Ops Completed needs everything else the dispatcher owes; billing
+ * starts from Ops Completed. The vocabulary half, the database half as source
+ * text (services/statusGates.ts), and what follows: the ClickUp flag, the
+ * quote and the migration. */
 
-import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
 import {
-  DONE_GATE_CHECKS,
   DONE_STATUS_NAME,
   FINAL_COST_KEY,
+  OPS_COMPLETED_STATUS_NAME,
   costFilled,
   describeStatusGate,
-  doneGateMissing,
+  gateHoldingField,
+  opsGateMissing,
+  quoteCorrected,
   statusGateFor,
   statusGateTag,
+  statusNameToday,
 } from '../packages/shared/src/statusGates';
 import { completionProofMissing } from '../packages/shared/src/attachments';
+import { PHASE_BY_STATUS_NAME, allowedWoActions } from '../packages/shared/src/index';
+import { CLICKUP_GREY_FLAG, flagMove } from '../apps/api/src/lib/clickupValues';
 
-describe('statusGateFor — Done / Incurred opens the Done gate', () => {
-  it('matches the status by name, case-insensitively', () => {
+const read = (p: string) => readFileSync(join(__dirname, '..', p), 'utf8').replace(/\r\n/g, '\n');
+
+describe('which gate stands in front of which status', () => {
+  it('Done asks for the check-out, Ops Completed for the rest, billing for Ops Completed', () => {
     expect(statusGateFor(DONE_STATUS_NAME)).toBe('done');
-    expect(statusGateFor('done / incurred')).toBe('done');
-    expect(statusGateFor('  Done / Incurred ')).toBe('done');
-  });
-
-  it('leaves the neighbouring statuses alone', () => {
-    expect(statusGateFor('Done')).toBeNull();
+    expect(statusGateFor('  done ')).toBe('done');
+    expect(statusGateFor(OPS_COMPLETED_STATUS_NAME, 'Done')).toBe('ops');
+    expect(statusGateFor('Ready to Invoice', 'Done')).toBe('billing');
+    expect(statusGateFor('Ready to Invoice', 'Ops Completed')).toBeNull();
+    expect(statusGateFor('Invoiced', 'Ready to Invoice')).toBeNull();
     expect(statusGateFor('Job Sched')).toBeNull();
   });
-
-  // UAT Wave C (#2): the billing statuses ask the Done gate too, unless the
-  // work order is already done or later (then it passed the gate on entry).
-  it('gates the billing statuses unless the work order is already done or later', () => {
-    expect(statusGateFor('Ready to Invoice')).toBe('done');
-    expect(statusGateFor('Invoiced', 'On Site (Job)')).toBe('done');
-    expect(statusGateFor('Invoiced Not Paid', 'Approved')).toBe('done');
-    expect(statusGateFor('Invoiced', 'Done / Incurred')).toBeNull();
-    expect(statusGateFor('Invoiced', 'Ready to Invoice')).toBeNull();
+  it('history rows from before the rename still read as Done', () => {
+    expect(statusNameToday('Done / Incurred')).toBe('Done');
+    expect(statusNameToday('Open')).toBe('Open');
+    expect(PHASE_BY_STATUS_NAME['Ops Completed']).toBe('Done');
   });
 });
 
-describe('costFilled — "NOT NULL" for the final vendor cost (11.3.2)', () => {
-  it('rejects nothing, blanks and words', () => {
-    expect(costFilled(null)).toBe(false);
-    expect(costFilled(undefined)).toBe(false);
-    expect(costFilled('')).toBe(false);
-    expect(costFilled('   ')).toBe(false);
-    expect(costFilled('TBD')).toBe(false);
-    expect(costFilled(true)).toBe(false);
-    expect(costFilled(NaN)).toBe(false);
+describe('what Ops Completed needs', () => {
+  const ok = { visitComplete: true, quoteFilled: true, quoteSubmitted: true, quoteCorrected: true, clientApprovalOwed: false, paid: true, proof: { bfi: false, approvedKinds: ['after', 'signoff'] } };
+  it('is empty when everything is in place', () => {
+    expect(opsGateMissing(ok)).toEqual([]);
   });
-
-  it('accepts numbers and money-shaped text, zero included', () => {
-    expect(costFilled(0)).toBe(true);
-    expect(costFilled(1610)).toBe(true);
-    expect(costFilled('0')).toBe(true);
-    expect(costFilled('$1,610.00')).toBe(true);
-    expect(costFilled(' 250 ')).toBe(true);
+  it('lists what is absent, in order', () => {
+    expect(opsGateMissing({ visitComplete: false, quoteFilled: false, quoteSubmitted: false, quoteCorrected: false, clientApprovalOwed: false, paid: false, proof: { bfi: null, approvedKinds: [] } })).toEqual([
+      'visit', 'quote', 'payment', 'after_photo', 'signoff',
+    ]);
+    expect(opsGateMissing({ ...ok, quoteSubmitted: false, quoteCorrected: false })).toEqual(['quote_submitted']);
+    expect(opsGateMissing({ ...ok, quoteCorrected: false })).toEqual(['quote_corrected']);
+    expect(opsGateMissing({ ...ok, clientApprovalOwed: true })).toEqual(['quote_client_approved']);
   });
+  it('a standard job needs the after photo and the sign-off; a BFI job the before photo and the sign-off', () => {
+    expect(completionProofMissing(false, ['after'])).toEqual(['signoff']);
+    expect(completionProofMissing(false, ['before', 'signoff'])).toEqual(['after_photo']);
+    expect(completionProofMissing('true', ['after', 'signoff'])).toEqual(['bfi_proof']);
+    expect(completionProofMissing(true, ['before', 'signoff'])).toEqual([]);
+  });
+  it('a submitted quote is not enough: a manager has corrected it', () => {
+    for (const q of [null, 'draft', 'pending_correction', 'pending_approval']) expect(quoteCorrected(q), String(q)).toBe(false);
+    for (const q of ['approved', 'sent', 'client_approved', 'client_declined']) expect(quoteCorrected(q), q).toBe(true);
+  });
+});
 
-  it('names the Cost field', () => {
+describe('costFilled', () => {
+  it('rejects nothing, blanks and words; zero and money-shaped text count', () => {
+    for (const v of [null, undefined, '', '   ', 'TBD', true, NaN]) expect(costFilled(v)).toBe(false);
+    for (const v of [0, 1610, '0', '$1,610.00', ' 250 ']) expect(costFilled(v)).toBe(true);
     expect(FINAL_COST_KEY).toBe('34. Cost');
   });
 });
 
-describe('doneGateMissing — which checks fail (Cost not asked since 2026-11-16)', () => {
-  it('is empty when everything is in place', () => {
-    expect(doneGateMissing({ visitComplete: true, costValue: '$400', quoteFilled: true })).toEqual([]);
-  });
-
-  it('lists what is absent, in the rule order visit → quote; Cost is not asked', () => {
-    expect(doneGateMissing({ visitComplete: false, costValue: null, quoteFilled: false })).toEqual(['visit', 'quote']);
-    expect(doneGateMissing({ visitComplete: true, costValue: '', quoteFilled: true })).toEqual([]);
-    expect(doneGateMissing({ visitComplete: false, costValue: 12, quoteFilled: true })).toEqual(['visit']);
-    expect(doneGateMissing({ visitComplete: true, costValue: 12, quoteFilled: false })).toEqual(['quote']);
-    expect(DONE_GATE_CHECKS).toEqual(['visit', 'quote', 'after_photo']);
-  });
-});
-
-describe('rule 11.3.4 — proof before Done (0061)', () => {
-  const ok = { visitComplete: true, costValue: 12, quoteFilled: true };
-
-  it('says nothing when the caller does not know the files', () => {
-    expect(doneGateMissing(ok)).toEqual([]);
-    expect(doneGateMissing({ ...ok, proof: null })).toEqual([]);
-  });
-
-  it('standard completion needs an approved after photo', () => {
-    expect(doneGateMissing({ ...ok, proof: { bfi: false, approvedKinds: [] } })).toEqual(['after_photo']);
-    expect(doneGateMissing({ ...ok, proof: { bfi: null, approvedKinds: ['before', 'signoff'] } })).toEqual([
-      'after_photo',
-    ]);
-    expect(doneGateMissing({ ...ok, proof: { bfi: false, approvedKinds: ['after'] } })).toEqual([]);
-  });
-
-  it('a BFI job needs a before photo AND a sign-off instead', () => {
-    expect(completionProofMissing(true, ['after'])).toBe('bfi_proof');
-    expect(completionProofMissing('true', ['before'])).toBe('bfi_proof');
-    expect(completionProofMissing(true, ['signoff'])).toBe('bfi_proof');
-    expect(completionProofMissing(true, ['before', 'signoff'])).toBeNull();
-    expect(doneGateMissing({ ...ok, proof: { bfi: true, approvedKinds: ['before', 'signoff'] } })).toEqual([]);
-  });
-
-  it('comes last in the list and has its own words', () => {
-    expect(
-      doneGateMissing({ visitComplete: false, costValue: null, quoteFilled: false, proof: { bfi: false, approvedKinds: [] } }),
-    ).toEqual(['visit', 'quote', 'after_photo']);
-    expect(describeStatusGate('done', DONE_STATUS_NAME, ['after_photo'])).toContain('Must add 1 approved after pic');
-    expect(describeStatusGate('done', DONE_STATUS_NAME, ['bfi_proof'])).toContain('sign-off');
-    expect(statusGateTag('done', ['after_photo'])).toBe('Needs after photo');
-    expect(statusGateTag('done', ['bfi_proof'])).toBe('Needs sign-off');
-  });
-});
-
 describe('the sentence and the tag name only what is missing', () => {
-  it('lists every check when nothing narrower is known', () => {
-    const s = describeStatusGate('done', DONE_STATUS_NAME);
-    expect(s).toBe('Missing steps:\n- Must CICO\n- Must have a quote\n- Must add 1 approved after pic');
-    expect(s).not.toContain('Cost');
+  it('one line per step', () => {
+    expect(describeStatusGate('done', 'Done')).toBe('Missing step:\n- Must CICO');
+    expect(describeStatusGate('billing', 'Ready to Invoice')).toBe('Missing step:\n- Must be Ops Completed first');
+    expect(describeStatusGate('ops', 'Ops Completed', ['quote_submitted', 'signoff'])).toBe(
+      'Missing steps:\n- Must submit the quote\n- Must add the approved sign-off',
+    );
   });
-
-  it('narrows to the missing checks', () => {
-    const s = describeStatusGate('done', DONE_STATUS_NAME, ['visit']);
-    expect(s).toBe('Missing step:\n- Must CICO');
-    const two = describeStatusGate('done', DONE_STATUS_NAME, ['visit', 'quote']);
-    expect(two.split('\n')).toHaveLength(3);
-    expect(two.split('\n').slice(1).every((l) => l.startsWith('- '))).toBe(true);
-  });
-
   it('keeps the tags short', () => {
-    expect(statusGateTag('done')).toBe('Not ready');
     expect(statusGateTag('done', ['visit'])).toBe('Needs check-out');
-    expect(statusGateTag('done', ['cost'])).toBe('Needs cost');
-    expect(statusGateTag('done', ['quote'])).toBe('Needs quote');
-    expect(statusGateTag('done', ['visit', 'cost'])).toBe('Not ready');
-    // The older gates are untouched.
+    expect(statusGateTag('ops', ['quote_corrected'])).toBe('Needs quote corrected');
+    expect(statusGateTag('ops', ['visit', 'quote'])).toBe('Not ready');
+    expect(statusGateTag('billing', ['ops_completed'])).toBe('Needs Ops Completed');
     expect(statusGateTag('quote')).toBe('Needs quote');
     expect(statusGateTag('parts')).toBe('Needs parts');
+  });
+});
+
+describe('the quote can still be written in Done', () => {
+  it('open in Done, closed from Ops Completed on', () => {
+    for (const a of ['quote.create', 'quote.edit', 'quote.submit'] as const) {
+      expect(allowedWoActions('Done', 'Done')[a].allowed, a).toBe(true);
+      expect(allowedWoActions('Ops Completed', 'Done')[a].allowed, a).toBe(false);
+    }
+  });
+});
+
+describe('ClickUp: the status stays, the flag turns grey', () => {
+  it('grey once on Ops Completed, kept while billed, taken off when it goes back to work', () => {
+    expect(CLICKUP_GREY_FLAG).toBe(4);
+    expect(flagMove('Ops Completed', false)).toBe('grey');
+    expect(flagMove('Ops Completed', true)).toBeNull();
+    expect(flagMove('Ready to Invoice', true)).toBeNull();
+    expect(flagMove('Done', true)).toBe('clear');
+    expect(flagMove('Open', true)).toBe('clear');
+    // A flag OBI did not set is never touched.
+    expect(flagMove('Done', false)).toBeNull();
+    expect(flagMove('Open', false)).toBeNull();
+  });
+  it("clears only a flag that is still grey", () => {
+    const svc = read('apps/api/src/services/clickup.ts');
+    expect(svc).toContain('if (Number(now.priority?.id) === CLICKUP_GREY_FLAG) await updateTask(cuTaskId, { priority: null });');
+  });
+});
+
+describe('0194', () => {
+  const sql = read('packages/db/migrations/0194_ops_completed.sql');
+  it('marks the work orders already there before renaming the status', () => {
+    expect(sql.indexOf('SET done_before_ops = true')).toBeLessThan(sql.indexOf("SET name = 'Done'"));
+    expect(sql).toContain('BEFORE UPDATE OF status_id ON task');
+  });
+  it('they are billed from Done; nobody else is', () => {
+    const gates = read('apps/api/src/services/statusGates.ts');
+    expect(gates).toContain("return isDoneStatus(currentStatusName) && pending.done_before_ops ? [] : ['ops_completed'];");
   });
 });

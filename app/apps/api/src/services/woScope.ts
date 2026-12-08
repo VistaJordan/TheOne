@@ -8,10 +8,12 @@
 // the dashboard and the per-work-order routes can never disagree about what a
 // dispatcher is allowed to open.
 //
-// "Assigned to them" matches the bag's `Assignee` (a comma-joined list of
-// display names — that is what the field stores, see woFields
-// customDistinctOptions) against the acting principal's display name, with
-// the legacy free-text `Assignee Name TXT` as the backstop the header uses.
+// "Theirs" (Elise, 2026-12-01) is every work order the acting principal is
+// ON: their display name in any people seat — Assignee, Support Trainee, TL,
+// ATL, AM, Completion Assignee, OP Admin (ASSIGNED_SEAT_KEYS, each a
+// comma-joined list of names) — with the legacy free-text `Assignee Name TXT`
+// as the backstop while the Assignee is blank (`assignedToSql`). It was the
+// Assignee seat alone until then.
 //
 // 0072 · "their clients" is the third OR: every work order whose Client is
 // one of the clients assigned to the person in Admin › Users
@@ -19,7 +21,7 @@
 // lower + btrim, no FK). It is how the sales team's dashboard knows what to
 // count, and it widens a dispatcher's book the same way an entity tick does.
 
-import { ASSIGNED_SEAT_KEYS, resolveWoScope, type WoScope } from '@theone/shared';
+import { ASSIGNED_SEAT_KEYS, JOBS_ONLY_NOTICE_ROLES, resolveWoScope, type WoScope } from '@theone/shared';
 import { query } from '../db.js';
 import { ApiError } from '../errors.js';
 import { Params } from './woFields.js';
@@ -27,6 +29,121 @@ import type { ActingPrincipal } from './activity.js';
 
 export function woScopeOf(actor: ActingPrincipal): WoScope {
   return resolveWoScope(actor.perms, actor.isSuperAdmin);
+}
+
+/**
+ * Elise, 2026-12-01 · a person on "By entity" sees ONLY those entities, for
+ * everything: the work orders, and also the prices, contracts, planned
+ * maintenance and purchasing of those entities; and inside them every
+ * approval, queue row and notice, not just the work orders they sit on.
+ * The ticked entities (upper-cased), or null when the person is not on By
+ * entity (super admins, Everything, Only theirs, After hours on).
+ */
+export function entityOnlyScope(actor: ActingPrincipal): string[] | null {
+  if (actor.isSuperAdmin || actor.afterHoursWide) return null;
+  const scope = woScopeOf(actor);
+  if (scope.all || scope.own) return null;
+  return scope.entities.map((e) => e.trim().toUpperCase());
+}
+
+/** True when the inboxes should not narrow to the work orders the person is
+    ON: After hours, or a By-entity person (the scope already holds them to
+    their entity). */
+export function seesWholeScope(actor: ActingPrincipal): boolean {
+  return actor.afterHoursWide === true || entityOnlyScope(actor) !== null;
+}
+
+/** `col` (a billing entity column) inside the By-entity list, or null when
+    the person is not limited. A row with no entity is kept when `keepBlank`
+    (a contract for every entity applies to theirs too). */
+export function entityColumnSql(actor: ActingPrincipal, p: Params, col: string, keepBlank = false): string | null {
+  const ents = entityOnlyScope(actor);
+  if (!ents) return null;
+  const inList = ents.length ? `upper(btrim(${col})) IN (${ents.map((e) => p.add(e)).join(', ')})` : 'FALSE';
+  return keepBlank ? `(${col} IS NULL OR btrim(${col}) = '' OR ${inList})` : `(${col} IS NOT NULL AND ${inList})`;
+}
+
+/**
+ * 2026-12-01 · the clients a By-entity person sees: a client filed under one
+ * of their entities (an account team or a check-in row under that Comp, or
+ * the record's own billing entity), or assigned to them in Admin › Users.
+ * 2026-12-04 · work orders decide only for a client filed under NO entity: one
+ * work order tagged with the wrong Comp used to show a BKR client to SFM.
+ * `alias` is the client row; null when the person is not limited.
+ */
+export function clientInEntitySql(actor: ActingPrincipal, p: Params, alias = 'c'): string | null {
+  const ents = entityOnlyScope(actor);
+  if (!ents) return null;
+  if (ents.length === 0) return 'FALSE';
+  const list = ents.map((e) => p.add(e)).join(', ');
+  return `(upper(btrim(COALESCE(${alias}.billing_entity, ''))) IN (${list})
+     OR EXISTS (SELECT 1 FROM client_team ct WHERE ct.client_id = ${alias}.id AND upper(btrim(ct.billing_entity)) IN (${list}))
+     OR EXISTS (SELECT 1 FROM client_cico_method cm WHERE cm.client_id = ${alias}.id AND upper(btrim(cm.billing_entity)) IN (${list}))
+     ${actor.hasClients ? `OR EXISTS (SELECT 1 FROM principal_client pcl WHERE pcl.client_id = ${alias}.id AND pcl.principal_id = ${p.add(actor.id)})` : ''}
+     OR (btrim(COALESCE(${alias}.billing_entity, '')) = ''
+         AND NOT EXISTS (SELECT 1 FROM client_team ct WHERE ct.client_id = ${alias}.id)
+         AND NOT EXISTS (SELECT 1 FROM client_cico_method cm WHERE cm.client_id = ${alias}.id)
+         AND EXISTS (SELECT 1 FROM task te WHERE te.deleted_at IS NULL AND lower(btrim(te.client)) = lower(btrim(${alias}.name))
+                AND upper(btrim(COALESCE(te.billing_entity, ''))) IN (${list}))))`;
+}
+
+/** 2026-12-04 · the work-order predicate for places that show everyone
+    everything (Trash, Admin › Audit, vendor histories, counts) except a
+    By-entity person. Null when the person is not limited. */
+export function entityTaskSql(actor: ActingPrincipal, p: Params, alias = 't'): string | null {
+  return entityOnlyScope(actor) ? woScopeSql({ ...actor, assignedOnly: false }, p, alias) : null;
+}
+
+/** 2026-12-04 · the sites a By-entity person sees (`col` is a site id): filed
+    under their entity, or, with no entity of its own, a site of one of their
+    clients, or (the client not on file) one with a work order of theirs. */
+export function siteInEntitySql(actor: ActingPrincipal, p: Params, col: string): string | null {
+  const ents = entityOnlyScope(actor);
+  if (!ents) return null;
+  if (ents.length === 0) return 'FALSE';
+  const list = ents.map((e) => p.add(e)).join(', ');
+  const sameClient = `ec.deleted_at IS NULL AND lower(btrim(ec.name)) = lower(btrim(es.client))`;
+  return `${col} IN (SELECT es.id FROM site es
+     WHERE upper(btrim(COALESCE(es.billing_entity, ''))) IN (${list})
+        OR (btrim(COALESCE(es.billing_entity, '')) = '' AND (
+              EXISTS (SELECT 1 FROM client ec WHERE ${sameClient} AND ${clientInEntitySql(actor, p, 'ec')})
+           OR (NOT EXISTS (SELECT 1 FROM client ec WHERE ${sameClient})
+               AND EXISTS (SELECT 1 FROM task ts WHERE ts.site_id = es.id AND ts.deleted_at IS NULL AND ${entityTaskSql(actor, p, 'ts')})))))`;
+}
+
+/** Which company a vendor's brand source belongs to. Both, a blank brand and a
+    brand added later belong to everyone. */
+const ENTITY_BY_VENDOR_BRAND: Record<string, string> = { SEAMLESS_FM: 'SFM', BKR_NATIONAL: 'BKR' };
+
+/** 2026-12-04 · a By-entity person does not see another company's vendors:
+    the brand sources hidden from them (none for everyone else). */
+export function hiddenVendorBrands(actor: ActingPrincipal): string[] {
+  const ents = entityOnlyScope(actor);
+  return ents ? Object.keys(ENTITY_BY_VENDOR_BRAND).filter((b) => !ents.includes(ENTITY_BY_VENDOR_BRAND[b])) : [];
+}
+
+/** The same as a predicate over the vendor row `alias`, TRUE when nothing is
+    hidden. Fixed keys only, so it binds no parameter. */
+export function vendorBrandSql(actor: ActingPrincipal, alias = 'v'): string {
+  const hidden = hiddenVendorBrands(actor);
+  return hidden.length ? `COALESCE(${alias}.brand_source, '') NOT IN (${hidden.map((b) => `'${b}'`).join(', ')})` : 'TRUE';
+}
+
+/** Whether one billing entity is inside the person's By-entity list (always
+    true for someone not limited). */
+export function entityVisible(actor: ActingPrincipal, entity: string | null | undefined): boolean {
+  const ents = entityOnlyScope(actor);
+  return ents === null || ents.includes((entity ?? '').trim().toUpperCase());
+}
+
+/** Refuses a write that names an entity outside the person's By-entity list. */
+export function assertEntityAllowed(actor: ActingPrincipal, entity: string | null | undefined, what: string): void {
+  const ents = entityOnlyScope(actor);
+  if (!ents) return;
+  const e = (entity ?? '').trim().toUpperCase();
+  if (e === '' || !ents.includes(e)) {
+    throw new ApiError('FORBIDDEN', `You can only ${what} for ${ents.length ? ents.join(', ') : 'your entities'}.`, { code: 'ENTITY_SCOPE' });
+  }
 }
 
 /**
@@ -39,12 +156,20 @@ export function woScopeSql(actor: ActingPrincipal, p: Params, alias = 't'): stri
   // Elise 2026-11-16 · the Approvals page's queues ask for the work orders
   // the person is ON (an assigned seat), unless After hours is on.
   // 2026-11-17 · …and the person on call sees past it while After hours is on.
-  if (!actor.assignedOnly || actor.afterHoursWide) return base;
+  if (!actor.assignedOnly || seesWholeScope(actor)) return base;
   const mine = assignedToSql(p.add(actor.name), alias);
   return base ? `(${base} AND ${mine})` : mine;
 }
 
-const SEAT_ARRAY = `ARRAY[${ASSIGNED_SEAT_KEYS.map((k) => `'${k.replace(/'/g, "''")}'`).join(', ')}]::text[]`;
+/** Elise, 2026-12-03 · whose NOTIFICATIONS are not narrowed to their jobs: as
+    `seesWholeScope`, except that a By-entity ATL, TL or AM is still notified
+    about their own jobs only. */
+export function seesAllNotices(actor: ActingPrincipal): boolean {
+  if (actor.afterHoursWide) return true;
+  return seesWholeScope(actor) && !JOBS_ONLY_NOTICE_ROLES.includes(actor.role ?? '');
+}
+
+const seatArray = (keys: readonly string[]) => `ARRAY[${keys.map((k) => `'${k.replace(/'/g, "''")}'`).join(', ')}]::text[]`;
 
 /**
  * "On the job" (Elise, 2026-11-16): the person named by the bound parameter
@@ -52,10 +177,10 @@ const SEAT_ARRAY = `ARRAY[${ASSIGNED_SEAT_KEYS.map((k) => `'${k.replace(/'/g, "'
  * comma-joined list of display names), or — with the Assignee blank — in the
  * legacy `Assignee Name TXT`. The pure twin is `isAssignedTo` in shared.
  */
-export function assignedToSql(nameParam: string, alias = 't'): string {
+export function assignedToSql(nameParam: string, alias = 't', seats: readonly string[] = ASSIGNED_SEAT_KEYS): string {
   return `(EXISTS (
        SELECT 1
-         FROM unnest(${SEAT_ARRAY}) AS seat(k)
+         FROM unnest(${seatArray(seats)}) AS seat(k)
          CROSS JOIN LATERAL unnest(string_to_array(COALESCE(${alias}.fields ->> seat.k, ''), ',')) AS nm(n)
         WHERE lower(btrim(nm.n)) = lower(btrim(${nameParam})))
      OR (COALESCE(btrim(${alias}.fields ->> 'Assignee'), '') = ''
@@ -75,15 +200,13 @@ function woScopeBaseSql(actor: ActingPrincipal, p: Params, alias: string): strin
   // 2026-11-17 · on call with After hours on: every work order (the site
   // restriction, a different rule, still holds).
   if (scope.all || actor.afterHoursWide) return sites;
-  const name = p.add(actor.name);
-  const parts = [
-    `EXISTS (
-       SELECT 1
-         FROM unnest(string_to_array(
-                COALESCE(NULLIF(${alias}.fields->>'Assignee', ''), ${alias}.fields->>'Assignee Name TXT', ''),
-                ',')) AS asg(n)
-        WHERE lower(btrim(asg.n)) = lower(btrim(${name})))`,
-  ];
+  // Elise, 2026-12-01 · "their work orders" = the ones they are ON, in any of
+  // the people seats (ASSIGNED_SEAT_KEYS: Assignee, Support Trainee, TL, ATL,
+  // AM, Completion Assignee, OP Admin) — not the Assignee seat alone, which
+  // left a Team Lead on Only theirs with an empty list.
+  // Elise, 2026-12-01 · "By entity" (scope.own false): the ticked entities
+  // alone; with none ticked, nothing.
+  const parts = scope.own ? [assignedToSql(p.add(actor.name), alias)] : [];
   if (scope.entities.length > 0) {
     parts.push(`${alias}.billing_entity IN (${scope.entities.map((e) => p.add(e)).join(', ')})`);
   }
@@ -96,7 +219,7 @@ function woScopeBaseSql(actor: ActingPrincipal, p: Params, alias: string): strin
           WHERE pc.principal_id = ${p.add(actor.id)})`,
     );
   }
-  const mine = `(${parts.join(' OR ')})`;
+  const mine = parts.length ? `(${parts.join(' OR ')})` : 'FALSE';
   return sites ? `(${mine} AND ${sites})` : mine;
 }
 

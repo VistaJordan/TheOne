@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from 'react';
+import { Fragment, useMemo, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import {
@@ -8,7 +8,7 @@ import {
   type EcotrakTransitionVerdict,
   type WoFieldDescriptor,
 } from '@theone/shared';
-import { getWoFields } from '../../api/client';
+import { getWoFields, messageFileUrl } from '../../api/client';
 import { DASH, feedTime, initials } from '../../lib/fields';
 import {
   approvalAskText,
@@ -181,6 +181,8 @@ function describe(e: ActivityEntry, byKey: Map<string, WoFieldDescriptor>): Reac
           created this work order
           {e.after?.source === 'import' && <span className="audit-via">via import</span>}
           {e.after?.source === 'intake' && <span className="audit-via">via the intake</span>}
+          {e.after?.source === 'clickup' && <span className="audit-via">from ClickUp, where it was reopened</span>}
+          {e.after?.source === 'email' && <span className="audit-via">from an email{typeof e.after?.email_source === 'string' ? ` (${e.after.email_source})` : ''}</span>}
         </>
       );
     case 'deleted':
@@ -204,6 +206,29 @@ function describe(e: ActivityEntry, byKey: Map<string, WoFieldDescriptor>): Reac
         </>
       );
     }
+    // 0205 · what a deleted message said is readable here, and only here.
+    case 'message_deleted': {
+      const files = Array.isArray(e.before?.files) ? (e.before.files as { id: string; file_name: string }[]) : [];
+      return (
+        <>
+          deleted an internal message{e.before?.body ? <>: “{String(e.before.body)}”</> : null}
+          {files.map((f) => (
+            <Fragment key={f.id}>
+              {' '}
+              <a href={messageFileUrl(String(e.before?.task_id), String(e.before?.comment_id), f.id)} target="_blank" rel="noreferrer">
+                {f.file_name}
+              </a>
+            </Fragment>
+          ))}
+        </>
+      );
+    }
+    case 'message_reaction':
+      return e.after?.emoji ? (
+        <>reacted {String(e.after.emoji)} to an internal message</>
+      ) : (
+        <>took back a reaction {String(e.before?.emoji ?? '')} on an internal message</>
+      );
     // 0052 · the work order's own thread and its outbox.
     case 'message_edited':
       return (
@@ -295,6 +320,8 @@ function describe(e: ActivityEntry, byKey: Map<string, WoFieldDescriptor>): Reac
       return <>sent a technician payment to Yoda</>;
     case 'payment_paid':
       return <>marked a technician payment paid</>;
+    case 'payment_from_clickup':
+      return <>filed a technician payment Yoda posted on ClickUp</>;
     // Approval tasks (0026): the title says what was asked, the note why it
     // was decided that way.
     // A status change request (0025) reads as the ask itself — "requested a

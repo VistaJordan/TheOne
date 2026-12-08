@@ -29,7 +29,7 @@ export function clickUpToken(): string | null {
 /** Calls made in this run — the runner stops before the per-minute allowance. */
 export const callCounter = { n: 0 };
 
-async function call<T>(method: string, path: string, body?: unknown, retried = false): Promise<T> {
+async function call<T>(method: string, path: string, body?: unknown, retried = false, timeoutMs = 20_000): Promise<T> {
   const token = clickUpToken();
   if (!token) throw new ClickUpError('CLICKUP_API_TOKEN is not set on the server', 0, 'NO_TOKEN');
   callCounter.n++;
@@ -37,14 +37,14 @@ async function call<T>(method: string, path: string, body?: unknown, retried = f
     method,
     headers: { Authorization: token, 'Content-Type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
-    signal: AbortSignal.timeout(20_000),
+    signal: AbortSignal.timeout(timeoutMs),
   });
   if (res.status === 429) {
     const reset = Number(res.headers.get('x-ratelimit-reset') ?? 0) * 1000;
     const wait = reset ? reset - Date.now() : 60_000;
     if (!retried && wait <= 20_000) {
       await new Promise((r) => setTimeout(r, Math.max(wait, 1000)));
-      return call<T>(method, path, body, true);
+      return call<T>(method, path, body, true, timeoutMs);
     }
     throw new ClickUpRateLimited('ClickUp rate limit reached; the rest goes on the next run');
   }
@@ -116,6 +116,36 @@ export interface CuTaskSummary {
   custom_fields?: { id: string; name: string; value?: unknown }[];
 }
 
+/** A page of the space's tasks is the last one only when ClickUp says so or
+    it is empty. ClickUp answers pages SHORT of 100 in the middle of a listing
+    (tasks the token may not see are dropped after the page is cut): reading
+    "fewer than 100" as the end stopped OBI's copy of the space at page 53 on
+    launch day, 25,000 older tasks unread — which is how the duplicate check
+    missed tasks that were there (2026-12-01). */
+export function listIsLast(count: number, lastPage: boolean | undefined): boolean {
+  return count === 0 || lastPage === true;
+}
+
+/** ClickUp's code for a Task Custom ID nobody has. */
+export const CUSTOM_ID_UNKNOWN = 'OAUTH_027';
+
+/** A deep page of the space takes ClickUp up to half a minute. */
+const LIST_TIMEOUT_MS = 90_000;
+
+/** The task whose Task Custom ID is `customId` ("WO-41017"), asked of ClickUp
+    itself; null when there is none. For a work order imported from ClickUp
+    this is its own task, whatever OBI's copy of the space holds. */
+export async function getTaskByCustomId(teamId: string, customId: string): Promise<CuTaskSummary | null> {
+  try {
+    return await call<CuTaskSummary>('GET', `/task/${encodeURIComponent(customId)}?custom_task_ids=true&team_id=${encodeURIComponent(teamId)}&include_subtasks=false`);
+  } catch (e) {
+    // 404 = deleted; 401 "Team not authorized" (OAUTH_027) is how ClickUp answers a
+    // custom id it does not know — not a refused token.
+    if (e instanceof ClickUpError && (e.status === 404 || (e.status === 401 && e.code === CUSTOM_ID_UNKNOWN))) return null;
+    throw e;
+  }
+}
+
 /** Every task in the space created after `createdGtMs` (closed ones too),
     100 a page. Bounded: at most `maxPages` calls. */
 export async function getTasksCreatedSince(teamId: string, spaceId: string | null, createdGtMs: number, maxPages = 40): Promise<CuTaskSummary[]> {
@@ -129,10 +159,10 @@ export async function getTasksCreatedSince(teamId: string, spaceId: string | nul
       page: String(page),
     });
     if (spaceId) q.append('space_ids[]', spaceId);
-    const r = await call<{ tasks?: CuTaskSummary[]; last_page?: boolean }>('GET', `/team/${encodeURIComponent(teamId)}/task?${q}`);
+    const r = await call<{ tasks?: CuTaskSummary[]; last_page?: boolean }>('GET', `/team/${encodeURIComponent(teamId)}/task?${q}`, undefined, false, LIST_TIMEOUT_MS);
     const tasks = r.tasks ?? [];
     out.push(...tasks);
-    if (tasks.length < 100 || r.last_page) break;
+    if (tasks.length === 0 || r.last_page) break; // a short page is not the last one (LIST_LAST)
   }
   return out;
 }
@@ -149,9 +179,9 @@ export async function getTasksCreatedPage(teamId: string, spaceId: string | null
     page: String(page),
   });
   if (spaceId) q.append('space_ids[]', spaceId);
-  const r = await call<{ tasks?: CuTaskSummary[]; last_page?: boolean }>('GET', `/team/${encodeURIComponent(teamId)}/task?${q}`);
+  const r = await call<{ tasks?: CuTaskSummary[]; last_page?: boolean }>('GET', `/team/${encodeURIComponent(teamId)}/task?${q}`, undefined, false, LIST_TIMEOUT_MS);
   const tasks = r.tasks ?? [];
-  return { tasks, last: tasks.length < 100 || Boolean(r.last_page) };
+  return { tasks, last: listIsLast(tasks.length, r.last_page) };
 }
 
 // ── 0164 · reading tasks back (the sync monitor) ─────────────────────────────
@@ -176,9 +206,9 @@ export async function getTasksUpdatedPage<T extends { date_updated?: string | nu
     page: String(page),
   });
   if (spaceId) q.append('space_ids[]', spaceId);
-  const r = await call<{ tasks?: T[]; last_page?: boolean }>('GET', `/team/${encodeURIComponent(teamId)}/task?${q}`);
+  const r = await call<{ tasks?: T[]; last_page?: boolean }>('GET', `/team/${encodeURIComponent(teamId)}/task?${q}`, undefined, false, LIST_TIMEOUT_MS);
   const tasks = r.tasks ?? [];
-  return { tasks, last: tasks.length < 100 || Boolean(r.last_page) };
+  return { tasks, last: listIsLast(tasks.length, r.last_page) };
 }
 
 // ── Writing tasks ────────────────────────────────────────────────────────────
@@ -197,7 +227,7 @@ export interface CuTaskBody {
 }
 
 export const createTask = (listId: string, body: CuTaskBody) =>
-  call<{ id: string; url?: string }>('POST', `/list/${encodeURIComponent(listId)}/task`, body);
+  call<{ id: string; url?: string; custom_id?: string | null }>('POST', `/list/${encodeURIComponent(listId)}/task`, body);
 
 export const updateTask = (taskId: string, body: CuTaskBody) =>
   call<{ id: string }>('PUT', `/task/${encodeURIComponent(taskId)}`, body);
@@ -264,3 +294,45 @@ export async function uploadTaskAttachment(taskId: string, fileName: string, byt
 /** POST /task/{id}/comment — plain text; ClickUp answers the comment's id. */
 export const postTaskComment = (taskId: string, text: string) =>
   call<{ id: string | number }>('POST', `/task/${encodeURIComponent(taskId)}/comment`, { comment_text: text, notify_all: false });
+
+// ── 0169 · ClickUp → OBI: comments read back, and the webhook ───────────────
+
+export interface CuComment {
+  id: string;
+  comment_text?: string | null;
+  user?: { id?: number | string | null; username?: string | null } | null;
+  date?: string | number | null;
+}
+
+/** GET /task/{id}/comment — the task's newest comments (ClickUp's page: 25). */
+export async function getTaskComments(taskId: string): Promise<CuComment[]> {
+  const r = await call<{ comments?: CuComment[] }>('GET', `/task/${encodeURIComponent(taskId)}/comment`);
+  return r.comments ?? [];
+}
+
+export interface CuWebhook {
+  id: string;
+  endpoint: string;
+  events?: string[];
+  space_id?: string | number | null;
+  secret?: string;
+}
+
+/** GET /team/{team_id}/webhook — the webhooks this token's user made. */
+export async function listWebhooks(teamId: string): Promise<CuWebhook[]> {
+  const r = await call<{ webhooks?: CuWebhook[] }>('GET', `/team/${encodeURIComponent(teamId)}/webhook`);
+  return r.webhooks ?? [];
+}
+
+/** POST /team/{team_id}/webhook — answers the webhook with its signing secret. */
+export async function createWebhook(
+  teamId: string,
+  body: { endpoint: string; events: string[]; space_id?: number },
+): Promise<{ id: string; webhook: CuWebhook }> {
+  return call<{ id: string; webhook: CuWebhook }>('POST', `/team/${encodeURIComponent(teamId)}/webhook`, body);
+}
+
+/** DELETE /webhook/{webhook_id} — removes OBI's own webhook (0174); never a task. */
+export async function deleteWebhook(webhookId: string): Promise<void> {
+  await call<unknown>('DELETE', `/webhook/${encodeURIComponent(webhookId)}`);
+}

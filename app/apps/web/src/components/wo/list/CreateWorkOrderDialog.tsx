@@ -37,6 +37,7 @@
  * from a phone call with only the number is allowed and safe.
  */
 
+import { easternDay, easternInput } from '@theone/shared';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
@@ -57,6 +58,7 @@ import {
   describeMissing,
   woCreateValueFilled,
   formatBytes,
+  pickClientPortalType,
   pickClientTeam,
   PORTAL_TYPE_KEY,
   pickFormLayout,
@@ -79,6 +81,7 @@ import {
   ORIGINAL_WO_KEY,
   RECALL_KEY,
   applyCorrigoSlaRule,
+  applyProblemTypeRule,
   applyRecallRule,
   recallTicked,
 } from '@theone/shared';
@@ -95,13 +98,13 @@ import {
   getWoCreateTemplates,
   listWorkOrders,
   saveWoCreateTemplate,
-  uploadAttachment,
   type WoFieldDescriptor,
 } from '../../../api/client';
 import { useAuth } from '../../../auth/AuthProvider';
 import { useAddressFill } from '../../../lib/addressFill';
+import { DateCreatedField } from '../../DateCreatedField';
 import { AddressInput } from '../../AddressInput';
-import { prepareFile } from '../../../lib/upload';
+import { uploadFile } from '../../../lib/upload';
 import { Icon } from '../../Icon';
 import { AssetStatusChip, ConditionChip, SitePicker, WarrantyChip } from '../../portfolio/PortfolioParts';
 import { AssigneeSelect } from '../AssigneeAvailability';
@@ -123,13 +126,11 @@ const TEAM_KEYS = new Set(CLIENT_TEAM_FIELDS.map((f) => f.key));
 /** Received on — pre-filled with now when the form opens. */
 const RECEIVED_KEY = 'Date-Time Received';
 
-/** This browser's clock as a datetime-local value, 'YYYY-MM-DDTHH:mm', to
+/** The Eastern clock as a datetime-local value, 'YYYY-MM-DDTHH:mm', to
     the minute (Elise, 2026-11-16: 3:09 reads 3:09, never rounded to 3:00).
     The picker still offers minutes in tens and keeps the odd minute on offer. */
 function localNowInput(): string {
-  const d = new Date();
-  const p = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+  return easternInput(new Date());
 }
 
 const TEN_MINUTES = ['00', '10', '20', '30', '40', '50'];
@@ -212,13 +213,13 @@ function TenMinuteDateTime({ id, value, onChange, disabled }: {
   const dateLabel = cur.date ? `${cur.date.slice(5, 7)}/${cur.date.slice(8, 10)}/${cur.date.slice(0, 4)}` : 'mm/dd/yyyy';
   const label = `${dateLabel}, ${timeLabel}`;
   // The calendar shows the picked date's month, else this month; ‹ › page it.
-  const [month, setMonth] = useState(() => (cur.date || isoDay(new Date())).slice(0, 7));
-  useEffect(() => { if (open) setMonth((cur.date || isoDay(new Date())).slice(0, 7)); }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [month, setMonth] = useState(() => (cur.date || easternDay()).slice(0, 7));
+  useEffect(() => { if (open) setMonth((cur.date || easternDay()).slice(0, 7)); }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   const [my, mm] = month.split('-').map(Number);
   const stepMonth = (by: number) => setMonth(isoDay(new Date(my, mm - 1 + by, 1)).slice(0, 7));
   const first = new Date(my, mm - 1, 1);
   const days = Array.from({ length: 42 }, (_, i) => new Date(my, mm - 1, 1 - first.getDay() + i));
-  const today = isoDay(new Date());
+  const today = easternDay();
   const col = (name: string, items: string[], picked: string, show: (v: string) => string, pick: (v: string) => void) => (
     // data-oknob-own: no app-wide scrollbar rail in the time columns (Elise, 2026-11-04).
     <div className="dt10-col" role="listbox" aria-label={name} data-oknob-own="">
@@ -284,7 +285,8 @@ function valueForApi(raw: string, d: WoFieldDescriptor | undefined, type?: strin
     const n = Number(s.replace(/[^0-9.-]/g, ''));
     return Number.isFinite(n) ? n : s;
   }
-  if (d?.type === 'datetime') return new Date(s).toISOString();
+  // The Eastern clock as typed, the shape the field editor stores too.
+  if (d?.type === 'datetime') return easternInput(s) || s;
   return s;
 }
 
@@ -340,7 +342,7 @@ export function CreateWorkOrderDialog({ onClose }: CreateWorkOrderDialogProps) {
   const recall = recallTicked(values[RECALL_KEY]);
   // 2026-11-16 · the SLA is required for a Corrigo client only (never for others).
   const form = useMemo(
-    () => applyCorrigoSlaRule(applyRecallRule(applyFormLayout(configured, layout), recall), values),
+    () => applyProblemTypeRule(applyCorrigoSlaRule(applyRecallRule(applyFormLayout(configured, layout), recall), values), values),
     [configured, layout, recall, values],
   );
   // 0064 · photos and files chosen here go up as soon as the work order exists.
@@ -484,11 +486,12 @@ export function CreateWorkOrderDialog({ onClose }: CreateWorkOrderDialogProps) {
     });
   }, [team, teamFill, salesFill, onForm, people.isSuccess]);
 
-  // 2026-10-30 · Client Portal Type follows the client's check-in method
+  // 2026-10-30 · Client Portal Type follows the client: its record's Portal
+  // type (Clients › Edit, 0193) first, else its check-in method
   // (Clients › a client › Check-in method) for the Comp — only while it is
   // empty or still holds what this fill last put there.
   const portalFill = useMemo(
-    () => pickClientTeam(configured.client_portal_types ?? [], values['Client'], values[COMP_KEY])?.portal_type ?? '',
+    () => pickClientPortalType(configured.client_portal_types ?? [], values['Client'], values[COMP_KEY]) ?? '',
     [configured.client_portal_types, values],
   );
   const portalFilled = useRef('');
@@ -576,8 +579,7 @@ export function CreateWorkOrderDialog({ onClose }: CreateWorkOrderDialogProps) {
       for (let i = 0; i < files.length; i++) {
         setUploading(`Uploading ${i + 1} of ${files.length}…`);
         try {
-          const prepared = await prepareFile(files[i]);
-          await uploadAttachment(res.task_id, { file_name: prepared.file_name, content_type: prepared.content_type, data: prepared.data, from_client: true });
+          await uploadFile(res.task_id, files[i], { from_client: true });
         } catch {
           failed.push(files[i].name);
         }
@@ -1040,6 +1042,7 @@ export function CreateWorkOrderDialog({ onClose }: CreateWorkOrderDialogProps) {
                 </h3>
                 {s.hint && <p className="hint">{s.hint}</p>}
                 <div className="intake-grid">
+                  {s.id === 'when' && !s.fields.some((f) => f.key === 'Date Created') && <DateCreatedField id="new-wo-created" />}
                   {s.fields.map((f) => (
                     <div
                       className={`field${isFlagged(f.key) ? ' is-missing' : ''}${

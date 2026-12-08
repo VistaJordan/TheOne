@@ -105,6 +105,10 @@ export type AdminEntity =
   | 'after_hours'
   // 0155: the on-call sheet's settings and each read of it (entity_id 'config' / 'sync').
   | 'on_call'
+  // 0172 · Admin › Settings › Guided tour (the switch).
+  | 'tour'
+  // 0209 · an OBI update (Admin › Settings › OBI updates).
+  | 'app_update'
   // 0145: a saved quote template (private, or shared with everyone).
   | 'quote_template';
 
@@ -117,7 +121,7 @@ export type Snapshot = Record<string, unknown> & { name: string };
  */
 export async function logExport(
   actorId: string,
-  action: 'work_orders_exported' | 'audit_log_exported',
+  action: 'work_orders_exported' | 'audit_log_exported' | 'clickup_changes_exported',
   after: Snapshot,
 ): Promise<void> {
   await logAdminEvent({ actorId, entity: 'export', entityId: actorId, action, after });

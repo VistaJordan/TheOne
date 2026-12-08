@@ -6,14 +6,19 @@ interface OverviewDetailsCardProps {
   wo: WorkOrderDetailV2;
 }
 
+const LAST_UPDATE_KEY = 'fields.20. Last Update';
+const LONG_KEYS = new Set<string>([`fields.${FIELD.description}`, LAST_UPDATE_KEY]);
+
 /** Elise, 2026-11-12 · the head of Overview: where the job is and what it is.
-    Address, Store, WO Description and the Sign-Off Link, each editing in place
+    Address, Store, Trade, WO Description, Last Update and the Sign-Off Link, each editing in place
     under its own field permission (the same InlineField as the other cards). A
     field missing from the viewer's catalogue (no view) is not drawn. */
 export const OVERVIEW_DETAIL_KEYS = [
   `fields.${FIELD.address}`,
   `fields.${FIELD.store}`,
+  'fields.Trade',
   `fields.${FIELD.description}`,
+  LAST_UPDATE_KEY,
   'fields.24. Sign-Off Link',
 ] as const;
 
@@ -30,7 +35,7 @@ export function OverviewDetailsCard({ wo }: OverviewDetailsCardProps) {
       ) : (
         <div className="ov-details-rows">
           {fields.map((f) => (
-            <div className={`ov-detail${f.key === `fields.${FIELD.description}` ? ' is-long' : ''}`} key={f.key}>
+            <div className={`ov-detail${LONG_KEYS.has(f.key) ? ' is-long' : ''}`} key={f.key}>
               <span className="ov-detail-k">{f.label}</span>
               <span className="ov-detail-v">
                 <InlineField wo={wo} fieldKey={f.key} label={f.label} />

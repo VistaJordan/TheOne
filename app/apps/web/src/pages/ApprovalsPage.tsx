@@ -37,7 +37,7 @@
    fields still empty, the Accept verb is locked with that list, and the
    line under the title says what to fill and where. */
 
-import { Fragment, useMemo, useState } from 'react';
+import { Fragment, useMemo, useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
@@ -68,7 +68,15 @@ import {
   type ApprovalSectionKey,
   type PurchaseRequest,
   type SnoozeRequestDetail,
+  INCOMING_COLUMNS,
+  INTAKE_REQUIRED_FIELDS,
+  nearDayWord,
+  type IncomingColumnId,
+  quoteStatusLabel,
 } from '@theone/shared';
+import { CellEdit } from '../components/wo/list/CellEdit';
+import { useWoCatalogue } from '../components/wo/fieldEdit';
+import { FIELD as WO_FIELD } from '../lib/fields';
 import type {
   ApprovalListItem,
   ApprovalTask,
@@ -88,6 +96,8 @@ import {
   listPurchaseRequests,
   approveApprovalTask,
   approvePayment,
+  approveQuote,
+  listNteRequests,
   sendQuote,
   claimApprovalTask,
   getPrincipals,
@@ -106,16 +116,18 @@ import {
 import { AppShell } from '../components/AppShell';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Icon } from '../components/Icon';
+import { TrashWoButton } from '../components/wo/TrashWoButton';
 import { IncomingTabs } from '../components/IncomingTabs';
+import { IncomingCell, incomingColumnClass } from '../components/IncomingCell';
 import { UnassignedSection } from '../components/UnassignedSection';
 import { AddWorkOrderButton } from '../components/wo/list/AddWorkOrderButton';
+import { ImportFromClickUpButton } from '../components/wo/list/ImportFromClickUpButton';
 import { EmergencyBadge } from '../components/EmergencyBadge';
 import { EscalatedBadge } from '../components/EscalatedBadge';
 import { compareInboxRows } from '../lib/inboxOrder';
 import { ListPagination, PAGE_SIZES } from '../components/ListPagination';
 import { ColumnsMenu, type ColumnChoice } from '../components/wo/list/ColumnsMenu';
 import { PAYMENT_STATUS_LABEL, payeeLabel } from '../components/payments/PaymentsTable';
-import { QUOTE_STATUS } from '../components/quote/QuoteStatusPill';
 import { useAuth } from '../auth/AuthProvider';
 import { usd } from '../lib/quoteTotals';
 import { isCostOverNte, numericDate } from '../lib/fields';
@@ -135,8 +147,12 @@ const LANE_LABEL: Record<Lane, string> = {
 
 /** The sections. 'all' is the unified queue; the rest are one kind each —
     and, since 0025, each is a permission path under `approvals`. */
-type Section = 'all' | ApprovalSectionKey;
-type Kind = Exclude<Section, 'all'>;
+/** 2026-12-03 (Elise): quotes are three sections, by how they are corrected
+    (quotePath.ts). One permission, `approvals/quotes`, opens all three. */
+type QuoteSection = 'quotes_unte' | 'quotes_ios' | 'quotes_off_site';
+type Kind = Exclude<ApprovalSectionKey, 'quotes'> | QuoteSection;
+type Section = 'all' | Kind;
+const QUOTE_SECTIONS: QuoteSection[] = ['quotes_unte', 'quotes_ios', 'quotes_off_site'];
 
 const SECTION_LABEL: Record<Section, string> = {
   all: 'All',
@@ -147,8 +163,11 @@ const SECTION_LABEL: Record<Section, string> = {
   money: 'Money holds',
   status: 'Status changes',
   snooze: 'Snooze requests',
+  rates: 'Rate changes',
   reviews: 'Manager reviews',
-  quotes: 'Quotes',
+  quotes_unte: 'Quote check',
+  quotes_ios: 'NTE increase',
+  quotes_off_site: 'Quote ready',
   payments: 'Payments',
   purchases: 'Purchases',
 };
@@ -160,8 +179,11 @@ const KIND_CHIP: Record<Kind, string> = {
   money: 'Money hold',
   status: 'Status change',
   snooze: 'Snooze',
+  rates: 'Rate change',
   reviews: 'Review',
-  quotes: 'Quote',
+  quotes_unte: 'Quote',
+  quotes_ios: 'Increase on site',
+  quotes_off_site: 'Quote',
   payments: 'Payment',
   purchases: 'Purchase',
 };
@@ -197,7 +219,9 @@ function acceptanceSource(item: ApprovalListItem): string {
 type ColumnKey =
   | 'client' | 'ask' | 'method' | 'nte' | 'cost' | 'due' | 'owner' | 'requester' | 'raised' | 'status'
   // UAT #31 (Elise, 2026-11-16): the columns one approval type needs.
-  | 'paid' | 'amount' | 'payee' | 'move' | 'reason' | 'over';
+  | 'paid' | 'amount' | 'payee' | 'move' | 'reason' | 'over'
+  // Incoming Work Orders' own columns (Elise, 2026-12-03).
+  | IncomingColumnId;
 
 const COLUMN_CHOICES: (ColumnChoice & { key: ColumnKey })[] = [
   { key: 'requester', label: 'Requested by' },
@@ -218,23 +242,33 @@ const COLUMN_CHOICES: (ColumnChoice & { key: ColumnKey })[] = [
   { key: 'over', label: 'Over NTE by' },
 ];
 
+/** Incoming Work Orders: Elise's columns, then what else a new work order's row can say. */
+const INTAKE_COLUMN_CHOICES: (ColumnChoice & { key: ColumnKey })[] = [
+  ...INCOMING_COLUMNS.map((c) => ({ key: c.id, label: c.label })),
+  ...COLUMN_CHOICES.filter((c) => ['requester', 'ask', 'raised', 'status'].includes(c.key)),
+];
+const ALL_COLUMN_CHOICES = [...COLUMN_CHOICES, ...INTAKE_COLUMN_CHOICES];
+
 /** UAT #31: each approval type has its own table and its own columns. The
     WO # and the Decision stay first and last; these are the defaults, and the
     Columns menu changes them per type (remembered per browser). */
 const SECTION_DEFAULT_COLUMNS: Record<Kind, ColumnKey[]> = {
-  intake: ['requester', 'client', 'ask', 'nte', 'due', 'owner', 'raised', 'status'],
+  intake: INCOMING_COLUMNS.map((c) => c.id),
   nte: ['requester', 'client', 'ask', 'reason', 'nte', 'cost', 'paid', 'over', 'owner', 'raised', 'status'],
   money: ['requester', 'client', 'ask', 'reason', 'nte', 'cost', 'paid', 'owner', 'raised', 'status'],
   status: ['requester', 'client', 'move', 'nte', 'paid', 'due', 'owner', 'raised', 'status'],
   snooze: ['requester', 'client', 'ask', 'reason', 'due', 'raised', 'status'],
+  rates: ['requester', 'client', 'ask', 'reason', 'raised', 'status'],
   reviews: ['requester', 'client', 'ask', 'owner', 'raised', 'status'],
-  quotes: ['requester', 'client', 'amount', 'nte', 'paid', 'cost', 'due', 'raised', 'status'],
+  quotes_unte: ['requester', 'client', 'amount', 'nte', 'paid', 'cost', 'due', 'raised', 'status'],
+  quotes_ios: ['requester', 'client', 'amount', 'nte', 'paid', 'cost', 'due', 'raised', 'status'],
+  quotes_off_site: ['requester', 'client', 'amount', 'nte', 'paid', 'cost', 'due', 'raised', 'status'],
   payments: ['requester', 'client', 'payee', 'amount', 'method', 'reason', 'nte', 'paid', 'cost', 'raised', 'status'],
   purchases: ['requester', 'ask', 'amount', 'raised', 'status'],
 };
 
 /** The order the per-type tables stand in under All. */
-const SECTION_ORDER: Kind[] = ['payments', 'quotes', 'status', 'nte', 'money', 'snooze', 'reviews', 'purchases', 'intake'];
+const SECTION_ORDER: Kind[] = ['rates', 'payments', ...QUOTE_SECTIONS, 'status', 'nte', 'money', 'snooze', 'reviews', 'purchases', 'intake'];
 
 const sectionColumnsKey = (s: Kind) => `theone.approvals.columns.${s}`;
 
@@ -242,7 +276,7 @@ function loadSectionColumns(s: Kind): ColumnKey[] {
   try {
     const raw = localStorage.getItem(sectionColumnsKey(s));
     if (!raw) return SECTION_DEFAULT_COLUMNS[s];
-    const known = new Set<string>(COLUMN_CHOICES.map((c) => c.key));
+    const known = new Set<string>(ALL_COLUMN_CHOICES.map((c) => c.key));
     const parsed = (JSON.parse(raw) as unknown[]).filter(
       (k): k is ColumnKey => typeof k === 'string' && known.has(k),
     );
@@ -441,7 +475,8 @@ function taskRow(
         .join(' · ') || null;
   return {
     key: `task:${item.id}`,
-    section: approvalSectionOf(item.type),
+    // A task is never a quote row.
+    section: approvalSectionOf(item.type) as Kind,
     task_id: item.task_id,
     wo_number: item.wo_number,
     wo_title: item.wo_title,
@@ -489,12 +524,11 @@ function taskRow(
 }
 
 function quoteRow(item: QuoteListItem, canDecide: boolean): Row {
-  // 0092 · a quote with a manager for correction is open too: the manager
-  // edits it in the builder and submits it, so the row links there.
-  const open = item.status === 'pending_approval' || item.status === 'pending_correction';
+  // Waiting to be corrected, or corrected and waiting to be sent to the client.
+  const open = item.status === 'pending_approval' || item.status === 'pending_correction' || item.ready_to_send;
   return {
     key: `quote:${item.id}`,
-    section: 'quotes',
+    section: `quotes_${item.correction_path}`,
     task_id: item.task_id,
     wo_number: item.wo_number,
     wo_title: item.title,
@@ -512,7 +546,7 @@ function quoteRow(item: QuoteListItem, canDecide: boolean): Row {
     mine: open && canDecide,
     owner: 'Quote approvers',
     status: {
-      label: QUOTE_STATUS[item.status]?.label ?? item.status,
+      label: quoteStatusLabel(item.status, item.correction_path),
       chip: open ? 'chip-outline' : 'chip-accent',
       trail: open ? null : numericDate(item.updated_at),
       note: null,
@@ -675,7 +709,7 @@ export function ApprovalsPage({ mode = 'inbox' }: { mode?: ApprovalsMode } = {})
   // 0025: every section is its own path under `approvals` — view shows it,
   // approve lets the viewer decide in it. Quotes and payments keep their own
   // approve gate; the section grant only says whether they show here.
-  const canSeeSection = (s: Kind) => can(approvalSectionPermKey(s), 'view');
+  const canSeeSection = (s: ApprovalSectionKey) => can(approvalSectionPermKey(s), 'view');
   const canDecideTask = (type: ApprovalTaskType) => can(approvalSectionPermKey(approvalSectionOf(type)), 'approve');
   const canApproveAnyTask =
     canDecideTask('wo_acceptance') ||
@@ -702,16 +736,16 @@ export function ApprovalsPage({ mode = 'inbox' }: { mode?: ApprovalsMode } = {})
   const [searchParams] = useSearchParams();
   const [nteView, setNteView] = useState(() => searchParams.get('view') === 'nte-requests');
   const nteFocusWo = searchParams.get('wo');
-  // The mixed list (All with nothing per type yet, and the intake page) keeps
-  // the saved choice it always had; each type has its own since UAT #31.
+  // The mixed list (All with nothing per type yet) keeps the saved choice it
+  // always had; each type has its own since UAT #31, Incoming included.
   const [columns, setColumns] = useState<ColumnKey[]>(loadColumns);
   const [typeColumns, setTypeColumns] = useState<Partial<Record<Kind, ColumnKey[]>>>({});
   const columnsFor = (s: Kind): ColumnKey[] => typeColumns[s] ?? loadSectionColumns(s);
   const changeColumns = (next: string[]) => {
-    const known = new Set<string>(COLUMN_CHOICES.map((c) => c.key));
+    const known = new Set<string>(ALL_COLUMN_CHOICES.map((c) => c.key));
     const cols = next.filter((k): k is ColumnKey => known.has(k));
-    if (section !== 'all' && !intake) {
-      const s = section;
+    const s: Section = intake ? 'intake' : section;
+    if (s !== 'all') {
       setTypeColumns((m) => ({ ...m, [s]: cols }));
       saveSectionColumns(s, cols);
       return;
@@ -818,8 +852,11 @@ export function ApprovalsPage({ mode = 'inbox' }: { mode?: ApprovalsMode } = {})
     );
     // Rule 7.2.2: what waits sorts oldest first; what is done, newest first.
     // Rule 7.3.3: escalated work orders pin to the top of the waiting lanes.
-    return hit.sort((a, b) => compareInboxRows(lane, a, b));
-  }, [sectionRows, filters, lane]);
+    // 2026-12-03 · a rate change holds up a quote being written: under All it
+    // leads, so it is never left on a later page.
+    const late = (r: Row) => (section === 'all' && lane !== 'done' && r.section !== 'rates' ? 1 : 0);
+    return hit.sort((a, b) => late(a) - late(b) || compareInboxRows(lane, a, b));
+  }, [sectionRows, filters, lane, section]);
 
   const [pageSize, setPageSize] = useState(PAGE_SIZES[0]);
   const [offset, setOffset] = useState(0);
@@ -846,8 +883,9 @@ export function ApprovalsPage({ mode = 'inbox' }: { mode?: ApprovalsMode } = {})
     rows.some((r) => r.section === 'snooze' && r.requester)
       ? (['snooze'] as Section[])
       : []),
+    ...(canSeeSection('rates') || rows.some((r) => r.section === 'rates' && r.requester) ? (['rates'] as Section[]) : []),
     ...(canSeeSection('reviews') && rows.some((r) => r.section === 'reviews') ? (['reviews'] as Section[]) : []),
-    ...(canSeeQuotes ? (['quotes'] as Section[]) : []),
+    ...(canSeeQuotes ? QUOTE_SECTIONS : []),
     ...(canSeePayments ? (['payments'] as Section[]) : []),
     ...(canSeePurchases ? (['purchases'] as Section[]) : []),
   ];
@@ -908,7 +946,7 @@ export function ApprovalsPage({ mode = 'inbox' }: { mode?: ApprovalsMode } = {})
             : rejectApprovalTask(d.item.id, text ?? '');
         case 'quote':
           return kind === 'approve'
-            ? sendQuote(d.item.wo_number)
+            ? d.item.ready_to_send ? sendQuote(d.item.wo_number) : approveQuote(d.item.wo_number)
             : rejectQuote(d.item.wo_number, text ?? '');
         case 'payment':
           return kind === 'approve' ? approvePayment(d.item.id, text) : rejectPayment(d.item.id, text ?? '');
@@ -953,7 +991,15 @@ export function ApprovalsPage({ mode = 'inbox' }: { mode?: ApprovalsMode } = {})
 
   const busy = decide.isPending;
   // M25: the manual NTE increase requests (0064) are their own lane.
-  const showNteRequests = !intake && canSeeSection('nte');
+  // 2026-12-03: an increase is asked through the quote now, so the lane shows
+  // only while one of the old requests is still open (or a notice links to it).
+  const oldNteRequests = useQuery({
+    queryKey: ['nte-requests', afterHours ? 'all' : 'mine'],
+    queryFn: () => listNteRequests(!afterHours),
+    retry: 0,
+    enabled: !intake && canSeeSection('nte'),
+  });
+  const showNteRequests = !intake && canSeeSection('nte') && (nteView || (oldNteRequests.data?.items.length ?? 0) > 0);
   const loading = approvalsQuery.isLoading || quotesQuery.isLoading || paymentsQuery.isLoading;
 
   const emptyText = anyFilter
@@ -978,7 +1024,7 @@ export function ApprovalsPage({ mode = 'inbox' }: { mode?: ApprovalsMode } = {})
   // All the page's rows are split by type (in SECTION_ORDER); one type picked
   // or the intake page is one table. Nothing to show = one table that says so.
   const tableGroups: { key: string; title: string | null; count: number; columns: ColumnKey[]; rows: Row[] }[] = (() => {
-    if (intake) return [{ key: 'intake', title: null, count: pageRows.length, columns, rows: pageRows }];
+    if (intake) return [{ key: 'intake', title: null, count: pageRows.length, columns: columnsFor('intake'), rows: pageRows }];
     if (section !== 'all') {
       return [{ key: section, title: null, count: pageRows.length, columns: columnsFor(section), rows: pageRows }];
     }
@@ -994,6 +1040,10 @@ export function ApprovalsPage({ mode = 'inbox' }: { mode?: ApprovalsMode } = {})
   return (
     <AppShell active={intake ? 'Incoming Work Orders' : 'Approvals'}>
       {intake && <IncomingTabs tab="accept" />}
+      {/* The summary, the sections, the lanes and the filters stay at the top of
+          the page while the list scrolls (Elise, 2026-12-07). Approvals only;
+          Incoming scrolls as before. */}
+      <div className={intake ? 'apq-top' : 'apq-top is-pinned'}>
       <div className={`page-head${intake ? ' intake-page-head' : ''}`}>
         <p className="page-sub">
           {loading
@@ -1008,6 +1058,7 @@ export function ApprovalsPage({ mode = 'inbox' }: { mode?: ApprovalsMode } = {})
         {intake && (
           <div className="intake-head-actions">
             <AddWorkOrderButton />
+            <ImportFromClickUpButton />
           </div>
         )}
       </div>
@@ -1079,15 +1130,16 @@ export function ApprovalsPage({ mode = 'inbox' }: { mode?: ApprovalsMode } = {})
           {(intake || section !== 'all') && (
             <div className="apq-columns">
               <ColumnsMenu
-                fields={COLUMN_CHOICES}
-                columns={intake ? columns : columnsFor(section as Kind)}
-                defaults={intake ? DEFAULT_COLUMNS : SECTION_DEFAULT_COLUMNS[section as Kind]}
+                fields={intake ? INTAKE_COLUMN_CHOICES : COLUMN_CHOICES}
+                columns={columnsFor(intake ? 'intake' : (section as Kind))}
+                defaults={SECTION_DEFAULT_COLUMNS[intake ? 'intake' : (section as Kind)]}
                 onChange={changeColumns}
               />
             </div>
           )}
         </div>
       )}
+      </div>
 
       {error && (
         <p className="payq-err" role="alert">
@@ -1117,13 +1169,13 @@ export function ApprovalsPage({ mode = 'inbox' }: { mode?: ApprovalsMode } = {})
               {g.title} <span className="payq-count">{g.count}</span>
             </h3>
           )}
-          <table className="ct">
+          <table className={intake ? 'ct in-table' : 'ct'}>
             <thead>
               <tr>
                 <th className="col-wo">WO #</th>
                 {g.columns.map((k) => (
-                  <th key={k} className={COLUMN_CLASS[k]}>
-                    {COLUMN_CHOICES.find((c) => c.key === k)?.label}
+                  <th key={k} className={COLUMN_CLASS[k] ?? incomingColumnClass(k)}>
+                    {ALL_COLUMN_CHOICES.find((c) => c.key === k)?.label}
                   </th>
                 ))}
                 <th className="payq-actions">Decision</th>
@@ -1166,6 +1218,7 @@ export function ApprovalsPage({ mode = 'inbox' }: { mode?: ApprovalsMode } = {})
                       (kind === 'approve' && r.data.kind === 'payment' && !r.data.item.above_nte) ||
                       // A purchase request too: the row says the amount and the item.
                       (kind === 'approve' && r.data.kind === 'purchase') ||
+                      (kind === 'approve' && r.data.kind === 'quote' && !r.data.item.ready_to_send) ||
                       (kind === 'approve' && r.data.kind === 'task' && !approveAsksNote(r) && !nteHoldForPayment(r) && r.data.item.type !== 'wo_acceptance')
                     ) {
                       decide.mutate({ kind, row: r, text: null });
@@ -1201,7 +1254,7 @@ export function ApprovalsPage({ mode = 'inbox' }: { mode?: ApprovalsMode } = {})
           <AcceptDialog
             facts={facts(pending.row)}
             idKey={pending.row.key}
-            woNumber={pending.row.wo_number}
+            woNumber={shownWo(pending.row)}
             client={pending.row.client}
             busy={busy}
             onConfirm={(assignee, text) =>
@@ -1217,7 +1270,7 @@ export function ApprovalsPage({ mode = 'inbox' }: { mode?: ApprovalsMode } = {})
           facts={facts(pending.row)}
           idKey={pending.row.key}
           label="How did the client approve?"
-          hint={`Required — posted as an internal update on ${pending.row.wo_number} with the decision.`}
+          hint={`Required — posted as an internal update on ${shownWo(pending.row)} with the decision.`}
           required
           multiline
           confirmLabel="Approve"
@@ -1240,7 +1293,7 @@ export function ApprovalsPage({ mode = 'inbox' }: { mode?: ApprovalsMode } = {})
           ]}
           idKey={pending.row.key}
           label="Why are you approving it over the NTE?"
-          hint={`Required — this approves the payment request and the NTE override on ${pending.row.wo_number}, and is posted there as an internal update.`}
+          hint={`Required — this approves the payment request and the NTE override on ${shownWo(pending.row)}, and is posted there as an internal update.`}
           required
           multiline
           confirmLabel="Approve"
@@ -1276,11 +1329,11 @@ export function ApprovalsPage({ mode = 'inbox' }: { mode?: ApprovalsMode } = {})
           icon="check-circle"
           message={
             <>
-              Quote for <b>{usd(pending.row.data.item.grand_total)}</b> on {pending.row.wo_number}
+              Quote for <b>{usd(pending.row.data.item.grand_total)}</b> on {shownWo(pending.row)}
               {pending.row.client ? ` · ${pending.row.client}` : ''}.
             </>
           }
-          note="One click approves the quote and sends it to the client. The client's approval later sets the work order's NTE to the approved amount."
+          note="The client's approval later sets the work order's NTE to the approved amount."
           noteTone="info"
           confirmLabel="Send to client"
           busy={busy}
@@ -1336,10 +1389,10 @@ export function ApprovalsPage({ mode = 'inbox' }: { mode?: ApprovalsMode } = {})
           label="Why is it being rejected?"
           hint={
             pending.row.data.kind === 'task' && pending.row.data.item.type === 'wo_acceptance'
-              ? `Moves ${pending.row.wo_number} to ${ACCEPTANCE_REJECT_STATUS_NAME} and posts the reason as an internal update. Never shown to the client.`
+              ? `Moves ${shownWo(pending.row)} to ${ACCEPTANCE_REJECT_STATUS_NAME} and posts the reason as an internal update. Never shown to the client.`
               : pending.row.data.kind === 'purchase'
               ? 'Sent to whoever raised the request, with the decision.'
-              : `Posted as an internal update on ${pending.row.wo_number} — feedback for whoever is running the job, never for the client.`
+              : `Posted as an internal update on ${shownWo(pending.row)} — feedback for whoever is running the job, never for the client.`
           }
           required
           multiline
@@ -1368,9 +1421,17 @@ function approveAsksNote(row: Row): boolean {
   return statusApprovalNeedsNote((row.data.item.detail as Partial<StatusChangeDetail>).to_status_name);
 }
 
+/** The number a row is known by on screen: the client's own, which is the
+    ClickUp task's name (Elise, 2026-12-01 for new work orders, every row since
+    2026-12-03), ours when the client gave none. Links use `row.wo_number`. */
+function shownWo(row: Row): string {
+  const ext = row.data.kind === 'purchase' ? row.data.item.task?.ext_name : row.data.item.wo_ext_name;
+  return ext?.trim() || row.wo_number;
+}
+
 /** The key/value block at the top of a decision dialog, per row kind. */
 function facts(row: Row): { k: string; v: string }[] {
-  const wo = `${row.wo_number}${row.client ? ` · ${row.client}` : ''}`;
+  const wo = `${shownWo(row)}${row.client ? ` · ${row.client}` : ''}`;
   switch (row.data.kind) {
     case 'task': {
       const numbers = nteNumbers(row.data.item);
@@ -1405,7 +1466,7 @@ function facts(row: Row): { k: string; v: string }[] {
     }
     case 'quote':
       return [
-        { k: 'Quote', v: `${usd(row.data.item.grand_total)} · ${QUOTE_STATUS[row.data.item.status]?.label ?? row.data.item.status}` },
+        { k: 'Quote', v: `${usd(row.data.item.grand_total)} · ${quoteStatusLabel(row.data.item.status, row.data.item.correction_path)}` },
         { k: 'Work order', v: wo },
       ];
     case 'payment':
@@ -1418,7 +1479,7 @@ function facts(row: Row): { k: string; v: string }[] {
       return [
         { k: 'Purchase', v: `${usd(row.data.item.estimate)} · ${row.data.item.title}` },
         { k: 'Request', v: row.data.item.pr_number },
-        ...(row.data.item.task ? [{ k: 'Work order', v: row.data.item.task.wo_number }] : []),
+        ...(row.data.item.task ? [{ k: 'Work order', v: shownWo(row) }] : []),
       ];
   }
 }
@@ -1474,6 +1535,42 @@ interface RowProps {
 }
 
 /** The "Waiting for" cell: what the row asks, one strong line and one small. */
+/** Rule 11.1.1: what still has to be typed before Accept unlocks — each one is
+    filled right here — and the way to the work order. */
+function MissingLine({ row }: { row: Row }) {
+  const catalogue = useWoCatalogue();
+  if (!row.open || row.missing.length === 0) return null;
+  return (
+    <small className="apq-missing">
+      <Icon name="alert-circle" size={12} />
+      {/* 2026-12-01: each one is filled right here (the work order's own editor). */}
+      {'Fill before assigning: '}
+      {row.missing.map((label, i) => {
+        const key = INTAKE_REQUIRED_FIELDS.find((f) => f.label === label)?.key;
+        return (
+          <Fragment key={label}>
+            {i > 0 && ', '}
+            {key ? (
+              <CellEdit
+                woId={row.task_id}
+                fieldKey={`fields.${key}`}
+                field={catalogue.get(`fields.${key}`)}
+                raw={null}
+                context={{ client: row.client, comp: row.billing_entity }}
+                trigger={label}
+              />
+            ) : (
+              label
+            )}
+          </Fragment>
+        );
+      })}{' '}
+      ·{' '}
+      <Link to={`/work-orders/${encodeURIComponent(row.wo_number)}`}>open the work order</Link>
+    </small>
+  );
+}
+
 function Ask({ row }: { row: Row }) {
   const chip = <span className="chip chip-sm chip-outline apq-type">{KIND_CHIP[row.section]}</span>;
   const d = row.data;
@@ -1515,15 +1612,7 @@ function Ask({ row }: { row: Row }) {
               {row.trade ? ` · ${row.trade}` : ''}
               {row.open ? ' · accept and assign, or reject' : ''}
             </small>
-            {/* Rule 11.1.1: what still has to be typed before Accept unlocks —
-                and the way to the work order, where it gets typed. */}
-            {row.open && row.missing.length > 0 && (
-              <small className="apq-missing">
-                <Icon name="alert-circle" size={12} />
-                Fill before assigning: {row.missing.join(', ')} ·{' '}
-                <Link to={`/work-orders/${encodeURIComponent(row.wo_number)}`}>open the work order</Link>
-              </small>
-            )}
+            <MissingLine row={row} />
           </div>
         );
       }
@@ -1631,7 +1720,7 @@ function InboxRow(props: RowProps) {
   // here: the kind chip already says what it is.
   const raisedBy =
     row.data.kind === 'task'
-      ? (row.data.item.source ? holdRequesterFromDetail(row.data.item) : (row.data.item.created_by?.display_name ?? null))
+      ? (row.data.item.source ? holdRequesterFromDetail(row.data.item) : holdRequester(row.data.item))
       : row.data.kind === 'payment'
         ? (row.data.item.requested_by?.display_name ?? null)
         : row.data.kind === 'purchase'
@@ -1646,14 +1735,45 @@ function InboxRow(props: RowProps) {
       : null;
 
   /** One cell per chosen column, in the chosen order. */
+  // 2026-12-01 · Incoming: a new work order's values are corrected in the row.
+  const catalogue = useWoCatalogue();
+  const intakeOpen = row.open && row.data.kind === 'task' && row.data.item.type === 'wo_acceptance';
+  const edit = (fieldKey: string, raw: unknown, shown: ReactNode) =>
+    intakeOpen ? (
+      <CellEdit
+        woId={row.task_id}
+        fieldKey={fieldKey}
+        field={catalogue.get(fieldKey)}
+        raw={raw}
+        context={{ client: row.client, comp: row.billing_entity }}
+      >
+        {shown}
+      </CellEdit>
+    ) : (
+      shown
+    );
   const cell = (k: ColumnKey) => {
+    const incoming = INCOMING_COLUMNS.find((c) => c.id === k);
+    if (incoming) {
+      return (
+        <IncomingCell
+          key={k}
+          column={incoming}
+          woId={row.task_id}
+          values={(row.data.kind === 'task' && row.data.item.intake_values) || {}}
+          catalogue={catalogue}
+          editable={intakeOpen}
+          foot={k === 'in_description' && !props.columns.includes('ask') ? <MissingLine row={row} /> : undefined}
+        />
+      );
+    }
     switch (k) {
       case 'client':
         return (
           <td key={k} className="col-client">
             {/* The work-order title is one click away on the WO number; here it
                 only pushed the money off to the right. It stays as hover text. */}
-            <strong title={row.wo_title ?? undefined}>{row.client ?? '—'}</strong>
+            {edit('fields.Client', row.client, <strong title={row.wo_title ?? undefined}>{row.client ?? '—'}</strong>)}
           </td>
         );
       case 'ask':
@@ -1663,7 +1783,7 @@ function InboxRow(props: RowProps) {
           </td>
         );
       case 'nte':
-        return <td key={k} className="num">{row.nte == null ? '—' : usd(row.nte)}</td>;
+        return <td key={k} className="num">{edit(`fields.${WO_FIELD.nte}`, row.nte, <span>{row.nte == null ? '—' : usd(row.nte)}</span>)}</td>;
       case 'cost':
         return (
           <td
@@ -1675,7 +1795,7 @@ function InboxRow(props: RowProps) {
           </td>
         );
       case 'due':
-        return <td key={k} className="col-date">{numericDate(row.due) ?? '—'}</td>;
+        return <td key={k} className="col-date">{edit('fields.Due Date', row.due, <span title={row.due?.slice(0, 10)}>{nearDayWord(row.due) ?? numericDate(row.due) ?? '—'}</span>)}</td>;
       case 'owner':
         return (
           <td key={k}>
@@ -1823,7 +1943,7 @@ function InboxRow(props: RowProps) {
     >
       <td className="col-wo">
         <Link className="wo-num wo-num-link" to={woHref}>
-          {row.wo_number}
+          {shownWo(row)}
         </Link>
         {row.emergency && <EmergencyBadge compact />}
         {row.escalated && <EscalatedBadge compact />}
@@ -1935,29 +2055,22 @@ function Decisions({ row, myId, mySuper, myRole, canDecideTask, canApproveQuotes
             'primary',
             'approve',
           )}
+          {accept && <TrashWoButton incoming woId={row.task_id} woNumber={shownWo(row)} />}
         </>
       );
     }
     case 'quote':
-      if (d.item.status === 'pending_correction') {
-        return (
-          <>
-            {verb('Reject', 'x', canApproveQuotes, 'Requires quote approval rights', () => onDecide('reject'), 'danger')}
-            <Link className="btn-sm" to={`/work-orders/${encodeURIComponent(d.item.wo_number)}/quote`}>
-              <Icon name="pencil" size={12} />
-              Review and send
-            </Link>
-          </>
-        );
-      }
       return (
         <>
-          {verb('Reject', 'x', canApproveQuotes, 'Requires quote approval rights', () => onDecide('reject'), 'danger')}
+          {verb('Send back', 'refresh', canApproveQuotes, 'Requires quote approval rights', () => onDecide('reject'), 'danger')}
+          <Link className="btn-sm is-ghost" to={`/work-orders/${encodeURIComponent(d.item.wo_number)}/quote`}>
+            <Icon name="pencil" size={12} />
+            Open quote
+          </Link>
+          {/* 2026-12-03 (Elise): correcting it and sending it are two clicks. */}
           {verb(
-            // 2026-10-27 (Elise): one click approves the quote and sends it
-            // to the client; quotes have no maker ≠ checker.
-            'Send to client',
-            'send',
+            d.item.ready_to_send ? 'Send to client' : 'Mark as correct',
+            d.item.ready_to_send ? 'send' : 'check',
             canApproveQuotes,
             'Requires quote approval rights',
             () => onDecide('approve'),

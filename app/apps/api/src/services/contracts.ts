@@ -11,6 +11,7 @@
 // The client is still plain text on the task, so matching is by name. The
 // portfolio batch promotes it to a record; the matching here moves with it.
 
+import { easternDay } from '@theone/shared';
 import {
   CONTRACT_PERM_KEY,
   CONTRACT_KINDS,
@@ -36,6 +37,15 @@ import { badRequest, conflict, notFound } from '../errors.js';
 import { requirePerm } from './permissions.js';
 import { logAdminEvent } from './adminAudit.js';
 import type { ActingPrincipal } from './activity.js';
+import { assertEntityAllowed, entityOnlyScope } from './woScope.js';
+
+/** 2026-12-01 · a By-entity person sees the contracts of their entities and
+    the ones for every entity (no entity set), nothing else. */
+function contractVisible(actor: ActingPrincipal, c: { billing_entity: string | null }): boolean {
+  const only = entityOnlyScope(actor);
+  const e = (c.billing_entity ?? '').trim().toUpperCase();
+  return only === null || e === '' || only.includes(e);
+}
 
 export function requireContractView(p: ActingPrincipal): void {
   requirePerm(p, CONTRACT_PERM_KEY, 'view', 'You cannot see contracts');
@@ -93,7 +103,7 @@ const SELECT = `
     LEFT JOIN principal p ON p.id = c.created_by`;
 
 function today(): string {
-  return new Date().toISOString().slice(0, 10);
+  return easternDay();
 }
 
 function mapRow(r: Row, rates: ContractRate[]): Contract {
@@ -151,13 +161,13 @@ async function loadAll(where = '', params: unknown[] = []): Promise<Contract[]> 
 
 export async function listContracts(actor: ActingPrincipal): Promise<ContractsResponse> {
   requireContractView(actor);
-  return { items: await loadAll() };
+  return { items: (await loadAll()).filter((c) => contractVisible(actor, c)) };
 }
 
 export async function getContract(id: string, actor: ActingPrincipal): Promise<Contract> {
   requireContractView(actor);
   const found = await loadAll(`WHERE c.id = $1`, [id]);
-  if (!found[0]) throw notFound('No such contract');
+  if (!found[0] || !contractVisible(actor, found[0])) throw notFound('No such contract');
   return found[0];
 }
 
@@ -172,10 +182,10 @@ export interface ContractMatch {
 }
 
 /** M30: the day a work order is priced as of — when it was RECEIVED (else
-    created, Chicago day); a rate card edited later does not re-price it. */
+    created, Eastern day); a rate card edited later does not re-price it. */
 async function taskAsOf(taskId: string): Promise<string> {
   const res = await query<{ d: string | null }>(
-    `SELECT to_char(COALESCE(t.date_received, (t.created_at AT TIME ZONE 'America/Chicago')::date), 'YYYY-MM-DD') AS d
+    `SELECT to_char(COALESCE(t.date_received, (t.created_at AT TIME ZONE 'America/New_York')::date), 'YYYY-MM-DD') AS d
        FROM task t WHERE t.id = $1`,
     [taskId],
   );
@@ -187,7 +197,7 @@ async function taskAsOf(taskId: string): Promise<string> {
 async function versionedContract(c: Contract, asOf: string): Promise<Contract> {
   const res = await query<{ effective_from: string | null; rates: ContractRate[] }>(
     `SELECT CASE WHEN effective_from = '-infinity'::timestamptz THEN NULL
-                 ELSE to_char((effective_from AT TIME ZONE 'America/Chicago'), 'YYYY-MM-DD') END AS effective_from,
+                 ELSE to_char((effective_from AT TIME ZONE 'America/New_York'), 'YYYY-MM-DD') END AS effective_from,
             rates
        FROM contract_rate_version WHERE contract_id = $1
       ORDER BY effective_from ASC, created_at ASC`,
@@ -455,6 +465,7 @@ async function writeRates(tx: { query: (sql: string, params?: unknown[]) => Prom
 export async function createContract(input: ContractInput, actor: ActingPrincipal): Promise<Contract> {
   requireContractEdit(actor, 'create');
   const v = cleanInput(input);
+  assertEntityAllowed(actor, v.billing_entity, 'add contracts');
   await assertNoOverlap(v, null);
   let id = '';
   await withTransaction(async (tx) => {
@@ -482,7 +493,9 @@ export async function createContract(input: ContractInput, actor: ActingPrincipa
 export async function updateContract(id: string, input: ContractInput, actor: ActingPrincipal): Promise<Contract> {
   requireContractEdit(actor, 'edit');
   const before = await getContract(id, actor);
+  assertEntityAllowed(actor, before.billing_entity, 'change contracts');
   const v = cleanInput({ ...before, ...input, rates: input.rates ?? before.rates });
+  assertEntityAllowed(actor, v.billing_entity, 'change contracts');
   await assertNoOverlap(v, id);
   await withTransaction(async (tx) => {
     // The card's row is locked so two edits cannot both decide "the rates
@@ -521,6 +534,7 @@ export async function updateContract(id: string, input: ContractInput, actor: Ac
 export async function deleteContract(id: string, actor: ActingPrincipal): Promise<void> {
   requireContractEdit(actor, 'delete');
   const before = await getContract(id, actor);
+  assertEntityAllowed(actor, before.billing_entity, 'remove contracts');
   // A quote that priced against it keeps its snapshot (quote.ot_multiplier);
   // only the pointer goes (ON DELETE SET NULL).
   await query(`DELETE FROM contract WHERE id = $1`, [id]);

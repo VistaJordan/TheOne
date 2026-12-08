@@ -26,6 +26,7 @@
  * box, a tear-off client approval stub). Both end with a client acceptance
  * block (name, signature, date). Any other Comp prints as before. */
 
+import { easternDay } from '@theone/shared';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { lineBillsOt, optionDisplayLabel, signoffLayoutFor, visibleScopeLines } from '@theone/shared';
@@ -113,6 +114,7 @@ export function QuotePdfButton({
   primary = false,
   small = false,
   fileSuffix,
+  beforeStart,
 }: {
   quote: Quote;
   wo: WoDetail | undefined;
@@ -122,7 +124,11 @@ export function QuotePdfButton({
   small?: boolean;
   /** Added to the file name (a history version's date). */
   fileSuffix?: string;
+  /** Runs before the document is drawn (the builder saves what was just
+      typed); a thrown error stops the download and is shown. */
+  beforeStart?: () => Promise<void>;
 }) {
+  const [preparing, setPreparing] = useState(false);
   const [busy, setBusy] = useState(autoStart);
   const [error, setError] = useState<string | null>(null);
   const holder = useRef<HTMLDivElement>(null);
@@ -149,17 +155,32 @@ export function QuotePdfButton({
       cancelAnimationFrame(raf);
     };
   }, [busy, quote.number, quote.wo_number, fileSuffix]);
+  const start = async () => {
+    setError(null);
+    if (beforeStart) {
+      setPreparing(true);
+      try {
+        await beforeStart();
+      } catch (e) {
+        setError(e instanceof Error ? e.message : 'The PDF could not be made');
+        return;
+      } finally {
+        setPreparing(false);
+      }
+    }
+    setBusy(true);
+  };
   return (
     <>
       <button
         type="button"
         className={`btn${primary ? ' btn-primary' : ''}${small ? ' btn-sm' : ''}`}
-        onClick={() => setBusy(true)}
-        disabled={busy}
+        onClick={() => void start()}
+        disabled={busy || preparing}
         title={error ?? 'Save the client’s document as a PDF file'}
       >
         <Icon name="download" size={small ? 12 : 14} />
-        {busy ? 'Making the PDF…' : small ? 'PDF' : 'Download PDF'}
+        {busy || preparing ? 'Making the PDF…' : small ? 'PDF' : 'Download PDF'}
       </button>
       {error && <span className="hint" role="alert">{error}</span>}
       {busy &&
@@ -186,7 +207,7 @@ export function QuoteDocument({ quote, wo, tpl }: { quote: Quote; wo: WoDetail |
   const site = wo ? deriveSite(wo) : null;
   const title = QUOTE_DOCUMENT_TYPE_LABELS[quote.document_type] ?? 'Quote';
   const entity = wo?.billing_entity ?? '';
-  const issued = (quote.sent_at ?? quote.updated_at).slice(0, 10);
+  const issued = easternDay(quote.sent_at ?? quote.updated_at);
   const incurred = quote.sections.find((s) => s.kind === 'incurred') ?? null;
   // 0076 · rounds: an option the client approved is work already performed;
   // the document offers only the current round's undecided options.

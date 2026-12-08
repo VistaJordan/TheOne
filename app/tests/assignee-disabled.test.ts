@@ -35,10 +35,10 @@ describe('assigning a disabled account', () => {
     expect(src).toMatch(/try \{\s*await updateWorkOrderFields\(taskId, \{ 'fields\.Assignee': s\.assignee \}[\s\S]*?catch \(err\)/);
   });
 
-  it('the CSV import refuses a file that assigns a disabled account', () => {
+  it('the CSV import takes a disabled account as written (2026-11-30)', () => {
     const src = svc('woBulk.ts');
-    expect(src).toContain('disabledAssigneeKeys(');
-    expect(src).toContain('code: ASSIGNEE_DISABLED_CODE');
+    expect(src).not.toContain('disabledAssigneeKeys(');
+    expect(src).not.toContain('ASSIGNEE_DISABLED_CODE');
   });
 });
 

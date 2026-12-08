@@ -6,7 +6,7 @@
 import { describe, it, expect } from 'vitest';
 import { clickUpFits, type ClickUpFieldDef } from '../packages/shared/src/integrations';
 import { parseListId } from '../apps/api/src/lib/clickupApi';
-import { bareName, idKey, matchName, splitNames, statusSent, toCuStatus, toCuDate, toCuFieldValue, toCuPriority, userIds } from '../apps/api/src/lib/clickupValues';
+import { bareName, idKey, matchName, notPermitted, pushedPeople, splitNames, statusSent, toCuStatus, toCuDate, toCuFieldValue, toCuPriority, userIds } from '../apps/api/src/lib/clickupValues';
 
 const people = new Map([
   ['jordan brown', 11],
@@ -66,7 +66,8 @@ describe('statuses', () => {
     expect(toCuStatus('Approved', vista)).toBe('!! approved');
     expect(toCuStatus('Assessment Sched', vista)).toBe('assessment scheduled');
     expect(toCuStatus('On Site (Assessment)', vista)).toBe('assessment ongoing');
-    expect(toCuStatus('Done / Incurred', vista)).toBe('done/incurred');
+    expect(toCuStatus('Done', vista)).toBe('done/incurred');
+    expect(toCuStatus('Ops Completed', vista)).toBe('done/incurred');
     expect(toCuStatus('Cancelled / Postponed', vista)).toBe('!! canceled/postponed');
     expect(toCuStatus('Open', vista)).toBe('Open');
   });
@@ -100,10 +101,10 @@ describe('values in ClickUp shapes', () => {
   it('sends money as a number', () => {
     expect(toCuFieldValue({ id: 'c', name: 'Cost', type: 'currency' }, '$1,250.50', people)).toEqual({ kind: 'set', value: 1250.5 });
   });
-  it('reads our stamps as Chicago wall time', () => {
-    // 2026-10-13 09:30 in Chicago is 14:30 UTC (CDT, UTC-5).
-    expect(toCuDate('2026-10-13T09:30')).toEqual({ ms: Date.UTC(2026, 9, 13, 14, 30), time: true });
-    // A bare date is Chicago midnight, without a time of day.
+  it('reads our stamps as Eastern wall time', () => {
+    // 2026-10-13 09:30 Eastern is 13:30 UTC (EDT, UTC-4).
+    expect(toCuDate('2026-10-13T09:30')).toEqual({ ms: Date.UTC(2026, 9, 13, 13, 30), time: true });
+    // A bare date stays Central midnight (as always sent), without a time of day.
     expect(toCuDate('2026-12-01')).toEqual({ ms: Date.UTC(2026, 11, 1, 6, 0), time: false });
     expect(toCuDate('2026-10-13T14:30:00.000Z')?.ms).toBe(Date.UTC(2026, 9, 13, 14, 30));
     expect(toCuDate('soon')).toBeNull();
@@ -119,5 +120,21 @@ describe('values in ClickUp shapes', () => {
   });
   it('writes a checkbox as a boolean', () => {
     expect(toCuFieldValue({ id: 'e', name: 'Emergency', type: 'checkbox' }, 'true', people)).toEqual({ kind: 'set', value: true });
+  });
+});
+
+describe('the people a task was last sent', () => {
+  it('nobody, stored as null, is an empty list (an assignee could never be added after it)', () => {
+    for (const v of ['null', undefined, null, '', 'not json']) expect(pushedPeople(v), String(v)).toEqual([]);
+    expect(pushedPeople('[12,34]')).toEqual([12, 34]);
+  });
+});
+
+describe('a field the token may not change', () => {
+  it('is that value, not the token: one refused field never stops the run', () => {
+    expect(notPermitted({ status: 401, message: 'ClickUp 401: You do not have permission to do this action' })).toBe(true);
+    expect(notPermitted({ status: 401, message: 'ClickUp 401: Token invalid' })).toBe(false);
+    expect(notPermitted({ status: 403, message: 'You do not have permission' })).toBe(false);
+    expect(notPermitted(null)).toBe(false);
   });
 });

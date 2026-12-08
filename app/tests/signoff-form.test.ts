@@ -104,3 +104,14 @@ describe('the form route and its filing', () => {
     expect(read('packages/db/migrations/0156_signoff_form.sql')).toMatch(/ADD COLUMN signed_name text/);
   });
 });
+
+describe('the signed sheet and the thank-you page show the day, not the time (Elise, 2026-12-01)', () => {
+  it('draws no signed-on stamp and formats the page date without hours', () => {
+    const pdf = read('apps/api/src/lib/signoffPdf.ts');
+    expect(pdf).not.toMatch(/signed\.stamp/);
+    const page = read('apps/web/src/pages/SignoffFormPage.tsx');
+    const fmt = page.match(/const SIGNED_AT = new Intl\.DateTimeFormat\([^)]*\)/)?.[0] ?? '';
+    expect(fmt).toContain("year: 'numeric'");
+    expect(fmt).not.toMatch(/hour|minute/);
+  });
+});

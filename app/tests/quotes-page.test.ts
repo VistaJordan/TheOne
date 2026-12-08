@@ -25,7 +25,7 @@ describe('the Quotes page permission', () => {
   });
 
   it('the sidebar and the route use the page permission; the tab keeps quotes view', () => {
-    expect(read('apps/web/src/components/AppShell.tsx')).toContain('Quotes: QUOTES_PAGE_PERM_KEY,');
+    expect(read('apps/web/src/lib/navPerm.ts')).toContain('Quotes: QUOTES_PAGE_PERM_KEY,');
     expect(read('apps/web/src/App.tsx')).toContain('<RequireCan perm={QUOTES_PAGE_PERM_KEY} nav="Quotes"><QuotesPage /></RequireCan>');
     expect(read('apps/web/src/pages/WorkOrderDetailPage.tsx')).toContain("(t !== 'quotes' || can('quotes', 'view'))");
   });

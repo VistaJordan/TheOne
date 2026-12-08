@@ -1,5 +1,7 @@
 // The pinned work orders along the bottom of the screen (Elise, 2026-11-30):
-// one tab per pin, like a spreadsheet's sheet tabs. A click opens the work
+// one tab per pin, like a spreadsheet's sheet tabs (no heading: the tabs
+// themselves, Elise 2026-11-30). Pinned from a work order's header or from
+// the list's bulk bar (Pin, beside Edit). A click opens the work
 // order on Overview; × unpins it; a tab can be dragged to another place.
 // Drawn by AppShell under the page; nothing at all while nothing is pinned.
 
@@ -21,10 +23,6 @@ export function PinnedWoBar() {
 
   return (
     <nav className="wopins" aria-label="Pinned work orders">
-      <span className="wopins-head" title="Pin a work order from its page to keep it here">
-        <Icon name="pushpin" size={12} />
-        Pinned
-      </span>
       <div className="wopins-row" role="list">
         {pins.map((p, i) => {
           const active = openWo === p.wo;

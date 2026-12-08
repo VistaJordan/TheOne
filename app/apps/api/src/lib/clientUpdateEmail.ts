@@ -53,13 +53,13 @@ export function escapeHtml(s: string): string {
 
 function when(d: Date): string {
   return new Intl.DateTimeFormat('en-US', {
-    timeZone: 'America/Chicago',
+    timeZone: 'America/New_York',
     month: 'long',
     day: 'numeric',
     year: 'numeric',
     hour: 'numeric',
     minute: '2-digit',
-  }).format(d) + ' CT';
+  }).format(d) + ' ET';
 }
 
 /** Split rows into sections by one column's value, keeping first-seen order. */
@@ -143,7 +143,7 @@ function tableHtml(headers: string[], sections: EmailSection[]): string {
             `<tr>${r
               .map(
                 (c) =>
-                  `<td style="padding:6px 8px;border-bottom:1px solid ${RULE};font-size:12.5px;color:${INK};vertical-align:top${keepWhole(c) ? ';white-space:nowrap' : ''}">${escapeHtml(c)}</td>`,
+                  `<td style="padding:6px 8px;border-bottom:1px solid ${RULE};font-size:12.5px;color:${INK};vertical-align:top${keepWhole(c) ? ';white-space:nowrap' : ''}">${escapeHtml(c).replace(/\r?\n/g, '<br>')}</td>`,
               )
               .join('')}</tr>`,
         )

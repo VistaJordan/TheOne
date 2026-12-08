@@ -28,6 +28,50 @@
 .intake-list .ct tr.is-link { cursor: pointer; }
 .intake-list .ct tr.is-link:hover td { background: var(--row-hover, var(--surface-2)); }
 
+.in-cell {
+  display: inline-block;
+  max-width: 116px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+.in-cell.is-long {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  width: 160px;
+  max-width: 160px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* Both Incoming tables: eleven columns, so the cells are tight, the pencil and
+   copy buttons float over the cell under the pointer instead of widening it,
+   and the decision stays in view while the rest scrolls. */
+.in-table thead th,
+.in-table tbody td { padding-left: 8px; padding-right: 8px; }
+.in-table tbody td { position: relative; }
+.in-table .cedit-acts:has(.cedit-pencil) {
+  position: absolute;
+  top: 50%;
+  right: 2px;
+  transform: translateY(-50%);
+  background: var(--chip);
+}
+@media (hover: hover) {
+  .in-table td:not(:hover) .cedit:not(.is-open) .cedit-acts:has(.cedit-pencil):not(:focus-within) { opacity: 0; }
+}
+.in-table thead th.payq-actions,
+.in-table tbody td.payq-actions {
+  display: table-cell;
+  white-space: nowrap;
+  position: sticky;
+  right: 0;
+  background: var(--surface);
+}
+.in-table thead th.payq-actions { z-index: 2; background: var(--thead-bg); }
+
 .intake-dim { color: var(--ink-3); }
 .intake-need { color: var(--warn, var(--ink-2)); }
 

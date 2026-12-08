@@ -66,7 +66,7 @@ describe('the sales role (0072)', () => {
   });
 
   it('is "only theirs" with no entities — their clients are the whole book', () => {
-    expect(resolveWoScope(salesRole)).toEqual({ all: false, entities: [] });
+    expect(resolveWoScope(salesRole)).toEqual({ all: false, entities: [], own: true });
   });
 });
 

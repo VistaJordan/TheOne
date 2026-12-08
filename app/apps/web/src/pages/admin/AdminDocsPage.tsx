@@ -11,6 +11,7 @@
  * change when the system does.
  */
 
+import { easternDay } from '@theone/shared';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
@@ -32,7 +33,7 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'lifecycle', label: 'Lifecycle' },
 ];
 
-const stamp = () => new Date().toISOString().slice(0, 10);
+const stamp = () => easternDay();
 
 export function AdminDocsPage() {
   const [params, setParams] = useSearchParams();

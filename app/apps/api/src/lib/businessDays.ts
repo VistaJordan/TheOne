@@ -10,7 +10,7 @@
 // business hours (08:00–18:00) — the rule says 48 hours, pausing for days.
 //
 // PURE: no DB, no I/O, no clock reads. Everything happens in "wall space" —
-// the timestamp as it reads on a Chicago clock, stored as a UTC millisecond
+// the timestamp as it reads on an Eastern clock, stored as a UTC millisecond
 // count so a day is exactly 86 400 000 ms and midnight is a multiple of it.
 // DST cannot bite: both US transitions happen at 02:00 local, and the only
 // wall↔instant conversions are at the two ends, where `offsetMinutesAt` asks
@@ -31,7 +31,7 @@ const PARTS = new Intl.DateTimeFormat('en-US', {
   second: '2-digit',
 });
 
-/** The instant as Chicago wall time, as a UTC-millisecond count. */
+/** The instant as Eastern wall time, as a UTC-millisecond count. */
 function toWall(instant: Date): number {
   const p: Record<string, number> = {};
   for (const part of PARTS.formatToParts(instant)) {
@@ -45,7 +45,7 @@ function offsetMsAt(instant: Date): number {
   return toWall(instant) - instant.getTime();
 }
 
-/** Chicago wall time back to an instant. Two passes: the offset in force at
+/** Eastern wall time back to an instant. Two passes: the offset in force at
     the answer may differ from the one at the guess when the span straddles a
     DST change; the second pass lands on the right side. */
 function fromWall(wall: number): Date {
@@ -58,14 +58,14 @@ function dayOf(wall: number): string {
   return new Date(wall).toISOString().slice(0, 10);
 }
 
-/** `instant` as a Chicago wall-clock 'YYYY-MM-DDTHH:MM' — the zoneless shape
+/** `instant` as an Eastern wall-clock 'YYYY-MM-DDTHH:MM' — the zoneless shape
     the datetime field editor writes, so a server-stamped value reads the same
     as one an operator typed. */
 export function wallStamp(instant: Date): string {
   return new Date(toWall(instant)).toISOString().slice(0, 16);
 }
 
-/** A zoneless Chicago stamp ('YYYY-MM-DD' or 'YYYY-MM-DDTHH:MM[:SS]') as the
+/** A zoneless Eastern stamp ('YYYY-MM-DD' or 'YYYY-MM-DDTHH:MM[:SS]') as the
     instant it names; a stamp carrying its own zone ('Z', '+02:00') is read as
     written. Null for anything that is not a date. */
 export function wallToInstant(stamp: string): Date | null {
@@ -117,7 +117,7 @@ export function addWorkingHours(start: Date, hours: number, holidays: Iterable<s
 /** Self-check, run by hand (`tsx apps/api/src/lib/businessDays.ts`): prints
     the worked examples from the rule and throws on a wrong answer. */
 export function runSelfChecks(): void {
-  const chicago = (iso: string) => fromWall(Date.parse(`${iso}Z`));
+  const eastern = (iso: string) => fromWall(Date.parse(`${iso}Z`));
   const show = (d: Date) => PARTS.format(d);
   const cases: [string, string[], string][] = [
     // Wed 10:00 → Fri 10:00: no skipped day.
@@ -132,7 +132,7 @@ export function runSelfChecks(): void {
     ['2026-10-30T12:00:00', [], '2026-11-03T12:00:00'],
   ];
   for (const [start, hols, want] of cases) {
-    const got = toWall(addWorkingHours(chicago(start), 48, hols));
+    const got = toWall(addWorkingHours(eastern(start), 48, hols));
     const gotIso = new Date(got).toISOString().slice(0, 19);
     console.log(`${start} + 48h → ${show(fromWall(got))}`);
     if (gotIso !== want) throw new Error(`businessDays: ${start} gave ${gotIso}, wanted ${want}`);

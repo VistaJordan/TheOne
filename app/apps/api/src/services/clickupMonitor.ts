@@ -50,6 +50,7 @@ import {
   rawValue,
   resolveMap,
   runClickUpSync,
+  easternTimeReady,
   switchedOn,
   wants,
   wantSig,
@@ -498,6 +499,7 @@ export function runClickUpMonitor(reason: string, force = false): Promise<{ note
 
 async function runOnce(reason: string, force: boolean): Promise<{ note: string }> {
   if (!clickUpToken() || !(await switchedOn())) return { note: 'off or no token' };
+  if (!(await easternTimeReady())) return { note: 'waiting for migration 0207' };
   const cfg = await getConfig();
   if (!cfg.list_id || !cfg.sync_from) return { note: 'nothing sent to ClickUp yet' };
   const lease = await query<Setting>(

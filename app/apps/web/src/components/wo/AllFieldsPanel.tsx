@@ -27,13 +27,16 @@ import type { QueryKey } from '@tanstack/react-query';
 import {
   CICO_SECTION_SLUG,
   SIGNOFF_FIELD_KEY,
-  COMPUTED_KEYS,
+  CLICKUP_OWNED_FIELD_KEYS, COMPUTED_KEYS,
   HISTORY_FIELD_KEYS,
   SYSTEM_MONEY_KEYS,
   VISIT_HIDDEN_KEYS,
   VISIT_OWNED_KEYS,
+  RECALL_CLEAR_SENTENCE,
+  RECALL_KEY,
   createdByText,
   createdSourceLabel,
+  mayClearRecall,
   fieldPermKey,
   isViewLevelField,
   type ActivityEntry,
@@ -64,7 +67,7 @@ import { Icon } from '../Icon';
 
 import { CicoCard } from './CicoCard';
 import { SignoffPanel } from './SignoffPanel';
-import { FieldEditor, displayValue as display, draftOf, woCompForPicker } from './fieldEdit';
+import { CopyValue, FieldEditor, copyTextOf, displayValue as display, draftOf, woCompForPicker } from './fieldEdit';
 import { FieldHistory } from './FieldHistory';
 
 const ORDER_PREF_KEY = 'wo.fields.order';
@@ -75,7 +78,7 @@ const FM_FIELD_KEY = `fields.${FIELD.fm}`;
 const VISIT_HIDDEN = new Set(VISIT_HIDDEN_KEYS.map((k) => `fields.${k}`));
 /** Every field the visit log writes — read-only wherever it still shows
     (tech name / phone stay in Technician, mirroring the latest visit). */
-const VISIT_OWNED = new Set([...VISIT_OWNED_KEYS, ...COMPUTED_KEYS, ...SYSTEM_MONEY_KEYS, ...HISTORY_FIELD_KEYS].map((k) => `fields.${k}`));
+const VISIT_OWNED = new Set([...VISIT_OWNED_KEYS, ...COMPUTED_KEYS, ...SYSTEM_MONEY_KEYS, ...HISTORY_FIELD_KEYS, ...CLICKUP_OWNED_FIELD_KEYS].map((k) => `fields.${k}`));
 
 type OrderMode = 'default' | 'alpha' | 'manual';
 
@@ -95,7 +98,7 @@ interface AllFieldsPanelProps {
 // card can reuse them — this panel keeps the ordering, search and history.
 
 export function AllFieldsPanel({ wo, detailKey }: AllFieldsPanelProps) {
-  const { can } = useAuth();
+  const { can, actingAs } = useAuth();
   const canEdit = can('work_orders', 'edit');
   const canHistory = can('work_orders/history', 'view');
 
@@ -246,6 +249,9 @@ export function AllFieldsPanel({ wo, detailKey }: AllFieldsPanelProps) {
   // 0133: the header flags and QC Date need only `work_orders` view, as on the API.
   const baseFor = (key: string) => canEdit || (isViewLevelField(key) && can('work_orders', 'view'));
   const mayWrite = (f: WoFieldDescriptor) => baseFor(f.key) && can(fieldPermKey(f.key), 'edit');
+  // 2026-12-04 · a dispatcher may set the recall tick, not take it off.
+  const tickLocked = (f: WoFieldDescriptor, raw: unknown) =>
+    f.key === `fields.${RECALL_KEY}` && bool(raw) && !mayClearRecall(actingAs?.role, !!actingAs?.is_super_admin);
   const savingField = (f: WoFieldDescriptor) => save.isPending && save.variables?.key === f.key;
 
   const startEdit = (f: WoFieldDescriptor) => {
@@ -324,7 +330,8 @@ export function AllFieldsPanel({ wo, detailKey }: AllFieldsPanelProps) {
                 <input
                   type="checkbox"
                   checked={bool(raw)}
-                  disabled={!mayWrite(f) || savingField(f)}
+                  disabled={!mayWrite(f) || savingField(f) || tickLocked(f, raw)}
+                  title={tickLocked(f, raw) ? RECALL_CLEAR_SENTENCE : undefined}
                   onChange={(e) => save.mutate({ key: f.key, value: e.target.checked })}
                 />
                 <span>{bool(raw) ? 'Yes' : 'No'}</span>
@@ -344,6 +351,7 @@ export function AllFieldsPanel({ wo, detailKey }: AllFieldsPanelProps) {
                 onCancel={() => { setEditing(null); setSaveError(null); }}
                 saving={save.isPending}
                 context={{ client: wo.client, comp: woCompForPicker(wo) }}
+                error={saveError}
               />
             ) : isLongText ? (
               <LongTextValue text={fieldValueToString(raw)} />
@@ -389,6 +397,7 @@ export function AllFieldsPanel({ wo, detailKey }: AllFieldsPanelProps) {
                     <Icon name="pencil" size={12} />
                   </button>
                 )}
+                <CopyValue text={copyTextOf(f, raw)} label={f.label} />
                 {canHistory && (
                   <button
                     type="button"
@@ -473,6 +482,7 @@ export function AllFieldsPanel({ wo, detailKey }: AllFieldsPanelProps) {
           />
         </label>
         {compField && renderBarSelect(compField, 'Comp')}
+        {compField && <CopyValue text={copyTextOf(compField, valueOf(compField))} label="Comp" className="is-shown" />}
         <div className="seg afp-order" role="group" aria-label="Field order">
           <OrderButton mode="default" current={pref.mode} onSelect={setMode}>Default</OrderButton>
           <OrderButton mode="alpha" current={pref.mode} onSelect={setMode}>A–Z</OrderButton>

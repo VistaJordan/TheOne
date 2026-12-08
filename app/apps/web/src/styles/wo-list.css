@@ -765,11 +765,17 @@
   gap: 4px;
   padding: 4px 6px;
   border-radius: var(--radius-sm);
+  cursor: grab;
+  user-select: none;
 }
 
 .col-row:hover {
   background: var(--chip);
 }
+
+.col-row.is-dragging { opacity: 0.45; }
+.col-row.is-drop-above { box-shadow: inset 0 2px 0 var(--accent); }
+.col-row.is-drop-below { box-shadow: inset 0 -2px 0 var(--accent); }
 
 .col-grip {
   color: var(--ink-3);
@@ -988,6 +994,16 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   vertical-align: bottom;
+}
+/* 2026-12-02 · Last Update keeps its line breaks in the list; its first 3 lines
+   (Elise, 2026-12-03), the rest on hover and on the work order. */
+.cell-text.is-lines {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  min-width: 200px;
 }
 
 /* ── Group headers ──────────────────────────────────────────────────────── */
@@ -1365,6 +1381,14 @@
   line-height: 1.6;
 }
 
+/* Show all / Copy all under an import's error list (2026-11-30). */
+.import-errors-tools {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 6px;
+}
+
 /* ── Narrow viewports ───────────────────────────────────────────────────── */
 @media (max-width: 900px) {
   .toolbar-right {
@@ -1432,3 +1456,54 @@
 .cwo-missing-tip li { margin: 2px 0; color: var(--danger); }
 .cwo-create.is-incomplete:hover .cwo-missing-tip,
 .cwo-create.is-incomplete:focus-within .cwo-missing-tip { display: block; }
+
+/* ── A field edited from a list (components/wo/list/CellEdit.tsx) ───────────
+   The pencil waits for the row's hover; the editor is a fixed panel on the
+   body, so no cell or scrolling card clips it or its dropdown. */
+.cedit {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  min-width: 0;
+}
+.cedit-acts { display: inline-flex; flex: none; }
+.cedit .cedit-pencil { flex: none; opacity: 0; }
+.ct tbody tr:hover .cedit .cedit-pencil,
+.cedit.is-open .cedit-pencil,
+.cedit .cedit-pencil.is-copied,
+.cedit .cedit-pencil:focus-visible { opacity: 1; }
+@media (hover: none) { .cedit .cedit-pencil { opacity: 0.6; } }
+.cedit-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.cedit-link:hover, .cedit-link:focus-visible { color: var(--ink); }
+.cedit-panel {
+  position: fixed;
+  z-index: 1500;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+  white-space: normal;
+}
+.cedit-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+
+/* 2026-12-03 · Move to Trash on a row of Incoming Work Orders. */
+.wo-trash.is-row { display: inline-flex; margin-left: 6px; vertical-align: middle; }

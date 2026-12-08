@@ -18,11 +18,11 @@
 // first (who needs relief). The chevron on a row opens that person's load per
 // status. Clicking a name picks them, exactly as the search would have.
 //
-// Two shells share the panel: `AssigneeSelect` wraps the <select> the dialogs
-// already use and drops the panel in beneath it; the inline ComboSelect on
+// Two shells share the panel: `AssigneeSelect` is the dialogs' search box (type
+// any part of a name) and drops the panel in beneath it; the inline ComboSelect on
 // the work order swaps its option list for the panel (fieldEdit.tsx).
 
-import { useMemo, useState, type ReactNode } from 'react';
+import { Children, isValidElement, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
   filterAvailability,
@@ -241,7 +241,7 @@ function PersonRow({
   );
 }
 
-// ── The dialogs' shell: the <select> they already draw, plus the panel ───────
+// ── The dialogs' shell: a search box over the names, plus the panel ──────────
 
 interface AssigneeSelectProps {
   id: string;
@@ -250,20 +250,115 @@ interface AssigneeSelectProps {
   client: string | null | undefined;
   disabled?: boolean;
   autoFocus?: boolean;
-  /** The <option>s — each dialog keeps its own grouping and placeholder. */
+  /** The <option>s — each dialog keeps its own list and placeholder (the
+      option whose value is ''). */
   children: ReactNode;
 }
 
-/** A name can still be typed into the search the way it always was; the
-    "Who's available?" button beside it opens the load view underneath. */
+interface Choice {
+  value: string;
+  label: string;
+}
+
+/** The <option>s a dialog passed (inside an <optgroup> or not), as data. */
+function choicesOf(children: ReactNode, out: Choice[] = []): Choice[] {
+  for (const child of Children.toArray(children)) {
+    if (!isValidElement(child)) continue;
+    const props = child.props as { value?: unknown; children?: ReactNode };
+    if (child.type === 'option') {
+      const label = Children.toArray(props.children).filter((c) => typeof c === 'string' || typeof c === 'number').join('');
+      out.push({ value: props.value === undefined ? label : String(props.value), label });
+    } else {
+      choicesOf(props.children, out);
+    }
+  }
+  return out;
+}
+
+/** Every word typed must be somewhere in the name, in any order or case. */
+export function matchesSearch(name: string, typed: string): boolean {
+  const hay = name.toLowerCase();
+  return typed.toLowerCase().split(/\s+/).filter(Boolean).every((w) => hay.includes(w));
+}
+
+/** 2026-12-01 (Elise) · a box that searches the names as it is typed — any
+    part of a name, not only its first letter (it was a plain <select>). The
+    list opens under the box; ↑ ↓ and Enter pick, Esc closes, emptying the box
+    clears the choice. "Who's available?" beside it opens the load view. */
 export function AssigneeSelect({ id, value, onChange, client, disabled = false, autoFocus = false, children }: AssigneeSelectProps) {
   const [open, setOpen] = useState(false);
+  const all = choicesOf(children);
+  const placeholder = all.find((c) => c.value === '')?.label ?? 'Search a name';
+  const names = all.filter((c) => c.value !== '');
+  // null = not typing: the box shows the chosen name and the list shows everyone.
+  const [typed, setTyped] = useState<string | null>(null);
+  const [listOpen, setListOpen] = useState(false);
+  const [active, setActive] = useState(0);
+  const listRef = useRef<HTMLUListElement>(null);
+  const shown = typed === null || typed.trim() === '' ? names : names.filter((c) => matchesSearch(c.label, typed));
+  const at = Math.min(active, Math.max(0, shown.length - 1));
+  const listId = `${id}-names`;
+
+  const pick = (name: string) => {
+    onChange(name);
+    setTyped(null);
+    setListOpen(false);
+  };
+  const move = (to: number) => {
+    setActive(to);
+    listRef.current?.children[to]?.scrollIntoView({ block: 'nearest' });
+  };
+
   return (
     <div className="avl-select">
       <div className="avl-select-row">
-        <select id={id} className="fld" value={value} autoFocus={autoFocus} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
-          {children}
-        </select>
+        <input
+          id={id}
+          type="text"
+          className="fld avl-search"
+          role="combobox"
+          aria-expanded={listOpen}
+          aria-controls={listId}
+          aria-autocomplete="list"
+          aria-activedescendant={listOpen && shown[at] ? `${listId}-${at}` : undefined}
+          autoComplete="off"
+          placeholder={placeholder}
+          value={typed ?? value}
+          autoFocus={autoFocus}
+          disabled={disabled}
+          onFocus={(e) => {
+            setListOpen(true);
+            e.target.select();
+          }}
+          onClick={() => setListOpen(true)}
+          onChange={(e) => {
+            setTyped(e.target.value);
+            setActive(0);
+            setListOpen(true);
+            if (e.target.value.trim() === '' && value !== '') onChange('');
+          }}
+          onBlur={() => {
+            // A name typed out in full counts as picked; anything else goes back.
+            const exact = typed === null ? undefined : names.find((c) => c.label.toLowerCase() === typed.trim().toLowerCase());
+            if (exact && exact.value !== value) onChange(exact.value);
+            setTyped(null);
+            setListOpen(false);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+              e.preventDefault();
+              if (!listOpen) setListOpen(true);
+              else if (shown.length > 0) move((at + (e.key === 'ArrowDown' ? 1 : shown.length - 1)) % shown.length);
+            } else if (e.key === 'Enter' && listOpen) {
+              e.preventDefault();
+              if (shown[at]) pick(shown[at].value);
+            } else if (e.key === 'Escape' && listOpen) {
+              e.stopPropagation();
+              setTyped(null);
+              setListOpen(false);
+            }
+          }}
+        />
         <button
           type="button"
           className={`btn-sm is-ghost avl-toggle${open ? ' is-on' : ''}`}
@@ -276,6 +371,31 @@ export function AssigneeSelect({ id, value, onChange, client, disabled = false, 
           Who’s available?
         </button>
       </div>
+      {listOpen && !disabled && (
+        <ul id={listId} ref={listRef} className="avl-names" role="listbox">
+          {shown.map((c, i) => (
+            <li
+              key={c.value}
+              id={`${listId}-${i}`}
+              role="option"
+              aria-selected={c.value === value}
+              className={`avl-name${i === at ? ' is-active' : ''}${c.value === value ? ' is-current' : ''}`}
+              // mousedown, not click: the box must not lose focus (and close the list) first.
+              onMouseDown={(e) => {
+                e.preventDefault();
+                pick(c.value);
+              }}
+              onMouseEnter={() => setActive(i)}
+            >
+              {c.label}
+              {c.value === value && <Icon name="check" size={12} />}
+            </li>
+          ))}
+          {shown.length === 0 && (
+            <li className="avl-name-none">{names.length === 0 ? 'Nobody to pick yet' : `No name matches “${(typed ?? '').trim()}”`}</li>
+          )}
+        </ul>
+      )}
       {open && (
         <div id={`${id}-availability`}>
           <AvailabilityPanel

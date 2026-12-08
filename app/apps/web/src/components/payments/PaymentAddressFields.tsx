@@ -3,6 +3,7 @@
    discriminated union. Nothing is required until the operator picks a method
    that needs it, and the help text says what AP will do with it. */
 
+import { digitsOnly } from '@theone/shared';
 import type { PaymentAddress, PaymentMethod } from '../../api/client';
 import { Icon } from '../Icon';
 
@@ -88,7 +89,7 @@ export function PaymentAddressFields({ method, value, showErrors, onChange }: Pr
   const field = (
     key: keyof AddressDraft,
     label: string,
-    opts: { placeholder?: string; inputMode?: 'numeric' | 'text' | 'email'; required?: boolean; mono?: boolean } = {},
+    opts: { placeholder?: string; inputMode?: 'numeric' | 'text' | 'email'; required?: boolean; mono?: boolean; digits?: number } = {},
   ) => (
     <div className={`field${errs[key] ? ' is-error' : ''}`} key={key}>
       <label className="flabel" htmlFor={`addr-${key}`}>
@@ -103,7 +104,8 @@ export function PaymentAddressFields({ method, value, showErrors, onChange }: Pr
         placeholder={opts.placeholder}
         value={value[key]}
         aria-invalid={errs[key] ? true : undefined}
-        onChange={(e) => set({ [key]: e.target.value } as Partial<AddressDraft>)}
+        // 2026-12-04 · the bank numbers take digits only; anything else never gets in.
+        onChange={(e) => set({ [key]: opts.digits ? digitsOnly(e.target.value, opts.digits) : e.target.value } as Partial<AddressDraft>)}
       />
       {errs[key] && (
         <p className="ferr">
@@ -140,8 +142,8 @@ export function PaymentAddressFields({ method, value, showErrors, onChange }: Pr
             </div>
           </div>
           <div className="frow">
-            {field('routing_number', 'Routing number', { placeholder: '9 digits', inputMode: 'numeric', required: true, mono: true })}
-            {field('account_number', 'Account number', { placeholder: '4–17 digits', inputMode: 'numeric', required: true, mono: true })}
+            {field('routing_number', 'Routing number', { placeholder: '9 digits', inputMode: 'numeric', required: true, mono: true, digits: 9 })}
+            {field('account_number', 'Account number', { placeholder: '4–17 digits', inputMode: 'numeric', required: true, mono: true, digits: 17 })}
           </div>
           <p className="fhelp">
             <Icon name="lock" size={12} />

@@ -33,6 +33,7 @@
 // matched in order; this one prefers a static segment over :id, so
 // /vendors/tasks never reaches GET /vendors/:id.
 
+import { easternDay } from '@theone/shared';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { COI_CHECKLIST, IMPORT_MAX_ROWS } from '@theone/shared';
@@ -114,7 +115,7 @@ export default async function vendorWorkRoutes(app: FastifyInstance): Promise<vo
     const { csv } = await exportCsv(toListQuery(parse(listQuery, req.query)), actingPrincipalFromRequest(req));
     return reply
       .header('Content-Type', 'text/csv; charset=utf-8')
-      .header('Content-Disposition', `attachment; filename="vendors-${new Date().toISOString().slice(0, 10)}.csv"`)
+      .header('Content-Disposition', `attachment; filename="vendors-${easternDay()}.csv"`)
       .header('Cache-Control', 'no-store')
       .send(csv);
   });

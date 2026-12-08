@@ -59,11 +59,12 @@ describe('the Finances profitability exception and the Penalties section', () =>
     expect(migrationFileProblems('0094_manager_flags.sql', MIGRATION)).toEqual([]);
   });
 
-  it('the Finances card draws the two rows', () => {
-    const card = src('apps/web/src/components/wo/MoneyCard.tsx');
+  it('2026-12-03: the Penalties card draws the two rows as its own subsection, the Finances card no longer', () => {
+    expect(src('apps/web/src/components/wo/MoneyCard.tsx')).not.toContain('PROFITABILITY_EXCEPTION_KEY');
+    const card = src('apps/web/src/components/wo/ManagerFlags.tsx');
     expect(card).toContain('PROFITABILITY_EXCEPTION_KEY');
     expect(card).toContain('PROFITABILITY_NOTES_KEY');
-    expect(card).toContain('<dt>Profitability exception</dt>');
+    expect(card).toContain('Profitability exception</h3>');
     expect(card).toContain('<dt>Manager notes</dt>');
   });
 });

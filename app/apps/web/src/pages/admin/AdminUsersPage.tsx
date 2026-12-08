@@ -9,6 +9,7 @@
    route so the Admin rail lists them side by side (Users first) and each one
    is seen alone. */
 
+import { OBI_TIME_ZONE } from '@theone/shared';
 import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -17,6 +18,7 @@ import {
   buildPermissionTree,
   grantsExceeding,
   isTestAccountEmail,
+  mayAssignAnyRole,
   mayEditRoleDefinitions,
   roleQuoteSendLimit,
   type PermissionSet,
@@ -27,6 +29,7 @@ import { AdminShell } from './AdminShell';
 import { Icon } from '../../components/Icon';
 import { PermissionMatrix } from '../../components/admin/PermissionMatrix';
 import { useAuth } from '../../auth/AuthProvider';
+import { SetPasswordDialog } from '../../components/PasswordDialogs';
 import {
   createRole,
   deleteRole,
@@ -114,6 +117,8 @@ export function AdminUsersPage() {
   const editorIsSuperAdmin = Boolean(actingAs?.is_super_admin);
   const editorPerms: PermissionSet = actingAs?.perms ?? { role: {}, overrides: {} };
   const canGrantSuper = editorIsSuperAdmin;
+  // The AM gives anyone any role (2026-11-30): no role is drawn locked for them.
+  const editorAssignsAnyRole = mayAssignAnyRole({ isSuperAdmin: editorIsSuperAdmin, role: actingAs?.role });
 
   const usersQuery = useQuery({ queryKey: ['admin-users'], queryFn: listAdminUsers, enabled: allowed, retry: 0 });
   // Roles feed the role <select> on every row and in the invite form.
@@ -168,6 +173,7 @@ export function AdminUsersPage() {
         selfId={actingAs?.id}
         editorIsSuperAdmin={editorIsSuperAdmin}
         editorPerms={editorPerms}
+        editorAssignsAnyRole={editorAssignsAnyRole}
         loading={usersQuery.isLoading}
         error={usersQuery.isError}
         busy={patchUser.isPending || !canEdit}
@@ -198,7 +204,7 @@ export function AdminRolesPage() {
   const [newRoleOpen, setNewRoleOpen] = useState(false);
 
   const allowed = can('admin/roles', 'view');
-  // #18 · role definitions are changed by super admins and the Admin role
+  // #18 · role definitions are changed by super admins and the Admin / AM roles
   // only, on top of the grant; anyone else with the grant reads them.
   const roleEditor = mayEditRoleDefinitions({ isSuperAdmin: Boolean(actingAs?.is_super_admin), role: actingAs?.role });
   const canEdit = can('admin/roles', 'edit') && roleEditor;
@@ -274,7 +280,7 @@ export function AdminRolesPage() {
 // ── Users table ──────────────────────────────────────────────────────────────
 
 function UsersTable({
-  items, roles, selfId, editorIsSuperAdmin, editorPerms, loading, error, busy, canAdjust, adjusting, onAdjust,
+  items, roles, selfId, editorIsSuperAdmin, editorPerms, editorAssignsAnyRole, loading, error, busy, canAdjust, adjusting, onAdjust,
   canAssignClients, clientsFor, onClients, tree, onChange,
 }: {
   items: AdminUserItem[];
@@ -286,6 +292,8 @@ function UsersTable({
   editorIsSuperAdmin: boolean;
   /** #18 · the editor's own tree: a role granting more than it is drawn locked. */
   editorPerms: PermissionSet;
+  /** `mayAssignAnyRole`: every role may be handed out, whatever it grants. */
+  editorAssignsAnyRole: boolean;
   loading: boolean;
   error: boolean;
   busy: boolean;
@@ -305,6 +313,11 @@ function UsersTable({
   // (T1), and no sign-in refreshes it; a Microsoft account's comes from the
   // directory. So only test accounts get a Rename here.
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
+  // 0167 · a password for someone without a Byblos Vista account: the REAL
+  // user a super admin (the API also refuses while viewing as someone).
+  const qc = useQueryClient();
+  const mayPassword = editorIsSuperAdmin;
+  const [passwordFor, setPasswordFor] = useState<AdminUserItem | null>(null);
   const cols = canAdjust ? 9 : 8;
   return (
     <div className="table-wrap">
@@ -385,7 +398,7 @@ function UsersTable({
                       {roles.map((r) => {
                         // #18 · a role that grants more than the editor holds
                         // cannot be handed out (403 GRANT_EXCEEDS_OWN).
-                        const over = r.code !== u.role && grantsExceeding(editorPerms, editorIsSuperAdmin, r.permissions).length > 0;
+                        const over = r.code !== u.role && !editorAssignsAnyRole && grantsExceeding(editorPerms, editorIsSuperAdmin, r.permissions).length > 0;
                         return (
                           <option key={r.code} value={r.code} disabled={over}>
                             {r.label}{over ? ' — grants more than you hold' : ''}
@@ -409,7 +422,7 @@ function UsersTable({
                       <span className="sr">Super admin</span>
                     </label>
                   </td>
-                  <td>{u.last_login_at ? new Date(u.last_login_at).toLocaleDateString() : 'Never'}</td>
+                  <td>{u.last_login_at ? new Date(u.last_login_at).toLocaleDateString('en-US', { timeZone: OBI_TIME_ZONE }) : 'Never'}</td>
                   <td>
                     {/* 0072 · the person's book. A super admin sees every
                         client already, so there is nothing to assign. */}
@@ -448,7 +461,16 @@ function UsersTable({
                   {canAdjust && (
                     <td>
                       {u.is_super_admin ? (
-                        <span className="faint" title="A super admin already has every permission">Everything</span>
+                        <span className="confirm-row">
+                          <span className="faint" title="A super admin already has every permission">Everything</span>
+                          {mayPassword && (
+                            <button type="button" className="linkbtn" title="Sign in without a Byblos Vista account: a password set here"
+                              onClick={() => setPasswordFor(u)}>
+                              <Icon name="lock" size={12} />
+                              {u.has_password ? 'Password' : 'Set password'}
+                            </button>
+                          )}
+                        </span>
                       ) : (
                         <span className="confirm-row">
                           <button
@@ -467,6 +489,18 @@ function UsersTable({
                               Adjusted
                             </span>
                           )}
+                          {mayPassword && !isTestAccountEmail(u.email) && (
+                            <button
+                              type="button"
+                              className="linkbtn"
+                              title="Sign in without a Byblos Vista account: a password set here"
+                              onClick={() => setPasswordFor(u)}
+                            >
+                              <Icon name="lock" size={12} />
+                              {u.has_password ? 'Password' : 'Set password'}
+                            </button>
+                          )}
+                          {u.has_password && <span className="pill" title="Signs in with a password">Password</span>}
                         </span>
                       )}
                     </td>
@@ -502,6 +536,13 @@ function UsersTable({
           })}
         </tbody>
       </table>
+      {passwordFor && (
+        <SetPasswordDialog
+          user={passwordFor}
+          onClose={() => setPasswordFor(null)}
+          onSaved={() => void qc.invalidateQueries({ queryKey: ['admin-users'] })}
+        />
+      )}
     </div>
   );
 }

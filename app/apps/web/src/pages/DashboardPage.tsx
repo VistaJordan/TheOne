@@ -1,18 +1,15 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
-import { dashboardPermKey, noVisitLoggedFilter, type WoFilterSet } from '@theone/shared';
+import { MAIN_DASHBOARD_KEY, dashboardPermKey, noVisitLoggedFilter, type Dashboard, type WoFilterSet } from '@theone/shared';
 import { AppShell } from '../components/AppShell';
 import { Icon } from '../components/Icon';
-import { KpiRow } from '../components/KpiRow';
-import { DashCards } from '../components/dash/DashCards';
 import { DashboardBoard } from '../components/dash/DashboardBoard';
 import { AiUsagePanel } from '../components/dash/AiUsagePanel';
 import {
   ApiRequestError,
   countWorkOrders,
   createDashboard,
-  getKpis,
   listApprovals,
   listDashboards,
   listWorkOrders,
@@ -20,16 +17,13 @@ import {
 import { useAuth } from '../auth/AuthProvider';
 import { filterUrl } from '../lib/woView';
 
-/** The at-a-glance page, in two views: Needs Attention (the default — the
-    work-order hygiene problems worth fixing today, each card a link into the
-    list pre-filtered to the offending rows) and the Main Dashboard (the four
-    KPI cards plus the user's own cards — components/dash/DashCards.tsx). The
-    KPIs live here rather than on the Work Orders list — that page is a
-    working table, this one is the summary. */
+/** The Dashboard section. Main Dashboard comes first and is everyone's; Needs
+    Attention (the work-order hygiene problems worth fixing today) and the other
+    boards are tabs for whoever Admin › Roles opens them to, beside each
+    person's own dashboards (Elise, 2026-12-04). */
 
-/** The two built-in views, plus (0042) one tab per dashboard record the
-    viewer may open — those tabs carry the dashboard's id. */
-type DashTab = 'attention' | 'main' | 'ai' | (string & {});
+/** 'attention', 'ai', or a dashboard's id. */
+type DashTab = 'attention' | 'ai' | (string & {});
 
 /** The rows behind the "No visit logged" card — also the filter its click
     hands to the list, so the card and the landing page can never disagree.
@@ -45,10 +39,9 @@ export function DashboardPage() {
   // 0138 · AI usage (models, limits, cost): super admins only for now.
   const canAi = Boolean(actingAs?.is_super_admin);
   const [params] = useSearchParams();
-  // 0050 · which of the two built-in pages this person opens is a tick under
-  // Admin › Roles › Dashboard › Which dashboards, like every other dashboard.
+  // 0050 · which pages this person opens is a tick under Admin › Roles ›
+  // Dashboard › Which dashboards.
   const canAttention = can(dashboardPermKey('attention'), 'view');
-  const canMain = can(dashboardPermKey('main'), 'view');
   const [picked, setPicked] = useState<DashTab | null>(params.get('tab') === 'ai' ? 'ai' : null);
   const [naming, setNaming] = useState(false);
 
@@ -56,18 +49,15 @@ export function DashboardPage() {
   // built-in views down with it, so the query does not retry and the tabs
   // simply do not appear.
   const dashQuery = useQuery({ queryKey: ['dashboards'], queryFn: listDashboards, retry: 0 });
-  const dashboards = dashQuery.data?.items ?? [];
+  const items = dashQuery.data?.items ?? [];
+  const main = items.filter((d) => d.system_key === MAIN_DASHBOARD_KEY);
+  const dashboards = [...main, ...items.filter((d) => d.system_key !== MAIN_DASHBOARD_KEY)];
   // The first page they may open, until they pick one.
   const tab: DashTab | null =
-    picked ?? (canAttention ? 'attention' : canMain ? 'main' : (dashboards[0]?.id ?? null));
+    picked ?? main[0]?.id ?? (dashQuery.isLoading ? null : canAttention ? 'attention' : (dashboards[0]?.id ?? null));
   const setTab = (t: DashTab) => setPicked(t);
   const current = dashboards.find((d) => d.id === tab);
 
-  const kpiQuery = useQuery({
-    queryKey: ['kpis', 'main'],
-    queryFn: () => getKpis('main'),
-    enabled: canMain && tab === 'main',
-  });
   // Only for the sidebar's Work Orders badge, so the nav reads the same here as
   // it does on the list itself. One row is enough — we want `total`, not items.
   const countQuery = useQuery({
@@ -88,9 +78,6 @@ export function DashboardPage() {
   // The inbox's open count (0026) — only asked for when this person may see
   // the inbox, so the card never shows a 403 as a mystery.
   const canSeeApprovals = can('approvals', 'view');
-  // 0042 · building a dashboard is a create grant on the same path the
-  // section is gated on.
-  const canBuild = can('dashboard', 'create');
   const approvalsQuery = useQuery({
     queryKey: ['approvals'],
     queryFn: listApprovals,
@@ -99,9 +86,23 @@ export function DashboardPage() {
   });
   const openApprovals = approvalsQuery.data?.counts.open;
 
+  const tabFor = (d: Dashboard) => (
+    <button
+      key={d.id}
+      type="button"
+      className={`seg-btn${tab === d.id ? ' is-on' : ''}`}
+      aria-pressed={tab === d.id}
+      onClick={() => setTab(d.id)}
+      title={d.description ?? undefined}
+    >
+      {d.name}
+    </button>
+  );
+
   return (
     <AppShell active="Dashboard" total={countQuery.data?.total}>
       <div className="seg dash-tabs" role="group" aria-label="Dashboard pages">
+        {main.map(tabFor)}
         {canAttention && (
           <button
             type="button"
@@ -112,30 +113,7 @@ export function DashboardPage() {
             Needs Attention
           </button>
         )}
-        {canMain && (
-          <button
-            type="button"
-            className={`seg-btn${tab === 'main' ? ' is-on' : ''}`}
-            aria-pressed={tab === 'main'}
-            onClick={() => setTab('main')}
-          >
-            Main Dashboard
-          </button>
-        )}
-        {/* 0042 · the shared dashboards, in folder order. Everyone in a team
-            opens the same one and sees their own work orders in it. */}
-        {dashboards.map((d) => (
-          <button
-            key={d.id}
-            type="button"
-            className={`seg-btn${tab === d.id ? ' is-on' : ''}`}
-            aria-pressed={tab === d.id}
-            onClick={() => setTab(d.id)}
-            title={d.folder_name ? `${d.folder_name} · ${d.description ?? ''}` : (d.description ?? undefined)}
-          >
-            {d.name}
-          </button>
-        ))}
+        {dashboards.slice(main.length).map(tabFor)}
         {canAi && (
           <button
             type="button"
@@ -147,11 +125,9 @@ export function DashboardPage() {
             AI usage
           </button>
         )}
-        {canBuild && (
-          <button type="button" className="seg-btn is-add" onClick={() => setNaming(true)} title="Build a dashboard">
-            +
-          </button>
-        )}
+        <button type="button" className="seg-btn is-add" onClick={() => setNaming(true)} title="Build a dashboard of your own">
+          + New dashboard
+        </button>
       </div>
 
       {tab === null ? (
@@ -180,16 +156,8 @@ export function DashboardPage() {
             />
           )}
         </div>
-      ) : tab === 'main' && canMain ? (
-        <>
-          <KpiRow kpis={kpiQuery.data} loading={kpiQuery.isLoading} />
-          {/* The build-your-own half: cards over any catalogue field, plus
-              durations measured from the audit trail's change timestamps.
-              These stay PERSONAL — 0042's dashboards are the shared ones. */}
-          <DashCards />
-        </>
       ) : current ? (
-        <DashboardBoard dashboard={current} />
+        <DashboardBoard key={current.id} dashboard={current} onDeleted={() => setPicked(null)} />
       ) : (
         <p className="hint">
           {dashQuery.isLoading ? 'Loading dashboards…' : 'That dashboard is no longer there.'}
@@ -251,7 +219,7 @@ function NewDashboardDialog({
             <input id="d-desc" className="fld" value={description} onChange={(e) => setDescription(e.target.value)} />
           </div>
           <p className="hint">
-            It starts private. Share it with everyone once the cards are on it.
+            Only you can see it, until it is shared.
           </p>
           {error && <p className="modal-error">{error}</p>}
         </div>

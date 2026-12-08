@@ -376,12 +376,7 @@ export function quoteProblems(draft: DraftQuote): QuoteProblem[] {
           message: `${label} needs a name`,
         });
       }
-      if (section.scope_lines.every((s) => s.trim() === '')) {
-        problems.push({
-          fieldId: scopeFieldId(section.key, 0),
-          message: `${label} needs at least one scope line`,
-        });
-      }
+      // Its "Required is to…" list is optional (Elise, 2026-12-01).
     }
 
     section.lines.forEach((line) => {

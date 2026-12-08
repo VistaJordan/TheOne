@@ -37,7 +37,7 @@ describe('the four ways to check out', () => {
   });
 
   it('moves the work order to the status each one names', () => {
-    expect(checkOutStatusName('completed')).toBe('Done / Incurred');
+    expect(checkOutStatusName('completed')).toBe('Done');
     expect(checkOutStatusName('quote')).toBe('Waiting for Quote');
     expect(checkOutStatusName('return')).toBe('Return Trip Needed');
     expect(checkOutStatusName('parts')).toBe('Waiting for Parts');
@@ -93,7 +93,7 @@ describe('the visit service', () => {
 
   it('a direct check-out moves the status by its outcome', () => {
     expect(fn(visits, 'export async function updateVisit(')).toContain('moveAfterCheckOut(cur.task_id, outcome, actor)');
-    expect(visits).toContain('return moveForVisit(taskId, checkOutStatusName(outcome), actor);');
+    expect(visits).toContain('await moveForVisit(taskId, checkOutStatusName(outcome), actor);');
   });
 
   it('an approved request takes the stamps asked for, signed by the requester', () => {

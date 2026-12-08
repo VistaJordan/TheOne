@@ -34,9 +34,10 @@ export function isWoCreateMode(v: unknown): v is WoCreateMode {
     the catalogue, Admin › Custom fields, Add work order, the import and the
     ClickUp push, yet still resolvable so a saved view or an automation that
     names one keeps loading. By label; 0121 and 0128 (PPR Link, 2026-11-09)
-    match these and their keys. */
+    match these and their keys. Sharepoint Link came back in 0176 (Elise,
+    2026-11-30), read from ClickUp and shown on the Drive tab. */
 export const RETIRED_FIELD_LABELS: readonly string[] = [
-  'Today', 'Yoda Link', 'GTG', 'MOD Date', 'Show in CA', 'Sharepoint Link',
+  'Today', 'Yoda Link', 'GTG', 'MOD Date', 'Show in CA',
   'MoD Call', 'MoD Call Notes', 'Tech Quote', 'Tech Map', 'Work Permit Needed', 'Supplier Type',
   'PPR Link',
 ];
@@ -69,6 +70,8 @@ export const WO_CREATE_DEFAULT_KEYS: readonly string[] = [
   'Trade',
   'Sub Category',
   'Problem Type',
+  // 0205 (Elise, 2026-12-04) · what the problem is when the type is Other.
+  'Problem Type Other',
   '35. WO Description',
   'Date-Time Received',
   'Due Date',
@@ -148,12 +151,13 @@ export const WO_CREATE_SECTIONS: readonly WoCreateSection[] = [
   {
     id: 'what',
     title: 'What is wrong',
-    keys: ['Trade', 'Sub Category', 'Problem Type', '35. WO Description', 'Is Recall', 'Original WO'],
+    keys: ['Trade', 'Sub Category', 'Problem Type', 'Problem Type Other', '35. WO Description', 'Is Recall', 'Original WO'],
   },
   {
     id: 'when',
     title: 'When it is due',
-    keys: ['Date-Time Received', 'Due Date', 'SLA Due Date'],
+    // 2026-12-03 (Elise) · created (when an admin puts it on the form), received, due.
+    keys: ['Date Created', 'Date-Time Received', 'Due Date', 'SLA Due Date'],
   },
   {
     id: 'flags',
@@ -371,6 +375,27 @@ export function applyRecallRule(form: WoCreateForm, recall: boolean): WoCreateFo
     return recall ? [{ ...f, mode: 'required' }] : [];
   });
   return { ...form, fields };
+}
+
+/** 0205 (Elise, 2026-12-04) · Problem Type "Other" asks what it is: the box
+    shows on Add work order only then, and is required. Any other type drops it
+    from the form, so nothing left in it is written. */
+export const PROBLEM_TYPE_KEY = 'Problem Type';
+export const PROBLEM_TYPE_OTHER_KEY = 'Problem Type Other';
+
+export function problemTypeIsOther(v: unknown): boolean {
+  return typeof v === 'string' && v.trim().toLowerCase() === 'other';
+}
+
+export function applyProblemTypeRule(form: WoCreateForm, values: Record<string, unknown>): WoCreateForm {
+  if (!form.fields.some((f) => f.key === PROBLEM_TYPE_OTHER_KEY)) return form;
+  const other = problemTypeIsOther(values[PROBLEM_TYPE_KEY]);
+  return {
+    ...form,
+    fields: form.fields.flatMap((f): WoCreateField[] =>
+      f.key !== PROBLEM_TYPE_OTHER_KEY ? [f] : other ? [{ ...f, mode: 'required' }] : [],
+    ),
+  };
 }
 
 /** 2026-11-16 (Elise) · the SLA is a Corrigo client's only, as the assignment

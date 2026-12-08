@@ -50,11 +50,10 @@ describe('the NTE follows the portal', () => {
     expect(decide.indexOf('refuseIfNteSynced(taskId)')).toBeLessThan(decide.indexOf('UPDATE wo_nte_request SET status'));
   });
 
-  it('the screens draw it read-only and hide Request NTE increase', () => {
+  it('the screens draw it read-only', () => {
     expect(svc('workOrders.ts')).toMatch(/nte_synced: await isNteSynced\(r\.id\)/);
     const web = (...p: string[]) => read('apps', 'web', 'src', ...p);
     expect(web('components', 'wo', 'fieldEdit.tsx')).toMatch(/wo\.nte_synced === true && fieldKey === `fields\.\$\{FIELD\.nte\}`/);
     expect(web('components', 'wo', 'AllFieldsPanel.tsx')).toMatch(/wo\.nte_synced === true && f\.key === `fields\.\$\{FIELD\.nte\}`/);
-    expect(web('pages', 'QuoteBuilderPage.tsx')).toMatch(/woQuery\.data\?\.nte_synced !== true && \(\s*<NteIncreaseButton/);
   });
 });

@@ -1,5 +1,7 @@
+import { OBI_TIME_ZONE } from '@theone/shared';
 import type { WorkOrderDetailV2 } from '../../api/client';
-import { DASH, str } from '../../lib/fields';
+import { DUE_DATE_KEY, nearDayWord } from '@theone/shared';
+import { DASH, parseDay, str } from '../../lib/fields';
 import { QUOTE_DUE_FIELD_KEY, QUOTE_DUE_HINT, quoteOwedIn } from '../../lib/quoteDue';
 import { FIELD_SECTIONS } from '../../lib/woFieldSections';
 import { Icon } from '../Icon';
@@ -15,12 +17,12 @@ function fullDateTime(raw: unknown): string | null {
   const s = str(raw);
   if (!s) return null;
   const iso = s.replace(' ', 'T');
-  const d = new Date(iso);
+  const d = parseDay(iso);
   if (Number.isNaN(d.getTime())) return null;
   const hasTime = /T\d{2}:\d{2}/.test(iso) && !/T00:00(:00)?$/.test(iso);
-  const day = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+  const day = d.toLocaleDateString('en-US', { timeZone: OBI_TIME_ZONE, month: 'short', day: 'numeric', year: 'numeric' });
   if (!hasTime) return day;
-  return `${day}, ${d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`;
+  return `${day}, ${d.toLocaleTimeString('en-US', { timeZone: OBI_TIME_ZONE, hour: 'numeric', minute: '2-digit' })}`;
 }
 
 /** The Dates card on Overview: exactly the All-fields DATES section (Today, SLA Requested,
@@ -45,16 +47,20 @@ export function DatesCard({ wo }: DatesCardProps) {
       ) : (
         <div className="dates">
           {fields.map((f) => {
-            const raw = bag[f.key.slice('fields.'.length)];
+            const stored = bag[f.key.slice('fields.'.length)];
+            // A date field is its day, whatever time an older value carries.
+            const dayField = f.type === 'date';
+            const raw = dayField && str(stored) ? String(str(stored)).slice(0, 10) : stored;
             // A value the Date parser rejects (e.g. a formula's output) still
             // shows as its raw text rather than vanishing.
-            const text = fullDateTime(raw) ?? str(raw);
+            const near = f.key === `fields.${DUE_DATE_KEY}` ? nearDayWord(raw) : null;
+            const text = near ?? fullDateTime(raw) ?? str(raw);
             const isQuoteDue = f.key === QUOTE_DUE_FIELD_KEY;
             const deadline = /SLA|Due/i.test(f.label);
-            const past =
-              text != null && !Number.isNaN(Date.parse(String(str(raw)).replace(' ', 'T')))
-                ? Date.parse(String(str(raw)).replace(' ', 'T')) < Date.now()
-                : false;
+            // A day is past once it is over; a time, once it has gone by.
+            const at = parseDay(String(str(raw)).replace(' ', 'T'));
+            if (dayField) at.setDate(at.getDate() + 1);
+            const past = text != null && at.getTime() < Date.now();
             // A quote that went out on time is not late just because its
             // clock has run out (rule 2.3.3: status before Quote Ready).
             const overdue = isQuoteDue ? past && quoteOwedIn(wo.status?.name) : deadline && past;

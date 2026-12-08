@@ -740,6 +740,12 @@ export async function dispatchAutomations(event: AutomationEvent, ctx?: AutoCtx)
       const { queuePopRequestComments } = await import('./clickupComments.js');
       await queuePopRequestComments(event);
     }
+    // 2026-12-03 · entering Ops Completed puts the quote in Client Quote, which
+    // the ClickUp sync sends on.
+    {
+      const { fillClientQuoteOnOpsCompleted } = await import('./quotes.js');
+      await fillClientQuoteOnOpsCompleted(event);
+    }
 
     const rules = await query<AutomationRow>(
       `SELECT ${AUTOMATION_COLS} FROM automation

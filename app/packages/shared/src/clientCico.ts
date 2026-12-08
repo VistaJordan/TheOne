@@ -10,6 +10,7 @@
  * does the matching for both) — and falls back to the FM table
  * (fm_cico_method) when the client has none.
  */
+import { pickClientTeam } from './clientTeams';
 
 export interface ClientCicoMethod {
   id: string;
@@ -98,9 +99,29 @@ export function portalTypeFromCico(
   return lead.trim() !== '' && (row.detail ?? '').includes('·') ? portalTypeOption(lead, options) : null;
 }
 
-/** One client + Comp's Client Portal Type, as the Add work order form reads it. */
+/** One client + Comp's Client Portal Type, as the Add work order form reads it.
+    `billing_entity` '' = the client record's own Portal type (0193), which
+    holds for every Comp. */
 export interface ClientPortalTypeForForm {
   client: string;
   billing_entity: string;
   portal_type: string;
+}
+
+/**
+ * The Client Portal Type for a client + Comp (Elise, 2026-12-02): the client
+ * record's Portal type (Clients › Edit) when it names a dropdown option, else
+ * the check-in row for the Client + Comp (`pickClientTeam`'s matching). Lids's
+ * record says Email and it has no check-in row: before 0193 nothing filled.
+ */
+export function pickClientPortalType(
+  entries: readonly ClientPortalTypeForForm[],
+  client: string | null | undefined,
+  comp: string | null | undefined,
+): string | null {
+  const c = (client ?? '').trim().toLowerCase();
+  if (c === '') return null;
+  const rec = entries.find((e) => e.billing_entity === '' && e.client.trim().toLowerCase() === c);
+  if (rec) return rec.portal_type;
+  return pickClientTeam(entries.filter((e) => e.billing_entity !== ''), client, comp)?.portal_type ?? null;
 }

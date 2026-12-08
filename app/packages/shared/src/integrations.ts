@@ -25,14 +25,23 @@ export const INTEGRATION_KEYS = [
   'blob',
   'entra',
   'clickup',
+  'clickup_inbound',
   'google_maps',
+  'teams',
+  'email_intake_7eleven',
+  'email_intake_servicechannel',
+  'email_intake_openwrench',
+  'email_intake_trulieve',
+  'email_intake_corrigo',
+  'email_intake_seamgo',
 ] as const;
 export type IntegrationKey = (typeof INTEGRATION_KEYS)[number];
 
-export type IntegrationGroup = 'clients' | 'team' | 'communications' | 'ai' | 'files' | 'platform';
-export const INTEGRATION_GROUPS: readonly IntegrationGroup[] = ['clients', 'team', 'communications', 'ai', 'files', 'platform'];
+export type IntegrationGroup = 'clients' | 'email_intake' | 'team' | 'communications' | 'ai' | 'files' | 'platform';
+export const INTEGRATION_GROUPS: readonly IntegrationGroup[] = ['clients', 'email_intake', 'team', 'communications', 'ai', 'files', 'platform'];
 export const INTEGRATION_GROUP_LABELS: Record<IntegrationGroup, string> = {
   clients: 'Client systems',
+  email_intake: 'Work orders by email',
   team: 'Team tools',
   communications: 'Calls, texts and email',
   ai: 'AI',
@@ -65,6 +74,23 @@ export interface IntegrationDef {
   default_on?: boolean;
 }
 
+// 0171 · Email intake: one switch per source, each OFF until turned on (a
+// client's email is read and labelled in a shared mailbox). The rules per
+// source are in emailIntake.ts.
+function emailIntake(key: IntegrationKey, name: string, vendor: string, logo: string, what: string): IntegrationDef {
+  return {
+    key,
+    name: `${name} emails`,
+    vendor,
+    group: 'email_intake',
+    summary: `${what} New ones land in Incoming Work Orders with the fields filled from the email and no assignee; the email itself is kept on the work order.`,
+    off_means: 'Those emails are not read: they wait in the mailbox, untouched, and are picked up when it is back on.',
+    logo,
+    built: true,
+    default_on: false,
+  };
+}
+
 export const INTEGRATIONS: IntegrationDef[] = [
   {
     key: 'ecotrak',
@@ -72,7 +98,7 @@ export const INTEGRATIONS: IntegrationDef[] = [
     vendor: 'Ecotrak',
     group: 'clients',
     summary:
-      'New work orders and every change made on Ecotrak (status, NTE, description, site, asset…) come into OBI within a minute, or straight away with Sync now. New ones land in Incoming Work Orders, and accepting one on Ecotrak accepts it here. Read only: OBI never changes anything on Ecotrak, so clients see nothing.',
+      'A work order comes into OBI when it is accepted on Ecotrak, within a minute or straight away with Sync now; one still waiting to be accepted there (or rejected) is not added, and neither is one accepted before this switch was last turned on. It arrives with no dispatcher, under Unassigned on Incoming Work Orders, with Comp SFM, the Trade, the Due Date (the ETA on Ecotrak), the store name, the description as Problem / Type / Asset and the account team of the client filled, and with the Ecotrak sheet (details and photos) and the files attached on Ecotrak on its Drive tab. Every later change made on Ecotrak (status, NTE, description, site, asset…) follows. Read only: OBI never changes anything on Ecotrak, so clients see nothing.',
     off_means:
       'OBI does not contact Ecotrak at all, not even to sign in: no new or changed work orders arrive. Work orders already here stay as they are, and the Ecotrak checks on a status change keep reading what is on file.',
     logo: 'ecotrak.png',
@@ -112,6 +138,12 @@ export const INTEGRATIONS: IntegrationDef[] = [
     logo: 'corrigo.png',
     built: false,
   },
+  emailIntake('email_intake_7eleven', '7-Eleven', 'ServiceNow · 7-eleven@seamlessfm.com', 'gmail.png', 'Every "has been dispatched" email 7-Eleven\'s ServiceNow sends to 7-eleven@seamlessfm.com becomes a work order, no label needed.'),
+  emailIntake('email_intake_servicechannel', 'ServiceChannel', 'ServiceChannel · contact@seamlessfm.com', 'servicechannel.png', 'ServiceChannel service requests labelled Entramos in contact@seamlessfm.com become work orders, read from the TN….htm file attached.'),
+  emailIntake('email_intake_openwrench', 'OpenWrench', 'OpenWrench · contact@seamlessfm.com', 'gmail.png', 'OpenWrench "Awaiting Confirmation" requests labelled Entramos in contact@seamlessfm.com become work orders.'),
+  emailIntake('email_intake_trulieve', 'Trulieve', 'Accelix · contact@seamlessfm.com', 'gmail.png', 'Trulieve\'s Accelix "New Assignment for WO" emails labelled Entramos in contact@seamlessfm.com become work orders, with the pdf they carry.'),
+  emailIntake('email_intake_corrigo', 'Corrigo', 'CorrigoPro · contact@seamlessfm.com', 'corrigo.png', 'CorrigoPro work order alerts labelled Entramos in contact@seamlessfm.com become work orders.'),
+  emailIntake('email_intake_seamgo', 'SeamGo', 'SeamGo · contact@seamlessfm.com', 'gmail.png', 'SeamGo work order emails (Sun Holdings, Riser Fitness, Portland Leather) labelled Entramos in contact@seamlessfm.com become work orders.'),
   {
     key: 'clickup',
     name: 'ClickUp',
@@ -121,6 +153,19 @@ export const INTEGRATIONS: IntegrationDef[] = [
     off_means: 'Nothing is sent, and what happens while it is off is skipped for good: turning it back on carries on from that moment. Work orders received while it is off are never created in ClickUp.',
     logo: 'clickup.png',
     built: true,
+  },
+  {
+    key: 'clickup_inbound',
+    name: 'ClickUp → OBI',
+    vendor: 'ClickUp',
+    group: 'team',
+    summary:
+      "What Yoda does on ClickUp comes back: when a task's 34. Cost changes there, OBI's Cost takes ClickUp's figure, and each payment Yoda posts (\"PPR: …\" from Ion) is filed as a paid payment on the work order. A finished task reopened there is reopened in OBI too, or created when OBI does not have it. The audit trail says it came from ClickUp.",
+    off_means:
+      'Nothing is read back from ClickUp: a cost, a payment or a reopened task there stays in ClickUp. Turning it back on takes the next change; nothing posted while it was off is read.',
+    logo: 'clickup.png',
+    built: true,
+    default_on: false,
   },
   {
     key: 'google_maps',
@@ -142,6 +187,17 @@ export const INTEGRATIONS: IntegrationDef[] = [
     summary: 'Calls and texts from a work order, the sign-off sheet texted to the technician, and the call transcripts the AI quote draft reads — pushed by Quo for calls placed here, or fetched from Quo for a call picked under Import transcript.',
     off_means: 'Send to tech and texting stop, Import transcript › From a Quo call cannot look calls up, and every event Quo sends (calls, transcripts, signed sheets coming back) is refused until it is back on.',
     logo: 'quo.png',
+    built: true,
+  },
+  {
+    key: 'teams',
+    name: 'Microsoft Teams',
+    vendor: 'Microsoft 365',
+    group: 'communications',
+    summary:
+      'Check-ins and check-outs posted to Teams group chats with their notes, each from the account of the person who did it. Every group has its own switch, company and hours.',
+    off_means: "Nothing is posted to any group, whatever the groups' own switches say. Check-ins and check-outs work as usual.",
+    logo: 'microsoft.png',
     built: true,
   },
   {

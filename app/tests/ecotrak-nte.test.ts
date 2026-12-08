@@ -23,7 +23,9 @@ describe('0119 · the NTE follows Ecotrak', () => {
 
   it('never writes the NTE column alone on a refresh', () => {
     const refreshes = ingest.match(/UPDATE task SET title=\$2[\s\S]*?WHERE id=\$1/g) ?? [];
-    expect(refreshes).toHaveLength(2);
+    // One since 2026-12-02: the refresh never writes the status, so the
+    // second UPDATE (with status_id) is gone.
+    expect(refreshes).toHaveLength(1);
     for (const sql of refreshes) expect(sql).not.toMatch(/\bnte\s*=/);
   });
 

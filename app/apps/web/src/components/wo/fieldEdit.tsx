@@ -4,10 +4,11 @@
 // and get the same typed editors, the same permission gate
 // (can.edit_wo_fields — enforced again server-side) and the same save path.
 
+import { easternInput } from '@theone/shared';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AddressInput } from '../AddressInput';
-import { ADDRESS_KEY, ADDRESS_ZIP_KEY, COMPUTED_KEYS, HISTORY_FIELD_KEYS, clientOptionsForComp, numericInputValue, zipInputValue, SYSTEM_MONEY_KEYS, VISIT_OWNED_KEYS, fieldPermKey, isViewLevelField, type WoFieldDescriptor } from '@theone/shared';
+import { ADDRESS_KEY, ADDRESS_ZIP_KEY, CLICKUP_OWNED_FIELD_KEYS, COMPUTED_KEYS, DUE_DATE_KEY, HISTORY_FIELD_KEYS, RECALL_CLEAR_SENTENCE, RECALL_KEY, clientOptionsForComp, mayClearRecall, nearDayWord, numericInputValue, zipInputValue, SYSTEM_MONEY_KEYS, VISIT_OWNED_KEYS, fieldPermKey, isViewLevelField, type WoFieldDescriptor } from '@theone/shared';
 import {
   ApiRequestError,
   getWoFields,
@@ -16,7 +17,9 @@ import {
 } from '../../api/client';
 import { useAuth } from '../../auth/AuthProvider';
 import { DASH, FIELD, bool, fieldValueToString, money, num, shortDate, shortDateTime } from '../../lib/fields';
+import { CopyButton } from '../CopyButton';
 import { Icon } from '../Icon';
+import { MessageLines } from '../MessageLines';
 import { AvailabilityPanel } from './AssigneeAvailability';
 
 /** The seat whose picker also offers "Who's available?" (AssigneeAvailability). */
@@ -49,7 +52,14 @@ const isUrlValue = (s: string) => /^https?:\/\//i.test(s);
 /** Catalogue keys the API derives (visit mirrors, Quote Due Date). */
 // 0083 (#10): Total Invoiced comes from the invoice — never typed (SYSTEM_MONEY_KEYS).
 // L3 (Wave D): history fields (Previous Assignees) are the system's — read-only for everyone.
-const API_OWNED = new Set([...VISIT_OWNED_KEYS, ...COMPUTED_KEYS, ...SYSTEM_MONEY_KEYS, ...HISTORY_FIELD_KEYS].map((k) => `fields.${k}`));
+const API_OWNED = new Set([...VISIT_OWNED_KEYS, ...COMPUTED_KEYS, ...SYSTEM_MONEY_KEYS, ...HISTORY_FIELD_KEYS, ...CLICKUP_OWNED_FIELD_KEYS].map((k) => `fields.${k}`));
+
+/** A field nobody types: not in the catalogue, computed, or the API's own
+    (visit mirrors, Cost, history, ClickUp's). The lists' in-cell editor asks
+    the same question as the tab cards. */
+export function fieldNeverTyped(f: WoFieldDescriptor | undefined, fieldKey: string): boolean {
+  return !f || f.subtype === 'formula' || f.subtype === 'attachment' || API_OWNED.has(fieldKey);
+}
 
 /** Read-only rendering of one value, typed by its descriptor. */
 export function displayValue(f: WoFieldDescriptor, raw: unknown): ReactNode {
@@ -62,8 +72,9 @@ export function displayValue(f: WoFieldDescriptor, raw: unknown): ReactNode {
     return n === null ? fieldValueToString(raw) : money(n);
   }
   if (f.type === 'date') {
-    const s = String(raw);
-    return shortDate(s) ?? fieldValueToString(raw);
+    const s = String(raw).slice(0, 10);
+    const near = f.key === `fields.${DUE_DATE_KEY}` ? nearDayWord(s) : null;
+    return near ?? shortDate(s) ?? fieldValueToString(raw);
   }
   if (f.type === 'datetime') {
     return shortDateTime(String(raw)) ?? fieldValueToString(raw);
@@ -86,13 +97,10 @@ export function draftOf(f: WoFieldDescriptor, raw: unknown): string {
   if (f.type === 'datetime') {
     const s = String(raw).replace(' ', 'T');
     // A zoned stamp (the API's check-in/out stamps are UTC, '…Z') is shown to
-    // the editor in the viewer's local time, the way the read-only view prints it.
+    // the editor in Eastern time, the way the read-only view prints it.
     if (/(Z|[+-]\d{2}:?\d{2})$/.test(s) && s.length > 16) {
-      const d = new Date(s);
-      if (!Number.isNaN(d.getTime())) {
-        const two = (n: number) => String(n).padStart(2, '0');
-        return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}T${two(d.getHours())}:${two(d.getMinutes())}`;
-      }
+      const wall = easternInput(s);
+      if (wall) return wall;
     }
     // datetime-local refuses a bare date, so a day-only value gets midnight.
     return s.length >= 16 ? s.slice(0, 16) : s.length === 10 ? `${s}T00:00` : s;
@@ -102,6 +110,25 @@ export function draftOf(f: WoFieldDescriptor, raw: unknown): string {
     return n === null ? '' : String(n);
   }
   return String(raw);
+}
+
+/** Elise, 2026-12-03 · what copying a value puts on the clipboard: the text as
+    read, dates in full. '' = nothing to copy (empty, or a checkbox). */
+export function copyTextOf(f: WoFieldDescriptor | undefined, raw: unknown): string {
+  if (raw === null || raw === undefined || typeof raw === 'boolean' || f?.type === 'boolean') return '';
+  if (String(raw).trim() === '') return '';
+  if (f?.type === 'money') {
+    const n = num(raw);
+    if (n !== null) return money(n);
+  }
+  if (f?.type === 'date' || f?.type === 'datetime') return draftOf(f, raw).replace(/T00:00$/, '').replace('T', ' ');
+  return fieldValueToString(raw);
+}
+
+/** The copy button beside a field's value, wherever the pencil sits. */
+export function CopyValue({ text, label, className = '' }: { text: string; label: string; className?: string }) {
+  if (text === '') return null;
+  return <CopyButton value={text} label={`Copy ${label}`} size={12} className={`afp-act ${className}`.trim()} />;
 }
 
 /** The field catalogue as a by-key map — every tab shares the one query. */
@@ -157,6 +184,14 @@ export function useWoFieldSave(woId: string, onSaved?: () => void) {
   return { mutate: mutation.mutate, isPending: mutation.isPending, error, clearError: () => setError(null) };
 }
 
+/** A tick this person may set but not take off (2026-12-04: the recall tick, for
+    the dispatchers): why it is locked, or null. The API refuses it too. */
+export function useTickLock(fieldKey: string, raw: unknown): string | null {
+  const { actingAs } = useAuth();
+  if (fieldKey !== `fields.${RECALL_KEY}` || !bool(raw)) return null;
+  return mayClearRecall(actingAs?.role, !!actingAs?.is_super_admin) ? null : RECALL_CLEAR_SENTENCE;
+}
+
 interface InlineFieldProps {
   wo: WorkOrderDetailV2;
   /** Catalogue key (`fields.<bag key>`) — the storage address. */
@@ -166,6 +201,8 @@ interface InlineFieldProps {
   /** Accessible name for the pencil ("Edit <label>"); defaults to the field label. */
   label?: string;
   className?: string;
+  /** The text to copy when the value shown is not the stored one. */
+  copyText?: string;
 }
 
 /**
@@ -175,7 +212,7 @@ interface InlineFieldProps {
  * principal lacks edit_wo_fields, when the field is not in the catalogue, or
  * when it is computed (formula/attachment). Booleans render as a live checkbox.
  */
-export function InlineField({ wo, fieldKey, children, label, className }: InlineFieldProps) {
+export function InlineField({ wo, fieldKey, children, label, className, copyText }: InlineFieldProps) {
   const canEdit = useCanEditField(fieldKey);
   const byKey = useWoCatalogue();
   const [editing, setEditing] = useState(false);
@@ -185,6 +222,8 @@ export function InlineField({ wo, fieldKey, children, label, className }: Inline
   const f = byKey.get(fieldKey);
   const jsonKey = fieldKey.startsWith('fields.') ? fieldKey.slice('fields.'.length) : fieldKey;
   const raw = (wo.fields ?? {})[jsonKey];
+  const copy = copyText ?? copyTextOf(f, raw);
+  const tickLock = useTickLock(fieldKey, raw);
 
   // The visit log's mirrored keys (0021) and the computed Quote Due Date
   // (0024) are shown wherever they sit, never typed — the API refuses them.
@@ -193,16 +232,23 @@ export function InlineField({ wo, fieldKey, children, label, className }: Inline
     // 2026-11-16: an NTE that follows Ecotrak is the sync's alone.
     (wo.nte_synced === true && fieldKey === `fields.${FIELD.nte}`);
   if (!canEdit || readOnly) {
-    return <span className={className}>{children ?? (f ? displayValue(f, raw) : DASH)}</span>;
+    const shown = children ?? (f ? displayValue(f, raw) : DASH);
+    if (copy === '') return <span className={className}>{shown}</span>;
+    return (
+      <span className={['ife', className].filter(Boolean).join(' ')}>
+        {shown}
+        <CopyValue text={copy} label={label ?? f?.label ?? jsonKey} className="ife-pencil" />
+      </span>
+    );
   }
 
   if (f.type === 'boolean') {
     return (
-      <label className={['afp-check', className].filter(Boolean).join(' ')}>
+      <label className={['afp-check', className].filter(Boolean).join(' ')} title={tickLock ?? undefined}>
         <input
           type="checkbox"
           checked={bool(raw)}
-          disabled={save.isPending}
+          disabled={save.isPending || tickLock !== null}
           onChange={(e) => save.mutate({ key: fieldKey, value: e.target.checked })}
         />
         <span>{bool(raw) ? 'Yes' : 'No'}</span>
@@ -222,8 +268,12 @@ export function InlineField({ wo, fieldKey, children, label, className }: Inline
           onCancel={() => { setEditing(false); save.clearError(); }}
           saving={save.isPending}
           context={{ client: wo.client, comp: woCompForPicker(wo) }}
+          error={save.error}
         />
-        {save.error && <span className="ife-err" role="alert">{save.error}</span>}
+        {/* A dropdown draws the refusal inside its open list (it would cover this line). */}
+        {save.error && f.type !== 'select' && (
+          <span className="ife-err" role="alert"><MessageLines text={save.error} /></span>
+        )}
       </span>
     );
   }
@@ -239,6 +289,7 @@ export function InlineField({ wo, fieldKey, children, label, className }: Inline
       >
         <Icon name="pencil" size={12} />
       </button>
+      <CopyValue text={copy} label={label ?? f.label} className="ife-pencil" />
     </span>
   );
 }
@@ -254,6 +305,7 @@ export function FieldEditor({
   onCancel,
   saving,
   context,
+  error,
 }: {
   field: WoFieldDescriptor;
   draft: string;
@@ -265,6 +317,9 @@ export function FieldEditor({
   saving: boolean;
   /** The work order's client, so the Assignee seat can offer "Who's available?". */
   context?: FieldEditContext;
+  /** The last save's refusal. A dropdown shows it inside its open list, where
+      it is seen; the list would otherwise cover a message drawn under it. */
+  error?: string | null;
 }) {
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key === 'Enter' && field.subtype !== 'long_text') {
@@ -288,6 +343,7 @@ export function FieldEditor({
         onPick={onPick}
         onCancel={onCancel}
         availability={context && field.key === ASSIGNEE_FIELD_KEY ? { client: context.client } : undefined}
+        error={error}
       />
     );
   } else if (field.key === ADDRESS_FIELD_KEY) {
@@ -358,6 +414,7 @@ export function ComboSelect({
   onPick,
   onCancel,
   availability,
+  error,
 }: {
   options: { value: string; label: string }[];
   current: string;
@@ -367,6 +424,8 @@ export function ComboSelect({
   /** Set on the Assignee seat: the pop offers "Who's available?", which swaps
       the option list for the load view (AssigneeAvailability) until Back. */
   availability?: { client: string | null };
+  /** A refused pick (e.g. the Ready to Assign gate), drawn at the top of the list. */
+  error?: string | null;
 }) {
   const [q, setQ] = useState('');
   const [active, setActive] = useState(0);
@@ -433,6 +492,11 @@ export function ComboSelect({
         onKeyDown={onKeyDown}
       />
       <span className={`combo-pop${showLoad ? ' is-wide' : ''}`} role={showLoad ? undefined : 'listbox'} ref={popRef}>
+        {error && (
+          <span className="combo-err" role="alert">
+            <MessageLines text={error} />
+          </span>
+        )}
         {availability && (
           <button type="button" className="combo-tool" disabled={saving} onClick={() => setShowLoad((v) => !v)}>
             <Icon name={showLoad ? 'arrow-l' : 'user'} size={12} />

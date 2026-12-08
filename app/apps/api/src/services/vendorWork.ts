@@ -12,6 +12,7 @@
 // No email is sent from anywhere in this file. An "email" here is a note that
 // one went out.
 
+import { easternDay } from '@theone/shared';
 import { del, get, put } from '@vercel/blob';
 import {
   VENDORS_PERM_KEY,
@@ -68,6 +69,7 @@ import type { ActingPrincipal } from './activity.js';
 import { logAdminEvent, snapshotsDiffer, type Snapshot } from './adminAudit.js';
 import { notify } from './notices.js';
 import { requirePerm } from './permissions.js';
+import { vendorBrandSql } from './woScope.js';
 import {
   assertVendorInScope,
   deleteVendor,
@@ -91,7 +93,7 @@ import {
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const iso = (d: Date | string | null): string | null => (d ? new Date(d).toISOString() : null);
-const today = (): string => new Date().toISOString().slice(0, 10);
+const today = (): string => easternDay();
 const clean = (v: string | null | undefined): string | null => {
   const s = (v ?? '').trim();
   return s === '' ? null : s;
@@ -179,6 +181,7 @@ export async function listTasks(actor: ActingPrincipal): Promise<VendorTasksResp
     `${TASK_SELECT}
       WHERE (t.assigned_to = $1 OR ($2::boolean AND t.assigned_to IS NULL))
         AND (t.status = 'OPEN' OR t.completed_at >= now() - interval '30 days')
+        AND ${vendorBrandSql(actor)}
       ORDER BY (t.status = 'DONE'), t.created_at DESC
       LIMIT 500`,
     [actor.id, reviewer],
@@ -670,7 +673,7 @@ export async function logCall(vendorId: string, input: VendorCallInput, actor: A
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
     [vendorId, actor.id, when.toISOString(), clean(input.notes), clean(input.call_link), clean(input.transcript), clean(input.summary), status],
   );
-  await query(`UPDATE vendor SET details = details || jsonb_build_object('lastContactDate', $2::text) WHERE id = $1`, [vendorId, when.toISOString().slice(0, 10)]);
+  await query(`UPDATE vendor SET details = details || jsonb_build_object('lastContactDate', $2::text) WHERE id = $1`, [vendorId, easternDay(when)]);
   await log(actor.id, vendorId, 'vendor_call_logged', { name, resulting_status: status, notes: clean(input.notes) });
   // The call's outcome is the vendor's status from now on.
   if (status) await updateVendor(vendorId, { status }, actor);
@@ -891,7 +894,7 @@ export async function dataQuality(by: DuplicateBy, actor: ActingPrincipal): Prom
             v.created_at, (${scope.where}) AS mine
        FROM keyed k
        JOIN grp g ON g.key = k.key
-       JOIN vendor v ON v.id = k.id
+       JOIN vendor v ON v.id = k.id AND ${vendorBrandSql(actor)}
        LEFT JOIN principal o ON o.id = v.owner_id
       ORDER BY k.key, v.created_at
       LIMIT 2000`,
@@ -904,7 +907,7 @@ export async function dataQuality(by: DuplicateBy, actor: ActingPrincipal): Prom
     g.rows.push({ id: r.id, name: r.name, kind: r.kind, phone: r.phone, email: r.email, city: r.city, state: r.state, owner: r.owner, created_at: iso(r.created_at)! });
     groups.set(r.key, g);
   }
-  const duplicates: DuplicateGroup[] = [...groups.entries()].filter(([, g]) => g.any).map(([key, g]) => ({ key, vendors: g.rows }));
+  const duplicates: DuplicateGroup[] = [...groups.entries()].filter(([, g]) => g.any && g.rows.length > 1).map(([key, g]) => ({ key, vendors: g.rows }));
 
   // Missing information: VR vendors that lack a required field, read live.
   const required = await requiredKeys();

@@ -102,7 +102,7 @@ describe('checkStatusOrder', () => {
   });
 
   it('the refusal names the portal and the next steps', () => {
-    const s = describeStatusOrderRefusal(checkStatusOrder('Ecotrak', 'Waiting for Parts', 'Done / Incurred'));
+    const s = describeStatusOrderRefusal(checkStatusOrder('Ecotrak', 'Waiting for Parts', 'Done'));
     expect(s).toContain('Ecotrak');
     expect(s).toContain('Job Sched, Cancelled / Postponed');
   });
@@ -117,7 +117,7 @@ describe('where it is asked', () => {
   const header = read('apps/web/src/components/wo/WoHeader.tsx');
 
   it('changeStatus, except automations and the quote', () => {
-    expect(wo).toMatch(/if \(!auto && source !== 'quote' && source !== 'reopen'\) \{\s*await assertStatusOrder\(tx, task_id, newStatusName, currentStatusName\);/);
+    expect(wo).toMatch(/if \(!auto && source !== 'quote' && source !== 'reopen' && source !== 'ops_auto'\) \{\s*await assertStatusOrder\(tx, task_id, newStatusName, currentStatusName\);/);
   });
   it('a status request and its approval', () => {
     // requestStatusChange, decide, and visitRequestPlan (a check-in / check-out

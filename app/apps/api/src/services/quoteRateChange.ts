@@ -3,7 +3,7 @@
  * A dispatcher cannot type another rate on a Labor or Trip line the client's
  * price list prices (cardRatesLockedFor, 2026-11-16). When the list's figure
  * is wrong for the job they ASK: a `rate_change` approval task in Approvals ›
- * Manager reviews (section `approvals/reviews`), carrying the lines, the rate
+ * Rate changes (section `approvals/rates`), carrying the lines, the rate
  * each one has, the rate asked for and the reason. Approving it writes the
  * asked rates onto those lines (after the decision commits, as the manager's
  * act, logged `quote_rate_changed`) and bumps the quote's revision so an open
@@ -17,10 +17,12 @@ import {
   OVERAGE_REASON_MIN,
   MONEY_MAX,
   RATE_CHANGE_STALE_CODE,
+  findRateChangeLine,
+  type RateChangeCandidate,
   type RateChangeLine,
   type RateChangeRequestDetail,
 } from '@theone/shared';
-import { query, withTransaction } from '../db.js';
+import { query, withTransaction, type Queryable } from '../db.js';
 import { badRequest, conflict, notFound } from '../errors.js';
 import type { ActingPrincipal } from './activity.js';
 import { requirePerm } from './permissions.js';
@@ -29,15 +31,7 @@ const WRITABLE = ['draft', 'pending_correction'];
 
 const money = (n: number) => n.toLocaleString('en-US', { style: 'currency', currency: 'USD' });
 
-interface LineOnFile {
-  id: string;
-  line_type: string;
-  description: string;
-  rate: number;
-  section_kind: string;
-  section_round: number;
-  section_position: number;
-}
+type LineOnFile = RateChangeCandidate;
 
 async function quoteOf(taskId: string): Promise<{ id: string; number: string | null; status: string } | null> {
   const r = await query<{ id: string; number: string | null; status: string }>(
@@ -47,27 +41,29 @@ async function quoteOf(taskId: string): Promise<{ id: string; number: string | n
   return r.rows[0] ?? null;
 }
 
-async function linesOf(quoteId: string, ids: string[]): Promise<Map<string, LineOnFile>> {
-  const r = await query<{ id: string; line_type: string; description: string | null; rate: string | number; kind: string; round: number; position: number }>(
-    `SELECT l.id::text AS id, l.line_type, l.description, l.rate, s.kind, s.round, s.position
+/** Every line of the quote (the whole quote: a save rewrites the ids). */
+async function quoteLines(db: Queryable, quoteId: string): Promise<LineOnFile[]> {
+  const r = await db.query<{ id: string; line_type: string; description: string | null; rate: string | number; kind: string; round: number; position: number; line_position: number }>(
+    `SELECT l.id::text AS id, l.line_type, l.description, l.rate, s.kind, s.round, s.position, l.position AS line_position
        FROM quote_line l JOIN quote_section s ON s.id = l.section_id
-      WHERE s.quote_id = $1 AND s.deleted_at IS NULL AND l.id::text = ANY($2::text[])`,
-    [quoteId, ids],
+      WHERE s.quote_id = $1 AND s.deleted_at IS NULL`,
+    [quoteId],
   );
-  return new Map(
-    r.rows.map((x) => [
-      x.id,
-      {
-        id: x.id,
-        line_type: x.line_type,
-        description: x.description ?? '',
-        rate: Number(x.rate),
-        section_kind: x.kind,
-        section_round: Number(x.round),
-        section_position: Number(x.position),
-      },
-    ]),
-  );
+  return r.rows.map((x) => ({
+    id: x.id,
+    line_type: x.line_type,
+    description: x.description ?? '',
+    rate: Number(x.rate),
+    section_kind: x.kind,
+    section_round: Number(x.round),
+    section_position: Number(x.position),
+    line_position: Number(x.line_position),
+  }));
+}
+
+async function linesOf(quoteId: string, ids: string[]): Promise<Map<string, LineOnFile>> {
+  const all = await quoteLines({ query }, quoteId);
+  return new Map(all.filter((l) => ids.includes(l.id)).map((l) => [l.id, l]));
 }
 
 /** POST /work-orders/:id/quote/rate-change — raise (or replace) the request. */
@@ -108,6 +104,9 @@ export async function requestRateChange(
       section: l.section_kind === 'incurred' ? 'Incurred' : 'Proposed',
       current_rate: l.rate,
       requested_rate: rounded,
+      section_round: l.section_round,
+      section_position: l.section_position,
+      line_position: l.line_position,
     });
   }
   if (lines.length === 0) throw badRequest('Every rate asked for is the one the line already has', { field: 'lines' });
@@ -125,6 +124,8 @@ export async function requestRateChange(
       detail: { ...detail },
     },
   });
+  const { notifyStatusRequested } = await import('./requestNotices.js');
+  await notifyStatusRequested(item, { id: actor.id, name: actor.name });
   return { approval_task_id: item.id, created };
 }
 
@@ -135,9 +136,10 @@ export async function rateChangeStale(taskId: string, detail: Partial<RateChange
   const q = await quoteOf(taskId);
   if (!q || q.id !== detail.quote_id) return 'The quote is no longer on the work order';
   if (!WRITABLE.includes(q.status)) return 'The quote has moved on (submitted for approval or sent)';
-  const ids = (detail.lines ?? []).map((l) => l.line_id);
-  const onFile = await linesOf(q.id, ids);
-  if (ids.some((id) => !onFile.has(id))) return 'A line in the request was removed from the quote';
+  // 2026-12-01 · found by what the line is, not its id: every save of the
+  // quote rewrites the lines under new ids.
+  const onFile = await quoteLines({ query }, q.id);
+  if ((detail.lines ?? []).some((l) => !findRateChangeLine(l, onFile))) return 'A line in the request was removed from the quote';
   return null;
 }
 
@@ -163,7 +165,13 @@ export async function applyRateChange(
       throw conflict('The quote moved on while the request was being approved — nothing was changed.', { code: RATE_CHANGE_STALE_CODE });
     }
     const before: Array<{ description: string; rate: number }> = [];
-    for (const l of lines) {
+    const onFile = await quoteLines(tx, detail.quote_id as string);
+    for (const asked of lines) {
+      const found = findRateChangeLine(asked, onFile);
+      if (!found) {
+        throw conflict('A line in the request was removed from the quote while it was being approved — nothing was changed.', { code: RATE_CHANGE_STALE_CODE });
+      }
+      const l = { ...asked, line_id: found.id };
       const r = await tx.query<{ rate: string | number; description: string | null }>(
         `UPDATE quote_line l SET rate = $1
            FROM quote_section s, quote_line old

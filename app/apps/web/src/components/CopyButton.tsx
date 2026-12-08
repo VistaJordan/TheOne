@@ -5,10 +5,12 @@ interface CopyButtonProps {
   value: string;
   label: string;
   size?: 12 | 14;
+  /** In place of the .copybtn chrome. */
+  className?: string;
 }
 
 /** The comp's .copybtn — copies `value`, flashes a check for 1.2s. */
-export function CopyButton({ value, label, size = 14 }: CopyButtonProps) {
+export function CopyButton({ value, label, size = 14, className = 'copybtn' }: CopyButtonProps) {
   const [copied, setCopied] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -32,7 +34,7 @@ export function CopyButton({ value, label, size = 14 }: CopyButtonProps) {
   return (
     <button
       type="button"
-      className={`copybtn${copied ? ' is-copied' : ''}`}
+      className={`${className}${copied ? ' is-copied' : ''}`}
       aria-label={copied ? `${label} copied` : label}
       title={label}
       onClick={copy}

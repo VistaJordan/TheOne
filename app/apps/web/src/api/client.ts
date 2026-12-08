@@ -6,14 +6,18 @@ import type { PermDashboardInfo, PermFieldInfo, PermMap, PermissionSet } from '@
 import type { SignoffFormSubmit, SignoffFormView, SignoffShareInput, SignoffShareResult, WoSignoffResponse } from '@theone/shared';
 // 0073: a work order saved as a PDF.
 import type { WoNotificationsResponse } from '@theone/shared';
+import type { QuoteDeclineKind } from '@theone/shared';
 import type { QuoteHistoryResponse } from '@theone/shared';
 // UAT #48: reminders to managers.
-import type { ApprovalReminderResult, PendingApprovalKind, PendingApprovalsResponse } from '@theone/shared';
+import type { OpsPending, ApprovalReminderResult, PendingApprovalKind, PendingApprovalsResponse } from '@theone/shared';
+// 2026-12-02: import a work order from ClickUp.
+import type { ClickUpImportCandidate, ClickUpImportResult, ClickUpSyncResult } from '@theone/shared';
 // 0140: address suggestions from Google Maps.
 import type { AddressPlaceResponse, AddressSuggestResponse, GoogleUsageOverview } from '@theone/shared';
 import type { QuoteTemplateInput, QuoteTemplatePatch, QuoteTemplatesResponse } from '@theone/shared';
 // 0074: Admin › Integrations.
-import type { ClickUpMonitorOverview, ClickUpOverview, EcotrakOverview, IntegrationsResponse } from '@theone/shared';
+import type { TeamsEvent, TeamsOverview } from '@theone/shared';
+import type { ClickUpChangesResponse, ClickUpMonitorOverview, ClickUpOverview, EcotrakOverview, EmailIntakeMailbox, EmailIntakeOverview, EmailIntakeSource, IntegrationsResponse } from '@theone/shared';
 // 0138: AI usage — models, limits, cost; Improve message.
 import type {
   AiFeature,
@@ -83,6 +87,8 @@ import type {
   Attachment,
   AttachmentReview,
   AttachmentUpload,
+  AttachmentUploadStart,
+  AttachmentUploadTicket,
   AttachmentsResponse,
   // 0045 · the bill to the client.
   Invoice,
@@ -122,6 +128,7 @@ import type {
   Quote as SharedQuote,
   QuoteLineType as SharedQuoteLineType,
   QuotePermissions as SharedQuotePermissions,
+  QuotePath,
   QuoteStatus as SharedQuoteStatus,
   QuoteTotalRule as SharedQuoteTotalRule,
   PaymentRequest as SharedPaymentRequest,
@@ -310,6 +317,11 @@ export interface MessagesResponse {
 
 /** UAT #48 · what is waiting for a manager on the work order, and a
     reminder about one of them (the dispatchers and the OP Admin). */
+/** 2026-12-03 · what is still to fill before Ops Completed. */
+export function getOpsPending(idOrNumber: string): Promise<OpsPending> {
+  return request<OpsPending>(`/work-orders/${encodeURIComponent(idOrNumber)}/ops-pending`);
+}
+
 export function getPendingApprovals(idOrNumber: string): Promise<PendingApprovalsResponse> {
   return request<PendingApprovalsResponse>(`/work-orders/${encodeURIComponent(idOrNumber)}/pending-approvals`);
 }
@@ -322,6 +334,16 @@ export function sendApprovalReminder(
     method: 'POST',
     body: JSON.stringify(body),
   });
+}
+
+/** Sync from ClickUp (2026-12-03): a work order already in OBI takes its task's values. */
+export function syncFromClickUp(body: { name?: string; clickup_task_id?: string }): Promise<ClickUpSyncResult | { candidates: ClickUpImportCandidate[] }> {
+  return request(`/work-orders/sync-clickup`, { method: 'POST', body: JSON.stringify(body) });
+}
+
+/** Import from ClickUp (2026-12-02): 201 the work order, or 200 the tasks to pick from. */
+export function importFromClickUp(body: { name?: string; clickup_task_id?: string }): Promise<ClickUpImportResult | { candidates: ClickUpImportCandidate[] }> {
+  return request(`/work-orders/import-clickup`, { method: 'POST', body: JSON.stringify(body) });
 }
 
 /** POST /api/work-orders/:id/messages/quo — 201 { item }. */
@@ -344,6 +366,7 @@ export interface WoMessagesResponse {
   items: WoMessage[];
   client_system: ClientSystem | null;
   quo: MessagesResponse;
+  storage_ready: boolean;
 }
 
 export interface ListWorkOrdersParams {
@@ -463,6 +486,8 @@ export interface QuoteUpdateInput {
   total_rule: SharedQuoteTotalRule;
   bill_to: string | null;
   is_cost_tbd: boolean;
+  /** Our cost typed in the Money rail; omitted = unchanged. */
+  total_cost?: number | null;
   /** Legacy quote-wide fields (0146 moved them onto the sections); the
       builder no longer sends them. */
   specs?: string | null;
@@ -483,6 +508,8 @@ export interface QuoteListItem {
   id: string;
   task_id: string;
   wo_number: string;
+  /** The client's own WO number, the one the lists show. */
+  wo_ext_name?: string | null;
   /** 0048 · the document number (Q-SFM-2026-0001). */
   number: string | null;
   title: string | null;
@@ -509,7 +536,11 @@ export interface QuoteListItem {
   submitted_by_name?: string | null;
   /** 0109: which kind of decline (null unless client_declined) — a BFI
       decline is ready to invoice like a client-approved quote. */
-  client_decline_kind: 'challenged' | 'bfi' | null;
+  client_decline_kind: QuoteDeclineKind | null;
+  /** 2026-12-03 · how the quote is corrected (quotePath.ts). */
+  correction_path: QuotePath;
+  /** Corrected, above the NTE, not sent to the client yet. */
+  ready_to_send: boolean;
 }
 
 export interface QuoteListResponse {
@@ -704,12 +735,42 @@ export function getWorkOrderMessages(idOrNumber: string): Promise<WoMessagesResp
     client-visible; the latter needs the "Message the client" grant. */
 export function postWorkOrderMessage(
   idOrNumber: string,
-  input: { body: string; client_visible: boolean; mentions?: string[] },
+  input: { body: string; client_visible: boolean; mentions?: string[]; files?: MessageFileRef[] },
 ): Promise<WoMessageResponse> {
   return request<WoMessageResponse>(
     `/work-orders/${encodeURIComponent(idOrNumber)}/messages`,
     { method: 'POST', body: JSON.stringify(input) },
   );
+}
+
+/** 0205 · a file already put in the store, on its way into a message. */
+export interface MessageFileRef {
+  file_name: string;
+  storage_key: string;
+  ticket: string;
+}
+
+export function startMessageFileUpload(idOrNumber: string, input: AttachmentUploadStart): Promise<AttachmentUploadTicket> {
+  return request(`/work-orders/${encodeURIComponent(idOrNumber)}/messages/upload-start`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+export function messageFileUrl(idOrNumber: string, messageId: string, fileId: string): string {
+  return `/api/work-orders/${encodeURIComponent(idOrNumber)}/messages/${messageId}/files/${fileId}`;
+}
+
+/** 0205 · delete one's own internal message; react to one. */
+export function deleteWorkOrderMessage(idOrNumber: string, messageId: string): Promise<WoMessageResponse> {
+  return request(`/work-orders/${encodeURIComponent(idOrNumber)}/messages/${messageId}`, { method: 'DELETE' });
+}
+
+export function reactToWorkOrderMessage(idOrNumber: string, messageId: string, emoji: string): Promise<WoMessageResponse> {
+  return request(`/work-orders/${encodeURIComponent(idOrNumber)}/messages/${messageId}/reaction`, {
+    method: 'POST',
+    body: JSON.stringify({ emoji }),
+  });
 }
 
 /** PATCH /api/work-orders/:id/messages/:messageId — edit one's own unsent
@@ -1386,7 +1447,7 @@ export function clientApproveQuote(
 /** POST …/quote/client-decline — the client declined (one option or the round). */
 export function clientDeclineQuote(
   idOrNumber: string,
-  input: { note: string; section_id: string | null; kind: 'challenged' | 'bfi' },
+  input: { note: string; section_id: string | null; kind: QuoteDeclineKind },
 ): Promise<QuoteResponse> {
   return request<QuoteResponse>(quotePath(idOrNumber, '/client-decline'), {
     method: 'POST',
@@ -1562,6 +1623,12 @@ export interface MeResponse {
   auth_mode: AuthMode;
   /** UAT T1 · the test-account form is switched on (TEST_ACCOUNTS_ENABLED + a password). */
   test_accounts?: boolean;
+  /** 0167 · somebody signs in with their own password → draw the password form. */
+  password_sign_in?: boolean;
+  /** Sign in with Google is set up (GOOGLE_AUTH_CLIENT_ID/_SECRET). */
+  google_sign_in?: boolean;
+  /** 0167 · the signed-in person has a password (Change password in their menu). */
+  has_password?: boolean;
   user: SessionUser | null;
   acting_as: SessionUser | null;
   is_impersonating?: boolean;
@@ -1589,12 +1656,16 @@ export interface AuditLogFilters {
   action?: string;
   field?: string;
   q?: string;
+  /** 0173 · include the rows before the fresh start (super admins only). */
+  all_history?: boolean;
 }
 
 export interface AuditLogPage {
   items: AuditLogEntry[];
   total: number;
   facets: { actors: { id: string; name: string }[]; actions: string[] };
+  /** 0173 · ISO moment the screens start from; null = no fresh start. */
+  history_start: string | null;
 }
 
 export function listAuditLog(
@@ -1616,6 +1687,8 @@ export interface AdminUserItem extends Omit<SessionUser, 'clients'> {
   has_signed_in: boolean;
   /** A super admin has adjusted this person beyond their role (0015). */
   has_overrides: boolean;
+  /** 0167 · signs in with a password set in Admin › Users. */
+  has_password: boolean;
   /** 0072 · the clients assigned to this person (`principal_client`). */
   clients: UserClient[];
   /** 0143 · their own quote sending limit; null = the role's default. */
@@ -1657,6 +1730,11 @@ export function startMicrosoftSignIn(redirectTo = '/', remember = false): void {
   window.location.href = `/api/auth/login?redirect_to=${encodeURIComponent(redirectTo)}${remember ? '&remember=1' : ''}`;
 }
 
+/** Sign in with Google (2026-11-30): a full-page round trip, like Microsoft's. */
+export function startGoogleSignIn(redirectTo = '/', remember = false): void {
+  window.location.href = `/api/auth/google/login?redirect_to=${encodeURIComponent(redirectTo)}${remember ? '&remember=1' : ''}`;
+}
+
 export function listDevCandidates(): Promise<{ items: SessionUser[] }> {
   return request<{ items: SessionUser[] }>('/auth/dev-candidates');
 }
@@ -1673,6 +1751,32 @@ export function testSignIn(username: string, password: string, remember = false)
   return request<{ user: SessionUser }>('/auth/test-login', {
     method: 'POST',
     body: JSON.stringify({ username, password, remember }),
+  });
+}
+
+/** 0167 · the sign-in page's password form: a test account (role code) or a
+    person's own password (their name or email). */
+export function passwordSignIn(username: string, password: string, remember = false): Promise<{ user: SessionUser }> {
+  return request<{ user: SessionUser }>('/auth/password-login', {
+    method: 'POST',
+    body: JSON.stringify({ username, password, remember }),
+  });
+}
+
+/** 0167 · change one's own password (current one required). */
+export function changeOwnPassword(current: string, next: string): Promise<{ ok: true }> {
+  return request('/auth/password', { method: 'POST', body: JSON.stringify({ current, next }) });
+}
+
+/** 0167 · Admin › Users · set (or, with null, remove) a person's password. Super admins only. */
+export function setUserPassword(
+  id: string,
+  password: string | null,
+  email?: string | null,
+): Promise<{ has_password: boolean; email: string | null }> {
+  return request(`/admin/users/${encodeURIComponent(id)}/password`, {
+    method: 'PUT',
+    body: JSON.stringify(email === undefined ? { password } : { password, email }),
   });
 }
 
@@ -2008,6 +2112,7 @@ export function reorderAdminFields(ids: string[]): Promise<{ items: AdminFieldIt
 export interface TrashItem {
   id: string;
   wo_number: string;
+  ext_name: string | null;
   title: string;
   client: string | null;
   status: string;
@@ -2020,6 +2125,18 @@ export function listTrash(): Promise<{ items: TrashItem[] }> {
 
 export function restoreFromTrash(id: string): Promise<{ item: { wo_number: string } }> {
   return request(`/admin/trash/${id}/restore`, { method: 'POST' });
+}
+
+/** 2026-11-30 · Trash: restore several at once. */
+export function restoreManyFromTrash(ids: string[]): Promise<{ restored: string[]; failed: { id: string; error: string }[] }> {
+  return request('/admin/trash/restore', { method: 'POST', body: JSON.stringify({ ids }) });
+}
+
+/** 2026-11-30 · Trash: delete for good, with everything on them (super admins only). */
+export function purgeFromTrash(
+  ids: string[],
+): Promise<{ deleted: string[]; failed: { id: string; wo_number: string | null; error: string }[]; files_removed: number }> {
+  return request('/admin/trash/delete', { method: 'POST', body: JSON.stringify({ ids }) });
 }
 
 // ── S6 — the work-order list: fields, saved views, bulk, import/export ───────
@@ -2161,11 +2278,14 @@ export function getDashboardData(
   period?: { from?: string | null; to?: string | null },
   /** 0049 · the board's filter bar, ANDed into every work-order card. */
   filters?: WoFilterSet | null,
+  /** The shared cards as they are, without this person's own view. */
+  shared = false,
 ): Promise<{ results: WidgetResult[] }> {
   const q = new URLSearchParams();
   if (period?.from) q.set('from', period.from);
   if (period?.to) q.set('to', period.to);
   if (filters && filters.rules.length > 0) q.set('filters', JSON.stringify(filters));
+  if (shared) q.set('shared', '1');
   const qs = q.toString();
   return request(`/dashboards/${id}/data${qs ? `?${qs}` : ''}`);
 }
@@ -2240,6 +2360,10 @@ export function updateDashboardWidget(
     method: 'PATCH',
     body: JSON.stringify(input),
   });
+}
+
+export function reorderDashboardWidgets(dashboardId: string, ids: string[]): Promise<{ dashboard: Dashboard }> {
+  return request(`/dashboards/${dashboardId}/order`, { method: 'PUT', body: JSON.stringify({ ids }) });
 }
 
 export function deleteDashboardWidget(widgetId: string): Promise<void> {
@@ -2474,6 +2598,14 @@ export function listAttachments(woId: string): Promise<AttachmentsResponse> {
   return request(`/work-orders/${woId}/attachments`);
 }
 
+/** 2026-12-01 · step 1 of a direct upload (lib/upload.ts uploadFile). */
+export function startAttachmentUpload(woId: string, input: AttachmentUploadStart): Promise<AttachmentUploadTicket> {
+  return request(`/work-orders/${woId}/attachments/upload-start`, {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
 export function uploadAttachment(
   woId: string,
   input: AttachmentUpload,
@@ -2536,6 +2668,51 @@ export function improveWorkOrderMessage(woId: string, input: AiImproveInput): Pr
   return request(`/work-orders/${encodeURIComponent(woId)}/messages/improve`, { method: 'POST', body: JSON.stringify(input) });
 }
 
+// 0171 · Email intake: the panel under each source's row, and the mailboxes.
+export function getEmailIntake(source: EmailIntakeSource): Promise<EmailIntakeOverview> {
+  return request(`/admin/integrations/email-intake/${source}`);
+}
+
+export function setEmailIntakeMailbox(source: EmailIntakeSource, mailbox: string | null): Promise<EmailIntakeOverview> {
+  return request(`/admin/integrations/email-intake/${source}/mailbox`, { method: 'PUT', body: JSON.stringify({ mailbox }) });
+}
+
+export function checkEmailIntakeNow(source: EmailIntakeSource): Promise<EmailIntakeOverview> {
+  return request(`/admin/integrations/email-intake/${source}/check`, { method: 'POST', body: '{}' });
+}
+
+export function retryEmailIntake(source: EmailIntakeSource, id: string): Promise<EmailIntakeOverview> {
+  return request(`/admin/integrations/email-intake/${source}/retry/${encodeURIComponent(id)}`, { method: 'POST', body: '{}' });
+}
+
+// 0210 · Teams messages.
+export function getTeamsOverview(): Promise<TeamsOverview> {
+  return request('/admin/integrations/teams');
+}
+
+type TeamsGroupRules = { entity?: string | null; from_hour?: number | null; to_hour?: number | null };
+
+export function addTeamsGroup(input: { name: string; chat: string } & TeamsGroupRules): Promise<TeamsOverview> {
+  return request('/admin/integrations/teams/groups', { method: 'POST', body: JSON.stringify(input) });
+}
+
+export function updateTeamsGroup(id: string, input: { enabled?: boolean; events?: TeamsEvent[] } & TeamsGroupRules): Promise<TeamsOverview> {
+  return request(`/admin/integrations/teams/groups/${id}`, { method: 'PATCH', body: JSON.stringify(input) });
+}
+
+export function removeTeamsGroup(id: string): Promise<TeamsOverview> {
+  return request(`/admin/integrations/teams/groups/${id}`, { method: 'DELETE' });
+}
+
+/** Google's sign-in link for Connect mailbox; the browser goes there. */
+export function startGmailConnect(mailbox: string | null): Promise<{ url: string }> {
+  return request('/admin/integrations/gmail/connect', { method: 'POST', body: JSON.stringify({ origin: window.location.origin, mailbox }) });
+}
+
+export function disconnectGmailMailbox(email: string): Promise<{ mailboxes: EmailIntakeMailbox[] }> {
+  return request(`/admin/integrations/gmail/mailboxes/${encodeURIComponent(email)}`, { method: 'DELETE' });
+}
+
 // 0079 · Ecotrak → OBI's panel under its row (read only against Ecotrak).
 export function getEcotrak(): Promise<EcotrakOverview> {
   return request('/admin/integrations/ecotrak');
@@ -2547,6 +2724,30 @@ export function syncEcotrakNow(): Promise<{ overview: EcotrakOverview }> {
 
 /** 0114 · the one write to Ecotrak: adds our two webhooks to our own
     integration settings there. Super admins only. */
+export function getClickUpInbound(): Promise<import('@theone/shared').ClickUpInboundState> {
+  return request('/admin/integrations/clickup/inbound');
+}
+
+/** 0203 · the FMs / Comps whose reopened tasks come back; `off` = the unticked ones. */
+export function saveClickUpReopenFilter(filter: import('@theone/shared').ClickUpReopenFilter, off: string[]): Promise<import('@theone/shared').ClickUpInboundState> {
+  return request('/admin/integrations/clickup/reopen-filter', { method: 'PUT', body: JSON.stringify({ filter, off }) });
+}
+
+/** 0169 · the one write to ClickUp this adds: OBI's webhook on the workspace. */
+export function registerClickUpWebhook(): Promise<import('@theone/shared').RegisterClickUpOutcome> {
+  return request('/admin/integrations/clickup/webhook', { method: 'POST', body: '{}' });
+}
+
+/** 0174 · removes OBI's workspace webhook on ClickUp (the every-change one). */
+export function removeClickUpWebhook(): Promise<{ removed: boolean }> {
+  return request('/admin/integrations/clickup/webhook', { method: 'DELETE' });
+}
+
+/** 0174 · makes (or replaces) the link the ClickUp automation calls; shown once. */
+export function makeClickUpAutomationLink(): Promise<import('@theone/shared').ClickUpAutomationLink> {
+  return request('/admin/integrations/clickup/automation-link', { method: 'POST', body: '{}' });
+}
+
 export function registerEcotrakWebhooks(): Promise<{
   outcomes: Array<{ action: string; result: 'registered' | 'already_ours' | 'already_on_ecotrak' | 'failed'; detail?: string }>;
   overview: EcotrakOverview;
@@ -2581,6 +2782,23 @@ export function syncClickUpNow(): Promise<ClickUpOverview> {
 
 export function retryClickUpTask(taskId: string): Promise<ClickUpOverview> {
   return request(`/admin/integrations/clickup/retry/${encodeURIComponent(taskId)}`, { method: 'POST', body: '{}' });
+}
+
+// 0211 · the changes people made in ClickUp.
+export interface ClickUpChangesFilter {
+  from: string;
+  to: string;
+  user?: string;
+  kind?: string;
+  q?: string;
+}
+
+export function getClickUpChanges(f: ClickUpChangesFilter): Promise<ClickUpChangesResponse> {
+  return request(`/admin/integrations/clickup/changes${toQuery({ ...f })}`);
+}
+
+export function clickUpChangesExportUrl(f: ClickUpChangesFilter): string {
+  return `/api/admin/integrations/clickup/changes/export${toQuery({ ...f })}`;
 }
 
 // 0164 · the ClickUp sync monitor.
@@ -3543,14 +3761,38 @@ export const getAfterHoursLog = (): Promise<{ items: AfterHoursLogRow[] }> => re
 
 export interface OnCallOverview {
   settings: OnCallSettings;
+  google_account: string | null;
   service_account: string | null;
   last_sync: { ok: boolean; at: string; error: string | null; shifts: number; unmatched: { row: number; text: string }[] } | null;
   upcoming: { day: string; people: { id: string; name: string; role: string | null }[] }[];
 }
 export const getOnCall = (): Promise<OnCallOverview> => request<OnCallOverview>('/admin/on-call');
-export const saveOnCall = (body: { sheet: string | null; tab: string | null; start_hour: number; end_hour: number }): Promise<OnCallOverview> =>
+export const saveOnCall = (body: { sheet: string | null; tab: string | null; start_hour: number; start_minute: number; end_hour: number }): Promise<OnCallOverview> =>
   request<OnCallOverview>('/admin/on-call', { method: 'PUT', body: JSON.stringify(body) });
+/** Google's sign-in link for the on-call sheet; the browser goes there. */
+export const connectOnCallGoogle = (): Promise<{ url: string }> => post('/admin/on-call/google', { origin: window.location.origin });
+export const disconnectOnCallGoogle = (): Promise<OnCallOverview> => request<OnCallOverview>('/admin/on-call/google', { method: 'DELETE' });
 export const syncOnCallNow = (): Promise<OnCallOverview> => post<OnCallOverview>('/admin/on-call/sync', {});
+
+// 0172 · the guided tour: is it due for me, I finished / skipped it, and the
+// switch in Admin › Settings › Guided tour.
+export const getTourState = (): Promise<import('@theone/shared').TourState> => request('/tour');
+export const finishTour = (outcome: 'finished' | 'skipped', step: number | null): Promise<import('@theone/shared').TourState> =>
+  request('/tour/done', { method: 'POST', body: JSON.stringify({ outcome, step }) });
+export const getTourOverview = (): Promise<import('@theone/shared').TourOverview> => request('/admin/tour');
+export const setTourEnabled = (enabled: boolean): Promise<import('@theone/shared').TourOverview> =>
+  request('/admin/tour', { method: 'PUT', body: JSON.stringify({ enabled }) });
+
+// 0209 · OBI updates: the popup, Notifications › OBI updates, and the admin card.
+type UpdateInput = import('@theone/shared').AppUpdateInput;
+type AdminUpdates = { items: import('@theone/shared').AdminAppUpdate[] };
+export const getAppUpdates = (): Promise<{ items: import('@theone/shared').AppUpdate[] }> => request('/updates');
+export const markAppUpdatesSeen = (ids: string[]): Promise<{ ok: boolean }> =>
+  request('/updates/seen', { method: 'POST', body: JSON.stringify({ ids }) });
+export const getAdminUpdates = (): Promise<AdminUpdates> => request('/admin/updates');
+export const saveAdminUpdate = (id: string | null, body: UpdateInput): Promise<AdminUpdates> =>
+  request(id ? `/admin/updates/${id}` : '/admin/updates', { method: id ? 'PUT' : 'POST', body: JSON.stringify(body) });
+export const removeAdminUpdate = (id: string): Promise<AdminUpdates> => request(`/admin/updates/${id}`, { method: 'DELETE' });
 
 export function getNoticeInbox(p: NoticeInboxParams): Promise<NoticeInboxResponse> {
   const qs = new URLSearchParams({ show: p.show });
@@ -3931,6 +4173,7 @@ export interface NteRequestRow {
   id: string;
   task_id: string;
   wo_number: string;
+  ext_name: string | null;
   client: string | null;
   trade: string | null;
   current_nte: number | null;

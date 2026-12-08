@@ -300,7 +300,9 @@ describe('#24 · payment purpose codes', () => {
 
 describe('#26 / #2 · invoices', () => {
   it('raises only for a done work order', () => {
-    expect(invoiceAllowedForStatus('Done / Incurred', 'done')).toBe(true);
+    expect(invoiceAllowedForStatus('Done', 'done')).toBe(false);
+    expect(invoiceAllowedForStatus('Done', 'done', true)).toBe(true);
+    expect(invoiceAllowedForStatus('Ops Completed', 'done')).toBe(true);
     expect(invoiceAllowedForStatus('Ready to Invoice', 'done')).toBe(true);
     expect(invoiceAllowedForStatus('invoiced', 'closed')).toBe(true);
     expect(invoiceAllowedForStatus('On Site (Job)', 'active')).toBe(false);

@@ -10,9 +10,11 @@ import {
   NOTICE_KINDS_ALWAYS_SHOWN,
   PULSE_NOTICE_PREFIX,
   QUOTE_DUE_AFTER_HOURS,
+  QUOTE_DUE_INBOX_KINDS,
   QUOTE_DUE_NOTICE_KIND,
   QUOTE_DUE_ROLE_CODES,
   QUOTE_DUE_SEAT_KEYS,
+  DONE_STATUS_NAME,
   QUOTE_DUE_STATUS_NAME,
   QUOTE_ON_ITS_WAY_STATUSES,
   VENDOR_REVIEW_PERM_KEY,
@@ -37,6 +39,8 @@ import { addWorkingHours, wallStamp } from '../lib/businessDays.js';
 import { holidayDays } from './holidays.js';
 import { STATUS_SINCE_SQL } from './obligations.js';
 import { assignedToSql } from './woScope.js';
+import { settleNotices } from './noticeSettle.js';
+import { HISTORY_START_SQL } from '../lib/historyStart.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -158,15 +162,14 @@ export async function raiseExpiryNotifications(force = false): Promise<void> {
 //
 // A work order in Waiting for Quote owes its quote QUOTE_DUE_AFTER_HOURS
 // working hours after it got there (weekends and holidays skipped, as the
-// quote clock does). From that Chicago day on, while it still sits there with
-// no quote on its way (a draft or a declined one still owes it), the OM in its Assignee seat, its TL and ATL and every OP Admin get one reminder a day:
+// quote clock does). From that Eastern day on, while it still sits there with
+// no quote on its way (a draft or a declined one still owes it), the dispatcher
+// in its Assignee seat (nobody else, Elise 2026-12-03) gets one reminder a day:
 // "due today" on the day, "overdue" after. The dedupe key (work order, the
 // time it entered the status, the day) makes every later sweep that day a
 // no-op, and a work order sent back to Waiting for Quote starts a new clock.
 // Raised on the inbox's own reads (at most every few minutes per process) and
 // by the hourly cron, so nobody has to open the page for it to be written.
-
-const QUOTE_DUE_SEAT_SQL = QUOTE_DUE_SEAT_KEYS.map((k) => `'${k.replace(/'/g, "''")}'`).join(', ');
 
 let lastQuoteSweep = 0;
 const QUOTE_SWEEP_EVERY_MS = 5 * 60 * 1000;
@@ -183,28 +186,29 @@ export async function raiseQuoteDueNotifications(force = false, now = new Date()
   if (!force && now.getTime() - lastQuoteSweep < QUOTE_SWEEP_EVERY_MS) return out;
   lastQuoteSweep = now.getTime();
   try {
-    const rows = await query<{ task_id: string; wo_number: string; title: string | null; entered_at: Date; people: string[] }>(
+    const rows = await query<{ task_id: string; wo_number: string; title: string | null; status_name: string; entered_at: Date; people: string[] }>(
       `SELECT t.id::text AS task_id, t.wo_number, t.title,
+              s.name AS status_name,
               ${STATUS_SINCE_SQL} AS entered_at,
               ARRAY(
                 SELECT p.id::text FROM principal p
                  WHERE p.kind = 'human' AND p.status <> 'disabled' AND btrim(p.display_name) <> ''
-                   AND (
-                     -- The OM in the Assignee seat, and the work order's TL and ATL.
-                     lower(btrim(p.display_name)) IN (
-                       SELECT lower(btrim(nm))
-                         FROM unnest(ARRAY[${QUOTE_DUE_SEAT_SQL}]) AS seat(k),
-                              unnest(string_to_array(COALESCE(t.fields ->> seat.k, ''), ',')) AS nm)
-                     -- Every OP Admin, whoever is on the job (Elise, 2026-11-16).
-                     OR p.role = ANY($2::text[]))
+                   AND p.role = ANY($2::text[])
+                   AND ${assignedToSql('p.display_name', 't', QUOTE_DUE_SEAT_KEYS)}
               ) AS people
          FROM task t JOIN status s ON s.id = t.status_id
-        WHERE t.deleted_at IS NULL AND s.name = $1
+        WHERE t.deleted_at IS NULL
+          -- 2026-12-03 (Elise): a finished job still owes its quote, unless it was
+          -- in Done before Ops Completed or came with its quote from ClickUp.
+          AND (s.name = $1
+               OR (s.name = $4 AND NOT t.done_before_ops
+                   AND (btrim(COALESCE(t.fields ->> $5::text, '')) = ''
+                        OR EXISTS (SELECT 1 FROM quote q WHERE q.task_id = t.id))))
           -- Still owed: no quote on its way. A draft, or one the client declined
           -- (re-quoted in a new round), still has to be submitted.
           -- The same test as Late Quote (QUOTE_ON_ITS_WAY_STATUSES, shared lateQuote.ts).
           AND NOT EXISTS (SELECT 1 FROM quote q WHERE q.task_id = t.id AND q.status = ANY($3::text[]))`,
-      [QUOTE_DUE_STATUS_NAME, [...QUOTE_DUE_ROLE_CODES], [...QUOTE_ON_ITS_WAY_STATUSES]],
+      [QUOTE_DUE_STATUS_NAME, [...QUOTE_DUE_ROLE_CODES], [...QUOTE_ON_ITS_WAY_STATUSES], DONE_STATUS_NAME, 'Client Quote'],
     );
     out.checked = rows.rows.length;
     if (rows.rows.length === 0) return out;
@@ -219,7 +223,7 @@ export async function raiseQuoteDueNotifications(force = false, now = new Date()
       await notify(r.people, {
         kind: QUOTE_DUE_NOTICE_KIND,
         title: quoteDueNoticeTitle(r.wo_number, state, dueDay),
-        body: `${r.title ? `${r.title} — ` : ''}in ${QUOTE_DUE_STATUS_NAME} since ${wallStamp(r.entered_at).replace('T', ' ')}; submit the quote.`,
+        body: `${r.title ? `${r.title} — ` : ''}in ${r.status_name} since ${wallStamp(r.entered_at).replace('T', ' ')}; submit the quote.`,
         link: `/work-orders/${encodeURIComponent(r.wo_number)}?tab=quotes`,
         taskId: r.task_id,
         dedupeKey: `quote_due:${r.task_id}:${r.entered_at.getTime()}:${today}`,
@@ -253,7 +257,7 @@ export async function listNotifications(principalId: string): Promise<AppNotific
       `SELECT n.id::text AS id, n.kind, n.title, n.body, n.link,
               a.id::text AS a_id, a.display_name AS a_name, a.kind AS a_kind, n.read_at, n.created_at
          FROM app_notice n LEFT JOIN principal a ON a.id = n.actor_id
-        WHERE n.principal_id = $1
+        WHERE n.principal_id = $1 AND n.created_at >= ${HISTORY_START_SQL}
         ORDER BY (n.read_at IS NOT NULL), n.created_at DESC
         LIMIT 60`,
       [principalId],
@@ -311,24 +315,41 @@ export async function pruneNotifications(principalId: string): Promise<void> {
 // is ON that work order (an assigned seat, `assignedToSql`), unless After
 // hours is on ($3) — a mention, or the answer to their own request, always
 // shows. Parameters: $1 the person, $2 with the Pulse, $3 every work order,
-// $4 their display name; the filters start at $5.
+// $4 their display name; $5 their entities; the filters start at $6.
 const ON_THE_JOB = (alias: string) => `($3::boolean OR ${assignedToSql('$4::text', alias)})`;
+// Elise 2026-12-04 · a By-entity person ($5, their entities; null = not
+// limited) gets nothing about another entity's work order, whatever its kind.
+const IN_ENTITY = `($5::text[] IS NULL OR t.id IS NULL OR upper(btrim(COALESCE(t.billing_entity, ''))) = ANY($5::text[])
+       OR EXISTS (SELECT 1 FROM principal_client pc JOIN client pcc ON pcc.id = pc.client_id AND pcc.deleted_at IS NULL
+                   WHERE pc.principal_id = $1 AND lower(btrim(pcc.name)) = lower(btrim(COALESCE(t.client, '')))))`;
 const ALWAYS_SHOWN = NOTICE_KINDS_ALWAYS_SHOWN.map((k) => `'${k}'`).join(', ');
+
+// Elise 2026-12-03 · a quote due shows only to the dispatcher who owes it, so
+// the reminders already sent to TLs, ATLs and OP Admins leave their inboxes
+// too, and one follows the work order when it is reassigned.
+const sqlList = (xs: readonly string[]) => xs.map((x) => `'${x}'`).join(', ');
+const OWES_THE_QUOTE = (kind: string) => `(${kind} NOT IN (${sqlList(QUOTE_DUE_INBOX_KINDS)})
+       OR (EXISTS (SELECT 1 FROM principal me WHERE me.id = $1 AND me.role IN (${sqlList(QUOTE_DUE_ROLE_CODES)}))
+           AND ${assignedToSql('$4::text', 't', QUOTE_DUE_SEAT_KEYS)}))`;
 
 const INBOX_CTE = `WITH inbox AS (
   SELECT 'notice'::text AS source, n.id::text AS id, n.kind, n.title, n.body, n.link,
          n.actor_id, NULL::text AS wo_number, NULL::int AS tier, n.read_at, n.created_at
     FROM app_notice n
     LEFT JOIN task t ON t.id = n.task_id
-   WHERE n.principal_id = $1
+   WHERE n.principal_id = $1 AND n.created_at >= ${HISTORY_START_SQL}
      AND (n.task_id IS NULL OR t.id IS NULL OR n.kind IN (${ALWAYS_SHOWN}) OR ${ON_THE_JOB('t')})
+     AND ${OWES_THE_QUOTE('n.kind')}
+     AND ${IN_ENTITY}
   UNION ALL
   SELECT 'pulse', n.id::text, '${PULSE_NOTICE_PREFIX}' || o.rule_key, n.title, n.body, NULL,
          NULL, n.wo_number, n.tier, n.read_at, n.created_at
     FROM notification n JOIN obligation o ON o.id = n.obligation_id
     LEFT JOIN task t ON t.id = o.task_id
-   WHERE $2::boolean AND n.principal_id = $1
+   WHERE $2::boolean AND n.principal_id = $1 AND n.created_at >= ${HISTORY_START_SQL}
      AND (t.id IS NULL OR ${ON_THE_JOB('t')})
+     AND ${OWES_THE_QUOTE(`('${PULSE_NOTICE_PREFIX}' || o.rule_key)`)}
+     AND ${IN_ENTITY}
 )`;
 
 export interface InboxOptions {
@@ -343,6 +364,8 @@ export interface InboxOptions {
   name: string;
   /** After hours: every work order, not only the person's own jobs. */
   allWorkOrders: boolean;
+  /** By entity: their entities, upper-cased; null = not limited. */
+  entities: string[] | null;
 }
 
 type InboxRow = {
@@ -366,7 +389,7 @@ function likePattern(q: string): string {
   return `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 }
 
-/** The filter half every inbox query shares, from parameter `$5` on. */
+/** The filter half every inbox query shares, from parameter `$6` on. */
 function inboxFilter(o: Pick<InboxOptions, 'read' | 'kinds' | 'q'>, params: unknown[]): string {
   const where: string[] = [];
   if (o.read === 'unread') where.push('read_at IS NULL');
@@ -386,7 +409,8 @@ function inboxFilter(o: Pick<InboxOptions, 'read' | 'kinds' | 'q'>, params: unkn
 export async function listInbox(principalId: string, o: InboxOptions): Promise<NoticeInboxResponse> {
   await raiseExpiryNotifications();
   await raiseQuoteDueNotifications();
-  const base: unknown[] = [principalId, o.withPulse, o.allWorkOrders, o.name];
+  await settleNotices(principalId);
+  const base: unknown[] = [principalId, o.withPulse, o.allWorkOrders, o.name, o.entities];
 
   const listParams = [...base];
   let where = inboxFilter(o, listParams);
@@ -456,12 +480,13 @@ export async function listInbox(principalId: string, o: InboxOptions): Promise<N
 /** The sidebar badge: every unread row of the inbox as the page shows it by
     default — the person's own jobs, or every work order while they are on
     call with After hours on (2026-11-17). */
-export async function inboxUnread(principalId: string, withPulse: boolean, name: string, allWorkOrders = false): Promise<number> {
+export async function inboxUnread(principalId: string, withPulse: boolean, name: string, allWorkOrders = false, entities: string[] | null = null): Promise<number> {
   await raiseExpiryNotifications();
   await raiseQuoteDueNotifications();
+  await settleNotices(principalId);
   const res = await query<{ n: number }>(
     `${INBOX_CTE} SELECT count(*)::int AS n FROM inbox WHERE read_at IS NULL`,
-    [principalId, withPulse, allWorkOrders, name],
+    [principalId, withPulse, allWorkOrders, name, entities],
   );
   return res.rows[0]?.n ?? 0;
 }
@@ -590,6 +615,7 @@ export async function listWorkOrderNotices(
          JOIN principal r ON r.id = n.principal_id
         WHERE o.task_id = $2
      ) x
+     WHERE x.created_at >= ${HISTORY_START_SQL}
      ORDER BY created_at DESC
      LIMIT ${WO_NOTICE_LIMIT}`,
     [base, taskId],

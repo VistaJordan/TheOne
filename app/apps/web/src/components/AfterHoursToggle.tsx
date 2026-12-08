@@ -2,7 +2,7 @@
 //
 // The AM / TL / ATL / OP Admin on call (Admin › Settings › On call, read from
 // the team's Google Sheet) gets this button in the header while their shift
-// runs — 12 AM to 3 PM Chicago on the shift's day by default. During the shift
+// runs — 12 AM to 3 PM Lebanon time on the shift's day by default. During the shift
 // the wide view is ON by default: every work order they may open, every
 // approval their role may see, every notification addressed to them. A press
 // goes back to their own jobs; another press, everything again. The server
@@ -10,6 +10,7 @@
 // only shows the state and logs the press; the shift ending switches it all
 // back on its own.
 
+import { OBI_TIME_ZONE, ON_CALL_TIME_ZONE, easternDate } from '@theone/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { AfterHoursState } from '@theone/shared';
@@ -35,7 +36,7 @@ export function useAfterHours(): boolean {
 }
 
 const timeLabel = (iso: string) =>
-  new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/Chicago' });
+  new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: ON_CALL_TIME_ZONE });
 
 /** The header button: drawn only while the person's on-call shift runs. */
 export function AfterHoursButton() {
@@ -57,7 +58,7 @@ export function AfterHoursButton() {
   const s = q.data;
   if (!s?.on_call) return null;
   const on = s.wide;
-  const until = s.ends_at ? ` until ${timeLabel(s.ends_at)}` : '';
+  const until = s.ends_at ? ` until ${timeLabel(s.ends_at)} Lebanon time` : '';
   return (
     <span className="afterhours-head">
       <button
@@ -106,7 +107,7 @@ export function AfterHoursLog() {
         <tbody>
           {items.map((r, i) => (
             <tr key={`${r.at}-${i}`}>
-              <td>{new Date(r.at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</td>
+              <td>{easternDate(r.at).toLocaleString('en-US', { timeZone: OBI_TIME_ZONE, month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</td>
               <td>
                 {r.person.name}
                 {r.by && <span className="hint"> (by {r.by.name}, viewing as)</span>}

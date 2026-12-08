@@ -7,6 +7,7 @@
  * One-way: OBI is the source of truth.
  */
 
+import { OBI_TIME_ZONE, easternDate } from '@theone/shared';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -19,7 +20,7 @@ import { errText } from '../../components/ui/Sheet';
 const KEY = ['admin', 'integrations', 'clickup'];
 
 const when = (iso: string | null) =>
-  iso ? new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '—';
+  iso ? easternDate(iso).toLocaleString('en-US', { timeZone: OBI_TIME_ZONE, month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '—';
 
 /** 'none' | native target | 'cf:<id>' — one select value per row. */
 const valueOf = (r: Pick<ClickUpMapRow, 'target' | 'cu_field_id'>) => (r.target === 'custom' ? `cf:${r.cu_field_id}` : r.target);
@@ -149,6 +150,9 @@ export function ClickUpPanel({ canEdit }: { canEdit: boolean }) {
             <Link to="/admin/integrations/clickup-monitor" className="cu-ext">
               Sync monitor: is every value in ClickUp?
             </Link>
+            <Link to="/admin/integrations/clickup-changes" className="cu-ext">
+              Changes made in ClickUp: who still works there?
+            </Link>
             <span className="cu-run">
               Last run {when(d.last_run_at)}
               {d.last_run_note ? ` · ${d.last_run_note}` : ''}
@@ -179,9 +183,9 @@ export function ClickUpPanel({ canEdit }: { canEdit: boolean }) {
               onChange={(e) => m.mutate(() => setClickUpDedupe(e.target.checked ? 30 : 0))}
             />
             <span>
-              Look for the work order in ClickUp before creating it (tasks created in the last {d.dedupe_days > 0 ? d.dedupe_days : 30} days,
-              by name or Ecotrak ID). Found: it is linked to that task; not found: it is created. A new work order waits a
-              minute before going to ClickUp while this is on.
+              Wait a minute before sending a new work order to ClickUp, so a task made for it elsewhere in that minute is
+              found. Every work order is always looked for in ClickUp first (any age, by WO #, name or Ecotrak ID): found,
+              it is linked to that task; not found, it is created.
             </span>
           </label>
 

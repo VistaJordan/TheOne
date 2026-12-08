@@ -7,7 +7,8 @@
 
 import type { QuoteRates } from '@theone/shared';
 import type { QuoteTotals } from '../../lib/quoteTotals';
-import { NTE_WARN_PCT, OT_MULTIPLIER, usd, usd0 } from '../../lib/quoteTotals';
+import { NTE_WARN_PCT, OT_MULTIPLIER, parseTax, usd, usd0 } from '../../lib/quoteTotals';
+import { TOTAL_COST_FIELD_ID } from '../../lib/quoteDraft';
 import { Icon } from '../Icon';
 import { QuoteTerms } from './QuoteTerms';
 
@@ -18,6 +19,11 @@ interface MoneyRailProps {
   comp: string | null;
   isCostTbd: boolean;
   onCostTbdChange: (v: boolean) => void;
+  /** Our cost as typed (Elise, 2026-12-01): a figure, or TBD. */
+  costText?: string;
+  /** 2026-12-03 · a Submit was tried with no cost: the box turns red. */
+  costMissing?: boolean;
+  onCostTextChange?: (v: string) => void;
   /** 0046 · the rates the quote is priced with, and the contract they came from. */
   rates?: QuoteRates | null;
   /** 2026-11-04 · false = the quote carries no tax (only SFM's do): the tax
@@ -32,6 +38,9 @@ export function MoneyRail({
   comp,
   isCostTbd,
   onCostTbdChange,
+  costText = '',
+  costMissing = false,
+  onCostTextChange,
   rates,
   taxApplies = true,
 }: MoneyRailProps) {
@@ -42,6 +51,7 @@ export function MoneyRail({
   const mult = rates?.ot_multiplier ?? OT_MULTIPLIER;
   const yoda = totals.totalRule !== 'options_only';
   const priced = totals.options.find((o) => o.key === totals.pricedKey) ?? null;
+  const costBad = costText.trim() !== '' && Number.isNaN(parseTax(costText));
 
   return (
     <section className="card">
@@ -156,7 +166,7 @@ export function MoneyRail({
         <div className="kvblock">
           <div className="kvrow">
             <dt>
-              Total Cost
+              Total Cost{editable && <span className="req" aria-hidden="true"> *</span>}
               {editable && (
                 <label className="ck" style={{ marginLeft: 8 }}>
                   <input type="checkbox" checked={isCostTbd} onChange={(e) => onCostTbdChange(e.target.checked)} />
@@ -165,7 +175,27 @@ export function MoneyRail({
               )}
             </dt>
             <dd className={totals.totalCost == null ? 'is-none' : undefined}>
-              {isCostTbd ? 'TBD' : totals.totalCost == null ? '—' : usd(totals.totalCost)}
+              {isCostTbd ? (
+                'TBD'
+              ) : editable && onCostTextChange ? (
+                <input
+                  id={TOTAL_COST_FIELD_ID}
+                  className={`fld fld-sm num${costBad || costMissing ? ' is-err' : ''}`}
+                  aria-label="Total Cost"
+                  aria-required="true"
+                  aria-invalid={costBad || costMissing || undefined}
+                  title={costBad ? 'Type an amount, e.g. 1250.00' : costMissing ? 'Type the Total Cost or tick TBD' : undefined}
+                  inputMode="decimal"
+                  placeholder="$0.00"
+                  style={{ width: 110, textAlign: 'right' }}
+                  value={costText}
+                  onChange={(e) => onCostTextChange(e.target.value)}
+                />
+              ) : totals.totalCost == null ? (
+                '—'
+              ) : (
+                usd(totals.totalCost)
+              )}
             </dd>
           </div>
           <div className="kvrow">

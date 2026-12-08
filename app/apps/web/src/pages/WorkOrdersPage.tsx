@@ -74,8 +74,8 @@ const QUICK_FILTERS: { key: string; label: string; managersOnly?: boolean }[] = 
   { key: 'fields.AM', label: 'AM', managersOnly: true },
 ];
 
-// Pagination is the footer bar (ListPagination); PAGE_SIZES[0] = 25 is the
-// default page. Grouping groups the PAGE it loaded — "act on everything that
+// Pagination is the footer bar (ListPagination); 200 rows is the default page
+// (Elise, 2026-12-01; the other lists keep 25). Grouping groups the PAGE it loaded — "act on everything that
 // matches" is still a separate, explicit request (`/work-orders/ids`).
 
 /** The pinned view (user_pref, so it follows the account across machines):
@@ -159,7 +159,7 @@ export function WorkOrdersPage() {
   // 2026-11-17 · on call with After hours on, the API returns every work order.
   const afterHours = useAfterHours();
   const scope = useMemo(
-    () => (afterHours ? { all: true, entities: [] as string[] } : resolveWoScope(actingAs?.perms, actingAs?.is_super_admin)),
+    () => (afterHours ? { all: true, entities: [] as string[], own: true } : resolveWoScope(actingAs?.perms, actingAs?.is_super_admin)),
     [actingAs, afterHours],
   );
   // 0072 · the entities ticked on the role plus the clients assigned to the
@@ -185,6 +185,13 @@ export function WorkOrdersPage() {
   });
   const fields = fieldsQuery.data?.fields ?? [];
   const fieldByKey = useMemo(() => new Map(fields.map((f) => [f.key, f])), [fields]);
+  // The Clock column is the table's own, not a field, so the catalogue lacks it.
+  const columnChoices = useMemo(() => [...fields, { key: 'clock', label: 'Clock' }], [fields]);
+  // A column whose field this person may not see (Cost, for a dispatcher) is not drawn.
+  const shownColumns = useMemo(
+    () => (fieldByKey.size === 0 ? view.columns : view.columns.filter((k) => k === 'clock' || k === 'wo_number' || fieldByKey.has(k))),
+    [view.columns, fieldByKey],
+  );
   const opsByType = fieldsQuery.data?.ops_by_type ?? {
     text: [],
     select: [],
@@ -270,7 +277,7 @@ export function WorkOrdersPage() {
   };
 
   // ── Pagination ─────────────────────────────────────────────────────────────
-  const [pageSize, setPageSize] = useState(PAGE_SIZES[0]);
+  const [pageSize, setPageSize] = useState(PAGE_SIZES[PAGE_SIZES.length - 1]);
   const [offset, setOffset] = useState(0);
 
   const woQuery = useQuery({
@@ -467,7 +474,9 @@ export function WorkOrdersPage() {
                   }
                 >
                   <Icon name="user" size={12} />
-                  {scopeExtras.length > 0 ? `Yours + ${scopeExtras.join(', ')}` : 'Yours only'}
+                  {!scope.own
+                    ? scopeExtras.length > 0 ? `${scopeExtras.join(', ')} only` : 'No entity ticked'
+                    : scopeExtras.length > 0 ? `Yours + ${scopeExtras.join(', ')}` : 'Yours only'}
                 </span>
               )}
               {/* UAT T4: a Margin % sort over too many rows used the quick
@@ -609,6 +618,9 @@ export function WorkOrdersPage() {
                 setAllMatchingSelected(false);
               }}
               fields={fields}
+              pinTargets={items
+                .filter((it) => selected.has(it.id))
+                .map((it) => ({ wo: it.wo_number, label: it.client ?? it.title ?? null }))}
             />
           ) : (
             <>
@@ -640,8 +652,8 @@ export function WorkOrdersPage() {
                   Sort by breach
                 </ToolButton>
                 <ColumnsMenu
-                  fields={fields}
-                  columns={view.columns}
+                  fields={columnChoices}
+                  columns={shownColumns}
                   onChange={(columns) => setView({ ...view, columns })}
                 />
               </div>
@@ -651,7 +663,7 @@ export function WorkOrdersPage() {
 
         <WorkOrdersTable
           items={items}
-          columns={view.columns}
+          columns={shownColumns}
           fields={fields}
           loading={woQuery.isLoading || fieldsQuery.isLoading}
           error={
@@ -670,6 +682,7 @@ export function WorkOrdersPage() {
           onSortChange={(sort) => setView({ ...view, sort })}
           groupBy={view.group_by}
           groupCounts={woQuery.data?.groups}
+          foldKey={activeViewId ?? 'all'}
           wrapRef={cardRef}
         />
         <ListPagination

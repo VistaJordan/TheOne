@@ -256,7 +256,7 @@ async function drawSeamless(doc: PDFDocument, page: PDFPage, data: SignoffSheetD
   const s4 = s3 + 54 + 34;
   const s5 = s4 + 45 + 34;
   const boxTop = s5 + 26;
-  const reserve = signed ? 52 : 34; // attestation (+ stamp) and a margin above the footer
+  const reserve = 34; // the attestation and a margin above the footer (no signed-on stamp since 2026-12-01)
   const boxH = Math.max(150, Math.min(240, 980 - 24 - reserve - boxTop));
 
   // The seam running down the page, joining every step (drawn under the nodes).
@@ -322,7 +322,6 @@ async function drawSeamless(doc: PDFDocument, page: PDFPage, data: SignoffSheetD
     pen.imageContain(sig, bx + 64, boxTop + 14, bw - 96, boxH - 14 - 36);
   }
   pen.text('By signing, I confirm the work on this work order was completed on site.', X, bb + 12, f.Inter_Regular, 12, c(SFM.soft));
-  if (signed) pen.text(safeText(signed.stamp), X, bb + 32, f.Inter_Medium, 11, c(SFM.blue));
 
   // Footer.
   pen.line(0, 980, DW, 980, 1, c(SFM.footRule));
@@ -420,7 +419,7 @@ async function drawBkr(doc: PDFDocument, page: PDFPage, data: SignoffSheetData, 
   const t2 = t1 + 45 + 24;
   label('Store manager signature', 56, t2);
   const boxTop = t2 + 24;
-  const reserve = signed ? 56 : 38;
+  const reserve = 38;
   const boxH = Math.max(140, Math.min(260, stubBottom - 24 - reserve - boxTop));
   const bb = boxTop + boxH;
   pen.rect(56, boxTop, 704, boxH, c(BKR.box));
@@ -433,7 +432,6 @@ async function drawBkr(doc: PDFDocument, page: PDFPage, data: SignoffSheetData, 
     pen.imageContain(sig, 56 + 110, boxTop + 14, 704 - 110 - 28, boxH - 14 - 32);
   }
   pen.text('By signing, I confirm the work on this work order was completed at my store.', 56, bb + 10, f.Barlow_Regular, 13, c(BKR.soft));
-  if (signed) pen.text(safeText(signed.stamp), 56, bb + 30, f.Barlow_Medium, 12, c(BKR.band));
 
   // The footer band, as BKR uses it.
   pen.rect(0, stubBottom, DW, 44, c(BKR.band));

@@ -14,6 +14,7 @@ import { listAdminUsers, listQuotes, listWorkOrders } from '../api/client';
 import { useAuth } from '../auth/AuthProvider';
 import { useDebounced } from '../hooks/useDebounced';
 import { ADMIN_SECTIONS } from '../lib/adminSections';
+import { FIELD } from '../lib/fields';
 import { useLinkNav } from '../lib/linkNav';
 import type { Clickish } from '../lib/linkNav';
 import { Icon } from './Icon';
@@ -70,6 +71,7 @@ const DESTINATIONS: Destination[] = [
 ];
 
 const MAX_PER_GROUP = 5;
+const ASSIGNEE_COLUMN = `fields.${FIELD.assignee}`;
 const GROUP_ORDER: Group[] = ['Pages', 'Work orders', 'Quotes', 'People'];
 
 // Cmd/Ctrl+K still opens the search (listener below); the on-screen hint was
@@ -103,7 +105,7 @@ export function GlobalSearch() {
 
   const woQuery = useQuery({
     queryKey: ['search', 'work-orders', debounced],
-    queryFn: () => listWorkOrders({ search: debounced, limit: MAX_PER_GROUP }),
+    queryFn: () => listWorkOrders({ search: debounced, limit: MAX_PER_GROUP, columns: [ASSIGNEE_COLUMN] }),
     enabled: open && remote && canWo,
   });
   // Quotes and people are small, bounded lists with no search parameter of
@@ -143,21 +145,23 @@ export function GlobalSearch() {
       key: `wo:${w.id}`,
       group: 'Work orders' as const,
       icon: 'clipboard' as const,
-      label: `${w.wo_number} · ${w.ext_name ?? w.title}`,
-      meta: [w.client, w.status?.name].filter(Boolean).join(' · ') || undefined,
+      // 2026-12-03 (Elise) · the WO # the lists show (the client's), then who
+      // has it, the client and the status; our reference number only without one.
+      label: w.ext_name?.trim() || w.wo_number,
+      meta: [w.custom?.[ASSIGNEE_COLUMN], w.client, w.status?.name].filter(Boolean).join(' · ') || undefined,
       emergency: w.emergency,
       escalated: w.escalated,
       to: `/work-orders/${encodeURIComponent(w.wo_number)}`,
     }));
 
     const quotes: Hit[] = (quotesQuery.data?.items ?? [])
-      .filter((qt) => matches(needle, qt.wo_number, qt.title, qt.client, qt.status))
+      .filter((qt) => matches(needle, qt.wo_number, qt.wo_ext_name, qt.title, qt.client, qt.status))
       .slice(0, MAX_PER_GROUP)
       .map((qt) => ({
         key: `quote:${qt.id}`,
         group: 'Quotes' as const,
         icon: 'file' as const,
-        label: `Quote · ${qt.wo_number}${qt.title ? ` — ${qt.title}` : ''}`,
+        label: `Quote · ${qt.wo_ext_name?.trim() || qt.wo_number}${qt.title ? ` — ${qt.title}` : ''}`,
         meta: [qt.client, qt.status].filter(Boolean).join(' · ') || undefined,
         emergency: qt.wo_emergency,
         escalated: qt.wo_escalated,
@@ -304,7 +308,7 @@ export function GlobalSearch() {
                         role="option"
                         aria-selected={i === active}
                         key={hit.key}
-                        className={`gs-hit${i === active ? ' is-active' : ''}`}
+                        className={`gs-hit${i === active ? ' is-active' : ''}${hit.group === 'Work orders' ? ' is-wo' : ''}`}
                         onMouseEnter={() => setActive(i)}
                         onClick={(e) => go(hit, e)}
                         onAuxClick={(e) => {

@@ -7,8 +7,7 @@ import { DASH, FIELD, field, isCostOverNte, money, num, numericDate, str } from 
 import { resolveMoney } from '../../lib/woDerive';
 import { Icon } from '../Icon';
 import { InlineField } from './fieldEdit';
-import { NoteField } from './ManagerFlags';
-import { PROFITABILITY_EXCEPTION_KEY, PROFITABILITY_NOTES_KEY, PROJECTED_COST_FIELD_KEY, markupPct } from '@theone/shared';
+import { NO_COST_KEY, PROJECTED_COST_FIELD_KEY, markupPct } from '@theone/shared';
 
 interface MoneyCardProps {
   wo: WorkOrderDetailV2;
@@ -37,9 +36,29 @@ export function MoneyCard({ wo }: MoneyCardProps) {
         {comp && <span className="card-meta">{comp}</span>}
       </div>
 
+      {/* 0169 (Elise, 2026-11-30): the PPR link — Yoda's payment page for this
+          work order's ClickUp task, by its custom id. Read only; blank until
+          the task exists. */}
+      <dl className="kvlist kvlist-yoda">
+        <div className="kvrow">
+          <dt>PPR link</dt>
+          <dd>
+            {wo.ppr_link ? (
+              <a href={wo.ppr_link} target="_blank" rel="noopener noreferrer" className="link" title={wo.ppr_link}>
+                Open PPR <Icon name="ext" size={12} />
+              </a>
+            ) : (
+              <span className="muted" title="The link appears once this work order has its ClickUp task">
+                {DASH}
+              </span>
+            )}
+          </dd>
+        </div>
+      </dl>
+
       <div className="nte-row">
         <span className="nte-k">Client NTE</span>
-        <InlineField wo={wo} fieldKey={`fields.${FIELD.nte}`} label="Client NTE" className="nte-v">
+        <InlineField wo={wo} fieldKey={`fields.${FIELD.nte}`} label="Client NTE" className="nte-v" copyText={m.nte == null ? '' : money(m.nte)}>
           {money(m.nte)}
         </InlineField>
       </div>
@@ -51,6 +70,12 @@ export function MoneyCard({ wo }: MoneyCardProps) {
           <dt>Not fully paid</dt>
           <dd>
             <InlineField wo={wo} fieldKey="fields.1. Not Fully Paid" label="Not fully paid" />
+          </dd>
+        </div>
+        <div className="kvrow" title="Ticked: the work order can be Ops Completed with no payment">
+          <dt>No cost</dt>
+          <dd>
+            <InlineField wo={wo} fieldKey={`fields.${NO_COST_KEY}`} label="No cost" />
           </dd>
         </div>
         {/* 2026-11-16 (0152): the expected cost is typed here; Cost below
@@ -71,26 +96,6 @@ export function MoneyCard({ wo }: MoneyCardProps) {
         />
         <MoneyRow wo={wo} label="Total invoiced" fieldKey={`fields.${FIELD.invoiced}`} value={m.invoiced} />
         <MoneyRow wo={wo} label="Discount" fieldKey="fields.Discount" value={discount} />
-        {/* 2026-10-22 (0094): a manager accepts this job's margin as it is and
-            says why. Two ordinary fields of the Finances section; the
-            dispatcher tiers are view-only on them. */}
-        <div className="kvrow">
-          <dt>Profitability exception</dt>
-          <dd>
-            <InlineField wo={wo} fieldKey={`fields.${PROFITABILITY_EXCEPTION_KEY}`} label="Profitability exception" />
-          </dd>
-        </div>
-        <div className="kvrow is-note">
-          <dt>Manager notes</dt>
-          <dd>
-            <NoteField
-              wo={wo}
-              fieldKey={`fields.${PROFITABILITY_NOTES_KEY}`}
-              label="Manager notes"
-              placeholder="Why this margin is accepted"
-            />
-          </dd>
-        </div>
         {/* 2026-11-16 (Elise) · how much we marked the job up: (Total
             Invoiced − Cost) ÷ Cost. A percentage only, like the margin. */}
         <div className="kvrow" title="(Total invoiced − Cost) ÷ Cost">
@@ -183,7 +188,7 @@ function MoneyRow({
           .join(' ') || undefined}
         title={overNte ? 'Cost is above the client NTE' : title}
       >
-        <InlineField wo={wo} fieldKey={fieldKey} label={label}>
+        <InlineField wo={wo} fieldKey={fieldKey} label={label} copyText={value == null ? '' : money(value)}>
           {value == null ? DASH : money(value)}
         </InlineField>
       </dd>

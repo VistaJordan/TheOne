@@ -10,6 +10,7 @@
 // viewer's work-order scope (0026) applies to every list and count of them
 // here, exactly as it does on the Work Orders page.
 
+import { easternDay } from '@theone/shared';
 import {
   ASSETS_PERM_KEY,
   SITES_PERM_KEY,
@@ -20,6 +21,7 @@ import {
   permAllows,
   warrantyState,
   zip5,
+  isClosedEntity,
   normalizeZip,
   VALIDATION_CODE,
 } from '@theone/shared';
@@ -56,8 +58,10 @@ import { logAdminEvent } from './adminAudit.js';
 import { geoLookup } from './geo.js';
 import { requirePerm } from './permissions.js';
 import { logTaskChanges } from './woAudit.js';
-import { Params } from './woFields.js';
-import { woScopeSql } from './woScope.js';
+import { Params, clientNamesOnFile, keepClientsOnFile } from './woFields.js';
+import { assertEntityAllowed, entityOnlyScope, entityVisible, siteInEntitySql, woScopeSql } from './woScope.js';
+import { clientNameFilter } from './woFieldScope.js';
+import { HISTORY_START_SQL } from '../lib/historyStart.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -69,7 +73,7 @@ const clean = (v: string | null | undefined): string | null => {
 };
 const iso = (d: Date | null | undefined): string | null => (d ? d.toISOString() : null);
 const num = (v: unknown): number | null => (v === null || v === undefined ? null : Number(v));
-const today = (): string => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Chicago' });
+const today = (): string => easternDay();
 const can = (a: ActingPrincipal, key: string, action: PermAction): boolean => permAllows(a.perms, key, action, a.isSuperAdmin);
 const actorOf = (id: string | null, name: string | null, kind: 'human' | 'service' | null): FeedActor | null =>
   id ? { id, name: name ?? 'Unknown', kind: kind ?? 'human' } : null;
@@ -93,15 +97,22 @@ function woScopeClause(a: ActingPrincipal, p: Params): string {
 // and the query stays exactly what it was.
 
 export function siteAccessSql(a: ActingPrincipal, p: Params, col: string): string | null {
-  if (!a.siteRestricted || a.isSuperAdmin) return null;
-  return `${col} IN (SELECT ps.site_id FROM principal_site ps WHERE ps.principal_id = ${p.add(a.id)})`;
+  // 2026-12-04 · a By-entity person sees their entity's sites only.
+  const parts = [siteInEntitySql(a, p, col)];
+  if (a.siteRestricted && !a.isSuperAdmin) {
+    parts.push(`${col} IN (SELECT ps.site_id FROM principal_site ps WHERE ps.principal_id = ${p.add(a.id)})`);
+  }
+  const on = parts.filter(Boolean);
+  return on.length ? `(${on.join(' AND ')})` : null;
 }
 
 /** 403 for a site outside the person's list (404 handling is the caller's). */
 export async function assertSiteAccess(a: ActingPrincipal, siteId: string | null | undefined): Promise<void> {
-  if (!a.siteRestricted || a.isSuperAdmin) return;
+  const p = new Params();
+  const access = siteAccessSql(a, p, 's.id');
+  if (!access) return;
   const ok = siteId
-    ? await query<{ ok: boolean }>(`SELECT true AS ok FROM principal_site WHERE principal_id = $1 AND site_id = $2`, [a.id, siteId])
+    ? await query<{ ok: boolean }>(`SELECT true AS ok FROM site s WHERE s.id = ${p.add(siteId)} AND ${access}`, p.values)
     : { rows: [] };
   if (!ok.rows[0]) throw forbidden('That site is not one of the sites you have access to');
 }
@@ -285,15 +296,16 @@ export async function sitesMeta(actor: ActingPrincipal): Promise<SitesMetaRespon
         WHERE kind = 'human' AND status <> 'disabled' ORDER BY lower(display_name)`,
     ),
   ]);
+  const seesClient = await clientNameFilter(actor);
   return {
     counts: c,
-    clients,
+    clients: keepClientsOnFile(clients, await clientNamesOnFile()).filter(seesClient),
     states,
     site_types: siteTypes,
     asset_categories: categories,
     asset_types: assetTypes,
     space_types: spaceTypes,
-    billing_entities: entities,
+    billing_entities: entities.filter((e) => !isClosedEntity(e) && entityVisible(actor, e)),
     people: people.rows,
     can: {
       sites: { create: can(actor, SITES_PERM_KEY, 'create'), edit: can(actor, SITES_PERM_KEY, 'edit'), delete: can(actor, SITES_PERM_KEY, 'delete') },
@@ -469,6 +481,13 @@ async function placeSite(id: string, force = false): Promise<void> {
 export async function createSite(input: SiteInput, actor: ActingPrincipal): Promise<SiteDetail> {
   requirePerm(actor, SITES_PERM_KEY, 'create', 'You cannot add sites');
   checkSiteInput(input);
+  // 2026-12-04 · a By-entity person's site belongs to their entity (one with
+  // none, or another's, would vanish from their own list).
+  const ents = entityOnlyScope(actor);
+  if (ents) {
+    if (!clean(input.billing_entity) && ents.length === 1) input = { ...input, billing_entity: ents[0] };
+    assertEntityAllowed(actor, input.billing_entity, 'add sites');
+  }
   const name = clean(input.name) ?? [clean(input.client), clean(input.store_number) ? `#${clean(input.store_number)}` : null].filter(Boolean).join(' ');
   if (!name) throw badRequest('A site needs a name, or a client and a store number', { field: 'name' });
   // A hand-made record is its own external id, so (source, id) stays unique.
@@ -507,6 +526,7 @@ export async function updateSite(id: string, input: SiteInput, actor: ActingPrin
   if (!UUID_RE.test(id)) throw notFound('Site not found');
   checkSiteInput(input);
   await assertSiteAccess(actor, id);
+  if (clean(input.billing_entity)) assertEntityAllowed(actor, input.billing_entity, 'file sites');
   const before = await loadSite(id, actor);
 
   const sets: string[] = [];
@@ -778,8 +798,8 @@ function assetWhere(q: AssetListQuery, p: Params, actor: ActingPrincipal): strin
   if (q.status) where.push(`x.status = ${p.add(q.status)}`);
   if (q.condition === 'none') where.push('x.condition IS NULL');
   else if (q.condition) where.push(`x.condition = ${p.add(q.condition)}`);
-  // "Today" is a day in Chicago, like every other date here (0024).
-  const day = `(now() AT TIME ZONE 'America/Chicago')::date`;
+  // "Today" is a day in Eastern, like every other date here (0024).
+  const day = `(now() AT TIME ZONE 'America/New_York')::date`;
   if (q.warranty === 'none') where.push('x.warranty_expires_on IS NULL');
   if (q.warranty === 'expired') where.push(`x.warranty_expires_on < ${day}`);
   if (q.warranty === 'expiring') where.push(`x.warranty_expires_on >= ${day} AND x.warranty_expires_on <= ${day} + 60`);
@@ -1058,7 +1078,7 @@ export async function portfolioHistory(entity: 'site' | 'asset', id: string, act
   const res = await query<{ id: string; action: string; a_id: string | null; a_name: string | null; a_kind: 'human' | 'service' | null; before: Record<string, unknown> | null; after: Record<string, unknown> | null; created_at: Date }>(
     `SELECT a.id::text AS id, a.action, p.id::text AS a_id, ${ACTOR_NAME_SQL} AS a_name, p.kind AS a_kind, a.before, a.after, a.created_at
        FROM activity_log a LEFT JOIN principal p ON p.id = a.actor_principal_id
-      WHERE a.entity_type = $1 AND a.entity_id = $2::text
+      WHERE a.entity_type = $1 AND a.entity_id = $2::text AND a.created_at >= ${HISTORY_START_SQL}
       ORDER BY a.created_at DESC, a.id DESC LIMIT 200`,
     [entity, id],
   );
@@ -1243,6 +1263,8 @@ const PLACE_CTE = `
 
 export async function previewLinkWorkOrders(actor: ActingPrincipal): Promise<LinkWorkOrdersResult> {
   requireSitesView(actor);
+  // 2026-12-04 · the sweep covers every entity's work orders at once.
+  if (entityOnlyScope(actor)) return { candidates: 0, would_link: 0, would_create: 0, skipped: 0 };
   const res = await query<{ candidates: number; would_link: number; would_create: number; skipped: number }>(
     `WITH ${PLACE_CTE}
      SELECT (SELECT count(*)::int FROM matched) AS candidates,

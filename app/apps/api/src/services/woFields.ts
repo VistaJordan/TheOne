@@ -15,9 +15,10 @@
 // `t.fields->>$n` with the key BOUND AS A PARAMETER, so a field key containing
 // a quote is data, not syntax. Filter values are always parameters.
 
-import { AGE_BANDS } from '@theone/shared';
+import { AGE_BANDS, RELATIVE_DATE_RE, STATUS_GROUPING_ORDER } from '@theone/shared';
 import { query } from '../db.js';
 import { ApiError } from '../errors.js';
+import { findOptionFor } from '../lib/clickupValues.js';
 import { CLIENT_FIELD_KEY, DISPATCHER_ROLE_CODES, ROLE_LIMITED_PERSON_FIELDS, SCREEN_HIDDEN_FIELD_KEYS, defaultClientSafe, seatRoleForField } from '@theone/shared';
 
 export type FieldType = 'text' | 'number' | 'money' | 'date' | 'datetime' | 'select' | 'boolean';
@@ -80,7 +81,7 @@ const GROUP_OPTIONS: FieldOption[] = [
 
 // ── 0055 · computed columns ──────────────────────────────────────────────────
 // Constants like every other core `sql`. Dates are read in the business time
-// zone so "completed on" is the day Chicago saw it happen.
+// zone so "completed on" is the day Eastern saw it happen.
 
 const LOCATION_SQL = `NULLIF(concat_ws(', ', NULLIF(btrim(t.city), ''), NULLIF(btrim(t.state), '')), '')`;
 
@@ -88,7 +89,7 @@ const LOCATION_SQL = `NULLIF(concat_ws(', ', NULLIF(btrim(t.city), ''), NULLIF(b
     into them after its last move out. NULL while it is still open, and for a
     row that was imported already closed (no status history to read). */
 const COMPLETED_ON_SQL = `(CASE WHEN t.status_group IN ('done', 'closed') THEN (
-    SELECT (min(a.created_at) AT TIME ZONE 'America/Chicago')::date
+    SELECT (min(a.created_at) AT TIME ZONE 'America/New_York')::date
       FROM activity_log a
       JOIN status sd ON sd.id::text = a.after->>'status_id'
      WHERE a.entity_type = 'task' AND a.entity_id = t.id::text AND a.action = 'status_changed'
@@ -125,10 +126,10 @@ const LAST_CLIENT_MESSAGE_SQL = `(SELECT c.body FROM comment c
     ORDER BY c.created_at DESC LIMIT 1)`;
 
 /** The last day the work order went out in a client update email (0055). */
-const LAST_SENT_TO_CLIENT_SQL = `(SELECT (max(a.created_at) AT TIME ZONE 'America/Chicago')::date FROM activity_log a
+const LAST_SENT_TO_CLIENT_SQL = `(SELECT (max(a.created_at) AT TIME ZONE 'America/New_York')::date FROM activity_log a
     WHERE a.entity_type = 'task' AND a.entity_id = t.id::text AND a.action = 'client_update_sent')`;
 
-const LAST_CLIENT_MESSAGE_AT_SQL = `(SELECT (max(c.created_at) AT TIME ZONE 'America/Chicago')::date FROM comment c
+const LAST_CLIENT_MESSAGE_AT_SQL = `(SELECT (max(c.created_at) AT TIME ZONE 'America/New_York')::date FROM comment c
     WHERE c.task_id = t.id AND c.client_visible)`;
 
 /** 2026-11-30 · who raised the work order: the signer of its `created` row,
@@ -176,13 +177,16 @@ const CORE_BY_KEY = new Map(CORE_FIELDS.map((f) => [f.key, f]));
 /** The columns the table shows before anybody has chosen anything. */
 export const DEFAULT_COLUMNS = [
   'wo_number',
+  'fields.Due Date',
   'client',
-  'trade',
-  'status',
+  'city',
+  'state',
+  'fields.20. Last Update',
   'nte',
-  'home_list',
-  'age_days',
-];
+  'fields.34. Cost',
+  'trade',
+  'fields.35. WO Description',
+]; // DEFAULT_VIEW in apps/web/src/lib/woView.ts says the same: keep in step.
 
 // ── Custom fields ────────────────────────────────────────────────────────────
 // `field_def.type` is the 13-value ClickUp-derived enum; the list only needs to
@@ -325,9 +329,9 @@ async function distinctOptions(): Promise<Record<string, FieldOption[]>> {
  * name because that is what the JSONB bag stores.
  *
  * The AM, TL and ATL seats (Elise, 2026-10-27) offer only the people whose
- * role is that seat's (`seatRoleForField`); a name on a work order that is no
- * active account (a lead typed from the team sheet before they had one) stays
- * reachable, an account in another role does not. Completion Assignee
+ * role is that seat's (`seatRoleForField`) and nothing else — since
+ * 2026-12-01 a name on a work order that is no account is no longer offered
+ * (the work order's own value still shows in its editor). Completion Assignee
  * (2026-10-30) offers only AR users the same way (`ROLE_LIMITED_PERSON_FIELDS`).
  */
 async function customDistinctOptions(): Promise<Record<string, FieldOption[]>> {
@@ -339,7 +343,6 @@ async function customDistinctOptions(): Promise<Record<string, FieldOption[]>> {
       WHERE kind = 'human' AND status <> 'disabled'
       ORDER BY display_name ASC`,
   );
-  const accounts = new Set(people.rows.map((r) => r.v));
   for (const key of distinctCustomKeys) {
     const seatRole = seatRoleForField(key) ?? ROLE_LIMITED_PERSON_FIELDS[key] ?? null;
     const users = seatRole ? { rows: people.rows.filter((r) => r.role === seatRole) } : people;
@@ -352,7 +355,9 @@ async function customDistinctOptions(): Promise<Record<string, FieldOption[]>> {
       [key],
     );
     const names = new Set(users.rows.map((r) => r.v));
-    for (const r of onTasks.rows) if (!seatRole || !accounts.has(r.v)) names.add(r.v);
+    // A role-limited seat offers only that role's active accounts (Elise,
+    // 2026-12-01: a stray "Fady" on work orders hid the real "Fady Curtis").
+    if (!seatRole) for (const r of onTasks.rows) names.add(r.v);
     out[`fields.${key}`] = [...names]
       .sort((a, b) => a.localeCompare(b))
       .map((v) => ({ value: v, label: v }));
@@ -392,6 +397,53 @@ async function clientCompsByName(): Promise<Map<string, string[]>> {
   return out;
 }
 
+/**
+ * Elise, 2026-12-08 · a list of clients offered in a filter or a picker names
+ * only clients ON FILE (a client record in the Clients tab, not removed —
+ * inactive ones included, their old work orders stay findable). A name typed
+ * on a work order that is no client record is not offered. Pure.
+ */
+export function keepClientsOnFile(names: readonly string[], onFile: readonly string[]): string[] {
+  const files = new Set(onFile.map((n) => n.trim().toLowerCase()));
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const n of names) {
+    const k = n.trim().toLowerCase();
+    if (!k || !files.has(k) || seen.has(k)) continue;
+    seen.add(k);
+    out.push(n);
+  }
+  return out;
+}
+
+/** Pure. The FM is the Client under ClickUp's spelling ("Powerhouse" for PH),
+    so an FM option is kept when a client on file is that option, directly or
+    through the ClickUp alias table — and (Elise, 2026-12-08) it is SHOWN under
+    the client's name in the Clients tab ("PH", not "Powerhouse"), its value
+    unchanged so the filter still finds the work orders. One entry per client;
+    when two clients land on one option, the one spelled like it names it. */
+export function keepFmOptionsOnFile<O extends { value: string; label?: string }>(options: readonly O[], onFile: readonly string[]): (O & { label: string })[] {
+  const norm = (v: string) => v.trim().toLowerCase();
+  const labelOf = new Map<string, string>();
+  const withName = options.map((o) => ({ ...o, name: o.value }));
+  for (const c of onFile) {
+    const hit = findOptionFor('22. FM', withName, c);
+    if (!hit) continue;
+    const had = labelOf.get(hit.value);
+    if (had === undefined || (norm(c) === norm(hit.value) && norm(had) !== norm(hit.value))) labelOf.set(hit.value, c);
+  }
+  return options
+    .filter((o) => labelOf.has(o.value))
+    .map((o) => ({ ...o, label: labelOf.get(o.value) as string }))
+    .sort((a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: 'base' }));
+}
+
+/** Every client record on file (not removed), by name. */
+export async function clientNamesOnFile(): Promise<string[]> {
+  const r = await query<{ v: string }>(`SELECT name AS v FROM client WHERE deleted_at IS NULL ORDER BY lower(name)`);
+  return r.rows.map((x) => x.v);
+}
+
 /** Everything the filter builder and column picker need, in one round trip. */
 export async function getFieldCatalogue(): Promise<FieldCatalogue> {
   const [custom, distinct, statuses, groups] = await Promise.all([
@@ -419,7 +471,7 @@ export async function getFieldCatalogue(): Promise<FieldCatalogue> {
   // Wave D: the Client dropdown reads the client RECORDS (#11) and the
   // Assignee seat offers only active dispatchers (M22, D3) — the same lists
   // the API checks a write against (services/dataRules.ts).
-  const [clientRecords, dispatchers] = await Promise.all([
+  const [clientRecords, dispatchers, onFile] = await Promise.all([
     query<{ v: string }>(
       `SELECT name AS v FROM client WHERE deleted_at IS NULL AND is_active ORDER BY lower(name)`,
     ),
@@ -429,7 +481,14 @@ export async function getFieldCatalogue(): Promise<FieldCatalogue> {
         ORDER BY lower(display_name)`,
       [[...DISPATCHER_ROLE_CODES]],
     ),
+    clientNamesOnFile(),
   ]);
+  // 2026-12-08 · the Client and FM filters offer only clients on file.
+  const coreClient = core.find((f) => f.key === 'client');
+  if (coreClient?.options) {
+    const kept = new Set(keepClientsOnFile(coreClient.options.map((o) => String(o.value)), onFile));
+    coreClient.options = coreClient.options.filter((o) => kept.has(String(o.value)));
+  }
   const clientComps = await clientCompsByName();
   const customWithOptions = custom.map((f) => {
     if (f.key === `fields.${CLIENT_FIELD_KEY}`) {
@@ -444,6 +503,10 @@ export async function getFieldCatalogue(): Promise<FieldCatalogue> {
     }
     if (f.key === 'fields.Assignee') {
       return { ...f, options: dispatchers.rows.map((r) => ({ value: r.v, label: r.v })) };
+    }
+    if (f.key === 'fields.22. FM') {
+      const fmOptions = customDistinct[f.key] ?? f.options;
+      return fmOptions ? { ...f, options: keepFmOptionsOnFile(fmOptions, onFile) } : f;
     }
     return customDistinct[f.key] ? { ...f, options: customDistinct[f.key] } : f;
   });
@@ -609,10 +672,14 @@ function exprFor(f: ResolvedField, p: Params, forceText = false): string {
     case 'datetime':
       // Full precision, so sorting keeps the time; a date-only value casts to
       // midnight. Filters go through dateExpr, which truncates back to days.
+      // A stamp with its own zone ('…Z') compares as its Eastern clock time.
       // A time Postgres could not read after a real day counts as midnight.
       return realDayGuard(
         raw,
-        `CASE WHEN ${raw} ~ '${DATETIME_TAIL_RE}' THEN ${raw}::timestamp ELSE substring(${raw} from 1 for 10)::timestamp END`,
+        `CASE WHEN ${raw} ~ '${DATETIME_TAIL_RE}' 
+           THEN CASE WHEN ${raw} ~ '[0-9]{2}:[0-9]{2}.*(Z|[+-][0-9]{2}(:?[0-9]{2})?)$'
+                     THEN ${raw}::timestamptz AT TIME ZONE 'America/New_York' ELSE ${raw}::timestamp END
+           ELSE substring(${raw} from 1 for 10)::timestamp END`,
       );
     case 'boolean':
       return `CASE WHEN lower(${raw}) IN ('true','yes','1') THEN true
@@ -671,6 +738,9 @@ function toList(v: unknown): unknown[] {
 function escapeLike(s: string): string {
   return s.replace(/[\\%_]/g, (c) => '\\' + c);
 }
+
+/** Today, the Eastern day. */
+const TODAY_SQL = `(now() AT TIME ZONE 'America/New_York')::date`;
 
 /** Compile one rule into a boolean SQL fragment. */
 function compileRule(f: ResolvedField, rule: FilterRule, p: Params): string {
@@ -752,13 +822,16 @@ function compileRule(f: ResolvedField, rule: FilterRule, p: Params): string {
   const e = f.type === 'date' || f.type === 'datetime' ? dateExpr(f, p) : exprFor(f, p);
   // 0049 · a date rule may say `today`, `today+7` or `today-1` instead of a
   // literal day, so a saved card ("past SLA") stays true tomorrow. Resolved
-  // in SQL, on the database's clock, so every card on a board agrees.
+  // in SQL, on the Eastern day, so every card on a board agrees. `month` is
+  // the first day of this month (relativeDates.ts).
   const relative =
     (f.type === 'date' || f.type === 'datetime') && typeof rule.value === 'string'
-      ? /^today([+-]\d{1,3})?$/.exec(rule.value.trim())
+      ? RELATIVE_DATE_RE.exec(rule.value.trim())
       : null;
   const hole = relative
-    ? `(CURRENT_DATE + ${p.add(Number(relative[1] ?? 0))}::int)`
+    ? relative[1] === 'month'
+      ? `(date_trunc('month', ${TODAY_SQL}::timestamp) + make_interval(months => ${p.add(Number(relative[2] ?? 0))}::int))::date`
+      : `(${TODAY_SQL} + ${p.add(Number(relative[2] ?? 0))}::int)`
     : p.add(coerce(f, rule.value));
   switch (rule.op) {
     case 'eq':
@@ -835,6 +908,15 @@ export async function compileSort(sort: SortSpec | null, p: Params): Promise<str
 export async function compileGroupExpr(key: string, p: Params): Promise<string> {
   const f = await resolveField(key);
   return `(${exprFor(f, p, true)})::text`;
+}
+
+/** What the groups are ordered by before their own name. Only Status has an
+    order of its own (STATUS_GROUPING_ORDER, then the status's position); every
+    other field's groups read alphabetically. */
+export function groupRankSql(key: string): string[] {
+  if (key !== 'status') return [];
+  const names = STATUS_GROUPING_ORDER.map((n) => `'${n.toLowerCase()}'`).join(', ');
+  return [`COALESCE(array_position(ARRAY[${names}]::text[], lower(btrim(s.name))), 1000)`, 's.position'];
 }
 
 /**

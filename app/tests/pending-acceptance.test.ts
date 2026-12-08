@@ -51,7 +51,7 @@ describe('pending acceptance — vocabulary', () => {
   it('has a label, a reject target and a source vocabulary', () => {
     expect(APPROVAL_TASK_LABEL.wo_acceptance).toBe('Work order acceptance');
     expect(ACCEPTANCE_REJECT_STATUS_NAME).toBe('Cancelled / Postponed');
-    expect(Object.keys(ACCEPTANCE_SOURCE_LABEL).sort()).toEqual(['ecotrak', 'import', 'manual']);
+    expect(Object.keys(ACCEPTANCE_SOURCE_LABEL).sort()).toEqual(['ecotrak', 'email', 'import', 'manual']);
   });
 
   it('is raised by the system, never offered to the automation builder', () => {

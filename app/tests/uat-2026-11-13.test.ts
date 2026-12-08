@@ -93,7 +93,7 @@ describe("A manager's quote rejection sends the work order back to Waiting for Q
     expect(quoteEventStatusName('manager_rejected', 'Approved')).toBeNull();
   });
   it('rejectQuote follows the event', () => {
-    expect(read('apps', 'api', 'src', 'services', 'quotes.ts')).toContain("return withStatusMove(taskId, quote, 'manager_rejected', actor);");
+    expect(read('apps', 'api', 'src', 'services', 'quotes.ts')).toContain("const moved = await withStatusMove(taskId, quote, 'manager_rejected', actor);");
   });
 });
 

@@ -30,6 +30,7 @@ import './styles/parity.css';
 import { App } from './App';
 import { initNoAutofill } from './lib/noAutofill';
 import { initCopyReason } from './lib/copyReason';
+import { initStaleChunkReload } from './lib/staleChunkReload';
 
 const rootEl = document.getElementById('root');
 if (!rootEl) throw new Error('Root element #root not found');
@@ -38,6 +39,8 @@ if (!rootEl) throw new Error('Root element #root not found');
 initNoAutofill();
 // Every error, refusal and locked-button reason can be copied (hover → Copy).
 initCopyReason();
+// A tab older than the deploy reloads instead of failing on a missing chunk.
+initStaleChunkReload();
 
 createRoot(rootEl).render(
   <StrictMode>

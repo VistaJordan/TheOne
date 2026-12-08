@@ -39,7 +39,7 @@ const bulkDiscardSchema = z.object({ ids: z.array(z.string().uuid()).min(1).max(
 export default async function intakeRoutes(app: FastifyInstance): Promise<void> {
   app.get('/intake/drafts', async (req) => {
     requireIntakeView(actingPrincipalFromRequest(req));
-    return listIntakeDrafts();
+    return listIntakeDrafts(actingPrincipalFromRequest(req));
   });
 
   app.post('/intake/drafts', async (req, reply) => {
@@ -52,7 +52,7 @@ export default async function intakeRoutes(app: FastifyInstance): Promise<void> 
   app.get('/intake/drafts/:id', async (req) => {
     requireIntakeView(actingPrincipalFromRequest(req));
     const { id } = parse(uuidParamsSchema, req.params);
-    return { item: await getIntakeDraft(id) };
+    return { item: await getIntakeDraft(id, actingPrincipalFromRequest(req)) };
   });
 
   app.patch('/intake/drafts/:id', async (req) => {

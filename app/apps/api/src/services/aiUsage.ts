@@ -50,7 +50,7 @@ import { logAdminEvent } from './adminAudit.js';
 import { integrationOn } from './integrations.js';
 import type { PermissionBearer } from './permissions.js';
 
-const TZ = `'America/Chicago'`;
+const TZ = `'America/New_York'`;
 
 type Admin = PermissionBearer & { id: string };
 

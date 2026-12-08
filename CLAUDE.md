@@ -80,6 +80,38 @@ Two mutually exclusive modes, chosen by env (`app/.env`, template in `.env.examp
   (default `om_probation`, OM Under Probation), logged `user_auto_enrolled`, and
   a super admin promotes them from Admin › Users. Any other address is
   **invite-only**: creating the row in Admin › Users *is* the invitation.
+- **Password sign-in for one person** (migration 0167, Elise 2026-11-30;
+`services/passwordAccounts.ts`, `lib/passwordHash.ts`, shared
+`passwordAccounts.ts`, `components/PasswordDialogs.tsx`,
+`tests/password-sign-in.test.ts`). For someone with no Byblos Vista account
+(Peter Hope): a super admin signed in as themselves (`assertRealSuperAdmin`,
+never while viewing as) clicks **Set password** in Admin › Users (`PUT
+/admin/users/:id/password {password|null, email?}`; the email box sets their
+sign-in address, unique), refused on test accounts and service rows — a super
+admin MAY have one (Peter is one, Elise's call, so the attempt limit and the
+strength rule guard the admin console there); only a scrypt hash is stored (`principal.password_hash`). The sign-in
+page's **Sign in with a username** form (drawn when `/auth/me` says
+`password_sign_in` or `test_accounts`) posts `/auth/password-login`: a role
+code while test accounts are on is the T1 test sign-in, anything else is the
+name or email of a passworded person (5 failures a minute per IP and per name,
+one refusal sentence, logged `password_sign_in` / `_failed`, an invited row
+turns active). **Change password** in the account menu (`POST /auth/password`,
+current one required) ends their other sessions; setting or removing one ends
+all. Audit `user_password_set|removed`, `password_changed`; the password is
+never written anywhere.
+- **Sign in with Google** (Elise 2026-11-30, no migration; `auth/google.ts`,
+  `services/googleSignIn.ts`, `tests/google-sign-in.test.ts`): on beside
+  either mode when `GOOGLE_AUTH_CLIENT_ID` + `GOOGLE_AUTH_CLIENT_SECRET` are
+  set (Vercel, Sensitive; the OAuth client is in the OBI-Locations Google
+  Cloud project, Internal audience). Same round trip as Microsoft's (PKCE,
+  state prefixed `g.` so neither callback takes the other's, nonce, JWKS with
+  issuer and audience pinned); `googleClaimsProblem` then wants a verified
+  address whose `hd` and domain are both on `GOOGLE_AUTH_ALLOWED_DOMAINS`
+  (default `seamlessfm.com`). Invite-only: the address must already be a
+  person in Admin › Users (`lower(email)`), never created; disabled refused,
+  invited turns active; logged `signed_in` `method: 'google'`. Redirect URI =
+  `GOOGLE_AUTH_REDIRECT_URI` else `WEB_ORIGIN` + `/api/auth/google/callback`
+  (registered for obi-one-vista, obi-sandy and localhost:5173).
 - **Super admins** (`principal.is_super_admin`) gate the whole admin console.
   The four are Elise, Jordan Brown, Jeff S, Jack — created by migration 0004
   *and* by `seed.ts` (see "keep in step" below).
@@ -184,7 +216,7 @@ Audit trail, Admin › Audit and its CSV print "requested by A · approved by B"
 **Pending acceptance / Incoming Work Orders** (migration 0036, rules
 7.1.1–7.1.4) is the third kind riding the same table: an `approval_task` of
 type `wo_acceptance`, section `intake` (permission path `approvals/intake`,
-view / approve; 0036 grants it to TL / ATL / AM / Admin). It has its **own
+view / approve; 0036 grants it to TL / ATL / AM / Admin, 0175 to OP Admin). It has its **own
 sidebar page, Incoming Work Orders** (`/incoming`): the same `ApprovalsPage`
 in `mode="intake"`, which shows only intake rows, while `/approvals` never
 shows them (intake is a different job from approving). Since the drafts of
@@ -276,9 +308,12 @@ with one tickable child per Comp value (`/admin/permission-fields` returns
 `entities`). 0032 puts OM / OM Under Probation / Senior OM on "Only theirs".
 The resolver is `resolveWoScope` in `packages/shared/src/permissions.ts`;
 `apps/api/src/services/woScope.ts` turns it into one SQL predicate
-(`woScopeSql`: bag `Assignee`, a comma-joined list of display names, matched
-against the acting principal's name, `Assignee Name TXT` as the backstop, OR
-`t.billing_entity IN (...)`). It is appended by `buildListWhere` (list, ids,
+(`woScopeSql`: the acting principal's name in ANY people seat —
+`ASSIGNED_SEAT_KEYS`: Assignee, Support Trainee, TL, ATL, AM, Completion
+Assignee, OP Admin, each a comma-joined list of display names
+(`assignedToSql`; the Assignee seat alone until Elise, 2026-12-01, which left a
+Team Lead on Only theirs with an empty list) — `Assignee Name TXT` as the
+backstop, OR `t.billing_entity IN (...)`; `tests/scope-any-seat.test.ts`). It is appended by `buildListWhere` (list, ids,
 export, group counts), the approvals inbox and badge (own requests always
 stay), the quotes and payments queues, KPIs and metrics; `resolveTaskId(id,
 actor)` in `services/activity.ts` is what every per-work-order route resolves
@@ -287,7 +322,49 @@ delete refuse a selection that is not wholly inside it. The list header shows
 a "Yours only" / "Yours + SFM" chip for a scoped person. Super admins are
 never scoped. Not scoped on purpose: the admin console counts and Trash
 (admin only), the automations engine (system), and the distinct-value
-dropdowns (they list vocabulary, not rows).
+dropdowns (they list vocabulary, not rows). **By entity** (Elise, 2026-12-01,
+no migration; `tests/wo-scope-by-entity.test.ts`) is the row's third choice:
+only the ticked entities' work orders, NOT the ones the person is on
+elsewhere (`WoScope.own` false; none ticked = nothing; assigned clients still
+count). Stored as `approve: true` on `work_orders/scope` with view false, so
+the Roles screen, Adjust, the audit diff and inheritance needed nothing new;
+the list chip reads "SFM only". **By entity holds them to it everywhere**
+(Elise, same day; `entityOnlyScope` / `seesWholeScope` / `assertEntityAllowed`
+in `woScope.ts`, `tests/wo-scope-by-entity.test.ts`): inside their entity
+they see every approval, queue row and notice, not only the work orders they
+sit on (`onTheJobSql`, `assignedOnly` and the notices inbox are lifted, as
+After hours does); Prices, Contracts (plus the cards with no entity, which
+they cannot change) and Planned maintenance list only their entities and
+refuse a write for another (403 `ENTITY_SCOPE`); purchasing hides documents
+tied to no work order and asks for one on save; Add work order offers and
+accepts only their Comps (a draft's Submit too); Clients lists only the
+clients filed under their entity (an account team or check-in row there, the
+record's billing entity, or a work order of it — `clientInEntitySql`), and a
+client's teams and check-in rows only their entity's. **Nothing of another entity on
+any page** (Elise, 2026-12-04; `entityTaskSql` / `siteInEntitySql` in
+`woScope.ts`, `services/woFieldScope.ts`): the Client, FM and Comp filters and
+pickers (`GET /wo-fields`) offer only theirs; a dashboard set to Everything does
+not lift the limit (`withDashboardScope`); a client filed under an entity (record,
+team, check-in row) is judged by that filing, work orders decide only for one
+filed nowhere; sites and assets, Trash, Admin › Audit, drafts, Client Updates,
+notices, budgets, vendor notes / jobs / preferred clients, form layouts, a
+person's clients in Admin › Users and check-in methods follow it too. **Vendors too**
+(same day; `vendorBrandSql` / `hiddenVendorBrands` in `woScope.ts`): a vendor whose
+Brand source is another company's (BKR National for SFM, Seamless FM for BKR) is
+hidden from the Vendors pages, the map, suggestions, technician search and Request
+payment; Both or a blank brand is everyone's, and one hired on a work order still
+shows on it. Roles and After hours (on call) are not narrowed. A new screen that
+lists records or client names must ask `entityTaskSql` or `clientNameFilter`.
+**Client filters list only clients on file** (Elise, 2026-12-08, no migration;
+`keepClientsOnFile` / `keepFmOptionsOnFile` / `clientNamesOnFile` in
+`services/woFields.ts`, `tests/filters-clients-on-file.test.ts`): the Client and
+FM options of the catalogue (every filter, the dashboard bar) and the client
+lists of Sites / Assets, Purchasing budgets, vendor inductions, preferred
+vendor rules and form layouts offer a name only when it is a client record (not
+removed; inactive ones kept). An FM option is kept when a client on file is it,
+directly or through the ClickUp alias table, and is shown under that client's
+name ("PH", not "Powerhouse"; the value is unchanged so the filter still
+matches), once per client. A new client list must ask the same.
 
 **Visits** (migration 0021, `services/visits.ts`, `components/wo/CicoCard.tsx`)
 replaced the three check-in/out fields with a log: one `wo_visit` row per
@@ -446,7 +523,23 @@ Needs quote / Needs quote submitted / Needs photo (Not ready for several)
 from `quoteStatus` + `approvedPhotos` hints the header reads off the quote
 query and the `['wo-attachments', id]` cache. Only entry is gated: M3 still
 holds the quote's DATA in Quote Ready, not its status or the picture.
-`tests/status-gates.test.ts`.
+`tests/status-gates.test.ts`. **Technician buys the materials** (migration
+0190, Elise 2026-12-02; `TECH_BUYS_PARTS_KEY` / `partsGateMet` in shared
+`statusGates.ts`, the tick on the Parts card, `tests/tech-buys-materials.test.ts`):
+ticked, Waiting for Parts and (since the same day) Please Order Parts go
+ahead with no parts request. While in either the request and the tick stand in
+for each other (`gateHoldingField` takes the bag after the save), so neither
+is emptied with the other missing. The refusal now says where: "Fill the parts
+request on the Parts tab". seed.ts carries the field — keep in step.
+**The imported Client Quote counts** (Elise,
+2026-12-01, no migration; `importedClientQuoteTaskIds` in
+`services/statusGates.ts`, `tests/imported-client-quote.test.ts`): a work
+order the CSV import created (`created` row, source `import`) whose `Client
+Quote` field is filled and that has NO quote on the Quote tab passes the quote
+steps — data (Quote Ready, Done) and submitted (Quote Ready); the photo and
+the other steps are still asked. Starting a quote on the Quote tab hands the
+question back to that quote. `WorkOrderDetail.imported_client_quote` feeds
+the status menu's hints. Nothing is copied or rewritten.
 
 **Job is Done gate** (rules 11.3.1–11.3.3, no migration) is the third gate
 in the same two files: **Done / Incurred** needs a visit that checked in AND
@@ -672,7 +765,22 @@ against an allow-list of types — and the BROWSER shrinks a photo first
 times what a serverless request body will take; HEIC cannot be decoded on a
 canvas so it goes up as-is or is refused. Images group before/after by
 `client_visible` (internal = the assessment, client-visible = sign-off);
-anything else lists underneath. Logged `attachment_added|removed` under field
+anything else lists underneath. **No size limit since 2026-12-01** (Elise;
+`lib/upload.ts` `uploadFile`, `startAttachmentUpload` in
+`services/attachments.ts`, `tests/upload-direct.test.ts`): the browser no
+longer shrinks or caps anything. `POST /work-orders/:id/attachments/upload-start
+{file_name, content_type, byte_size}` (attachments create) returns a path
+under the work order's folder, a Blob client token for exactly that path and
+type (1 h), and an HMAC ticket (keyed by the Blob token, over task + actor +
+path); the browser `put`s the file itself (`@vercel/blob/client`, lazy-loaded,
+private, multipart past 50 MB), then POSTs …/attachments with `storage_key` +
+`ticket`, and the API checks the ticket, the folder, that the key is not filed
+already, and `head` for size and type. The base64 `data` body still works up to
+`ATTACHMENT_MAX_BYTES` (older tabs; server-fetched files). **From client needs
+no approval** (same day, `attachmentLandsApproved`): any upload of kind
+`client` — the Drive card's **From client** button, a drop on its column, Add
+work order — is filed approved and named C1…, by whoever adds it (the
+creator-within-an-hour window is gone). Logged `attachment_added|removed` under field
 `attachment:<id>`. Permission path `work_orders/attachments` (create /
 delete); reading needs only `work_orders` view. Since 2026-10-22 the Photos card
 sits on its own **Drive** tab (`work_orders/tabs/drive`, unset inherits
@@ -1223,8 +1331,10 @@ Postgres cannot type a bound parameter the statement never uses, so the map
 query binds the state only for roles that see statewide vendors.
 *Hiring:* `wo_technician` (the People tab's Technicians card); Call goes
 through the Quo `CallDialog` (`preset`). The visit forms' Technician box is
-`TechPicker`: free text as before, with any technician on file underneath
-(hired ones first, whoever owns them).
+`TechPicker`: free text as before, with the technicians on file underneath,
+hired ones first; a dispatcher finds only their own plus those hired on the
+work order (Elise, 2026-12-04; `theirTechniciansSql`, shared with Request
+payment).
 *The map canvas* is MapLibre GL over OpenFreeMap (Positron by day, Dark at
 night), lazy-loaded in its own chunk; marker colours are the `--map-*` tokens
 read off `:root`; vendors sharing a city centre are fanned out by
@@ -1854,7 +1964,10 @@ Folders along the way are created when missing; an existing folder is
 reused; nothing is ever deleted or renamed in SharePoint. Header chip on
 the work order and on the client record (`GET/POST …/sharepoint-folder`,
 POST = make it now, whatever the switch says; `work_orders/attachments`
-create / `clients` edit). Audit: `sharepoint_folder_created` (entity task
+create / `clients` edit). The work order's header draws only the link,
+once the folder exists (`linkOnly`, Elise 2026-12-01): no failure text,
+no pending state, no Retry there — Admin › Settings lists failures; the
+client record keeps the full chip. Audit: `sharepoint_folder_created` (entity task
 or client), `sharepoint_file_copied`. Not built: deleting or renaming
 folders, backfilling old records, per-Comp site overrides.
 
@@ -1997,6 +2110,67 @@ wiped), logs a `created` row (source ecotrak) or field / status rows `via:
 still does not dispatch automations. The old `POST /integrations/ecotrak/sync`
 now needs admin/integrations edit (it was any signed-in user).
 
+**A work order comes in when it is accepted on Ecotrak** (Elise, 2026-12-01,
+no migration; `ecotrakBringsIn` in `ecotrak/ingest.ts`,
+`tests/ecotrak-mapping.test.ts`). `upsertOne` skips a work order with no
+`cmms_wo_link` whose Ecotrak status is still waiting (PENDING_SP_ACCEPTANCE /
+UNASSIGNED / REASSIGN) or declined (REJECTED / CANCELLED) before anything is
+written (no raw row, site or task; `IngestResult.notAccepted`, "N not accepted
+on Ecotrak yet, left there" in the run's note); the read after the acceptance
+(webhook, or the poll's today + yesterday window) creates it. So a new Ecotrak
+work order raises no `wo_acceptance` task and shows under Incoming ›
+Unassigned. **Only acceptances after the switch last went on**
+(`ecotrakAcceptedSinceOn`, `integrationOnSince('ecotrak')`): Ecotrak gives no
+acceptance time, so an unlinked accepted work order is created only if a
+`cmms_event_raw` row shows we saw it waiting since `on_since` (one such row is
+written per waiting work order per switch-on) or its `date_created`
+(`ecotrakInstant`, zone-less = UTC, which can only err older) is after it;
+otherwise `IngestResult.beforeOn`. No `on_since` = nothing is brought in.
+A work order already linked is refreshed whatever its status, and
+the paragraph below still settles acceptance tasks raised before this rule.
+
+**Ecotrak never moves the status** (Elise, 2026-12-02, no migration; `ECOTRAK_START_STATUS_NAME` in `ecotrak/ingest.ts`, `tests/ecotrak-no-status-sync.test.ts`): a work order created from Ecotrak starts **Open** (the mapped status only when no Open exists), and a refresh never writes `status_id` nor logs a status change. Everything else is as before: an unknown Ecotrak status is still parked, `Ecotrak Status` in the bag still follows Ecotrak, and a change of Ecotrak's status still settles an open acceptance.
+
+**What Ecotrak fills** (Elise, 2026-12-01, no migration; `ecotrak/ecotrakFields.ts`
+pure, `tests/ecotrak-fields.test.ts`; mapped from `C:\Ecotrak-Automation`
+`lib/map.js`, the old Ecotrak → ClickUp automation). Ecotrak's own, written on
+create and on every refresh: `Client` (bag + column) under OUR record's name
+(`resolveEcotrakClient`: `ECOTRAK_CLIENT_ALIASES` first, then exact /
+punctuation-free / ClickUp alias; no record = Ecotrak's trimmed name, adopted
+as before), `Store` = the location's NAME (store number only without one),
+`35. WO Description` (+ the description column) = "Problem: / Type: / Asset:".
+Filled only while EMPTY (`ecotrakFillWhenEmpty`, each checked by
+`validateBagValues`; on create always, on a refresh only while `Assignee` is
+blank): `Trade` (the general trade — the sync used to write only the column,
+so the 11.1.1 gate kept asking), `21. Comp` = SFM (+ `billing_entity`),
+`Date-Time Received` and `Due Date` = `current_eta` (Chicago wall time; left
+out when before the received day), then AM / TL / ATL through
+`fillFromClientTeam`. A Trade a person set is what the trade column mirrors.
+`backfillFields` (each ingest run, 20 GETs): linked, live-group, unassigned
+work orders whose Comp is empty are read again and run through the refresh
+with `force` (an empty Comp is the mark; `fillCompOnly` when Ecotrak no longer
+answers). Still not dispatched to the automations.
+
+**Ecotrak's sheet and files on Drive; Handyman when unknown** (Elise,
+2026-12-01, no migration; `ecotrak/ecotrakPdf.ts`,
+`services/ecotrakDocuments.ts`, three read-only client methods
+`fetchDocuments` / `fetchAssetAttachments` / `downloadDocument`). The old
+automation's WO PDF, ported: `buildEcotrakWoPdf` (pdf-lib, standard fonts,
+details + up to `ECOTRAK_PDF_MAX_PHOTOS` 4 pictures from the work order's
+documents then the asset's attachments) is filed by `fileEcotrakDocuments` as
+a `client` attachment approved as it lands ("Ecotrak WO <id>.pdf", then named
+C1…), followed by each of the work order's own photos / PDFs (first
+`ECOTRAK_MAX_FILES` 8, each up to `ECOTRAK_FILE_MAX_BYTES` 30 MB through
+`addSystemAttachment`'s `maxBytes` (the 4 MB limit is a browser upload's; a
+picture over 6 MB is filed but not drawn on the sheet), type read off the
+first bytes). Once per work order: the mark is any attachment uploaded by the
+"Ecotrak sync" principal. Called after the commits for a created work order
+(10 per pass) and by `backfillDocuments` (4 random live-group linked work
+orders per ingest run with no such attachment). A presigned link never gets
+our bearer token (only a link on Ecotrak's own base URL does). An Ecotrak
+trade the map does not know is **Handyman** (`ecotrakGeneralTrade`; no trade
+on Ecotrak = empty), still listed in `unmappedTrade`.
+
 Acceptance follows Ecotrak (Elise, 2026-10-13, no migration):
 `ecotrakAcceptance(status)` in ingest says waiting (PENDING_SP_ACCEPTANCE /
 UNASSIGNED / REASSIGN), declined (REJECTED / CANCELLED) or accepted
@@ -2088,24 +2262,21 @@ counts as already there; `saveClickUpMap` no longer marks legacy links dirty).
 No task found = it is created with every mapped field (Elise's call). No
 `skipped` link is made any more; 0165's `legacy_pending` gives a database
 where ClickUp was already on its baselines once (`baselineWorkOrders
-('unlinked')`). A task deleted in ClickUp is dropped from the copy. **Look before creating** (0081, while the old
-Ecotrak → ClickUp integration still runs): before a create, `findExisting`
-links the work order to a task created in the last `dedupe_days` (30; 0 =
-off, panel checkbox, logged `clickup_dedupe_changed`) whose name or
-"Ecotrak ID" field equals its Client WO # (`ext_name`) or Ecotrak ID
-(`idKey`: case, spaces, dashes ignored, 4+ chars) and no other link holds;
-`matched_existing` marks it and the update pass pushes every mapped value
-onto it. The lookup is local: `clickup_recent_task` is topped up once a run
-before the first creation (`GET /team/{team_id}/task?date_created_gt=…&
-space_ids[]=…`, 100 a page; the first fill reads the whole window) and
-pruned past the window; if the top-up fails, creations wait
-(`DedupeNotReady`) rather than risk a duplicate. While the check is on, a
-new work order is created only once it is `CREATE_WAIT_SECONDS` (60, Elise;
-env `CLICKUP_CREATE_WAIT_SECONDS` for tests) old — the minute cron creates
-it; updates never wait. Work orders typed in by
-hand have no Client WO # / Ecotrak ID, so they are always created. A task
-made elsewhere more than a minute after the work order arrived here is not
-caught. **One-way** (Elise 2026-10-13:
+('unlinked')`). A task deleted in ClickUp is dropped from the copy. **Look before creating** (0081; since 2026-11-30, Elise: "we should not be
+creating work orders on ClickUp if they are already there"): before ANY
+create, new work order or older, `findExisting` looks in the copy of every
+task in the space (`clickup_recent_task`, `refreshIndex`, any age) for one no
+other link holds whose Task Custom ID = our WO #, else whose name or "Ecotrak
+ID" = the Client WO # (`ext_name`), our WO # or the Ecotrak ID (`idKey`:
+case, spaces, dashes ignored, 4+ chars); found = linked (`matched_existing`)
+and every mapped value pushed onto it. Until that copy is complete and
+topped up this run, creations wait (`DedupeNotReady`) rather than risk a
+duplicate. The 30-day window and its separate top-up are gone; the panel's
+checkbox (`dedupe_days` > 0, logged `clickup_dedupe_changed`) now only
+decides the wait: a new work order is created once it is
+`CREATE_WAIT_SECONDS` (60; env `CLICKUP_CREATE_WAIT_SECONDS` for tests) old,
+so a task the old Ecotrak → ClickUp integration makes in that minute is found;
+updates never wait. **One-way** (Elise 2026-10-13:
 "The One is the source of truth"): nothing is read back but the List's
 vocabulary (fields + options, statuses, workspace members), so an edit made
 in ClickUp is overwritten by the next change here. This lifts the July
@@ -2164,7 +2335,8 @@ ClickUp automation. Dropdown values match ignoring case, punctuation and
 spacing, then through `CLICKUP_OPTION_ALIASES` (`lib/clickupValues.ts`,
 `findOptionFor`: PH → Powerhouse, FSFS / SFS → FrontStreet, RSM LEO →
 RSM365, Rocio → Ro…) — add a row there when ClickUp spells a client
-differently. ClickUp's `17. Address` is a `location` field (now in
+differently. The CSV import reads the same table backwards
+(`clickUpClientAlias`, 2026-11-30): an export's "7-Eleven" finds our "7-11". ClickUp's `17. Address` is a `location` field (now in
 `CLICKUP_WRITABLE_TYPES`; only a text source fits it): `placesFor` places the
 address before `wants` runs — `placeAddress` (`services/addressGeo.ts`) asks
 Google (`lib/googleGeocode.ts`, `GOOGLE_MAPS_API_KEY`, the key the team's n8n
@@ -2176,6 +2348,74 @@ written. Google unreachable or the key unset = nothing sent that run, tried
 again next run. `GOOGLE_MAPS_API_KEY` is the fifteenth `DEMO_MODE_SECRET_VARS`
 entry. This is the first lookup that sends addresses outside OBI; the
 technician map still uses only our own tables.
+
+**The four rules of the ClickUp sync** (migration 0181, Elise 2026-12-01, after
+launch day; written out in `lib/clickupValues.ts`, enforced in
+`services/clickup.ts`, pinned by `tests/clickup-sync-rules.test.ts`). They
+override anything above that says otherwise. **(1) The flag is never sent:**
+`wants()` produces nothing for the priority target, on a create or an update,
+whatever the map says. **(2) A due date is never removed:** an empty Due Date
+(or start date) sends nothing, native or a custom "Due Date" field
+(`CLICKUP_NEVER_CLEARED_SOURCES`); a real date is still sent. **(3) Never a
+duplicate:** `findExisting` looks at every task answering to the work order
+(custom id = WO #, name or Ecotrak ID = Client WO # / WO # / Ecotrak ID),
+held by another work order or not; a free one is linked, and when every match
+belongs to another live (not trashed) work order nothing is created
+(`CreateBlocked`, reason in `clickup_link.create_blocked` and on the panel);
+a task deleted in ClickUp is not created again (it used to be); only **Retry**
+lifts a block. 0181 adds the column and blocks the 86 launch-day duplicates
+deleted in ClickUp. **(4) Only what people do in OBI after the switch went
+on:** a work order linked to a task that already existed starts from
+"everything is already there" (nothing is written at link time; a legacy
+work order keeps its switch-on baseline), and before each update
+`quietSources` reads the audit rows since the last push: a field whose latest
+change is stamped `via` ecotrak / clickup / migration (`backgroundSources`)
+is taken as already in ClickUp, never sent. A task OBI itself creates still
+gets every mapped field except the flag.
+**Rule 5: ClickUp is never emptied on OBI's own account** (Elise, 2026-12-04,
+no migration; `emptiedByPeople` in `lib/clickupValues.ts`, `leaveAsItIs` in
+`services/clickup.ts`, `tests/clickup-sync-rules.test.ts`). A restore from
+Trash on 2026-12-03 sent OBI's blanks and deleted Client Quote and Cost on two
+tasks. An empty OBI field now clears ClickUp's only when the audit trail since
+the last push says a person emptied it (not a sync, rule, import or
+migration), and a work order back from the Trash sends only fields changed
+around then, never its old values.
+**The task is named by the client's number** (migration 0186, Elise
+2026-12-01; `tests/client-wo-number-on-create.test.ts`): the name is the
+Client WO # (`ext_name`), else our WO #, never the title. Add work order and a
+draft's Submit now store the WO # typed as the Client WO # too (it IS the
+client's number, as the email intake files it); 0186 filled it on the work
+orders made that way before (`created` source manual / intake), each an audit
+row `via: 'client_wo_number'` — not `migration`, so the sync forwards it and
+renames the task (SUN-113-766 had gone up as "Fry Standup Not keeping temp").
+**The assignee goes a minute after the create** (Elise, 2026-12-02, no
+migration; `ASSIGN_AFTER_CREATE_SECONDS` in `services/clickup.ts`, env
+`CLICKUP_ASSIGN_AFTER_CREATE_SECONDS`, `tests/clickup-assign-after-create.test.ts`):
+a task OBI creates carries no assignee; the runner requeues the link
+(`next_try_at` 60 s on) and the update pass sends the assignee as a change.
+A task born assigned never fired ClickUp's "assignee added" automations
+(move to the dispatcher's List, Previous Assignees, the follower): OBI's
+tasks of 1–2 December sat in Incoming WOs, and were re-assigned by hand on
+2026-12-02.
+**Rule 3's three extra layers** (migration 0182, same day, found by a dry run
+against production): (a) **the copy of the space was incomplete** — ClickUp
+answers pages short of 100 mid-listing, `tasks.length < 100` was read as the
+end, and the copy stopped at page 53 (2026-08-23), 25,000 older tasks unread,
+so 49 imported work orders "had no task"; `listIsLast` (`lib/clickupApi.ts`)
+ends a listing only on `last_page` or an empty page, list calls wait 90 s,
+`refreshIndex` saves its page after every page and stops after 35 s a run, and
+0182 marks the copy incomplete so it is read again from the start (no task is
+created until it is complete). (b) **ClickUp itself is asked first:**
+`findLive` → `getTaskByCustomId` (`GET /task/<WO #>?custom_task_ids=true`; an
+unknown id answers 401 `OAUTH_027`, a deleted one 404 — both "no task", never
+"token refused"). (c) **Who is never created on their own**
+(`createRefusal`): a work order that was in OBI before the switch went on
+(`legacy`), and an Ecotrak one (`cmms_wo_link`; the Ecotrak → ClickUp
+integration makes that task and OBI links to it when it appears). **Retry**
+sets `clickup_link.retry_create`, the one way such a task is made — after
+the duplicate checks. A new work order now waits 2 minutes (was 5 until 2026-12-03) before OBI
+makes its task. A link with a baseline, legacy or not, counts a key the
+baseline lacks as already in ClickUp.
 
 **ClickUp sync monitor** (migration 0164, Elise 2026-11-30;
 `lib/clickupCheck.ts` pure, `services/clickupMonitor.ts`,
@@ -2210,6 +2450,267 @@ work order and marks it dirty. Audit: `clickup_monitor_settings_updated`,
 `clickup_monitor_test_sent`, `clickup_monitor_check_requested`,
 `clickup_task_resent`. Gate `admin/integrations` view / edit. Ecotrak gets the
 same later.
+
+**Work orders by email** (migration 0171, Elise 2026-11-30;
+`packages/shared/src/emailIntake.ts` pure, `lib/gmailApi.ts`, `lib/emailPdf.ts`,
+`services/emailIntake.ts`, `pages/admin/EmailIntakePanel.tsx`,
+`tests/email-intake.test.ts`). What the n8n "Entramos" workflows did for
+ClickUp, into Incoming Work Orders. Six sources, each its own integration key
+(`email_intake_7eleven|servicechannel|openwrench|trulieve|corrigo|seamgo`, group
+"Work orders by email", `default_on: false`) with the n8n rules kept
+(`EMAIL_INTAKE`): 7-Eleven reads 7-eleven@ with no label (only mail after the
+switch went on, `integrationOnSince`; WO Created added and marked read); the
+other five read contact@ mail carrying **Entramos**, take it off, and add
+**Done** (made or already there) or **Error**, plus INBOX. **Only Entramos
+brings an email in** (Elise, 2026-12-02): the Test label of 2026-11-30 is no
+longer read (a Corrigo "new message … concerning the work order" notice
+carrying it or Entramos created R009-000267 with no description or NTE, and
+the real work order email was then skipped as a duplicate), and Corrigo files
+only a subject reading "work order #… received from …"
+(`corrigoIsWorkOrderSubject`; a message or update about a work order is
+`skipped`, Entramos taken off, no Done / Error). The searches are the n8n
+flows' own (sender, the subject filters of OpenWrench, Trulieve and 7-Eleven,
+Entramos). Labels are found by
+n8n's ids, else by name. The parsers are ports of the n8n code nodes — change
+one there and in the test together; the client tables
+(`SERVICECHANNEL_CLIENTS`, `OPENWRENCH_CLIENTS`, `CORRIGO_CLIENTS`) list our
+record names, matched by `resolveIntakeClient` (exact, punctuation-free, then
+the ClickUp alias). An email naming a client with no active record is NOT
+filed (Error, reason on the panel). **SeamGo** (migration 0180, Elise 2026-12-01; `parseSeamGo`, `SEAMGO_CLIENTS`, `SEAMGO_PRIORITY_DAYS`): emails from alerts@seamgofm.com; the client is the WO number's prefix (SUN = Sun Holdings, RFT = Riser Fitness with Store Club Pilates, PLG = Portland Leather), the due date is the arrival day + P1 0 / P2 1 / P3 3 / P4 7 days at noon in the store's zone; a Location with no commas takes its last word as the city (n8n corrected that from Google, OBI does not); 0180 only widens the `email_intake_setting.source` CHECK. **Mailboxes:** Connect mailbox is Google
+OAuth as the mailbox (`GMAIL_OAUTH_CLIENT_ID` / `GMAIL_OAUTH_CLIENT_SECRET`,
+the "OBI" Cloud project, Internal; scope `gmail.modify`; redirect
+`/api/integrations/gmail/callback`, an ordinary signed-in route, registered in
+Google for each web address); the refresh token is sealed in `gmail_mailbox`
+(AES-GCM, key from the client secret: rotate the secret = reconnect). No send,
+draft or delete call exists (the test pins it). **The run:** minute cron
+`/api/webhooks/email-intake-run` (CRON_SECRET, allowlisted; dev timer in
+`index.ts`), a 5-minute lease per source (`email_intake_setting`), 10 emails a
+source a run, each email once (`email_intake_message`, unique mailbox + Gmail
+id; a failed one still in the queue is retried after 10 minutes; Retry on the
+panel forgets it and puts Entramos back). **The write** (not `createWorkOrder`:
+the form's required fields do not apply): WO # = Client WO # = the client's
+number (a number already on file = "Already in OBI", Done), Comp SFM, the
+fields the email gives (`intakeBag`; Corrigo's On-Site By is Due Date AND SLA
+Due Date; 7-Eleven's incident is Portal ID), each checked like the editor
+(`validateBagValues` one at a time: a value that does not fit is left out with
+a note), the account team and portal type filled, status Open, signed "Email
+intake", `created` with `source: 'email'`, then the create rules, the
+SharePoint folder, the email as a "From client" pdf approved as it lands
+(Trulieve's own pdf too), and `raiseAcceptanceTasks(…, 'email')`
+(`ACCEPTANCE_SOURCE_LABEL.email`). Audit: `gmail_mailbox_connected|
+disconnected`, `email_intake_mailbox_set`, `email_intake_retried` (entity
+`integration`). Turn off the n8n flow the day its source goes on: both read the
+same label.
+
+**Guided tour** (migration 0172, Elise 2026-11-30; `packages/shared/src/tour.ts`
+pure, `services/tour.ts`, `routes/tour.ts`, `components/GuidedTour.tsx`,
+`lib/tourSteps.ts`, `lib/tourStore.ts`, `pages/admin/GuidedTourCard.tsx`,
+`tests/guided-tour.test.ts`). One switch in **Admin › Settings › Guided tour**
+(`tour_setting` row `config` {enabled, since}; `GET|PUT /admin/tour`,
+`admin/settings`; logged `tour_settings_updated`). While on, a person whose role
+is in `TOUR_ROLE_CODES` (the three dispatcher tiers, ATL, TL, AM; never a super
+admin) and who has no `principal_tour` row since `since` (`tourDue`) is walked
+through OBI the next time a page opens: each step opens its page, lights up one
+thing (`data-tour` markers on the top-bar tabs, search, bell, account button,
+the work-order tabs and Pin; `.viewbar`, `.wo-list`, `.wohead`, the status
+menu) and explains it; **Next** / **Back** / **Skip tour**, the arrow keys too.
+The steps are built per person (`buildTourSteps`): only top-bar pages
+`navAllows` (the `NAV_PERM` map moved to `lib/navPerm.ts` for this) and
+work-order tabs the role can see, on the first work order in their list (none
+= no tab steps); a step whose thing is not on screen is drawn centred. Finish
+or skip → `POST /tour/done` (`tour_finished` / `tour_skipped`, entity
+principal). Turning the switch off and on shows it to everyone again; **Take a tour**
+beside the search box (`.topbar-tour`) runs it again. `/tour` reads `req.auth.user`: never
+due and nothing recorded while viewing as. The step texts quote on-screen
+labels — rename a button and change its line in `tourSteps.ts`. The Admin card
+lists each eligible person as Finished / Skipped / Not yet.
+
+**Start fresh** (migration 0173, Elise 2026-11-30; `apps/api/src/lib/historyStart.ts`,
+`tests/history-start.test.ts`). Nothing was deleted: `app_meta` row `history_start` {at}
+is the moment the screens start from, and every reader that SHOWS history or
+notifications ANDs `created_at >= ${HISTORY_START_SQL}` — the Logs tab, per-field
+history, the Updates feed's status rows, site / asset / client / vendor histories,
+Admin › Audit and its CSV, the notifications inbox and badge, the work order's
+Notifications tab and the old `/notices` / `/notifications` lists. 0173 also marked
+every notice read. Admin › Audit has **Include history before …** for super admins
+(`all_history`, dropped by the route for anyone else), so sign-ins and who did what
+can still be read. Logic that READS the log (status clocks, Late Quote, created by,
+phases visited, completed on, ClickUp's cursor, cool-downs) is not cut. A new screen
+that lists activity_log or notices must ask the same cut-off.
+
+**ClickUp → OBI and the PPR link** (migration 0169, Elise 2026-11-30;
+`packages/shared/src/clickupInbound.ts` pure, `services/clickupInbound.ts`,
+`lib/clickupSignature.ts`, `pages/admin/ClickUpInboundPanel.tsx`,
+`tests/clickup-inbound.test.ts`). Payments are made in Yoda for now, not
+requested in OBI. **PPR link** (was the YODA quote link until later the same
+day, Elise): the Finances card's first row (before the Client NTE), read only —
+`https://alphafixers.azurewebsites.net/payment?customTaskId=<custom id>`
+(`pprLink`), the ClickUp task's own "WO-48863" id (`WorkOrderDetail.ppr_link`,
+`pprLinkFor`: `clickup_link.clickup_custom_id`, set from the create response
+or the space copy, else `clickup_recent_task.custom_id`, else a task whose
+custom id is our WO #, else the imported `26. PPR Link` bag value; every work
+order with a ClickUp task gets one, `fillCustomIds` back-fills old links from
+the space copy, then 30 GETs a run). `yodaLink` (the quote page) stays in
+shared, undrawn.
+**ClickUp → OBI** is a second switch (`clickup_inbound`, `default_on: false`,
+0169 inserts it off). ClickUp calls `POST /api/webhooks/clickup` (allowlisted),
+signed X-Signature = HMAC-SHA256 of the raw body with the secret ClickUp gave
+when OBI registered the webhook (`clickup_webhook`, one row; **Register
+webhook** on the panel, super admins, never while viewing as, logged
+`clickup_webhook_registered`; events `taskUpdated`, `taskCommentPosted`). A
+delivery is a signal: `taskUpdated` whose history names `34. Cost` → the task is
+read and Cost takes ClickUp's figure (`setCostFromClickUp`, `via: 'clickup'`,
+signed "ClickUp sync"; `clickup_link.pushed` is set to it so the outbound sync
+never sends an older figure back) — ClickUp wins while the switch is on;
+`taskCommentPosted` → the task's newest comments are read and every "PPR: …"
+comment by Yoda's bot (`CLICKUP_PAYMENT_POSTER_IDS`, Ion 81917863) posted since
+the switch went on is filed by `fileClickUpPayment` as a PAID payment request
+(`source 'clickup'`, unique `clickup_comment_id`, recipient / method / purpose
+numbered J, J1… / amount / the comment's date only — never the phone or bank
+numbers; logged `payment_from_clickup`, in Payment history). It never touches
+Cost (ClickUp's cost carries it), and deleting one takes nothing off Cost.
+Every delivery is kept 30 days in `clickup_inbound_event` (the panel lists the
+last 15). **Nothing in ClickUp is changed**: the only write added is creating
+the webhook; the test pins the service's imports and the new API calls.
+
+**The SharePoint Link, from ClickUp** (migration 0176, Elise 2026-11-30;
+`SHAREPOINT_LINK_FIELD_KEY` / `CLICKUP_OWNED_FIELD_KEYS` / `isClickUpSharePointField`
+/ `clickUpLinkValue` in shared `clickupInbound.ts`, `takeSharePoint` /
+`fillSharePointLinks` in `services/clickupInbound.ts`,
+`components/wo/SharePointLinkCard.tsx`, `tests/clickup-inbound.test.ts`).
+`28. Sharepoint Link` is no longer retired (0176 clears `retired_at`, labels it
+SharePoint Link, type url, not client-safe; seed.ts in step) and heads the
+Drive tab, read only. It is ClickUp's: the field editor, bulk edit, rules and
+the create paths refuse it (`assertNotHistoryField`), the web draws it
+read-only, and the outbound sync never sends it (`NOT_SENT_AUTO`). While
+"ClickUp → OBI" is on, a `taskUpdated` naming the field and the ClickUp
+automation's call read the task and write the value (`via: 'clickup'`, signed
+"ClickUp sync"; a blank on ClickUp clears ours), and the minute cron
+back-fills every work order with a ClickUp task (its link, else a task in the
+space copy whose custom id is our WO #), 15 GETs a run, never-read first, one
+ClickUp had no link for re-read a day later (`clickup_sharepoint_read`).
+**The folder OBI makes fills it too** (Elise, 2026-12-01, no migration):
+when `fileWorkOrder` makes (or finds made) the work order's folder,
+`writeFolderLink` (`services/sharepoint.ts`) writes its `web_url` into the
+field while it is EMPTY (row lock, `via: 'sharepoint'`, signed by the actor
+or the "SharePoint" service principal, no automations); the sweep back-fills
+folders made earlier. A ClickUp link still wins, but a blank on ClickUp falls
+back to OBI's folder instead of clearing the field. The Drive card is one
+line, label and link side by side (`.splink`), with no "From ClickUp" note.
+**OBI's folder goes to ClickUp; synced work orders take ClickUp's** (Elise,
+2026-12-01, no migration). The outbound sync sends the SharePoint Link again
+(`NOT_SENT_AUTO` lost it): the folder OBI wrote (`via: 'sharepoint'`) reaches
+ClickUp's `28. Sharepoint Link` on the task's create or the next update; a
+link that came from ClickUp is a background write (rule 4) and never goes
+back, and a blank never clears ClickUp's (`CLICKUP_NEVER_CLEARED_SOURCES`).
+The sweep no longer makes folders for Ecotrak-synced work orders
+(`cmms_wo_link`): those, like imported ones, take their link from ClickUp.
+
+**"ClickUp → OBI" takes no SharePoint Links** (Elise, 2026-12-03, no migration;
+`tests/clickup-inbound.test.ts`). This replaces the reads above: neither a
+`taskUpdated` naming the field, nor the automation's call, nor a reopened task
+already in OBI brings the link (since 2026-12-04, Elise, a work order CREATED
+from a reopened task does, `createFromTask`), and `fillSharePointLinks` (the every-work-order back-fill) is
+gone. The switch takes Cost, Yoda's payments (with their technician) and
+reopened tasks. Still reading ClickUp's link: the SharePoint switch, for Ecotrak
+work orders (`fillEcotrakSharePointLinks`), and Import from ClickUp.
+
+**Never a second folder for a client** (migration 0192, Elise 2026-12-02;
+`matchClientFolder` / `matchWoFolder` in shared `sharepoint.ts`,
+`resolveClientFolder` in `services/sharepoint.ts`, `listFolderNames` in
+`lib/graphDrive.ts`, `tests/sharepoint-client-folder.test.ts`). The library
+already holds a folder per client under `{year} - {Comp}`, often spelled
+otherwise than the record ("Flynn" for Flynn Group, "7-Eleven" for 7-11). A
+client record has a **SharePoint folder** (`client.sharepoint_folder`, Clients ›
+Edit; 0192 filled the thirteen the work orders' links proved). Before a folder
+is made, OBI reads the folders under the entity folder: the record's folder
+when set; else a folder of the same name (case and punctuation ignored), which
+is then written on the record (`client_updated`, `via: 'sharepoint'`); a close
+one (one name inside the other, two letters apart) or none at all stops the
+filing with a sentence naming what to set — **OBI never makes a client folder
+under a name nobody wrote on the record**. Inside the client folder an existing
+`WO#<number>…` folder, however the rest is spelled, is used instead of a new
+one. seed.ts needs nothing (the column is nullable, client is not truncated).
+**A work order's folder is named by the client's WO number** (`WO#Flynn-27241-012`,
+`WO#WOT2079199`; `sharePointWoNumber` takes `ext_name` first and drops only a
+real "WO-" prefix). **A work order that already holds a SharePoint Link is
+filed in that folder** (`adoptLinkedFolder`: `itemFromLink` reads a plain
+address by its path, a sharing link through Graph `/shares`; logged
+`sharepoint_folder_linked`), and **an Ecotrak work order never gets a folder
+from OBI** (Elise 2026-12-02): ClickUp's automation makes it, and while
+SharePoint is on, `fillEcotrakSharePointLinks` (the ClickUp minute cron,
+whatever "ClickUp → OBI" says) reads the task's SharePoint Link once the work
+order is a minute old, every 2 minutes for a day, then daily; when it lands,
+`fileFromClickUpLink` files the work order there and copies the approved
+files that waited (`WAITING_FOR_CLICKUP_FOLDER` on their rows). **Only work
+orders created after the switch went on** (Elise, 2026-12-02): an unforced
+`fileWorkOrder` (create paths, sweep retries) and `fileAttachment` act only on
+a work order created since the later of the Integrations switch's `on_since`
+and the setting's `*_since` (`woStart` / `filesStart` + `createdSince`) — an
+older work order holding a folder no longer has its files copied — and the
+sweep's link back-fill reads the same window. Only "Create folder now" (force)
+reaches an older one. **A file added from 2026-12-03 on is copied whatever its work order's
+age** (migration 0196, Elise; `fileIsCovered` / `filesAddedFrom`): 0196 stamps
+`sharepoint_setting` row `files_from`, and an approved file whose attachment was
+created since then goes to the work order's folder. `sharepoint_file.requested`
+marks older files asked for by name (0196: 1903-88 and 372070756), copied by the
+next hourly sweep or Run now.
+
+**Import from ClickUp** (Elise, 2026-12-02, no migration; shared `clickupImport.ts`, `services/clickupImport.ts`, `POST /work-orders/import-clickup`, `components/wo/list/ImportFromClickUpButton.tsx`, `tests/clickup-import.test.ts`). Beside Add work order on Incoming Work Orders (both tabs), for `CLICKUP_IMPORT_ROLES` (oa, atl, tl, am, admin) and super admins (`mayImportFromClickUp`, 403 otherwise; code, not a Roles row): type the work order as ClickUp has it (task name = Client WO #, or the WO-… custom id) and **Sync**. READ ONLY against ClickUp: `getTaskByCustomId`, then the space copy by name / custom key; several tasks = the dialog lists them to pick. Refused (409 `CLICKUP_ALREADY_IN_OBI`) when a link holds the task or a work order (Trash too) has its number, name or Ecotrak ID. WO # = custom id, else name; Client WO # = name; status = ClickUp's through `CLICKUP_STATUS_ALIASES`, else Open; `created` source `clickup` by the person. Fields: `fillEmptyFromClickUp` (the one-time fill's rules, misfits listed back), the SharePoint Link (folder row skipped when it came), then AM / TL / ATL, portal type, Date Created as Add work order fills them, the create rules, and ClickUp's assignee as Assignee when an active dispatcher (`accountForClickUpPerson`: by email, else by name, "Trainee" beside our name ignored; `updateWorkOrderFields` as the importer). The `clickup_link` row is written with the task, held 10 minutes (`next_try_at`), then given `pushed` = `baseline` = its values, so the sync sends nothing back and never creates a second task.
+
+**Import from ClickUp** (Elise, 2026-12-02, no migration; shared `clickupImport.ts`, `services/clickupImport.ts`, `POST /work-orders/import-clickup`, `components/wo/list/ImportFromClickUpButton.tsx`, `tests/clickup-import.test.ts`). Beside Add work order on Incoming Work Orders (both tabs), for `CLICKUP_IMPORT_ROLES` (oa, atl, tl, am, admin) and super admins (`mayImportFromClickUp`, 403 otherwise; code, not a Roles row): type the work order as ClickUp has it (task name = Client WO #, or the WO-… custom id) and **Sync**. READ ONLY against ClickUp: `getTaskByCustomId`, then the space copy by name / custom key; several tasks = the dialog lists them to pick. Refused (409 `CLICKUP_ALREADY_IN_OBI`) when a link holds the task or a work order (Trash too) has its number, name or Ecotrak ID. WO # = custom id, else name; Client WO # = name; status = ClickUp's through `CLICKUP_STATUS_ALIASES`, else Open; `created` source `clickup` by the person. Fields: `fillEmptyFromClickUp` (the one-time fill's rules, misfits listed back), the SharePoint Link (folder row skipped when it came), then AM / TL / ATL, portal type, Date Created as Add work order fills them, the create rules, and ClickUp's assignee as Assignee when an active dispatcher (`accountForClickUpPerson`: by email, else by name, "Trainee" beside our name ignored; `updateWorkOrderFields` as the importer). The `clickup_link` row is written with the task, held 10 minutes (`next_try_at`), then given `pushed` = `baseline` = its values, so the sync sends nothing back and never creates a second task.
+
+**Sync from ClickUp** (Elise, 2026-12-03, no migration; `services/clickupSync.ts`, `POST /work-orders/sync-clickup`, the same button file and roles as Import, `tests/clickup-sync-from.test.ts`). Beside Import from ClickUp, for a work order ALREADY in OBI: the typed number finds its task (the link first) and OBI takes its values. READ ONLY against ClickUp. `fillEmptyFromClickUp` with `overwrite`: ClickUp's value replaces a different one, a blank there clears nothing, the SharePoint Link only fills an empty one, an Ecotrak NTE stays Ecotrak's; logged `via: 'clickup'` (never sent back), rules dispatched. Then the dispatcher, Cost and payments (`takeMoneyNow`, only while "ClickUp → OBI" is on), and the status last (`moveStatus`, no gates) unless OBI's already reads as ClickUp's (`statusInStep`: Ops Completed = done/incurred, Invoiced is never moved). The person's scope applies; several matches, another task's work order or one in Trash are refused.
+
+**Empty fields filled from ClickUp, once** (Elise 2026-11-30, no migration;
+`services/clickupFill.ts`, `scripts/clickup-fill-once.mts`, `fromCuFieldValue`
+/ `fromCuDate` in `lib/clickupValues.ts`, `tests/clickup-fill.test.ts`). A
+one-time run, never on a schedule: `npx tsx scripts/clickup-fill-once.mts`
+from `app/` (a dry run; `--prod` targets Production, `--yes` writes, `--limit
+N`). It reads every task of the ClickUp space (read only), finds each work
+order's task (the sync's link, else custom id = our WO #, else the one task
+named by our Client WO # that no other work order holds) and hands it to
+`fillEmptyFromClickUp`: every field the sync's map (`resolveMap`) sends to
+ClickUp that is EMPTY in OBI (bag and mirror column) takes ClickUp's value —
+WO Description (the task's text), Client NTE, dates (Chicago wall time),
+dropdowns by option name, Client through the `22. FM` alias, … — plus the
+`extras` the run passes (the SharePoint Link, the PPR link). A value OBI
+holds is never overwritten. Never filled: people fields, `CLICKUP_FILL_NEVER`
+(Cost, Total Invoiced, visit mirrors, computed and history fields, Parts
+Required, Profit), status, priority, the task name; an Ecotrak-synced NTE; a
+Received on / Due date pair the wrong way round. Each value goes through
+`normalizeFieldValue` (the field editor's checks; a misfit is left out and
+noted in the run's CSV report), written under the row lock, logged `via:
+'clickup'` signed "ClickUp sync", mirrors kept, City / State / Zip read off a
+filled Address; **no automations are dispatched** (nothing new happened), and
+`clickup_link.pushed` is told the values are already on ClickUp. There is no
+migration 0177.
+
+**Move to Trash from the work order** (Elise, 2026-12-01, no migration;
+`components/wo/TrashWoButton.tsx`, in `WoHeader` after the copy buttons): the
+list's bulk soft delete with one id, drawn only with `work_orders` delete; a
+confirm, then it unpins the work order and goes back to Work Orders.
+
+**Emptying the Trash** (Elise, 2026-11-30, no migration; `restoreTasks` /
+`purgeTasks` in `services/adminMeta.ts`, `AdminTrashPage` in
+`AdminSections.tsx`, `tests/trash-purge.test.ts`). Admin › Trash ticks rows (or
+**Select all**) and **Restore**s them (`POST /admin/trash/restore {ids}`, the
+same `mayRestoreFromTrash` gate as one Restore) or **Delete permanently**
+(`POST /admin/trash/delete {ids}`, super admins only — the viewed person while
+viewing as — 403 `TRASH_PURGE_FORBIDDEN`; a confirm first). This replaces
+"nothing is removed permanently". Each work order is one transaction:
+`DELETE FROM task` takes everything that references it ON DELETE CASCADE —
+money records included (payment requests, invoices, vendor bills; Elise's
+call) — the SET NULL tables keep their rows unlinked, the legacy `payable` stub
+(NO ACTION) is deleted first and `parent_task_id` cleared. The audit trail
+stays (activity_log has no FK) and gains a `deleted_permanently` row with the
+work order's snapshot and counts of what went. After the commit the stored
+files (attachments, sign-off sheets) are removed from Blob storage, best
+effort (`deleteStoredFiles`). Not touched: the ClickUp task, the SharePoint
+folder; an Ecotrak work order that Ecotrak sends again is created again (its
+`cmms_wo_link` went with it). A new table referencing `task` with NO ACTION
+must be handled in `purgeTasks`, or the delete of a work order holding such a
+row fails (and is reported per work order).
 
 **Address suggestions from Google Maps** (migration 0140, Elise 2026-11-15;
 `packages/shared/src/addressSuggest.ts` pure, `lib/googlePlaces.ts`,
@@ -2294,9 +2795,10 @@ rule, IMPERSONATION_READ_ONLY and its allow / deny lists, was replaced on
 2026-10-20 by migration 0088: viewing as can write and the audit row names
 the real person — see "Viewing as writes" below.) **DEMO_MODE guards**
 (`config.ts`, `services/auth.ts`, `routes/auth.ts`, migration 0082): the API
-refuses to boot while `DEMO_MODE=true` if any of the 15 credentials in
+refuses to boot while `DEMO_MODE=true` if any of the 17 credentials in
 `DEMO_MODE_SECRET_VARS` is set (`demoModeConflict`, pure; `SALES_TAX_API_KEY`
-is the fourteenth, `GOOGLE_MAPS_API_KEY` (0132) the fifteenth). `CRON_SECRET` is left out on purpose: it authenticates
+is the fourteenth, `GOOGLE_MAPS_API_KEY` (0132) the fifteenth, `GOOGLE_AUTH_CLIENT_SECRET` (Sign in with Google) the sixteenth,
+`GMAIL_OAUTH_CLIENT_SECRET` (0171) the seventeenth). `CRON_SECRET` is left out on purpose: it authenticates
 Vercel's cron to us, reaches nothing outside, and is inert in the demo, where
 every cron route answers 403 before it reads it. The list is not exhaustive
 by construction: `DATABASE_URL` (`user:pass@host`, no credential suffix) is
@@ -2586,8 +3088,14 @@ hold — including a grant above their own explicit refusal (403
 `GRANT_EXCEEDS_OWN`, `details.exceeds`; a role edit is compared with what
 the role already granted). Role DEFINITIONS (POST / PATCH / DELETE
 `/admin/roles`) also need `mayEditRoleDefinitions`: a super admin or the
-Admin role (403 `ROLE_EDIT_RESTRICTED`; the Roles page reads it and says
-"Only a super admin or someone in the Admin role can change roles."). The
+Admin role, or since 2026-11-30 (Elise) the Account Manager role
+(`ROLE_EDITOR_ROLE_CODES` = admin, am; 403 `ROLE_EDIT_RESTRICTED`; the Roles page reads it and says
+"Only a super admin or someone in the Admin or Account Manager role can change roles."). **The AM gives anyone any role** (migration 0178, Elise 2026-11-30;
+`ROLE_ASSIGNER_ROLE_CODES` / `mayAssignAnyRole` in shared `access.ts`): 0178
+opens `admin/users` view / edit to role `am`, and inviting or changing a
+person's role skips `assertGrantWithinOwn` for them (the Users page draws no
+role locked); their own role (SELF_EDIT), a super admin's account and the flag
+(SUPER_ADMIN_ONLY) and Adjust stay refused. The
 dashboards Share dialog calls `updateRole` without an editor (it writes only
 the sharer's own board). As specified, `hr` can therefore invite people only
 into roles within its own grants and cannot edit role definitions — see the
@@ -2788,7 +3296,7 @@ accounts per role:** env `TEST_ACCOUNTS_ENABLED=true` AND a non-blank
 `TEST_ACCOUNTS_PASSWORD` (never in the repo; `testAccountsFromEnv` in
 `config.ts`, `config.testAccounts`) switch on `POST /api/auth/test-login
 {username, password}` (public in `authGuard`) and `/auth/me`'s
-`test_accounts: true`, which draws a small **Test account** form under Sign in
+`test_accounts: true`, which draws a small **Sign in with a username** form under Sign in
 with Microsoft (`TestAccountForm` in `SignInPage.tsx`); either unset = no form
 and a 404. Works in entra and bypass alike, independent of DEMO_MODE
 (`TEST_ACCOUNTS_PASSWORD` sits in config-guards' `PUBLIC_OR_INTERNAL` with its
@@ -2900,7 +3408,11 @@ histories; Admin › Audit carries `viewing_as` (drawn under the name) and a
 activity_log (`vendor_map_log.principal_id` counts the map open against the
 viewed person). The read-only lists, `downloadLinkProps` and
 `READ_ONLY_HINT` are gone; the switcher's chip reads **Changes logged as
-you** (`VIEWING_AS_HINT`). **Keep me signed in**: `session.remember`,
+you** (`VIEWING_AS_HINT`). Starting or stopping a view resets the browser's
+query cache (`impersonate` / `stopImpersonating` in `AuthProvider.tsx`, Elise
+2026-12-08, `tests/view-as-reset-cache.test.ts`): the field catalogue behind
+every Client / Comp / FM filter was kept 5 minutes, so a By-entity person
+viewed as showed the super admin's clients. **Keep me signed in**: `session.remember`,
 `auth_transaction.remember` (carries the tick through the Microsoft round
 trip; `/auth/login?remember=1`, `remember: true` on dev-login and
 test-login); `createSession` / `sessionLifetimeMs` / `setSessionCookie` in
@@ -3489,6 +4001,13 @@ the form payload; only while empty or still the fill's own value), on create
 Comp (`refillPortalTypeOnEdit`: empty or still the old client's value, never
 one the same save set; logged with the team fills, `via: 'client_team'`).
 Nothing back-filled; bulk edit, the import and the Ecotrak ingest do not fill.
+**The client record's Portal type comes first** (migration 0193, Elise
+2026-12-02; `pickClientPortalType` in shared `clientCico.ts`,
+`tests/client-portal-type.test.ts`): Clients › Edit's Portal type, when it
+names a dropdown option, fills the field whatever the Comp, ahead of the
+check-in row (entries with `billing_entity` '' in `portalEntries`); every fill
+above uses it, the email intake too. 0193 appends **Email** to the dropdown
+(seed.ts in step). Lids (Email, no check-in row) filled nothing before.
 
 **Client follows the Comp; the team follows an edit; FM off the form; a
 closed form is a draft; Pulse and Dashboard parked for Version 2** (migration
@@ -3552,6 +4071,14 @@ minus the decider; one per person per decision (dedupe key = the task id).
 `wo_acceptance` is skipped (an accept already raises "Assigned to you"). An NTE
 hold approved through its payment (`approvePaymentRequest`) does not go
 through `decide` and raises nothing. Never throws.
+**Requests are announced too** (Elise, 2026-12-01, no migration;
+`notifyStatusRequested` in the same file, `STATUS_REQUESTED_*` in shared
+`notices.ts`, `tests/status-requested-notice.test.ts`): raising or
+re-targeting a status change request (`requestStatusChange`) or a check-in /
+check-out request (`raiseVisitRequest`) raises a `status_requested` notice
+("Jordan requested a status change on WO-12", body = the task title, link to
+the work order) for the active people in the work order's TL, ATL and AM
+seats, minus the requester; dedupe = task id + `updated_at`. Never throws.
 
 **Notifications and approvals follow the people on the job; After hours;
 quotes due** (migration 0144, Elise 2026-11-16; `ASSIGNED_SEAT_KEYS` /
@@ -3600,8 +4127,9 @@ that day, with two dates every day between; every other cell is split into
 names matched to an active AM / TL / ATL / OP Admin (`ON_CALL_ROLE_CODES`) by
 display name, email, first name or first name + last initial, only when one
 person answers; unmatched names show on the card. A shift on day D runs
-`start_hour` → `end_hour` Chicago (default **12 AM → 3 PM**, an end at or
-before the start runs overnight; `onCallShiftNow`). During it the header shows
+`start_hour` → `end_hour` Lebanon time (default **12 AM → 3 PM**, an end at or
+before the start runs overnight; a date is the NIGHT of that date, so a start
+before noon falls on D + 1, Elise 2026-12-04; `onCallShiftNow`). During it the header shows
 **After hours** and the wide view is ON by default; a press (`POST
 /after-hours {on}`, 409 `NOT_ON_CALL` outside a shift) logs
 `after_hours_opened|closed` with `after.shift`, and only presses made during
@@ -3618,12 +4146,16 @@ the On call card. **The Vista calendar** (Elise, 2026-11-23, no migration;
 `ON_CALL_DUTIES`, `parseOnCallGrid` in shared `onCall.ts`,
 `tests/on-call.test.ts`): when a row holds 3+ dates it is the date row and
 each column is a day; only the duty rows labelled in the first column are
-read — Night Manager → `am`, Night Dispatcher 1–4 → `om` / `senior_om`,
-Night Admin → `oa` (Night Payer and the staff grid below are skipped) — and a
-name is matched only among that duty's roles. A "23 Nov" takes the year
-nearest today; names that match nobody are reported from yesterday on.
-`ON_CALL_ROLE_CODES` gained `om` and `senior_om`, so a night dispatcher's
-After hours widens their work-order list too. `readSheetRows` reads the whole
+read — Night Manager, Night Dispatcher 1–4, Night Admin (Night Payer and the
+staff grid below are skipped). A person counts on whichever duty row they are
+on, their OBI role unchanged (2026-12-04); the duty's usual roles are only
+looked at first, for a first name two people share. The date row's years are
+read in order (`calendarColumns`, 2026-12-08): the year goes up at each Dec → Jan,
+and the row starts in the year that puts today inside it, so last December's
+"8 Dec" is never read as this year's; names that match nobody are reported from yesterday on.
+**Managers only** (2026-12-04): `ON_CALL_ROLE_CODES` = am / tl / atl / admin;
+dispatchers and OP Admins are read for name matching alone
+(`ON_CALL_SHEET_ROLE_CODES`), and only unmatched Night Manager names are reported. `readSheetRows` reads the whole
 tab (the calendar runs far past column Z).
 
 **The AM approves a payment far over the NTE** (#35, Elise 2026-11-17, no
@@ -3661,9 +4193,11 @@ that skip the dispatcher check now ask `assertNoDisabledAssignees` /
 every account of that display name is), 400 `ASSIGNEE_DISABLED`: a rule's own
 write and the PM raise in `updateWorkOrderFields` (the engine records the
 errored run; the PM raise catches it and leaves the work order unassigned,
-for Incoming › Unassigned), and the CSV import (whole file refused, rows in
-`details.wo_numbers`). Only a name ADDED to the seat is asked, so work orders
-already held by someone who is then disabled stay as they are.
+for Incoming › Unassigned). Only a name ADDED to the seat is asked, so work orders
+already held by someone who is then disabled stay as they are. **The CSV
+import is not asked** (Elise, 2026-11-30: an import carries history, and the
+people on those work orders may have left since): a disabled account in the
+Assignee column is written as it stands.
 
 **Completion Assignee is AR only** (Elise, 2026-10-30, no migration;
 `COMPLETION_ASSIGNEE_*` / `ROLE_LIMITED_PERSON_FIELDS` in shared
@@ -3782,7 +4316,9 @@ Owner` field's options (`salespeople` on `ClientTeamsResponse` /
 `ClientTeamsOverview`; House always among them). 0105 renames ClickUp's "Ro"
 to "Rocio" in place and appends Teresa / Kevin / House when missing (seed.ts
 and `SALES_OWNER_DEFAULT_OPTIONS` carry the same — keep in step); work orders
-already holding "Ro" keep it. **+ Add someone…** turns the dropdown into a
+already holding "Ro" keep it. Migration 0187 (Elise, 2026-12-01) took
+Kevin off the list and off the account teams' Sales (work orders keep the
+value). **+ Add someone…** turns the dropdown into a
 box; saving a team with a name the list lacks appends it to the Sales Owner
 options (`addSalesperson` in `services/clientTeams.ts`, logged
 `field_def_updated` with `via: 'client_team'`), so the list grows from there
@@ -3856,6 +4392,13 @@ locked sections and earlier rounds stay) and **Save this quote**
 `mayManageQuoteTemplate` = owner, approver for a shared one, super admin.
 Audit `quote_template_created|updated|deleted` (entity `quote_template`).
 
+**Send to client fills Client Quote** (Elise, 2026-12-02, no migration;
+`setClientQuoteFromSend` in `services/quotes.ts`, `tests/client-quote-on-send.test.ts`):
+after `sendQuote` commits, the text the client got (`summary.pinned ?? summary.auto`)
+is written into the `Client Quote` field through `updateWorkOrderFields` as the
+sender, so All fields shows it and the ClickUp sync sends it to ClickUp's Client
+Quote (matched by name). Each send overwrites it; a failure never undoes the send.
+
 **Only SFM quotes carry tax** (Elise, 2026-11-04, no migration; `quoteTaxApplies` /
 `QUOTE_TAX_ENTITY` in `packages/shared/src/quoteTax.ts`, `tests/quote-tax-sfm.test.ts`).
 A quote on a work order whose billing entity (`21. Comp`, mirrored to
@@ -3867,6 +4410,11 @@ A quote on a work order whose billing entity (`21. Comp`, mirrored to
 Sales tax rows, the Tax % column and the option's tax sub-line; the print page
 and the text summary already draw tax only when it is above zero. The stored
 `sales_tax_pct` / `tax_pct` are kept, so a Comp changed to SFM taxes again.
+The test reads the `task.billing_entity` COLUMN: the CSV import used to write
+an export's `21. Comp` to the bag only, so imported SFM work orders carried no
+tax (PPH-825-064, 2026-12-01). The import now fills every `MIRROR_BY_JSON_KEY`
+column the file did not name, and migration 0183 filled the empty columns on
+file from their fields (`tests/import-mirror-columns.test.ts`).
 
 **The quote at the top of the builder** (no migration, Elise 2026-10-28). The
 quote builder (its page and the work order's Quotes tab) opens with a **Quote**
@@ -4204,7 +4752,8 @@ Payment actions also refresh the right rail's Cost (`['wo-record']`).
 (`status.position`; seed.ts `STATUS_POSITION` in step). **POP request**
 (#44, shared `popRequest.ts` pure, `components/wo/PopRequestBlock.tsx`):
 the Parts tab draws `Parts Required` as the team's ten numbered lines
-(POP, Link, QTY, Estimated Total Cost, Specs if Applicable, Delivery
+(Part Name — POP until 2026-12-01, still read —, Link, QTY, Estimated
+Total Cost, Specs if Applicable, Delivery
 Address, Store or Tech's name, Phone Number, Full Address, Screenshot
 reference), stored as that numbered text in the one field so the parts gate
 and ClickUp read it as before; an empty form stores null; text that is not
@@ -4294,6 +4843,14 @@ Incurred** (`REOPEN_DONE_STATUS_NAMES` / `isReopenableStatusName` in shared
 `workflow.ts`); Reopen still goes to Open with a reason, and its move
 (`changeStatus` source `'reopen'`, audit `via: 'reopen'`) skips the portal
 step order, which never leads back to Open.
+
+**A tab older than the deploy reloads** (Elise, 2026-12-01, no migration;
+`apps/web/src/lib/staleChunkReload.ts`, started in `main.tsx`,
+`tests/stale-chunk-reload.test.ts`). A lazy chunk the new build no longer
+serves ("Failed to fetch dynamically imported module") raises Vite's
+`vite:preloadError`; the page reloads once to pick up the new build. A second
+failure within 30 s (`RELOAD_GUARD_MS`, sessionStorage) is left to show, so a
+chunk that is really missing never loops the page.
 
 **No browser suggestions in any box** (Elise, 2026-11-17, no migration;
 `apps/web/src/lib/noAutofill.ts`, called from `main.tsx`,
@@ -4409,12 +4966,28 @@ stored non-day as "not set" instead of failing the query; and `errors.ts` maps
 Postgres 22008 / 22007 to 400 for any route that does not check its dates
 first. Stored values are not rewritten.
 
+**Wingstop, Trulieve, Pollo Campero** (migration 0168, Elise 2026-11-30): three
+clients the ClickUp export named with no record in OBI, added with their SFM
+account team and portal (Wingstop Ecotrak, Pollo Campero Corrigo). Data only;
+the seed truncates neither `client` nor `client_team`, so no seed twin.
+Migration 0184 (Elise 2026-12-01) **merges four duplicate clients**, keeping
+7-11 ← 7-Eleven, Flynn Group ← Flynn, Mobettah's ← Mobettahs, Sun Holdings ←
+SunHoldings: every name-as-text column and bag Client takes the kept spelling,
+teams / check-in rows / people move, the other record is removed, and the moved
+live work orders get the team in empty AM / TL / ATL seats (`via: 'migration'`,
+signed "Client merge"); a pair is merged only when both records are live.
+Migration 0170 adds **Hawkers** the same way (SFM; TL Josh Stone, ATL Fady
+Curtis, Sales Teresa). The import window's error lists show 20 lines, then
+**Show all N** and **Copy all** (`ImportErrorList` in `ImportDialog.tsx`).
+
 **Updates of 2026-11-30** (migration 0166, Elise; `tests/updates-2026-11-30.test.ts`).
 **Pinned work orders:** **Pin** / **Unpin** in the work-order header
 (`components/wo/PinWoButton.tsx`) keeps the work order as a tab along the
 bottom of every screen (`components/PinnedWoBar.tsx`, a row of the shell under
-the page, like a spreadsheet's sheet tabs): a click opens it on Overview, ×
-unpins, a tab drags to another place. The list is the real person's user_pref
+the page, like a spreadsheet's sheet tabs, no heading): a click opens it on
+Overview, × unpins, a tab drags to another place. The Work Orders list pins
+a selection too: **Pin** / **Unpin** in the bulk bar beside Edit
+(`BulkPinButton`, the ticked rows on the page). The list is the real person's user_pref
 `wo.pins` (`lib/woPins.ts`, `{wo, label}`, at most 30), so it follows them to
 any machine. **Copy the reason:** `lib/copyReason.ts` (started in `main.tsx`)
 draws one floating **Copy** chip over the message under the pointer — any
@@ -4449,7 +5022,403 @@ the work order has its task: the screenshot goes up as a task attachment
 (`uploadTaskAttachment`), then the comment (`postTaskComment`) naming its
 link. Retries back off 1-2-5-15-60 min, six tries; a skipped link skips it.
 
+**Technicians for payment requests** (migration 0179, Elise 2026-12-01;
+`services/paymentVendors.ts`, `paymentVendorsOnlyTheirs` in shared `vendors.ts`,
+`tests/payment-technicians.test.ts`). The payment team's list ("Technicians
+last payment method", 8,847 rows out of Yoda) is loaded into `vendor` by 0179:
+name, phone (`vendor_phone`), `vendor.yoda_tech_id` (unique), and
+`vendor.last_payment_method` / `last_payment_at`. A technician whose phone was
+already on a vendor took that record; the rest are new `kind = 'tech'` rows;
+nothing was deleted. The file's dispatchers are kept BY NAME in
+`vendor_dispatcher_name` (a name with no account yet still counts the day the
+account exists) and, where the name is an account, also in `vendor_dispatcher`
+(source `import`). **Search:** `GET /payment-vendors` narrows a dispatcher (the
+three OM tiers, never a super admin) to technicians linked to them or filed
+under their display name, by name and phone alike (2026-12-03: a whole phone
+number no longer finds another dispatcher's; one typed in by hand is matched by
+phone on submit and joins their list). Managers, AP and OP Admin search
+everything. **A request** (`createPaymentRequest` → `notePaymentTechnician`,
+in the payment's transaction) sets the technician's last method to the
+request's (not when the money goes to an alternate recipient) and adds the
+requester to `vendor_dispatcher` (source `payment`); editing a request's
+method, or AP changing it, moves the last method too. `vendorYtd.last_method`
+(the form's default) reads the vendor column. **ClickUp comments:**
+`parsePprComment` now returns the comment's `phone`; for every PPR comment
+read, `recordClickUpTechnician` finds the technician by phone or adds them
+(`vendor_created`, `source: 'clickup_payment'`, signed "ClickUp sync"), moves
+the last method when the comment is the newest payment known, and adds the
+work order's Assignee names as dispatchers. The phone goes on the vendor
+record only: the filed payment still carries neither phone nor bank numbers
+and no `vendor_id`. A newer file is a new migration. The seed's TRUNCATE of
+principal cascades to vendor, so a local re-seed empties the list (0179 is
+safe to run again by hand).
+
+**Updates of 2026-12-01** (Elise, no migration). **Client WO # on Incoming:**
+every `/approvals` row carries `wo_ext_name` (`task.ext_name`); a new-work-order
+row (`wo_acceptance`) draws it IN PLACE of our WO # in the first column (the
+link still opens the work order by ours); ours shows only when the client gave
+none. The Unassigned section under it does the same (`ext_name` on the list
+row), and so do the Accept, Reject and Assign dialogs opened from either
+(`shownWo` in `ApprovalsPage.tsx`). **Search as you
+type:** the search box of Clients, Sites, Assets and Vendors applies 300 ms
+after the last key (`hooks/useSearchAsYouType.ts`); Enter and clicking away
+still apply at once. A new list page with a search box should use the hook.
+**A refused dropdown pick** (e.g. the Ready to Assign gate on Assignee) is
+drawn at the top of the open list (`.combo-err`, `error` on the field editor's
+select), where the list would otherwise cover it. **Fields edited from the
+lists** (`components/wo/list/CellEdit.tsx`): on the Work Orders table every
+column that is a field (`fields.*`, or a mirror column — client, trade, city,
+state, nte, billing_entity, `editableFieldKey`) shows a pencil on row hover
+that opens the work order's own `FieldEditor` in a fixed panel on the body
+and saves through `PATCH /work-orders/:id/fields`, so permissions, gates and
+refusals are the editor's; no pencil for a field the person may not edit or
+that nobody types (`fieldNeverTyped`). On Incoming, an open new-work-order
+row has the pencil on Client, NTE and WO due date, and each name in "Fill
+before assigning:" opens that field. The panel's clicks are stopped from
+reaching the row's link (a portal's events bubble through React).
+
+**Updates of 2026-12-02** (migration 0191, Elise; `tests/updates-2026-12-02.test.ts`).
+**A check-out needs a note:** `wo_visit.checkout_note` (0191), required with
+every NEW check-out (`requireNote` in `services/visits.ts`, 400
+`VISIT_NOTE_REQUIRED`; `createVisit`, `updateVisit`, and a request carries it
+as `VisitRequestDetail.note`, written by `applyVisitRequest`). A visit already
+out may have its note corrected, never emptied; visits checked out before keep
+none. The CICO card asks for it under the row when a Check out option is
+picked (`cv-outnote`) and in the edit form, and prints it on the visit.
+**Copy vague has no exact location:** `vagueStreet` (shared `woCopy.ts`) drops
+the building number and any suite / unit ("7898 Bradley Long Dr, Ste 4" →
+"Bradley Long Dr"); a numbered street keeps its name. **Last Update keeps its
+lines:** 0191 makes `20. Last Update` a long text (seed.ts in step), the Work
+Orders list draws that column `pre-line` (`.cell-text.is-lines`), and so do the
+Client Updates cells, the share page and the email (`<br>`). **Videos upload:**
+`ATTACHMENT_ALLOWED_TYPES` gained the video types; `VIDEO_TYPE_BY_EXTENSION`
+types a video by its ending (browsers disagree, a DVR's .dav has no type),
+`UPLOAD_ACCEPT` (`lib/upload.ts`) is the pickers' accept list, and the review
+viewer plays mp4 / mov / webm (`isPlayableVideoType`); other formats open or
+download. A video is reviewed like any upload; it is never proof of work (the
+gates read `image/*` only). From client files already need no approval
+(2026-12-01): the Drive tab's **From client** button or column.
+
+**What the email intake filled is in the Logs** (Elise, 2026-12-02, no migration;
+`intakeFilledChanges` in `services/emailIntake.ts`, `tests/email-intake.test.ts`). In the
+create's own transaction, after the `created` row, the email intake logs one `field_updated`
+row per field its bag holds (the email's values, City / State / Zip read off the address, the
+account team, the portal type; not Date Created or Profit), `via: 'email'`, signed "Email
+intake" — so Logs and each field's history read "Email intake set Client to … via the email
+intake" and the usual field redaction applies. Work orders created before are not back-filled.
+
+**Changes made in ClickUp** (migration 0211, Elise 2026-12-04; shared
+`clickupChanges.ts` pure, `services/clickupChanges.ts`,
+`pages/admin/ClickUpChangesPage.tsx` at `/admin/integrations/clickup-changes`,
+`tests/clickup-changes.test.ts`). Who still works in ClickUp instead of OBI:
+`handleClickUpDelivery` files one `clickup_change` row per history item of a
+Space-webhook delivery (time, person, type, from → to), keyed by ClickUp's own
+item id, kept 180 days, while "ClickUp → OBI" is on. Left out when filed: Ion,
+Jordan Brown and IT Admin (`CLICKUP_CHANGE_EXCLUDED_USER_IDS`; OBI writes as Ion),
+automations, anything made through the API, followers. ClickUp has no history
+API, so **the Space webhook must stay registered**: nothing from before it is
+readable. The People table sets each person beside the work orders they changed
+in OBI over the same days (email, else name). View is `admin/integrations`;
+CSV logged `clickup_changes_exported`.
+
+**Reopened in ClickUp** (Elise, 2026-12-02, no migration; `clickUpReopenMove` /
+`CLICKUP_FINISHED_STATUS_NAMES` in shared `clickupInbound.ts`,
+`services/clickupReopen.ts`, `tests/clickup-reopen.test.ts`). While "ClickUp → OBI"
+is on, a Space-webhook `taskUpdated` whose status history says the task LEFT a
+finished ClickUp status (!! ready to invoice, done/incurred, paid, done not
+invoiced, invoiced, !! canceled/postponed, canceled) for any other is followed;
+no other status change is read. `takeReopenedTask` uses the status ClickUp shows
+NOW (finished again = nothing), mapped by `obiStatusNameFor` (the sync's alias
+table, else the name; emergency = Open; no OBI status = nothing done). The work
+order is the sync's link, else custom id = WO #, else WO # / Client WO # equal
+to the task's custom id or name (several = nothing; in Trash = nothing). **In
+OBI:** the status is written directly (`via: 'clickup'`, signed "ClickUp sync",
+cancel stamps cleared) — no gates, step order or request mode, as for a synced
+status; a person's own OBI status move in the last `REOPEN_ECHO_MINUTES` (3)
+makes ClickUp's an echo, ignored; then the rules and the clocks. **Not in OBI:**
+created — WO # = the custom id (else the name), Client WO # = the name, the
+status, every field the sync's map sends read back (`bagFromTask`: the fill's
+candidates, each checked like the field editor, a misfit left out and noted on
+the `created` row; a due date on the day it was received is the end of that day,
+`dueOnReceivedDay`), ClickUp's assignees by email (`assigneeNamesFor`), the
+account team and portal type, one `field_updated` row per field, `created` with
+`source: 'clickup'`, and its `clickup_link` in the same transaction (pushed =
+baseline = everything, so the outbound sync makes no second task and sends
+nothing), with the task's SharePoint Link in the same insert; then Cost through
+the inbound's own writer, a `skipped` SharePoint folder row, the create rules. No acceptance task. The
+file never calls ClickUp. Outcomes on the panel: `status_updated`,
+`status_same`, `work_order_created`, `reopen_skipped` (with the reason). The
+ClickUp automation entry point does not carry a status history and is unchanged.
+**Only the FMs and Comps ticked** (migration 0203, Elise 2026-12-03; `CLICKUP_REOPEN_FILTERS` /
+`clickUpReopenChoices` / `clickUpTaskChoice` in shared `clickupInbound.ts`): Admin › Integrations ›
+ClickUp → OBI lists ClickUp's `22. FM` and `21. Comp` options, each with a "No … on the task", all
+ticked; the task's FM AND its Comp must be ticked, else `reopen_skipped`.
+`clickup_config.reopen_fms_off` keeps the unticked ids of both, so a new option starts ticked. Cost,
+payments and Sync from ClickUp do not ask it. `PUT /admin/integrations/clickup/reopen-filter`.
+
+**Done and Ops Completed** (migration 0194, Elise 2026-12-03; `statusGates.ts` in shared
+and the API, `components/wo/OpsPendingLine.tsx`, `tests/done-gate.test.ts`). Replaces the
+Done gate described above: Done / Incurred is now **Done** and asks only for a check-out.
+**Ops Completed** (new, after Done) asks the rest: quote CORRECTED by a manager (`quoteCorrected`:
+approved, sent or decided; not pending correction / approval), approved after photo AND
+approved sign-off (Bill For Incurred: before photo + sign-off). Payments are asked again since the next paragraph. Billing statuses are reached from
+Ops Completed only. Moving to Ops Completed is never a request, from any status (the gate decides; `statusMoveNeedsNoApproval`), except back out of a billing status, where no gate is asked. While Done, the
+header shows "Pending…" with what is missing (`GET /work-orders/:id/ops-pending`). Jobs in
+Done / Incurred when 0194 ran carry `task.done_before_ops` and may be billed straight from
+Done (a trigger clears it on any status change). Quoting stays open in Done and closes at Ops
+Completed. **ClickUp:** both are `done/incurred`; entering Ops Completed turns the task's flag
+grey (priority 4) and moving back out takes the grey off (`followFlag` / `flagMove`): the ONE
+exception to "the flag is never sent". Entering Ops Completed also writes the quote into
+Client Quote (`fillClientQuoteOnOpsCompleted`, as Send to client does), so ClickUp's Client
+Quote gets it; no corrected quote in OBI = left as it is. Nothing is sent to the portals. 0194 rewrote the saved
+filters naming the old status; seed.ts in step.
+
+**How a quote is corrected** (migration 0197, Elise 2026-12-03; shared `quotePath.ts` pure,
+`services/opsAuto.ts`, `tests/quote-path.test.ts`). Replaces the one-click Send to client. A
+quote keeps its statuses; `quote.correction_path` says how they read (`quoteStatusLabel`) and
+which of the three Approvals sections lists it (`approvals/quotes` opens all three):
+`unte` (total at or under the NTE, an empty one too; "Quote check"),
+`ios` (above, technician on site: "NTE increase"), `off_site` (above, nobody on site: "Quote
+ready"; the three names are Elise's, 2026-12-07). Since the same day the band above the lists (the summary, the sections, the lanes and the filters, `.apq-top.is-pinned` in `approvals.css`) stays pinned at the top of Approvals while the list scrolls; Incoming is not pinned. Every Submit goes to pending correction (the dispatcher's button reads
+**Request increase on site** for `ios`); a manager clicks **Mark as correct** (`approveQuote`,
+no sending limit, no status move), and **Send to client** is a second click, refused before that
+(409 `QUOTE_NOT_CORRECTED`) and for `unte` (409 `QUOTE_UNDER_NTE`). Only `off_site` moves the work
+order: Quote Ready on submit, Waiting for Approval on send. After a check-out,
+`followIncreaseAfterCheckOut` turns an open `ios` quote into `off_site` and moves the work order the
+same way (a Completed check-out stays Done). **Ops Completed** also asks an approved J payment
+(`technicianPaid`) and, above the NTE, the client's approval; a work order in Done with nothing
+missing moves there by itself (`autoOpsCompleted`: after those acts and every minute, `via:
+'ops_auto'`; one moved back by hand, or `done_before_ops`, is left alone). The daily quote reminder
+covers Done too. Request NTE increase is no longer offered; its Approvals lane shows only while an
+old request is open.
+
+**PDF on the Quote tab** (Elise, 2026-12-03, no migration; `saveBeforePdf` in
+`QuoteBuilderPage.tsx`, `tests/quote-pdf-tab.test.ts`). The client's document
+downloads from the work order's Quote tab too (`QuotePdfButton` in `headTools`),
+for anyone with `quotes` view, whatever the quote's status; unsaved edits are
+saved first (`beforeStart`), and a failed save stops the download.
+
+**No cost** (migration 0198, Elise 2026-12-03; `NO_COST_KEY` in shared `statusGates.ts`,
+`tests/quote-path.test.ts`). A checkbox on the Finances card under Not fully paid. Ticked, the
+Ops Completed gate asks for no payment (`technicianPaid`); everything else is still asked. 0198
+gives the edit to the three dispatcher tiers, ATL, TL, AM and Admin only; 0199 adds OP Admin (who
+still only reads Not fully paid). seed.ts carries the field — keep in step.
+
+**Updates of 2026-12-03, second batch** (Elise, no migration;
+`tests/updates-2026-12-03-b.test.ts`). **From client folder:** an attachment of
+kind `client` is copied into `SHAREPOINT_FROM_CLIENT_FOLDER` ("From client")
+inside the work order's SharePoint folder (`attemptFile`), made with the first
+such file; files copied before stay where they are. **Dates** read created,
+received, due (`FIELD_SECTIONS`, the Add work order "when" section; that form
+and a draft show Date Created read only, `components/DateCreatedField.tsx`: the
+server stamps it). **Incoming
+tables:** both draw `INCOMING_COLUMNS` (shared `unassigned.ts`) through
+`components/IncomingCell.tsx`, after the WO #; FM is the Client field; the
+queue's values ride on `intake_values` (acceptance rows, fields the viewer may
+not see dropped), and "Fill before assigning" sits under the WO description. Its
+Columns choice is its own (`theone.approvals.columns.intake`). **A check-in needs
+the technician's name and phone** (`requireTech` in `services/visits.ts`, 400
+`VISIT_TECH_REQUIRED`, whenever a visit leaves planned; afterwards corrected, not
+emptied). **Overview › Job details** adds Trade and Last Update. **Profitability
+exception** moved from the Finances card to a subsection of the Penalties card;
+its two fields keep their Finances permission paths.
+
+**CICO locks, several technicians, Cancelled, Rate changes** (migrations 0200 to
+0202, Elise 2026-12-03; `tests/cico-locks.test.ts`). **Dispatchers** (the three OM
+tiers; the rules are pure, in shared `visitStatus.ts`, read by `visits.ts` and the
+CICO card): no check-out of a visit never checked in (409 `VISIT_NOT_CHECKED_IN`);
+no other type once the check-in is approved, and no edit, status, location or
+delete once the check-out is (409 `VISIT_LOCKED`); no check-in on a job already
+completed while it sits in Done or later (409 `VISIT_JOB_COMPLETED`, Reopen
+first). **Several technicians:** `wo_visit.extra_techs` (0200, `[{name, phone,
+vendor_id}]`); `tech_name` / `tech_phone` stay the first one, which is what the
+Tech Name mirror and the vendor matching read. **Cancelled** (0201): a status of
+its own beside Cancelled / Postponed, Managers only, ClickUp's "canceled"; the
+rejected acceptance and Cancel still go to Cancelled / Postponed. **Rate
+changes** (0202): its own Approvals section (`approvals/rates`), first under All,
+and a `rate_change_requested` notice to the TL, ATL and AM. **Move to Trash** on
+the Incoming rows for `INCOMING_TRASH_ROLES` without the delete grant
+(`assertAllIncoming`). **Drive tab:** with no SharePoint link, the line says why
+and offers to make the folder; an import from ClickUp with no link makes it at once.
+
+**An NTE request keeps its requester** (migration 0204, Elise 2026-12-03;
+`refreshPaymentHold` in `services/approvals.ts`, `tests/nte-hold-keeps-requester.test.ts`).
+An open `nte_override` that names a payment still waiting was rewritten by the
+rule on every Cost change, losing `requested_by`, `reason` and
+`payment_request_id` (so Approvals showed no name, and approving it no longer
+approved the payment). The refresh now keeps them and moves only the figures;
+0204 put them back on the open ones, from their `approval_task_updated` rows.
+
+**Updates of 2026-12-04** (migration 0205, Elise; `tests/updates-2026-12-04.test.ts`).
+**Notifications clear themselves:** `settleNotices` (`services/noticeSettle.ts`,
+on the inbox and badge reads) marks read the notices whose subject is no longer
+waiting (`STILL_WAITING`, one SQL test per kind; a new notice that asks for
+something needs its row there) and Pulse pings whose clock is resolved;
+`settled_at` = done once, so Mark unread sticks. Clicking a notice anywhere
+marks it read (`useReadNotice`). **Internal messages** (`services/woMessages.ts`):
+**Delete** (own, internal only) blanks `comment.body` and sets `deleted_at`; the
+text and files are in the `message_deleted` row, which Logs and Admin › Audit
+print; **React** (`comment_reaction`, one per person, `MESSAGE_REACTIONS`);
+photos, videos and files ride in the message (`comment_file`, up to 10, posting
+grant only, own upload ticket) and are NOT Drive files; a message with files
+cannot become client-visible; the Client visible tab still uploads to Drive.
+A query that reads `comment.body` must allow '' . **Due date** reads Yesterday /
+Today / Tomorrow (`nearDayWord`) on the work order, the list and Incoming.
+**Material ETA** = the `Parts Arrival Date` field, on the Parts tab, editable by
+the dispatchers. **POP QTY** is 1 to 9 (`POP_QTY_MAX`), asked of changed requests
+only. **Problem Type Other** asks "What is the problem?" on Add work order
+(`applyProblemTypeRule`). **Dispatchers** never untick Is Recall
+(`mayClearRecall`, 403 `RECALL_CLEAR_FORBIDDEN`) nor edit the Sign-Off Link.
+**Payment boxes** take digits only. **AF, TPM, EDS** (and RF) are
+`CLOSED_ENTITIES`: never offered in a picker, and `adoptClientsFromRecords` no
+longer makes clients from their old work orders; 0205 removes the client cards
+that were only theirs. Their work orders, invoices and payments are untouched.
+
+**Eastern time everywhere** (migration 0207, Elise 2026-12-04;
+`packages/shared/src/easternTime.ts`, `tests/eastern-time.test.ts`). OBI's one
+time zone is `America/New_York`, whatever the computer is set to; every
+"Chicago" / "CT" in the paragraphs above now reads Eastern, with the same clock
+figures (business hours 8 to 18, on call 12 AM to 3 PM, email schedules). A stored
+time with no zone is an Eastern clock reading, one with a zone is that moment:
+read both with `easternDate`, never `new Date`, print with `timeZone:
+OBI_TIME_ZONE`, fill and read datetime boxes with `easternInput` /
+`fromEasternInput`, take "today" from `easternDay()`. 0207 also sets the
+database's own time zone, so `CURRENT_DATE` is the Eastern day. Two exceptions:
+the email intake reads a store's own clock by its state, and a day with no time
+still goes to ClickUp as midnight Central (another moment would resend every
+date). The ClickUp sync and monitor wait until 0207 has run.
+
+**The Dashboard for everyone** (migration 0206, Elise 2026-12-04; shared `mainDashboard.ts`,
+`dashboardView.ts`, `dashboardStack.ts`, `relativeDates.ts`, all pure;
+`tests/main-dashboard.test.ts`). Replaces what 0042 / 0050 and "Version 2" say where they
+clash. The section left `VERSION_TWO_SECTIONS` and is the first tab. **Who opens what:** 0206
+gives every role `dashboard` view and `dashboard/boards/main`, nothing else; role `admin` every
+board we ship (super admins all; AI usage theirs alone). **Main Dashboard** is a shipped board
+(`system_key = 'main'`), the team's ClickUp cards on OBI's fields; KpiRow and the old personal
+cards are gone (0206 turned those cards into the person's view). **My view:** each person hides,
+changes, adds and moves cards and keeps their filters and period, on any board they do not own:
+user_pref `dashboard.view.<ref>`, merged over the shared cards by `applyDashboardView` in the
+browser AND in `readDashboardData` (each card checked by `configSchema`,
+`services/dashboardConfig.ts`); not audited. A super admin's **Everyone's view** edits the
+shared cards. **Building** needs only `dashboard` view; **sharing** needs create. Other people's
+private boards are listed to nobody. **Card kind `stacked`** (columns split by `stack_field`,
+`average_line`; 8 parts + the rest, one colour per value across a board, `stackSlots`); a new
+field a card reads must join `widgetNamedFields`. **Dates that move:** a date filter takes
+`today±n` or `month±n` (first day of a month), on the Eastern day, offered by the filter menu
+everywhere. A card's click carries the board's filters and period to the list.
+
+**SharePoint retries every 10 minutes** (Elise, 2026-12-04, no migration): an
+approved file is copied as it is approved; `sweepSharePoint` (missed and failed
+files and folders) has its own cron, `/api/webhooks/sharepoint-run`, instead of
+riding the hourly client-updates one; `MAX_ATTEMPTS` 36. A cron run leaves files
+approved in the last 5 minutes to their own copy, so none is uploaded twice.
+
+**OBI updates** (migration 0209, Elise 2026-12-04; shared `appUpdates.ts`,
+`services/appUpdates.ts`, `routes/appUpdates.ts`, `components/AppUpdates.tsx`,
+`pages/admin/AppUpdatesCard.tsx`, `scripts/post-update.mts`,
+`tests/app-updates.test.ts`). What changed, told to users: the **What's new in
+OBI** popup (`AppShell`, every page; only OK closes it, several at once) and
+Notifications › **OBI updates** (`?view=updates`), its own table `app_update`,
+not `app_notice` rows, so it is never pruned and new people can read it.
+`roles` empty = everyone, else those roles and super admins. No popup past 30
+days, for an update older than the account, while viewing as, or during the
+guided tour. Super admins post / edit / remove in Admin › Settings. **After a
+release, ask Elise before posting one** (never post without a yes), once it is
+live: `npx tsx scripts/post-update.mts --prod --by <email> --file update.json`
+(`--yes` posts; it rings `live_change`, so open screens show it in seconds).
+
+**The on-call sheet is read as a connected Google account** (Elise, 2026-12-04, no
+migration; `services/onCallGoogle.ts`, `tests/on-call.test.ts`). **Connect Google
+account** on Admin › Settings › On call (`POST|DELETE /admin/on-call/google`,
+`admin/settings` edit, never while viewing as) uses the Sign in with Google client
+(`GOOGLE_AUTH_*`, the OBI-Locations project, where the Google Sheets API is on) and
+its callback: `/auth/google/callback` sees the signed state (`for: 'on_call'`) and
+hands over to `GET /admin/on-call/google/callback`. Scope `spreadsheets.readonly`;
+the sealed refresh token is the `on_call_setting` row `google`, not connected once
+the client id changes. It comes first; the service account (0155) is the fallback.
+**The
+shift's hours and the sheet's dates are Lebanon time** (`ON_CALL_TIME_ZONE`, same
+day), the one exception to Eastern everywhere.
+**Night Manager** matches a TL or ATL first, else an AM or Admin (same day).
+
+**Teams messages; the check-in note** (migrations 0210 + 0212, Elise 2026-12-04;
+shared `teams.ts`, `lib/teamsApi.ts`, `services/teams.ts`, `routes/teams.ts`,
+`pages/admin/TeamsPanel.tsx`,
+`tests/teams-messages.test.ts`). A new check-in needs a note
+(`wo_visit.checkin_note`, 400 `VISIT_NOTE_REQUIRED`), like a check-out. Every
+check-in / check-out, or the REQUEST for one as it is sent (approving posts
+nothing more), goes to Teams: "<Client WO #> - CI - Comp - Client" /
+"… - CO - Quote - …", an empty line, the note (`cicoTeamsText`). **Which group**
+(`teamsGroupsFor`): on, ticks the event, its Comp and its hours (LEBANON time,
+16 to 1 runs past midnight) match. A group with `people` is a test group: while
+on it takes those people's messages alone and nobody else's (set in SQL; 0212
+did Elise and Jordan). **It leaves from the person's own Teams account**: the
+refresh token of their Microsoft sign-in to OBI is kept sealed in
+`teams_connection` (`connectTeamsAtSignIn`; key from the Entra secret) and
+redeemed for `ChatMessage.Send`, which IT approved on that app registration;
+the sign-in itself asks nothing new. Google / password sign-ins connect nobody.
+Nobody turns their own off (Elise; the `paused` column is unread). Viewing as someone posts from the REAL user. `postVisitToTeams` runs
+after the save, never throws, never retries; not connected = nothing posted,
+said only in the panel's log (`teams_message`).
+Group chats only, no channels. A new message type = a `TEAMS_EVENTS` entry and
+its call.
+
+**BFI and Dispatcher Completed** (migration 0213, Elise 2026-12-07;
+`BFI_STATUS_NAME` / `DISPATCHER_COMPLETED_STATUS_NAME` / `isPreOpsStatus` /
+`dispatcherCompletedReady` in shared `statusGates.ts`, `services/opsAuto.ts`,
+`tests/bfi-dispatcher-completed.test.ts`, `tests/quote-decline-kind.test.ts`).
+Two statuses between Done and Ops Completed (positions 16, 17; Ops Completed
+and after moved down two — seed.ts in step), Done phase, `done` group,
+**Managers only**, not billable (`invoiceAllowedForStatus`, the Ready lane),
+the quote still open there (`allowedWoActions`, not `isOpsOrLaterStatus`);
+ClickUp shows both as done/incurred. **The client's decline has three kinds**
+(`QUOTE_DECLINE_KINDS`: `bfi`, `sent_as_quote`, `challenged` — "BFI", "Send as
+quote", "Quote challenged"; 0213 widens the CHECK): BFI moves the work order to
+**BFI** (from Waiting for Quote … Approved, or Done), the other two to Waiting
+for Quote; in every case the quote is recorded `client_declined` and then
+returned to **draft** (`quote_returned_to_dispatcher`, rev + 1, the round
+unlocked, a BFI one without its proposed options) for the dispatcher to edit
+and submit for correction; Restore removed options works on that draft. A BFI
+quote (`client_decline_kind = 'bfi'`, cleared by Send) is always path `unte`
+(`livePath`): Approvals › Quote check, never sent, Mark as correct is its last
+step. **BFI → Ops Completed** asks what Done does minus the payment
+(`technicianPaid`: Bill For Incurred ticked passes) and the after photo (the
+BFI proof: before + sign-off). **The automatic mover** (`autoFinishedStatus`,
+source `ops_auto`, signed "Ops completed"; after submit / approve / retract /
+reject, on entering Done or BFI, every minute): Done or BFI → Ops Completed when
+nothing is missing; → **Dispatcher Completed** when only the correction is
+missing and the quote is pending correction / approval; Dispatcher Completed →
+Ops Completed on the correction, or back to Done / BFI (the status it entered
+from) when the quote is back in draft. A move a PERSON made out of a status is
+never undone by the mover (`personLeft`; automatic and quote moves don't count).
+
+**On call: 11:55 PM to 3 PM, weekends Friday to Monday** (migration 0214, Elise
+2026-12-07; `onCallShiftSpan` / `start_minute` in shared `onCall.ts`,
+`tests/on-call.test.ts`). The calendar's date D runs D 11:55 PM → D+1 3 PM
+Lebanon time by default (`start_minute`, picked to 5 minutes in Admin ›
+Settings › On call). A person on Saturday or Sunday is on from Friday's start to
+Monday's end, one shift named by its Saturday (so a press holds all weekend);
+Friday's own person keeps Friday night too. 0214 moves the saved setting only
+while it holds the old 12 AM → 3 PM.
+
 ## Verify
+
+**Updates of 2026-12-03** (Elise, no migration; `tests/updates-2026-12-03.test.ts`).
+**Notifications:** an ATL, TL or AM (`JOBS_ONLY_NOTICE_ROLES`) is notified about
+their own jobs only: By entity widens their lists and approvals, not the inbox
+(`seesAllNotices` in `woScope.ts`; After hours still does), and an approval
+reminder nobody on the job can decide goes to the other deciders. **Quotes due**
+go to the dispatcher in the Assignee seat alone (not TL, ATL or OP Admin); the
+inbox also hides the ones sent before, and the Pulse's `quote_owed`, from
+everyone else (`OWES_THE_QUOTE`). **Copy:** every field value has a copy button
+beside its pencil (`CopyValue` / `copyTextOf` in `fieldEdit.tsx`): the cards,
+All fields, and the Work Orders list and Incoming (`CellCopy`), editable or not.
+**Last Update** shows its first 3 lines in the list. **Approvals** names every row by the Client WO # (the ClickUp task's name; ours
+when there is none), as Incoming does (`shownWo`, `tests/approvals-client-wo.test.ts`).
+**Search** lists a work
+order as Client WO # (else ours), dispatcher · client · status. **Total Cost** is
+required on a quote before Submit, Approve or Send from draft / pending
+correction (409 `QUOTE_COST_REQUIRED`, `assertTotalCost`): an amount, or **TBD** ticked.
 
 ```
 npm run typecheck                     # from app/: tsc over shared, db, api, worker and web (tsc -b); 0 errors
@@ -4507,6 +5476,12 @@ curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:5174/api/work-orders   #
   component). The same component heads the client and vendor share pages
   (`.cu-pub-logo`); the tab icon is `public/brand/OBI-favicon.svg` and the title
   OBI. The old wordmark PNGs stay in `public/brand/`, referenced nowhere.
+- **OBI installs as an app** (Elise, 2026-12-04; `public/manifest.webmanifest`,
+  icons in `public/brand/app/`, `tests/installable-app.test.ts`): Edge / Chrome
+  offer Install, phones Add to Home Screen. No service worker on purpose: the
+  installed app always loads the latest deploy. `ThemeProvider` sets the
+  `theme-color` meta to `--topbar-bg`, the installed window's title bar. The Work
+  Orders shortcut is `/` (`/work-orders` only redirects there).
 - Motion is always inside `@media (prefers-reduced-motion: no-preference)` or
   disabled under `reduce`.
 - Files are CRLF on disk (`core.autocrlf=true`, no `.gitattributes`); the

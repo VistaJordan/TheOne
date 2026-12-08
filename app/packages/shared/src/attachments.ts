@@ -7,23 +7,30 @@
  *
  * Two rules the browser and the API both hold to:
  *
- *   an upload is bounded.  The API runs on a serverless host with a hard
- *   request-body ceiling, so the browser shrinks photographs BEFORE sending
- *   (a phone photo is 3–8MB; the same picture at 2000px wide is well under
- *   one) and anything still over the limit is refused with a sentence rather
- *   than a failed request.
+ *   an upload has no size limit (Elise, 2026-12-01).  The browser sends the
+ *   file straight to the private Blob store with a one-time pass the API
+ *   issues for that work order (`AttachmentUploadTicket`), then registers it
+ *   with the API, which checks the pass and the stored file. Photos go up at
+ *   full size; nothing is shrunk. (The serverless request body, about 4.5MB,
+ *   used to cap every upload at 4MB.)
  *
  *   a file is exactly as visible as its work order.  Nothing is served from a
  *   storage URL; every read goes back through the API, which checks the work
  *   order's scope first.
  */
 
-/** The largest file the API will accept, after any shrinking. */
+/** The largest file the API takes as base64 in a request body: what a
+    serverless request can carry. Browser uploads no longer go this way (they
+    go straight to storage, no limit); it bounds the old base64 route and the
+    files the server fetches itself (a Quo text's picture). */
 export const ATTACHMENT_MAX_BYTES = 4 * 1024 * 1024;
 
-/** Longest side of a photo after the browser shrinks it, and its quality. */
-export const PHOTO_MAX_EDGE = 2000;
-export const PHOTO_QUALITY = 0.82;
+/** From client files are what the client sent us, not proof of work: they
+    are filed approved as they land, whoever adds them (Elise, 2026-12-01).
+    The Done gate never reads a client file. */
+export function attachmentLandsApproved(kind: AttachmentKind | null | undefined, fromClient?: boolean): boolean {
+  return fromClient === true || kind === 'client';
+}
 
 /** What may be uploaded. Anything executable is refused: this is a file the
     next person will click on. */
@@ -41,10 +48,51 @@ export const ATTACHMENT_ALLOWED_TYPES: readonly string[] = [
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   'application/vnd.ms-excel',
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  // 2026-12-02 (Elise) · videos: camera footage, a clip from the technician.
+  // Uploads go straight to storage with no size limit, so length is no issue.
+  'video/mp4',
+  'video/quicktime',
+  'video/webm',
+  'video/x-msvideo',
+  'video/x-matroska',
+  'video/mpeg',
+  'video/3gpp',
+  'video/x-m4v',
+  'video/x-ms-wmv',
+  'video/h264',
+  'video/x-dav',
 ];
+
+/** The video type each file ending is uploaded as. Browsers name the same
+    file differently (video/avi, video/msvideo, nothing at all for a DVR's
+    .dav), so a video is typed by its ending. */
+export const VIDEO_TYPE_BY_EXTENSION: Readonly<Record<string, string>> = {
+  mp4: 'video/mp4',
+  mov: 'video/quicktime',
+  webm: 'video/webm',
+  avi: 'video/x-msvideo',
+  mkv: 'video/x-matroska',
+  mpg: 'video/mpeg',
+  mpeg: 'video/mpeg',
+  '3gp': 'video/3gpp',
+  m4v: 'video/x-m4v',
+  wmv: 'video/x-ms-wmv',
+  h264: 'video/h264',
+  '264': 'video/h264',
+  dav: 'video/x-dav',
+};
 
 export function isImageType(contentType: string | null | undefined): boolean {
   return (contentType ?? '').startsWith('image/');
+}
+
+export function isVideoType(contentType: string | null | undefined): boolean {
+  return (contentType ?? '').toLowerCase().startsWith('video/');
+}
+
+/** Whether a browser can play it in the page (the rest open or download). */
+export function isPlayableVideoType(contentType: string | null | undefined): boolean {
+  return ['video/mp4', 'video/webm', 'video/quicktime', 'video/x-m4v'].includes((contentType ?? '').toLowerCase());
 }
 
 // ── Review (0061, rules 1.3.1–1.3.4) ─────────────────────────────────────────
@@ -58,7 +106,7 @@ export function isImageType(contentType: string | null | undefined): boolean {
 export type AttachmentReviewStatus = 'pending' | 'approved' | 'declined';
 
 /** `client` (0106, Elise 2026-10-28) = what the client shared with us; it is
-    not proof of work, so the Done gate never reads it. */
+    not proof of work, so Ops Completed never reads it. */
 export type AttachmentKind = 'before' | 'after' | 'signoff' | 'client' | 'other';
 
 export const ATTACHMENT_KINDS: readonly AttachmentKind[] = ['before', 'after', 'signoff', 'client', 'other'];
@@ -140,17 +188,21 @@ export function checkboxOn(value: unknown): boolean {
   return value === true || value === 'true' || value === 1;
 }
 
-/** Rule 11.3.4, which proof is absent. `approvedKinds` = the kinds of the
-    work order's APPROVED files. Standard completion needs an after photo; a
-    BFI job needs a before photo and a sign-off instead. */
+/** Rule 11.3.4, which proof Ops Completed finds absent. `approvedKinds` = the
+    kinds of the work order's APPROVED files. A standard job needs an after
+    photo and a sign-off (Elise, 2026-12-03); a BFI job a before photo and a
+    sign-off. */
 export function completionProofMissing(
   bfi: unknown,
   approvedKinds: readonly string[],
-): 'after_photo' | 'bfi_proof' | null {
+): ('after_photo' | 'signoff' | 'bfi_proof')[] {
   if (checkboxOn(bfi)) {
-    return approvedKinds.includes('before') && approvedKinds.includes('signoff') ? null : 'bfi_proof';
+    return approvedKinds.includes('before') && approvedKinds.includes('signoff') ? [] : ['bfi_proof'];
   }
-  return approvedKinds.includes('after') ? null : 'after_photo';
+  const missing: ('after_photo' | 'signoff')[] = [];
+  if (!approvedKinds.includes('after')) missing.push('after_photo');
+  if (!approvedKinds.includes('signoff')) missing.push('signoff');
+  return missing;
 }
 
 /** One file on a work order. */
@@ -185,18 +237,39 @@ export interface AttachmentsResponse {
   can_review: boolean;
 }
 
-/** POST body. `data` is base64 (no data: prefix). */
+/** Step 1 of a direct upload: what the browser is about to send. */
+export interface AttachmentUploadStart {
+  file_name: string;
+  content_type: string;
+  byte_size: number;
+}
+
+/** The API's answer: where to put the file, the client token the store
+    accepts for exactly that path, and the ticket that proves to the API
+    (step 3) that it issued the path to this person for this work order. */
+export interface AttachmentUploadTicket {
+  pathname: string;
+  client_token: string;
+  ticket: string;
+}
+
+/** POST body. Either `storage_key` + `ticket` (the file is already in the
+    store, put there by the browser), or `data`, base64 with no data: prefix
+    (up to ATTACHMENT_MAX_BYTES). */
 export interface AttachmentUpload {
   file_name: string;
   content_type: string;
-  data: string;
+  data?: string;
+  storage_key?: string;
+  ticket?: string;
   client_visible?: boolean;
   visit_id?: string | null;
   /** Attached on Add work order: kind "client", approved as it lands. */
   from_client?: boolean;
   /** Elise, 2026-11-19 · dropped on a Drive column (Before, After…): the
       group the reviewer's "What is it?" opens on. The file still waits for
-      approval like any upload; nothing reads the kind of a pending file. */
+      approval like any upload — except "client", which is filed approved
+      (attachmentLandsApproved, 2026-12-01). */
   kind?: AttachmentKind;
 }
 

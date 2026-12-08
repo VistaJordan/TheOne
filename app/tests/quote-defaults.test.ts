@@ -129,7 +129,7 @@ describe('the builder follows the vocabulary', async () => {
     expect(quoteProblems(two).map((p) => p.message)).toEqual(['Option A needs a name', 'Option B needs a name']);
   });
 
-  it('an option with no scope line at all is a problem; its narrative is not asked', () => {
+  it('an option with no scope line is not a problem (2026-12-01); its narrative is not asked', () => {
     const opt = { ...blankOption(1), scope_lines: ['', ''] };
     const draft = {
       sections: [
@@ -147,7 +147,7 @@ describe('the builder follows the vocabulary', async () => {
       document_type: 'quote' as const,
       ship_to: '',
     };
-    expect(quoteProblems(draft).map((p) => p.message)).toEqual(['Proposed needs at least one scope line']);
+    expect(quoteProblems(draft).map((p) => p.message)).toEqual([]);
   });
 });
 

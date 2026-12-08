@@ -23,7 +23,7 @@ const ADD = '__add__';
 
 /**
  * 2026-10-28 (Elise) · the Sales seat is a dropdown of the salespeople (the
- * Sales Owner options: Rocio, Teresa, Kevin, House…). **Add someone…** turns
+ * Sales Owner options: Rocio, Teresa, House…). **Add someone…** turns
  * it into a box for a new name; saving the team adds that name to the list.
  * `onDone` (the list's cell) is called with a final pick; the forms only need
  * `onChange`.

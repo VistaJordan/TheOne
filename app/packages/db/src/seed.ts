@@ -26,7 +26,7 @@ import {
   subBusinessMs,
   diffBusinessMs,
   businessHours,
-  chicagoWallToInstant,
+  easternWallToInstant,
   toWall,
 } from '../../../apps/api/src/lib/businessTime.js';
 
@@ -92,10 +92,11 @@ const STATUS_ALIAS: Record<string, string> = {
   'approved': 'Approved',
   '!! approved': 'Approved',
   '!! ready to invoice': 'Ready to Invoice',
-  'done/incurred': 'Done / Incurred',
+  'done/incurred': 'Done',
   '<< invoiced not paid >>': 'Invoiced Not Paid',
   'invoiced': 'Invoiced',
   '!! canceled/postponed': 'Cancelled / Postponed',
+  'canceled': 'Cancelled',
 };
 
 function firstLine(text: string | undefined, fallback: string): string {
@@ -371,13 +372,14 @@ const US_STATES = [
 const CURATED_FIELDS: CuratedField[] = [
   { key: '✅ Client AFM',            label: 'Client AFM',           type: 'short_text' },
   { key: '1. Not Fully Paid',        label: 'Not Fully Paid',       type: 'checkbox' },
+  { key: 'No Cost',                  label: 'No cost',              type: 'checkbox' }, // 0198 · Ops Completed asks for no payment
   // Rule 2.5.1 (0034): the Emergency flag — red across every view. KEEP IN
   // STEP with migration 0034.
   { key: 'Emergency',                label: 'Emergency',            type: 'checkbox' },
   // Rules 7.3.1–7.3.3 (0038): the Escalated flag — amber across every view,
   // pinned to the top of the inbox. KEEP IN STEP with migration 0038.
   { key: 'Escalated',                label: 'Escalated',            type: 'checkbox' },
-  // Rule 11.3.4 (0061): the BFI checkbox — Done / Incurred asks for a before
+  // Rule 11.3.4 (0061): the BFI checkbox — Ops Completed asks for a before
   // photo and a sign-off instead of an after photo. KEEP IN STEP with 0061.
   { key: 'Bill For Incurred',        label: 'Bill For Incurred',    type: 'checkbox' },
   { key: '12. Bad quote',            label: 'Bad Quote',            type: 'checkbox' },
@@ -392,7 +394,7 @@ const CURATED_FIELDS: CuratedField[] = [
   { key: 'Penalty Description',      label: 'Manager Description',  type: 'long_text' },
   { key: '16. Client NTE 🔴',        label: 'Client NTE',           type: 'currency' },
   { key: '17. Address',              label: 'Address',              type: 'location' },
-  { key: '20. Last Update',          label: 'Last Update',          type: 'short_text' },
+  { key: '20. Last Update',          label: 'Last Update',          type: 'long_text' }, // 0191: several lines
   { key: '21. Comp',                 label: 'Comp',                 type: 'dropdown', options: ['SFM', 'BKR'] }, // 0134: AF, TPM and EDS closed; 0137: RF
   // The visit log's vocabulary (0021): a visit's type is picked when the visit
   // is logged, and this field MIRRORS the latest visit — empty means no visit
@@ -403,6 +405,9 @@ const CURATED_FIELDS: CuratedField[] = [
   { key: '24. Sign-Off Link',        label: 'Sign-Off Link',        type: 'short_text' },
   { key: '25. IVR Link',             label: 'IVR Link',             type: 'short_text' },
   { key: '29. PDF Link',             label: 'PDF Link',             type: 'short_text' },
+  // 0176 (Elise, 2026-11-30): back from 0121's retirement, read from ClickUp
+  // (CLICKUP_OWNED_FIELD_KEYS) and shown on the Drive tab. KEEP IN STEP with 0176.
+  { key: '28. Sharepoint Link',      label: 'SharePoint Link',      type: 'url' },
   { key: '34. Cost',                 label: 'Cost',                 type: 'currency' },
   // 0152 (Elise, 2026-11-16): the expected cost, typed by hand — Cost comes
   // from the paid payments only. KEEP IN STEP with migration 0152.
@@ -431,11 +436,14 @@ const CURATED_FIELDS: CuratedField[] = [
   // an already-seeded database; keep in step). One part per line; a move to
   // Waiting for Parts / Please Order Parts is refused while it is empty.
   { key: 'Parts Required',           label: 'Parts Required',       type: 'long_text' },
+  { key: 'Tech Buys Materials',      label: 'Technician buys the materials', type: 'checkbox' }, // 0190 · stands in for the parts request in Waiting for Parts
   // 0063 · the rest of the create form (migration 0063 carries the SAME
   // rows for an already-seeded database; keep in step). Supplier Type and
   // Work Permit Needed left in 0121 (Elise, 2026-11-03) with ten more —
   // RETIRED_FIELD_LABELS in shared woCreate.ts; the seed no longer creates them.
   { key: 'Problem Type',             label: 'Problem Type',         type: 'dropdown', options: ['Not working', 'Damaged', 'Leaking water', 'Leak inspection', 'Power loss', 'Electrical', 'Gas', 'Temperature', 'High temperature', 'Physical damage', 'Noise', 'Safety hazard', 'Other'] },
+  // 0205 · what it is, when the type is Other. Keep in step.
+  { key: 'Problem Type Other',       label: 'What is the problem?', type: 'short_text' },
   { key: 'Sub Category',             label: 'Sub Category',         type: 'short_text' },
   { key: '37. PDF',                  label: 'PDF',                  type: 'attachment' },
   { key: 'AM',                       label: 'AM',                   type: 'users' },
@@ -456,7 +464,7 @@ const CURATED_FIELDS: CuratedField[] = [
   // stamped automatically when a work order is created (seed below; the
   // import path in apps/api woBulk.ts does the same for live creates).
   { key: 'Date Created',             label: 'Date Created',         type: 'datetime' },
-  { key: 'Due Date',                 label: 'Due Date',             type: 'datetime' },
+  { key: 'Due Date',                 label: 'Due Date',             type: 'date' }, // 0195: a day, no time
   // 0037 — rule 11.1.1's SLA: the client's SLA deadline, typed at intake.
   // The header and the Pulse already read this key; the row makes it editable.
   // (migration 0037 carries the SAME row for an already-seeded database.)
@@ -466,7 +474,7 @@ const CURATED_FIELDS: CuratedField[] = [
   // Arrival are typed by the dispatcher; Quote Due Date is COMPUTED from the
   // latest Assessment check-out (services/visits.ts) and refused by hand.
   { key: 'Scheduled Date',           label: 'Scheduled Date',       type: 'datetime' },
-  { key: 'Parts Arrival Date',       label: 'Parts Arrival Date',   type: 'datetime' },
+  { key: 'Parts Arrival Date',       label: 'Material ETA',         type: 'datetime' },
   { key: 'Quote Due Date',           label: 'Quote Due Date',       type: 'datetime' },
   { key: 'Days since Invoiced',      label: 'Days Since Invoiced',  type: 'formula' },
   { key: 'Days Since QC',            label: 'Days Since QC',        type: 'formula' },
@@ -475,10 +483,10 @@ const CURATED_FIELDS: CuratedField[] = [
   // Which client CMMS the work order came from (rule 2.6.1's Client_Portal_Type,
   // 0033). Extra portals are added from Admin › Custom fields; an integration
   // that pulls a work order stamps its own name here.
-  { key: 'Client Portal Type',       label: 'Client Portal Type',   type: 'dropdown', options: ['Ecotrak', 'Corrigo', 'ServiceChannel', '7-Eleven'] },
+  { key: 'Client Portal Type',       label: 'Client Portal Type',   type: 'dropdown', options: ['Ecotrak', 'Corrigo', 'ServiceChannel', '7-Eleven', 'Email'] },
   { key: 'Previous Assignees',       label: 'Previous Assignees',   type: 'users' },
   { key: 'Profit',                   label: 'Profit',               type: 'formula' },
-  { key: 'Sales Owner',              label: 'Sales Owner',          type: 'dropdown', options: ['Rocio', 'Teresa', 'Kevin', 'House'] }, // 0104 · Kevin, House; 0105 · Ro → Rocio (SALES_OWNER_DEFAULT_OPTIONS)
+  { key: 'Sales Owner',              label: 'Sales Owner',          type: 'dropdown', options: ['Rocio', 'Teresa', 'House'] }, // 0104 · House; 0105 · Ro → Rocio; 0187 · Kevin off (SALES_OWNER_DEFAULT_OPTIONS)
   { key: 'State',                    label: 'State',                type: 'dropdown', options: US_STATES },
   { key: 'Store',                    label: 'Store',                type: 'short_text' },
   { key: 'TL',                       label: 'TL',                   type: 'users' },
@@ -725,7 +733,7 @@ const S5_TASKS: {
       'Walk-in cooler (back of house) is at +48°F and climbing. Store has moved what it can to the reach-ins.\n\nCalled in as an emergency by the store manager.',
     status: 'emergency',
     list: 'Matt Hammond',
-    client: '7-Eleven',
+    client: '7-11',
     city: 'SAN ANTONIO',
     state: 'TX',
     trade: 'Refrigeration',
@@ -766,8 +774,8 @@ const S5_TASKS: {
   },
 ];
 
-/** The Chicago calendar date of an instant, as the 'YYYY-MM-DD' fields carry. */
-function chicagoDate(at: Date): string {
+/** The Eastern calendar date of an instant, as the 'YYYY-MM-DD' fields carry. */
+function easternDateOf(at: Date): string {
   const wall = new Date(toWall(at.getTime()));
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${wall.getUTCFullYear()}-${pad(wall.getUTCMonth() + 1)}-${pad(wall.getUTCDate())}`;
@@ -912,6 +920,9 @@ async function main() {
   // then the job's; PM Sched after On Site (Job). KEEP IN STEP with 0152.
   const STATUS_POSITION: Record<string, number> = {
     'Assessment Sched': 2, 'On Site (Assessment)': 3, 'Job Sched': 4, 'On Site (Job)': 5, 'PM Sched': 6,
+    // 0194 — KEEP IN STEP.
+    // 0213 moved the billing statuses down two — KEEP IN STEP.
+    'Done': 15, 'Ready to Invoice': 19, 'Invoiced Not Paid': 21, 'Cancelled / Postponed': 22,
   };
   const statusIdByName = new Map<string, string>();
   const statusGroupById = new Map<string, StatusGroup>();
@@ -928,14 +939,44 @@ async function main() {
     statusIdByName.set(s.name, id);
     statusGroupById.set(id, group);
   }
-  // Archive terminal status "Invoiced" (20th, slotted between Done / Incurred
-  // and Invoiced Not Paid — the JSON skips order 17 for it) — §4.2 / §10
-  // decision. Purple (the palette's #b660e0) rather than the spec's grey, per
+  // 0194: Ops Completed, after Done — KEEP IN STEP.
+  {
+    const id = await insertId(
+      `INSERT INTO status (status_set_id, name, status_group, color, position, is_archive)
+       VALUES ($1, 'Ops Completed', 'done', '#2f8f6f', 18, false) RETURNING id`,
+      [statusSetId],
+    );
+    statusIdByName.set('Ops Completed', id);
+    statusGroupById.set(id, 'done');
+  }
+  // 0213: BFI and Dispatcher Completed, between Done and Ops Completed — KEEP IN STEP.
+  for (const [name, color, pos] of [['BFI', '#c98a1b', 16], ['Dispatcher Completed', '#3f7fbf', 17]] as const) {
+    const id = await insertId(
+      `INSERT INTO status (status_set_id, name, status_group, color, position, is_archive)
+       VALUES ($1, $2, 'done', $3, $4, false) RETURNING id`,
+      [statusSetId, name, color, pos],
+    );
+    statusIdByName.set(name, id);
+    statusGroupById.set(id, 'done');
+  }
+  // 0201: Cancelled, beside Cancelled / Postponed — KEEP IN STEP.
+  {
+    const like = statusIdByName.get('Cancelled / Postponed');
+    const id = await insertId(
+      `INSERT INTO status (status_set_id, name, status_group, color, position, is_archive)
+       SELECT status_set_id, 'Cancelled', status_group, color, 23, false FROM status WHERE id = $1 RETURNING id`,
+      [like],
+    );
+    statusIdByName.set('Cancelled', id);
+    statusGroupById.set(id, statusGroupById.get(like!)!);
+  }
+  // Archive terminal status "Invoiced" (between Ready to Invoice and Invoiced
+  // Not Paid) — §4.2 / §10 decision. Purple (the palette's #b660e0) rather than the spec's grey, per
   // founder request.
   {
     const id = await insertId(
       `INSERT INTO status (status_set_id, name, status_group, color, position, is_archive)
-       VALUES ($1, 'Invoiced', 'done', '#b660e0', 17, true) RETURNING id`,
+       VALUES ($1, 'Invoiced', 'done', '#b660e0', 20, true) RETURNING id`,
       [statusSetId],
     );
     statusIdByName.set('Invoiced', id);
@@ -1008,6 +1049,8 @@ async function main() {
   await query(`UPDATE field_def SET client_safe = false WHERE key = 'QC Notes'`);
   // 0125 · INV/COLL is admins only too.
   await query(`UPDATE field_def SET client_safe = false WHERE key = 'INV/COLL'`);
+  // 0190 · the tech-buys tick is internal, like the parts request.
+  await query(`UPDATE field_def SET client_safe = false WHERE key = 'Tech Buys Materials'`);
 
   // ── 5. Tasks (§4.4) + memberships (§4.5) + created activity (§4.9) ──────────
   let taskCount = 0;
@@ -1175,13 +1218,13 @@ async function main() {
     ON CONFLICT DO NOTHING;
   `);
 
-  // ── 7. Payables (§4.8) — a handful for Done / Incurred|Invoiced with cost>0 ──
+  // ── 7. Payables (§4.8) — a handful for Done|Invoiced with cost>0 ──
   let payableCount = 0;
   let vi = 0;
   for (const t of data.taskSamples) {
     if (payableCount >= 6) break;
     const meta = taskMeta.get(t.id)!;
-    if (meta.statusName !== 'Done / Incurred' && meta.statusName !== 'Invoiced') continue;
+    if (meta.statusName !== 'Done' && meta.statusName !== 'Invoiced') continue;
     const cost = toNumber(meta.fields['34. Cost']);
     if (cost === null || cost <= 0) continue;
     const vendorId = vendorIds[vi % vendorIds.length];
@@ -1370,15 +1413,15 @@ async function main() {
   // therefore lands on a different ratio every weekday — 4 days before a
   // Tuesday is a Friday, whose close is only 10 business hours behind Tuesday's
   // open, i.e. exactly 200% and NOT tier 3 (the boundary is `> 2`). So walk
-  // back through Chicago dates and take the first whose close is at least
+  // back through Eastern dates and take the first whose close is at least
   // SLA_PAST_DUE_HOURS business hours behind us — progress is then
   // (grace + past_due) / grace, comfortably inside tier 3 on any weekday.
   const slaDate = ((): string => {
     const graceHours = 10; // mirrors obligation_rule.params.grace_business_hours
     for (let back = 1; back <= 21; back++) {
-      const candidate = chicagoDate(new Date(seededAt.getTime() - back * 86_400_000));
+      const candidate = easternDateOf(new Date(seededAt.getTime() - back * 86_400_000));
       const [y, m, d] = candidate.split('-').map(Number);
-      const close = chicagoWallToInstant(y, m, d, 18, 0);
+      const close = easternWallToInstant(y, m, d, 18, 0);
       if (close.getTime() >= seededAt.getTime()) continue;
       const pastDueHours = diffBusinessMs(close, seededAt) / businessHours(1);
       if (pastDueHours >= S5.SLA_PAST_DUE_HOURS) {
@@ -1387,7 +1430,7 @@ async function main() {
     }
     // Unreachable in practice (21 days back always clears 16 business hours);
     // fall back to the old calendar offset rather than seeding no SLA at all.
-    return chicagoDate(new Date(seededAt.getTime() - S5.SLA_DAYS_AGO * 86_400_000));
+    return easternDateOf(new Date(seededAt.getTime() - S5.SLA_DAYS_AGO * 86_400_000));
   })();
   const s5ClockStart = new Map<string, Date>([
     // 24/7 clock, 2h budget: 5 wall hours ago is 250% — tier 3, and it only
@@ -1413,7 +1456,7 @@ async function main() {
       '16. Client NTE 🔴': t.nte,
       '21. Comp': 'SFM',
       '22. FM': t.client,
-      'Date-Time Received': chicagoDate(openedAt),
+      'Date-Time Received': easternDateOf(openedAt),
       ...(t.extraFields ?? {}),
     };
     // The blown-SLA subject. The rule reads this key out of the JSONB bag, so a
@@ -1443,7 +1486,7 @@ async function main() {
         t.city,
         t.state,
         t.nte,
-        chicagoDate(openedAt),
+        easternDateOf(openedAt),
         JSON.stringify(fields),
         t.priority,
         openedAt.toISOString(),

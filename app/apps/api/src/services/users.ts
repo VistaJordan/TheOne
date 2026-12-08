@@ -52,6 +52,8 @@ export interface AdminUser {
   has_signed_in: boolean;
   /** True when a super admin has adjusted this person beyond their role (0015). */
   has_overrides: boolean;
+  /** 0167 · signs in with a password set here (not Microsoft). */
+  has_password: boolean;
   /** 0072 · the clients assigned to this person (`principal_client`). */
   clients: UserClient[];
   /** 0143 · this person's own quote sending limit (Admin › Users); null =
@@ -71,6 +73,7 @@ const SELECT_USER = `
          p.last_login_at,
          (p.entra_oid IS NOT NULL) AS has_signed_in,
          (p.permission_overrides <> '{}'::jsonb) AS has_overrides,
+         (p.password_hash IS NOT NULL) AS has_password,
          p.quote_send_limit::float8 AS quote_send_limit,
          COALESCE((SELECT jsonb_agg(jsonb_build_object('id', c.id::text, 'name', c.name) ORDER BY lower(c.name))
                      FROM principal_client pc
@@ -153,10 +156,14 @@ export async function inviteUser(
   actorIsSuperAdmin: boolean,
   /** #18 · the inviter's own tree: the role handed out may not grant more. */
   actorPerms: PermissionSet,
+  /** `mayAssignAnyRole` (the AM, 2026-11-30): any role may be handed out. */
+  actorAssignsAnyRole: boolean,
 ): Promise<AdminUser> {
   assertMaySetSuperAdmin(input, actorIsSuperAdmin);
   await assertRole(input.role);
-  assertGrantWithinOwn(actorPerms, actorIsSuperAdmin, await getRolePermissionsByCode(input.role));
+  if (!actorAssignsAnyRole) {
+    assertGrantWithinOwn(actorPerms, actorIsSuperAdmin, await getRolePermissionsByCode(input.role));
+  }
   const email = input.email.trim().toLowerCase();
 
   const clash = await query<{ id: string; status: string }>(
@@ -275,6 +282,8 @@ export async function updateUser(
   actorIsSuperAdmin: boolean,
   /** #18 · the editor's own tree: a role handed out may not grant more. */
   actorPerms: PermissionSet,
+  /** `mayAssignAnyRole` (the AM, 2026-11-30): any role may be handed out. */
+  actorAssignsAnyRole: boolean,
 ): Promise<AdminUser> {
   assertMaySetSuperAdmin(input, actorIsSuperAdmin);
   if (input.role) await assertRole(input.role);
@@ -292,7 +301,7 @@ export async function updateUser(
   // A value equal to the one on file is not a change (the row editor sends
   // the whole row back) and passes.
   assertNoSelfRightsChange(id, actorId, input, current);
-  if (input.role !== undefined && input.role !== current.role) {
+  if (input.role !== undefined && input.role !== current.role && !actorAssignsAnyRole) {
     assertGrantWithinOwn(actorPerms, actorIsSuperAdmin, await getRolePermissionsByCode(input.role));
   }
 
@@ -385,7 +394,7 @@ export async function disableUser(
 ): Promise<AdminUser> {
   // The flag rides through: disabling a super admin needs a super admin (W4-1),
   // and disabling oneself is a SELF_EDIT (#18).
-  return updateUser(id, { status: 'disabled' }, actorId, actorIsSuperAdmin, actorPerms);
+  return updateUser(id, { status: 'disabled' }, actorId, actorIsSuperAdmin, actorPerms, false);
 }
 
 // ── Per-user overrides (0015) ────────────────────────────────────────────────

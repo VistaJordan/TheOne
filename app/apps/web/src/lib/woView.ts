@@ -10,6 +10,7 @@
 // operators need a value, how a cell is formatted — so the filter builder, the
 // column picker and the table never disagree about what a field means.
 
+import { easternInput } from '@theone/shared';
 import type {
   SavedView,
   WoFieldDescriptor,
@@ -30,11 +31,26 @@ export interface ViewState {
 
 export const EMPTY_FILTERS: WoFilterSet = { match: 'all', rules: [] };
 
-/** The arrangement before anybody has chosen one — the S1 table plus the S5
-    Clock column (worst open obligation), so an existing user's list looks as
-    it did with the watchdog's column in its place. */
+/** The default columns until 2026-12-03. A saved view that names no columns
+    keeps them, and a browser still holding them untouched moves to the new ones. */
+const OLD_DEFAULT_COLUMNS = ['wo_number', 'client', 'trade', 'status', 'clock', 'nte', 'home_list', 'age_days'];
+
+/** The arrangement before anybody has chosen one (Elise, 2026-12-03). The WO #
+    column shows the Client WO #. DEFAULT_COLUMNS in the API's woFields.ts says
+    the same: keep in step. */
 export const DEFAULT_VIEW: ViewState = {
-  columns: ['wo_number', 'client', 'trade', 'status', 'clock', 'nte', 'home_list', 'age_days'],
+  columns: [
+    'wo_number',
+    'fields.Due Date',
+    'client',
+    'city',
+    'state',
+    'fields.20. Last Update',
+    'nte',
+    'fields.34. Cost',
+    'trade',
+    'fields.35. WO Description',
+  ],
   filters: EMPTY_FILTERS,
   group_by: null,
   sort: null,
@@ -42,7 +58,7 @@ export const DEFAULT_VIEW: ViewState = {
 
 export function viewOf(v: SavedView): ViewState {
   return {
-    columns: v.columns.length > 0 ? v.columns : DEFAULT_VIEW.columns,
+    columns: v.columns.length > 0 ? v.columns : OLD_DEFAULT_COLUMNS,
     filters: v.filters ?? EMPTY_FILTERS,
     group_by: v.group_by,
     sort: v.sort,
@@ -257,7 +273,9 @@ export function formatCell(value: unknown, field: WoFieldDescriptor | undefined)
   }
   if (type === 'datetime') {
     // '2026-07-21T14:30' → '2026-07-21 14:30'; a bare date stays a bare date.
-    const s = String(value).replace(' ', 'T');
+    // A stamp carrying its own zone ('…Z') reads in Eastern time.
+    const raw = String(value).replace(' ', 'T');
+    const s = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(raw) ? easternInput(raw) || raw : raw;
     if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(s)) return `${s.slice(0, 10)} ${s.slice(11, 16)}`;
     const day = s.slice(0, 10);
     return /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : String(value);
@@ -322,10 +340,11 @@ export function loadStoredView(): StoredView | null {
     if (!raw) return null;
     const parsed = JSON.parse(raw) as StoredView;
     if (!parsed?.state?.columns?.length) return null;
+    const untouched = !parsed.viewId && parsed.state.columns.join('|') === OLD_DEFAULT_COLUMNS.join('|');
     return {
       viewId: parsed.viewId ?? null,
       state: {
-        columns: parsed.state.columns,
+        columns: untouched ? DEFAULT_VIEW.columns : parsed.state.columns,
         filters: parsed.state.filters ?? EMPTY_FILTERS,
         group_by: parsed.state.group_by ?? null,
         sort: parsed.state.sort ?? null,

@@ -11,6 +11,7 @@
 // step until a manager decides it; everything else is a warning.
 
 import { PHASE_BY_STATUS_NAME } from './index';
+import { isDoneStatus, isPreOpsStatus } from './statusGates';
 
 // ── D2 · maker ≠ checker ─────────────────────────────────────────────────────
 
@@ -375,11 +376,15 @@ export function poNeedsLimitApproval(
 export const INVOICE_NOT_DONE_CODE = 'INVOICE_NOT_DONE';
 
 /**
- * An invoice is raised only once the work order is in the done group or
- * later: a status the phase map knows must be in Done or Invoiced; one it
- * does not know must sit in the `done` group. Cancelled is never billable.
+ * An invoice is raised only from Ops Completed on: a status the phase map
+ * knows must be in Done or Invoiced and not the status Done itself, unless the
+ * work order sat there before Ops Completed existed (`doneBeforeOps`, 0194);
+ * one it does not know must sit in the `done` group. Cancelled is never billable.
  */
-export function invoiceAllowedForStatus(statusName: string, group: string | null | undefined): boolean {
+export function invoiceAllowedForStatus(statusName: string, group: string | null | undefined, doneBeforeOps = false): boolean {
+  if (isDoneStatus(statusName)) return doneBeforeOps;
+  // 0213: BFI and Dispatcher Completed come before Ops Completed.
+  if (isPreOpsStatus(statusName)) return false;
   const known = Object.keys(PHASE_BY_STATUS_NAME).find((k) => k.toLowerCase() === statusName.trim().toLowerCase());
   if (known !== undefined) {
     const phase = PHASE_BY_STATUS_NAME[known];

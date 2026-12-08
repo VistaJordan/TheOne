@@ -1,6 +1,8 @@
 // Reading a Google Sheet (the on-call roster, 2026-11-17).
 //
-// The same Google service account outgoing email uses (GMAIL_SERVICE_ACCOUNT_*,
+// Read as the Google account connected in Admin › Settings › On call
+// (2026-12-04, services/onCallGoogle.ts) or, with none connected, as the
+// service account: the same Google service account outgoing email uses (GMAIL_SERVICE_ACCOUNT_*,
 // lib/gmail.ts) signs a JWT for the read-only Sheets scope — WITHOUT `sub`, so
 // it reads as itself: the sheet must be shared with the service account's
 // email (Viewer is enough). No domain-wide delegation is needed for that.
@@ -13,6 +15,14 @@ const SCOPE = 'https://www.googleapis.com/auth/spreadsheets.readonly';
 const b64url = (b: Buffer | string) => Buffer.from(b).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
 let token: { email: string; value: string; expiresAt: number } | null = null;
+
+/** Who the sheet is read as, and a token for them. */
+export interface SheetReader {
+  email: string;
+  token: () => Promise<string>;
+}
+
+export const serviceAccountReader = (c: GmailCredentials): SheetReader => ({ email: c.clientEmail, token: () => accessToken(c) });
 
 async function accessToken(c: GmailCredentials): Promise<string> {
   if (token && token.email === c.clientEmail && token.expiresAt > Date.now() + 60_000) return token.value;
@@ -38,16 +48,21 @@ async function accessToken(c: GmailCredentials): Promise<string> {
   return token.value;
 }
 
-async function sheetsGet(c: GmailCredentials, path: string): Promise<unknown> {
+async function sheetsGet(c: SheetReader, path: string): Promise<unknown> {
   const res = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${path}`, {
-    headers: { Authorization: `Bearer ${await accessToken(c)}` },
+    headers: { Authorization: `Bearer ${await c.token()}` },
     signal: AbortSignal.timeout(20_000),
   });
   const json = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
   if (!res.ok) {
     const why = json.error?.message ?? `HTTP ${res.status}`;
+    if (/has not been used in project|it is disabled/i.test(why)) {
+      // Google's sentence carries the link for the project it was asked through.
+      const link = /https:\/\/console\.\S+/.exec(why)?.[0] ?? '';
+      throw new Error(`The Google Sheets API is off in the Google Cloud project OBI connects with. Turn it on there, wait a few minutes and press Sync now. ${link}`.trim());
+    }
     if (res.status === 403 || res.status === 404) {
-      throw new Error(`The sheet could not be opened (${why}). Share it with ${c.clientEmail} as a Viewer.`);
+      throw new Error(`The sheet could not be opened (${why}). Share it with ${c.email} as a Viewer.`);
     }
     throw new Error(`Google Sheets answered: ${why}`);
   }
@@ -55,7 +70,7 @@ async function sheetsGet(c: GmailCredentials, path: string): Promise<unknown> {
 }
 
 /** A tab's name from its gid (the number in a pasted URL), else the first tab's. */
-async function tabName(c: GmailCredentials, sheetId: string, gid: string | null): Promise<string | null> {
+async function tabName(c: SheetReader, sheetId: string, gid: string | null): Promise<string | null> {
   const meta = (await sheetsGet(c, `${encodeURIComponent(sheetId)}?fields=sheets.properties(sheetId,title)`)) as {
     sheets?: { properties?: { sheetId?: number; title?: string } }[];
   };
@@ -66,7 +81,7 @@ async function tabName(c: GmailCredentials, sheetId: string, gid: string | null)
 
 /** Every row of the tab as the cells' displayed text. */
 export async function readSheetRows(
-  c: GmailCredentials,
+  c: SheetReader,
   sheetId: string,
   opts: { tab: string | null; gid: string | null },
 ): Promise<string[][]> {

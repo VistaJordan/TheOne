@@ -1,7 +1,7 @@
 // businessTime — the clock arithmetic behind every obligation (S5).
 //
 // THE RULE (product decision, mirrored from the escalation bot):
-//   Business hours are Mon–Fri 08:00–18:00 America/Chicago.
+//   Business hours are Mon–Fri 08:00–18:00 America/New_York.
 //   EMERGENCY clocks run 24/7. Every other clock PAUSES outside business hours.
 //
 // This module is PURE: zero imports, no DB, no I/O, no clock reads except the
@@ -11,7 +11,7 @@
 //
 // ── HOW THE ARITHMETIC WORKS ────────────────────────────────────────────────
 // Everything happens in "wall space": a timestamp is converted to the number of
-// milliseconds it WOULD be if Chicago local time were UTC. In wall space a day
+// milliseconds it WOULD be if Eastern local time were UTC. In wall space a day
 // is exactly 86_400_000 ms and 08:00 is always 8h past midnight, so business
 // windows are fixed offsets and no timezone reasoning leaks into the maths.
 //
@@ -25,7 +25,7 @@
 // (relative path, tsx-only, dev tooling) so the demo-state anchors are computed
 // with EXACTLY this arithmetic. Keep it dependency-free.
 
-export const BUSINESS_TZ = 'America/Chicago';
+export const BUSINESS_TZ = 'America/New_York';
 export const BUSINESS_OPEN_HOUR = 8;
 export const BUSINESS_CLOSE_HOUR = 18;
 
@@ -57,7 +57,7 @@ const FMT = new Intl.DateTimeFormat('en-US', {
   second: '2-digit',
 });
 
-/** (Chicago wall clock − UTC) in ms at `instant`. −6h in CST, −5h in CDT. */
+/** (Eastern wall clock − UTC) in ms at `instant`. −5h in EST, −4h in EDT. */
 function offsetMsAt(instant: number): number {
   const parts = FMT.formatToParts(new Date(instant));
   let year = 0;
@@ -81,7 +81,7 @@ function offsetMsAt(instant: number): number {
   return asUtc - Math.floor(instant / MS_SECOND) * MS_SECOND;
 }
 
-/** UTC instant → wall-space ms (Chicago local time pretending to be UTC). */
+/** UTC instant → wall-space ms (Eastern local time pretending to be UTC). */
 export function toWall(instant: number): number {
   return instant + offsetMsAt(instant);
 }
@@ -101,8 +101,8 @@ export function fromWall(wall: number): number {
   return instant;
 }
 
-/** Chicago wall-clock components → the UTC instant they name. */
-export function chicagoWallToInstant(
+/** Eastern wall-clock components → the UTC instant they name. */
+export function easternWallToInstant(
   year: number,
   month: number,
   day: number,
@@ -180,7 +180,7 @@ function ms(value: Date | number): number {
 
 // ── Public business-time API ────────────────────────────────────────────────
 
-/** True when `at` sits inside a Mon–Fri 08:00–18:00 Chicago window. */
+/** True when `at` sits inside a Mon–Fri 08:00–18:00 Eastern window. */
 export function isBusinessOpen(at: Date | number): boolean {
   const wall = toWall(ms(at));
   const day = wallDayIndex(wall);
@@ -280,8 +280,8 @@ export interface SelfCheck {
   actual: string;
 }
 
-/** Chicago wall-clock string for an instant — the readable form in check output. */
-export function formatChicago(instant: Date | number): string {
+/** Eastern wall-clock string for an instant — the readable form in check output. */
+export function formatEastern(instant: Date | number): string {
   const wall = toWall(ms(instant));
   const d = new Date(wall);
   const dow = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][dayOfWeek(wallDayIndex(wall))];
@@ -291,14 +291,14 @@ export function formatChicago(instant: Date | number): string {
 
 export function runSelfChecks(): SelfCheck[] {
   const checks: SelfCheck[] = [];
-  const ct = chicagoWallToInstant;
+  const ct = easternWallToInstant;
 
   const expectInstant = (name: string, actual: Date, expected: Date) => {
     checks.push({
       name,
       ok: actual.getTime() === expected.getTime(),
-      expected: formatChicago(expected),
-      actual: formatChicago(actual),
+      expected: formatEastern(expected),
+      actual: formatEastern(actual),
     });
   };
   const expectNumber = (name: string, actual: number, expected: number) => {
@@ -371,7 +371,7 @@ export function runSelfChecks(): SelfCheck[] {
     ct(2026, 8, 4, 18, 0),
   );
 
-  // 9 — DST spring-forward (2026-03-08). CST −6 before, CDT −5 after; the
+  // 9 — DST spring-forward (2026-03-08). EST −5 before, EDT −4 after; the
   //     business gap across the weekend is unaffected.
   expectNumber(
     'Fri 2026-03-06 17:00 → Mon 2026-03-09 09:00 is 2 business hours (spring forward)',

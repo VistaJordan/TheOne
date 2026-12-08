@@ -19,9 +19,13 @@ import { Icon } from './Icon';
 interface Props {
   kind: 'work_order' | 'client';
   id: string;
+  /** Draw the chip only once the folder exists; nothing otherwise. */
+  linkOnly?: boolean;
+  /** Print why the folder is missing beside the chip, not only on hover. */
+  showReason?: boolean;
 }
 
-export function SharePointFolderChip({ kind, id }: Props) {
+export function SharePointFolderChip({ kind, id, linkOnly = false, showReason = false }: Props) {
   const qc = useQueryClient();
   const key = ['sharepoint-folder', kind, id];
   const q = useQuery({
@@ -62,10 +66,13 @@ export function SharePointFolderChip({ kind, id }: Props) {
     );
   }
 
+  if (linkOnly) return null;
+
   const label = folder ? describeSharePointStatus(folder) : null;
   const tone = folder?.status === 'failed' ? ' chip-warn' : folder?.status === 'skipped' ? ' chip-outline' : '';
   const canMake = ready && (!folder || folder.status === 'failed' || folder.status === 'pending' || folder.status === 'skipped');
-  return (
+  const reason = error ?? folder?.error ?? null;
+  const chip = (
     <span className={`chip chip-folder${tone}`} title={error ?? folder?.error ?? (folder ? folder.path : 'No SharePoint folder yet')}>
       <Icon name={folder?.status === 'failed' ? 'alert' : 'ext'} size={12} />
       {label ?? 'No SharePoint folder'}
@@ -82,4 +89,5 @@ export function SharePointFolderChip({ kind, id }: Props) {
       )}
     </span>
   );
+  return showReason && reason ? <>{chip} <span className="muted">{reason}</span></> : chip;
 }

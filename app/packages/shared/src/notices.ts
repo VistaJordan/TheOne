@@ -7,6 +7,9 @@
 // the day bands the list is drawn in. The API sends the raw `kind`; the page
 // and the API's filters agree on what a type is through these tables.
 
+import { easternDay, easternDate } from './easternTime';
+import { DISPATCHER_ROLE_CODES } from './access';
+
 /** A Pulse ping's kind on the inbox: `pulse.<rule_key>`. */
 export const PULSE_NOTICE_PREFIX = 'pulse.';
 
@@ -32,6 +35,8 @@ export const NOTICE_TYPES: Record<string, { label: string; group: NoticeGroupId 
   dispatch: { label: 'Dispatch offers', group: 'work_orders' },
   vendor_portal: { label: 'Vendor portal notes', group: 'work_orders' },
   request_decided: { label: 'Request decisions', group: 'approvals' },
+  status_requested: { label: 'Status change requests', group: 'approvals' },
+  rate_change_requested: { label: 'Rate change requests', group: 'approvals' },
   nte_increase: { label: 'NTE increase requests', group: 'approvals' },
   nte_increase_decided: { label: 'NTE increase decisions', group: 'approvals' },
   work_permit: { label: 'Work permits', group: 'approvals' },
@@ -96,6 +101,19 @@ export function requestDecidedNoticeTitle(
 ): string {
   const by = byName && byName.trim() !== '' ? ` by ${byName.trim()}` : '';
   return `${typeLabel} ${decision} on ${woNumber}${by}`;
+}
+
+/** A status change (or check-in / check-out) request was raised, told to the
+    work order's TL, ATL and AM (Elise, 2026-12-01): they decide it. */
+export const STATUS_REQUESTED_NOTICE_KIND = 'status_requested';
+/** 2026-12-03 · the same, for another rate on a quote line. */
+export const RATE_CHANGE_REQUESTED_NOTICE_KIND = 'rate_change_requested';
+export const STATUS_REQUESTED_SEAT_KEYS = ['TL', 'ATL', 'AM'] as const;
+
+/** "Jordan requested a status change on WO-123". */
+export function statusRequestedNoticeTitle(woNumber: string, byName: string | null, what = 'status change'): string {
+  const who = byName && byName.trim() !== '' ? byName.trim() : 'Someone';
+  return `${who} requested a ${what} on ${woNumber}`;
 }
 
 /** The Pulse rules, in the wording the Pulse page prints for them. */
@@ -173,10 +191,10 @@ export const NOTICE_PAGE_SIZE = 50;
 
 export type NoticeDayBand = 'Today' | 'Yesterday' | 'Earlier this week' | 'Earlier';
 
-/** The day band a notice is drawn under, on the viewer's own calendar. */
+/** The day band a notice is drawn under, on the Eastern calendar. */
 export function noticeDayBand(iso: string, now: Date): NoticeDayBand {
   const at = new Date(iso);
-  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const start = easternDate(easternDay(now)).getTime();
   const t = at.getTime();
   if (t >= start) return 'Today';
   if (t >= start - 86_400_000) return 'Yesterday';
@@ -213,7 +231,12 @@ export const ASSIGNED_SEAT_KEYS = ['Assignee', 'Support Trainee', 'TL', 'ATL', '
 
 /** Kinds shown whoever holds the work order: someone asked for this person by
     name (a mention), or it answers their own request. */
-export const NOTICE_KINDS_ALWAYS_SHOWN: readonly string[] = ['wo_mention', 'request_decided', 'payment_rejected', 'approval_reminder', 'quote_due'];
+export const NOTICE_KINDS_ALWAYS_SHOWN: readonly string[] = ['wo_mention', 'request_decided', 'payment_rejected', 'approval_reminder'];
+
+/** Elise, 2026-12-03 · these roles are notified about their own jobs only (an
+    assigned seat), whatever their work-order scope: By entity widens their
+    lists and approvals, not their notifications. After hours still does. */
+export const JOBS_ONLY_NOTICE_ROLES: readonly string[] = ['atl', 'tl', 'am'];
 
 /** True when `name` sits in one of the assigned seats of this bag (each seat
     is a comma-joined list of display names). The pure twin of the SQL in
@@ -244,15 +267,17 @@ export const QUOTE_DUE_NOTICE_KIND = 'quote_due';
 export const QUOTE_DUE_STATUS_NAME = 'Waiting for Quote';
 export const QUOTE_DUE_AFTER_HOURS = 48;
 
-/** Who is reminded (Elise, 2026-11-16): the OM in the Assignee seat and the
-    work order's TL and ATL, plus every OP Admin (`oa`), who is on no seat —
-    which is why `quote_due` is in NOTICE_KINDS_ALWAYS_SHOWN. */
-export const QUOTE_DUE_SEAT_KEYS = ['Assignee', 'TL', 'ATL'] as const;
-export const QUOTE_DUE_ROLE_CODES = ['oa'] as const;
+/** Who is reminded (Elise, 2026-12-03): only the dispatcher who owes the
+    quote — a dispatcher role, in the work order's Assignee seat. Not the TL,
+    the ATL or OP Admin, and not while After hours is on. */
+export const QUOTE_DUE_SEAT_KEYS = ['Assignee'] as const;
+export const QUOTE_DUE_ROLE_CODES = DISPATCHER_ROLE_CODES;
+/** The same reminder's two kinds: ours, and the Pulse's "Quote owed". */
+export const QUOTE_DUE_INBOX_KINDS: readonly string[] = [QUOTE_DUE_NOTICE_KIND, `${PULSE_NOTICE_PREFIX}quote_owed`];
 
 export type QuoteDueState = 'not_yet' | 'due_today' | 'overdue';
 
-/** Where a quote stands on `today` ('YYYY-MM-DD', Chicago) given its due day. */
+/** Where a quote stands on `today` ('YYYY-MM-DD', Eastern) given its due day. */
 export function quoteDueState(dueDay: string, today: string): QuoteDueState {
   if (today < dueDay) return 'not_yet';
   return today === dueDay ? 'due_today' : 'overdue';

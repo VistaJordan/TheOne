@@ -33,6 +33,20 @@ export function colorFor(index: number, value: string | null): string {
   return SLOTS[index % SLOTS.length];
 }
 
+/** A slot handed out by stackSlots (shared); none left = the neutral. */
+export function colorAt(slot: number): string {
+  return SLOTS[slot] ?? CHART_OTHER;
+}
+
+/** Columns split by a second field, ready to draw. */
+export interface StackedChart {
+  parts: { name: string; raw: string | null; color: string; rest: boolean }[];
+  columns: { name: string; raw: string | null; total: number; values: number[] }[];
+  /** Short labels (days): drawn flat rather than at an angle. */
+  flat: boolean;
+  average: number | null;
+}
+
 /** One drawn mark: its label, its number, the raw value behind it (for the
     drill-through), and the hue it was assigned. */
 export interface ChartDatum {

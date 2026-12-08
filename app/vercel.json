@@ -9,8 +9,10 @@
   "crons": [
     { "path": "/api/webhooks/planned-maintenance-run", "schedule": "0 12 * * *" },
     { "path": "/api/webhooks/client-updates-run", "schedule": "0 * * * *" },
+    { "path": "/api/webhooks/sharepoint-run", "schedule": "*/10 * * * *" },
     { "path": "/api/webhooks/clickup-sync", "schedule": "* * * * *" },
-    { "path": "/api/webhooks/ecotrak-sync", "schedule": "* * * * *" }
+    { "path": "/api/webhooks/ecotrak-sync", "schedule": "* * * * *" },
+    { "path": "/api/webhooks/email-intake-run", "schedule": "* * * * *" }
   ],
   "rewrites": [
     { "source": "/api/:path*", "destination": "/api" },

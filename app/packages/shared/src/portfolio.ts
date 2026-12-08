@@ -508,6 +508,10 @@ export interface ClientDetail extends ClientRow {
   address: string | null;
   payment_terms: string | null;
   notes: string | null;
+  /** 2026-12-02 · the client's folder name in SharePoint (under "{year} - {Comp}"),
+      when it is not spelled like the record ("Flynn" for Flynn Group). Null =
+      found by name when OBI first files one of its work orders. */
+  sharepoint_folder: string | null;
   site_list: SiteRow[];
   recent_work_orders: SiteWorkOrder[];
   contracts: { id: string; name: string; status: string | null }[];
@@ -528,6 +532,7 @@ export interface ClientInput {
   portal_type?: string | null;
   payment_terms?: string | null;
   notes?: string | null;
+  sharepoint_folder?: string | null;
   is_active?: boolean;
 }
 

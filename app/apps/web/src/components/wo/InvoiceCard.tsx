@@ -151,7 +151,7 @@ export function InvoiceCard({ wo }: { wo: WorkOrderDetailV2 }) {
               type="button"
               className="btn btn-primary"
               disabled={busy || !doneEnough}
-              title={doneEnough ? undefined : 'An invoice is raised once the job is done (Done / Incurred or later)'}
+              title={doneEnough ? undefined : 'An invoice is raised once the job is Ops Completed'}
               onClick={() => raise.mutate()}
             >
               <Icon name="file" size={14} />

@@ -39,6 +39,7 @@
 // Audit: tech_hired / tech_released / tech_added on the work order
 // (entity 'task'); settings, lists and preferred vendors on their own entities.
 
+import { easternDay } from '@theone/shared';
 import {
   VENDOR_MAP_PERM_KEY,
   VENDOR_SETTING_DEFAULTS,
@@ -87,9 +88,13 @@ import {
   listVendorTrades,
   loadExpiries,
 } from './vendors.js';
+import { clientNamesOnFile, keepClientsOnFile } from './woFields.js';
+import { clientNameFilter } from './woFieldScope.js';
+import { theirTechniciansSql } from './paymentVendors.js';
+import { hiddenVendorBrands, vendorBrandSql } from './woScope.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const today = (): string => new Date().toISOString().slice(0, 10);
+const today = (): string => easternDay();
 const num = (v: unknown): number | null => (v === null || v === undefined ? null : Number(v));
 const iso = (d: Date | string | null): string | null => (d ? new Date(d).toISOString() : null);
 
@@ -231,6 +236,7 @@ export async function workOrderMap(taskId: string, filters: MapFilters, actor: A
 
   const where: string[] = [`(${reach.join(' OR ')})`, `(${who.join(' OR ')})`];
   if (!scope.subcontractors) where.push('NOT x.is_subcontractor');
+  where.push(vendorBrandSql(actor, 'x'));
   if (filters.trades && filters.trades.length > 0) {
     const t = add(filters.trades.map((s) => s.toLowerCase()));
     where.push(`(lower(x.primary_trade) = ANY(${t}::text[])
@@ -258,7 +264,7 @@ export async function workOrderMap(taskId: string, filters: MapFilters, actor: A
               v.regular_hourly_rate, v.after_hours_rate, v.weekend_emergency_rate, v.trip_charge,
               v.diagnostic_fee, v.minimum_charge, v.estimated_response_time, v.max_travel_radius,
               v.work_orders_count, v.is_subcontractor, v.blacklisted, v.blacklist_reason,
-              v.statewide, v.nationwide, v.coverage_states, v.coi_received,
+              v.statewide, v.nationwide, v.coverage_states, v.coi_received, v.brand_source,
               EXISTS (SELECT 1 FROM vendor_dispatcher d WHERE d.vendor_id = v.id AND d.principal_id = ${me}) AS mine,
               EXISTS (SELECT 1 FROM wo_technician w
                        WHERE w.vendor_id = v.id AND w.task_id = ${task} AND w.released_at IS NULL) AS hired
@@ -497,8 +503,8 @@ export async function releaseTechnician(taskId: string, vendorId: string, actor:
   return listTechnicians(taskId, actor);
 }
 
-/** Any technician or vendor, whoever owns it — a visit may name anyone. */
-export async function searchTechs(taskId: string, q: string): Promise<TechSearchHit[]> {
+/** The technicians a visit's Technician box lists; any name may still be typed. */
+export async function searchTechs(taskId: string, q: string, actor: ActingPrincipal): Promise<TechSearchHit[]> {
   const text = q.trim();
   const params: unknown[] = [taskId];
   const parts: string[] = [];
@@ -511,13 +517,17 @@ export async function searchTechs(taskId: string, q: string): Promise<TechSearch
       parts.push(`EXISTS (SELECT 1 FROM vendor_phone ph WHERE ph.vendor_id = v.id AND ph.digits LIKE $${params.length})`);
     }
   }
+  // Elise, 2026-12-04: a dispatcher finds only their own technicians, plus
+  // whoever is hired on this work order. An empty box lists the hired ones.
+  const hiredHere = `EXISTS (SELECT 1 FROM wo_technician w WHERE w.vendor_id = v.id AND w.task_id = $1 AND w.released_at IS NULL)`;
+  const theirs = parts.length > 0 ? theirTechniciansSql(actor, params) : null;
   const res = await query<TechSearchHit>(
     `SELECT v.id::text AS id, v.kind, v.name, v.phone, v.primary_trade, v.city, v.state, v.blacklisted,
-            EXISTS (SELECT 1 FROM wo_technician w
-                     WHERE w.vendor_id = v.id AND w.task_id = $1 AND w.released_at IS NULL) AS hired
+            ${hiredHere} AS hired
        FROM vendor v
-      WHERE v.deleted_at IS NULL
-        AND (${parts.length > 0 ? parts.join(' OR ') : `EXISTS (SELECT 1 FROM wo_technician w WHERE w.vendor_id = v.id AND w.task_id = $1 AND w.released_at IS NULL)`})
+      WHERE v.deleted_at IS NULL AND ${vendorBrandSql(actor)}
+        AND (${parts.length > 0 ? parts.join(' OR ') : hiredHere})
+        ${theirs ? `AND (${theirs} OR ${hiredHere})` : ''}
       ORDER BY hired DESC, v.blacklisted, lower(v.name)
       LIMIT 15`,
     params,
@@ -574,6 +584,16 @@ async function logVisitVendorLink(
      VALUES ($1, 'task', $2, 'visit_vendor_linked', $3, $4::jsonb, $5::jsonb)`,
     [actorId, taskId, `visit:${visitId}`, before ? JSON.stringify(before) : null, after ? JSON.stringify(after) : null],
   );
+}
+
+/** 0200 · the other technicians picked from the records are the person's own
+    on the map too, like the first one. */
+export async function rememberVisitTechs(techs: { vendor_id?: string | null }[] | undefined, actor: ActingPrincipal): Promise<void> {
+  for (const t of techs ?? []) {
+    if (!t.vendor_id) continue;
+    await liveVendor(t.vendor_id);
+    await linkDispatcher(t.vendor_id, actor.id, 'visit');
+  }
 }
 
 export interface AddTechResult extends WoTechniciansResponse {
@@ -697,7 +717,7 @@ export function requireVendorAdmin(actor: ActingPrincipal, action: 'view' | 'edi
 async function mapUsage(limit: number): Promise<MapUsageRow[]> {
   const res = await query<{ id: string; name: string; kind: 'human' | 'service'; day: string; opens: number }>(
     `SELECT p.id::text AS id, p.display_name AS name, p.kind,
-            to_char(l.created_at AT TIME ZONE 'America/Chicago', 'YYYY-MM-DD') AS day, count(*)::int AS opens
+            to_char(l.created_at AT TIME ZONE 'America/New_York', 'YYYY-MM-DD') AS day, count(*)::int AS opens
        FROM vendor_map_log l JOIN principal p ON p.id = l.principal_id
       WHERE l.created_at >= now() - interval '14 days'
       GROUP BY p.id, p.display_name, p.kind, day
@@ -712,14 +732,22 @@ async function mapUsage(limit: number): Promise<MapUsageRow[]> {
   }));
 }
 
+/** The preferred-vendor rules this person may see (By entity: their clients',
+    naming no other company's vendor). */
+async function preferredFor(actor: ActingPrincipal): Promise<PreferredVendorRule[]> {
+  const seesClient = await clientNameFilter(actor);
+  return (await listPreferred(undefined, actor)).filter((r) => seesClient(r.client));
+}
+
 export async function adminVendors(actor: ActingPrincipal): Promise<AdminVendorsResponse> {
   requireVendorAdmin(actor, 'view');
   const settings = await getVendorSettings();
+  const seesClient = await clientNameFilter(actor);
   const [statuses, brands, trades, preferred, suggest, usage, clients, woTrades] = await Promise.all([
     listStatuses(),
     listBrandSources(),
     listVendorTrades(),
-    listPreferred(),
+    preferredFor(actor),
     getSuggestSettings(),
     mapUsage(settings.map_daily_alert),
     query<{ v: string }>(
@@ -732,12 +760,12 @@ export async function adminVendors(actor: ActingPrincipal): Promise<AdminVendors
   return {
     settings,
     statuses,
-    brand_sources: brands,
+    brand_sources: brands.filter((b) => !hiddenVendorBrands(actor).includes(b.key)),
     trades,
     preferred,
     suggest,
     usage,
-    clients: clients.rows.map((r) => r.v),
+    clients: keepClientsOnFile(clients.rows.map((r) => r.v), await clientNamesOnFile()).filter(seesClient),
     wo_trades: woTrades.rows.map((r) => r.v),
   };
 }
@@ -821,7 +849,7 @@ export async function createPreferred(input: PreferredVendorInput, actor: Acting
     action: 'preferred_vendor_created',
     after: { name: ruleName({ client, trade, state, city }, v.name), rank },
   });
-  return listPreferred();
+  return preferredFor(actor);
 }
 
 export async function updatePreferred(id: string, input: PreferredVendorInput, actor: ActingPrincipal): Promise<PreferredVendorRule[]> {
@@ -838,7 +866,7 @@ export async function updatePreferred(id: string, input: PreferredVendorInput, a
     set('rank', Math.round(input.rank));
   }
   if (input.note !== undefined) set('note', cleanText(input.note));
-  if (sets.length === 0) return listPreferred();
+  if (sets.length === 0) return preferredFor(actor);
   vals.push(id);
   const res = await query(`UPDATE preferred_vendor SET ${sets.join(', ')} WHERE id = $${vals.length}`, vals);
   if ((res.rowCount ?? 0) === 0) throw notFound('Rule not found');
@@ -849,7 +877,7 @@ export async function updatePreferred(id: string, input: PreferredVendorInput, a
     action: 'preferred_vendor_updated',
     after: { name: 'Preferred vendor rule', rank: input.rank, note: input.note },
   });
-  return listPreferred();
+  return preferredFor(actor);
 }
 
 export async function deletePreferred(id: string, actor: ActingPrincipal): Promise<PreferredVendorRule[]> {
@@ -869,7 +897,7 @@ export async function deletePreferred(id: string, actor: ActingPrincipal): Promi
     action: 'preferred_vendor_deleted',
     before: { name: ruleName(res.rows[0], res.rows[0].name) },
   });
-  return listPreferred();
+  return preferredFor(actor);
 }
 
 // The lists ───────────────────────────────────────────────────────────────────

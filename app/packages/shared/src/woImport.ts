@@ -6,7 +6,7 @@
 // What a ClickUp export looks like, and what is done about it:
 //   headers   "21. Comp (drop down)", "Task Custom ID"  → the field they name
 //   statuses  "assessment ongoing", "!! waiting for approval" → our names
-//   dates     "Monday, November 30th 2026, 3:56:58 am -08:00" → Chicago wall time
+//   dates     "Monday, November 30th 2026, 3:56:58 am -08:00" → Eastern wall time
 //   people    "[Matthew Parker, Nora Allen]" → "Matthew Parker, Nora Allen"
 //   blanks    "-", "[]" → empty
 //   dropdowns "CHEESECAKE FACTORY  " → the option's own spelling
@@ -108,10 +108,12 @@ export const IMPORT_STATUS_ALIASES: Readonly<Record<string, string>> = {
   approved: 'Approved',
   '!! approved': 'Approved',
   '!! ready to invoice': 'Ready to Invoice',
-  'done/incurred': 'Done / Incurred',
+  'done/incurred': 'Done',
+  'done / incurred': 'Done',
   '<< invoiced not paid >>': 'Invoiced Not Paid',
   invoiced: 'Invoiced',
   '!! canceled/postponed': 'Cancelled / Postponed',
+  'canceled': 'Cancelled',
 };
 
 /** Our status for a cell: the exact name, ClickUp's spelling through the
@@ -153,11 +155,11 @@ function to24(h: number, ampm: string | undefined): number {
   return pm ? h + 12 : h;
 }
 
-/** The wall time in America/Chicago for an instant. */
-function chicagoWall(ms: number): { date: string; time: string } {
+/** The wall time in America/New_York for an instant. */
+function easternWall(ms: number): { date: string; time: string } {
   const parts = Object.fromEntries(
     new Intl.DateTimeFormat('en-US', {
-      timeZone: 'America/Chicago',
+      timeZone: 'America/New_York',
       year: 'numeric',
       month: '2-digit',
       day: '2-digit',
@@ -174,7 +176,7 @@ function chicagoWall(ms: number): { date: string; time: string } {
 /** A date cell in any of the shapes an export writes: ISO ("2026-11-30",
     "2026-11-30T15:56"), M/D/YYYY ("11/30/2026 3:56 PM"), or ClickUp's
     "Monday, November 30th 2026, 3:56:58 am -08:00". A time with an offset is
-    turned into Chicago wall time (how OBI stores a time); one without is kept
+    turned into Eastern wall time (how OBI stores a time); one without is kept
     as written. Null for anything else, or a day the calendar lacks. */
 export function parseImportDate(cell: string): { date: string; time: string | null } | null {
   const s = cell.trim();
@@ -213,7 +215,7 @@ export function parseImportDate(cell: string): { date: string; time: string | nu
     const digits = offset.replace(/[^0-9]/g, '');
     const offMin = sign * (Number(digits.slice(0, 2)) * 60 + Number(digits.slice(2, 4)));
     const ms = Date.UTC(y, m - 1, d, hh, mm) - offMin * 60_000;
-    return chicagoWall(ms);
+    return easternWall(ms);
   }
   return { date: `${y}-${pad(m)}-${pad(d)}`, time: `${pad(hh)}:${pad(mm)}` };
 }

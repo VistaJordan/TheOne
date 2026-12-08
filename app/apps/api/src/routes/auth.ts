@@ -2,8 +2,12 @@
 //
 //   GET  /auth/login          → 302 to Microsoft (or the dev picker)
 //   GET  /auth/callback       ← Microsoft returns here with ?code & ?state
+//   GET  /auth/google/login   → 302 to Google (when GOOGLE_AUTH_CLIENT_ID/_SECRET are set)
+//   GET  /auth/google/callback ← Google returns here
 //   POST /auth/dev-login      dev bypass only; refuses in every other mode
 //   POST /auth/test-login     UAT T1 test accounts; 404 unless switched on
+//   POST /auth/password-login 0167 the password form: test accounts or a person's own password
+//   POST /auth/password       0167 change one's own password
 //   GET  /auth/me             who am I, who am I acting as, what can I do
 //   POST /auth/logout
 //   POST /auth/impersonate    super admin only — the "Viewing as" switcher
@@ -43,6 +47,18 @@ import {
 import { listSignInCandidates } from '../services/users.js';
 import { testAccountSignIn, testAccountsEnabled, testSessionFingerprint } from '../services/testAccounts.js';
 import { recordAuthEvent } from '../services/activity.js';
+import {
+  GOOGLE_STATE_PREFIX,
+  GoogleSignInError,
+  buildGoogleAuthorizeUrl,
+  exchangeGoogleCode,
+  verifyGoogleIdToken,
+} from '../auth/google.js';
+import { resolvePrincipalForGoogle } from '../services/googleSignIn.js';
+import { isOnCallState } from '../services/onCallGoogle.js';
+import { connectTeamsAtSignIn } from '../services/teams.js';
+import { changeOwnPassword, hasPassword, passwordSignIn, passwordSignInAvailable } from '../services/passwordAccounts.js';
+import { testAccountRoleAllowed } from '@theone/shared';
 
 /** Only ever redirect somewhere inside our own app — never to a supplied URL. */
 function safeRedirect(raw: string | undefined): string {
@@ -120,6 +136,72 @@ export default async function authRoutes(app: FastifyInstance): Promise<void> {
     return reply.redirect(buildAuthorizeUrl({ state, challenge, nonce }));
   });
 
+  // ── Sign in with Google (2026-11-30) ──────────────────────────────────────
+  // Same round trip as Microsoft's; works beside either auth mode. Off (404)
+  // until both GOOGLE_AUTH_ variables are set.
+  app.get('/auth/google/login', async (req, reply) => {
+    if (!config.google) throw new ApiError('NOT_FOUND', 'Route not found');
+    const q = req.query as { redirect_to?: string; remember?: string };
+    const { verifier, challenge } = createPkce();
+    const state = GOOGLE_STATE_PREFIX + randomToken();
+    const nonce = randomToken();
+    await storeAuthTransaction({
+      state,
+      codeVerifier: verifier,
+      nonce,
+      redirectTo: safeRedirect(q.redirect_to),
+      remember: rememberFlag(q.remember),
+    });
+    return reply.redirect(buildGoogleAuthorizeUrl({ state, challenge, nonce }));
+  });
+
+  app.get('/auth/google/callback', async (req, reply) => {
+    // Admin › Settings › On call › Connect Google account returns here too: it
+    // signs nobody in, so a route that needs the session takes it from here.
+    const raw = (req.query ?? {}) as Record<string, unknown>;
+    if (typeof raw.state === 'string' && isOnCallState(raw.state)) {
+      const pass = new URLSearchParams();
+      for (const k of ['code', 'state', 'error']) if (typeof raw[k] === 'string') pass.set(k, raw[k] as string);
+      return reply.redirect(`/api/admin/on-call/google/callback?${pass.toString()}`);
+    }
+    const q = req.query as { code?: string; state?: string; error?: string };
+    const fail = (message: string, detail?: string) => {
+      req.log.warn({ message, detail }, 'google sign-in failed');
+      const url = new URL('/sign-in', config.webOrigin);
+      url.searchParams.set('error', message);
+      if (detail) url.searchParams.set('detail', detail);
+      return reply.redirect(url.toString());
+    };
+    if (!config.google) return fail('Sign in with Google is not set up');
+    if (q.error) return fail('Google sign-in was cancelled or refused', q.error);
+    if (!q.code || !q.state || !q.state.startsWith(GOOGLE_STATE_PREFIX)) return fail('That sign-in link was incomplete');
+
+    const tx = await consumeAuthTransaction(q.state);
+    if (!tx) return fail('That sign-in link has expired', 'Start again from the sign-in page.');
+
+    try {
+      const idToken = await exchangeGoogleCode(q.code, tx.codeVerifier);
+      const identity = await verifyGoogleIdToken(idToken, tx.nonce);
+      const principal = await resolvePrincipalForGoogle(identity);
+      const { id, expiresAt, remember } = await createSession(principal.id, {
+        userAgent: req.headers['user-agent'],
+        ip: req.ip,
+        remember: tx.remember,
+      });
+      setSessionCookie(reply, id, expiresAt, remember);
+      await recordAuthEvent(principal.id, 'signed_in', { method: 'google', remember });
+      return reply.redirect(`${config.webOrigin}${safeRedirect(tx.redirectTo ?? undefined)}`);
+    } catch (err) {
+      if (err instanceof GoogleSignInError) return fail(err.message, err.detail);
+      if (err instanceof ApiError) {
+        const hint = (err.details as { hint?: string } | null)?.hint;
+        return fail(err.message, hint);
+      }
+      req.log.error(err);
+      return fail('Could not complete the sign-in');
+    }
+  });
+
   // ── Microsoft comes back here ─────────────────────────────────────────────
   // Failures redirect to /sign-in?error=… rather than rendering JSON: this URL
   // is loaded in a top-level browser tab, and a raw error object is a dead end
@@ -137,12 +219,14 @@ export default async function authRoutes(app: FastifyInstance): Promise<void> {
 
     if (q.error_description) return fail('Microsoft rejected the sign-in', q.error_description);
     if (!q.code || !q.state) return fail('That sign-in link was incomplete');
+    // A state minted for Google is never spent on Microsoft's callback.
+    if (q.state.startsWith(GOOGLE_STATE_PREFIX)) return fail('That sign-in link was incomplete');
 
     const tx = await consumeAuthTransaction(q.state);
     if (!tx) return fail('That sign-in link has expired', 'Start again from the sign-in page.');
 
     try {
-      const idToken = await exchangeCode(q.code, tx.codeVerifier);
+      const { idToken, refreshToken } = await exchangeCode(q.code, tx.codeVerifier);
       const identity = await verifyIdToken(idToken, tx.nonce);
       const principal = await resolvePrincipalForSignIn(identity);
 
@@ -153,6 +237,7 @@ export default async function authRoutes(app: FastifyInstance): Promise<void> {
       });
       setSessionCookie(reply, id, expiresAt, remember);
       await recordAuthEvent(principal.id, 'signed_in', { method: 'entra', remember });
+      await connectTeamsAtSignIn(principal.id, identity.email, refreshToken);
 
       return reply.redirect(`${config.webOrigin}${safeRedirect(tx.redirectTo ?? undefined)}`);
     } catch (err) {
@@ -221,18 +306,66 @@ export default async function authRoutes(app: FastifyInstance): Promise<void> {
     return { user: publicPrincipal(principal) };
   });
 
+  // ── 0167 · password sign-in ───────────────────────────────────────────────
+  // The sign-in page's username + password form posts here. A role code while
+  // test accounts are on is a test sign-in (unchanged rules); anything else is
+  // a person with their own password (services/passwordAccounts.ts).
+  app.post('/auth/password-login', async (req, reply) => {
+    const { username, password, remember: rememberRaw } = parse(
+      z.object({ username: z.string().max(200), password: z.string().max(256), remember: z.boolean().optional() }),
+      req.body,
+    );
+    const code = username.trim().toLowerCase();
+    const isTest = testAccountsEnabled() && /^[a-z_]+$/.test(code) && testAccountRoleAllowed(code, config.testAccounts?.includeAdmin ?? false);
+    const principal = isTest
+      ? await testAccountSignIn({ username, password, ip: clientIp(req) })
+      : await passwordSignIn({ username, password, ip: clientIp(req) });
+    const remember = rememberFlag(rememberRaw);
+    const { id, expiresAt } = await createSession(principal.id, {
+      userAgent: req.headers['user-agent'],
+      ip: req.ip,
+      testPasswordFp: isTest ? testSessionFingerprint() : null,
+      remember,
+    });
+    setSessionCookie(reply, id, expiresAt, remember);
+    return { user: publicPrincipal(principal) };
+  });
+
+  // The person's own change, from the account menu. Always the REAL user,
+  // never the person being viewed as.
+  app.post('/auth/password', async (req) => {
+    if (!req.auth) throw unauthorized();
+    if (req.auth.isImpersonating) throw new ApiError('FORBIDDEN', 'Stop viewing as someone before changing a password');
+    const { current, next } = parse(
+      z.object({ current: z.string().max(256), next: z.string().max(256) }).strict(),
+      req.body,
+    );
+    await changeOwnPassword(req.auth.user.id, current, next, req.auth.sessionId);
+    return { ok: true };
+  });
+
   // ── Identity ──────────────────────────────────────────────────────────────
   // The one authenticated-ish route the guard lets through unguarded: the web
   // app calls it on boot to decide between the app and the sign-in screen, so
   // "not signed in" has to be an answer rather than an error.
   app.get('/auth/me', async (req: FastifyRequest) => {
     if (!req.auth) {
-      return { authenticated: false, auth_mode: config.authMode, test_accounts: testAccountsEnabled(), user: null, acting_as: null };
+      return {
+        authenticated: false,
+        auth_mode: config.authMode,
+        test_accounts: testAccountsEnabled(),
+        password_sign_in: await passwordSignInAvailable(),
+        google_sign_in: config.google !== null,
+        user: null,
+        acting_as: null,
+      };
     }
     return {
       authenticated: true,
       auth_mode: config.authMode,
       test_accounts: testAccountsEnabled(),
+      // 0167 · the real user signs in with a password → Change password.
+      has_password: await hasPassword(req.auth.user.id),
       user: publicPrincipal(req.auth.user),
       acting_as: publicPrincipal(req.auth.actingAs),
       is_impersonating: req.auth.isImpersonating,

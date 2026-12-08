@@ -353,12 +353,14 @@ a.chip-folder:hover { border-color: var(--accent); color: var(--accent-text); }
   flex-wrap: wrap;
 }
 
+/* The numbers keep their full width: when the row is too tight the actions
+   drop to the next line instead of covering the WO #. */
 .wohead-idline {
   display: flex;
   align-items: center;
   gap: 8px;
-  flex: 1;
-  min-width: 0;
+  flex: 1 0 auto;
+  max-width: 100%;
   flex-wrap: wrap;
 }
 
@@ -385,6 +387,7 @@ a.chip-folder:hover { border-color: var(--accent); color: var(--accent-text); }
 }
 
 .extref-k {
+  white-space: nowrap;
   font-family: var(--th-font);
   font-size: 10px;
   font-weight: 700;
@@ -404,7 +407,11 @@ a.chip-folder:hover { border-color: var(--accent); color: var(--accent-text); }
   display: flex;
   align-items: center;
   gap: 10px;
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-left: auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
 }
 
 /* Elise 2026-11-12 · Copy full / Copy vague, at the right of the header. */
@@ -1188,6 +1195,23 @@ a.chip-folder:hover { border-color: var(--accent); color: var(--accent-text); }
   color: var(--warn);
 }
 
+/* 2026-12-01 · the SharePoint Link at the head of the Drive tab: one line,
+   the label and the link beside it. */
+.splink {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 12px 16px;
+}
+.splink-label { flex: none; font-size: 12.5px; color: var(--ink-2); }
+.splink-value {
+  min-width: 0;
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .kvlist { padding: 4px 16px 12px; margin: 0; }
 
 .kvrow {
@@ -1335,6 +1359,10 @@ a.chip-folder:hover { border-color: var(--accent); color: var(--accent-text); }
 /* 2026-11-13 · the Penalties card saves its ticks and description together. */
 .mf-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 10px; }
 .mf-actions .ife-err { margin-right: auto; }
+/* 2026-12-03 · a subsection of the Penalties card (Profitability exception). */
+.card-penalties > .mf-actions { padding: 0 14px 12px; }
+.mf-sub { border-top: 1px solid var(--border); padding-top: 10px; }
+.mf-sub-title { margin: 0; padding: 0 14px 2px; font-size: 13px; font-weight: 600; color: var(--accent-text); }
 
 /* The Payables tab: the Payments fields beside the payment-request ledger. */
 .pay-grid {
@@ -1628,6 +1656,12 @@ a.chip-folder:hover { border-color: var(--accent); color: var(--accent-text); }
 /* The FM's instruction beside the method: the IVR number, "Service Channel",
    "Submit request on Teams (must add photos)". */
 .cv-detail { font-size: 12px; color: var(--ink-2); }
+/* 2026-12-02 · the check-out note: on the visit, and the box that asks for it. */
+.cv-note { flex-basis: 100%; font-size: 12.5px; color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.cv-outnote { grid-column: 1 / -1; margin-top: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); }
+.cv-outnote textarea, .cv-notefield textarea { width: 100%; resize: vertical; }
+.cv-form-row .field.cv-notefield { flex: 1 1 100%; max-width: 720px; }
+.cv-outnote .lbl.is-missing, .cv-notefield .lbl.is-missing { color: var(--danger); }
 .cv-form-row .cv-detailfield { flex: 2 1 260px; max-width: 460px; }
 /* 2026-11-10 · the check-in method is read off the client row, never typed. */
 .cv-method-ro { display: flex; align-items: center; min-height: 32px; font-size: 13px; color: var(--ink-2); }
@@ -2350,6 +2384,8 @@ a.chip-folder:hover { border-color: var(--accent); color: var(--accent-text); }
 .afp-act.is-on,
 .afp-editor .afp-act { opacity: 1; }
 
+.afp-act.is-shown, .afp-act.is-copied { opacity: 1; }
+.afp-act.is-copied { color: var(--accent-text); }
 .afp-act:hover { color: var(--ink); background: var(--chip); }
 .afp-act.is-on { color: var(--accent-text); }
 .afp-act.is-save { color: var(--accent-text); }
@@ -2426,6 +2462,15 @@ a.chip-folder:hover { border-color: var(--accent); color: var(--accent-text); }
 .combo-opt.is-clear { color: var(--ink-3); }
 .combo-opt:disabled { opacity: 0.6; cursor: default; }
 .combo-check { margin-left: auto; }
+
+.combo-err {
+  padding: 8px 9px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--danger);
+  border-bottom: 1px solid var(--border);
+  white-space: normal;
+}
 
 .combo-none {
   padding: 8px 9px;
@@ -2667,6 +2712,25 @@ a.chip-folder:hover { border-color: var(--accent); color: var(--accent-text); }
 
 .af-grow input {
   width: 100%;
+}
+
+/* 0173 · "Include history before …" — a tick, not a field. */
+.af.af-check {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+}
+.af.af-check > span {
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--ink-2);
+}
+.af.af-check input {
+  height: auto;
+  padding: 0;
 }
 
 .audit-table td {
@@ -3234,3 +3298,27 @@ button.photo-img.is-pdf:focus-visible { outline: 2px solid var(--accent); outlin
 /* 2026-11-19 · a kept tab panel: no box of its own while shown, gone while hidden. */
 .wo-tabkeep { display: contents; }
 .wo-tabkeep[hidden] { display: none; }
+
+/* 2026-12-02 · the tech-buys box sits on the line of its label. */
+.parts-tick { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+.parts-tick input { margin: 0; }
+
+/* 2026-12-03 · what a work order in Done still needs to be Ops Completed. */
+.ops-pending {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin-top: 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--danger-border);
+  border-radius: 8px;
+  background: var(--danger-bg);
+  color: var(--ink);
+  font-size: 12.5px;
+}
+.ops-pending-k { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; color: var(--danger); }
+.ops-pending-steps { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin: 0; padding: 0; list-style: none; }
+.ops-pending-steps a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.ops-pending.is-ready { border-color: var(--border); background: var(--chip); }
+.ops-pending.is-ready .ic { color: var(--accent); }

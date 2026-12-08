@@ -15,7 +15,9 @@ import {
   permAllows,
   CLIENT_TEAM_SEAT_ROLE,
   formatUsPhone,
+  isClosedEntity,
   usPhoneProblem,
+  sharePointSafeName,
 } from '@theone/shared';
 import type {
   AdminPortfolioResponse,
@@ -46,7 +48,8 @@ import { notify } from './notices.js';
 import { requirePerm } from './permissions.js';
 import { assertSiteAccess, createAsset, getAsset, listSites, siteAccessSql, updateAsset } from './portfolio.js';
 import { Params } from './woFields.js';
-import { woScopeSql } from './woScope.js';
+import { assertEntityAllowed, clientInEntitySql, entityOnlyScope, entityVisible, woScopeSql } from './woScope.js';
+import { HISTORY_START_SQL } from '../lib/historyStart.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const OPEN_WO = `t.deleted_at IS NULL AND t.status_group::text NOT IN ('done', 'closed')`;
@@ -104,6 +107,7 @@ type ClientSqlRow = {
   address: string | null;
   payment_terms: string | null;
   notes: string | null;
+  sharepoint_folder: string | null;
   updated_at: Date;
 };
 
@@ -123,7 +127,7 @@ function clientSelect(a: ActingPrincipal, p: Params): string {
              WHERE x.deleted_at IS NULL AND s.deleted_at IS NULL AND ${same.replace('%s', 's.client')} ${mine}) AS assets,
            (SELECT count(*)::int FROM task t WHERE t.deleted_at IS NULL AND ${same.replace('%s', 't.client')} ${scope}) AS work_orders,
            (SELECT count(*)::int FROM task t WHERE ${OPEN_WO} AND ${same.replace('%s', 't.client')} ${scope}) AS open_work_orders,
-           c.created_at, c.billing_email, c.address, c.payment_terms, c.notes, c.updated_at
+           c.created_at, c.billing_email, c.address, c.payment_terms, c.notes, c.sharepoint_folder, c.updated_at
       FROM client c
       LEFT JOIN principal m ON m.id = c.account_manager`;
 }
@@ -175,6 +179,9 @@ export async function listClients(q: ClientListQuery, actor: ActingPrincipal): P
     const like = p.add(`%${search.replace(/[\\%_]/g, '\\$&')}%`);
     where.push(`(c.name ILIKE ${like} OR c.code ILIKE ${like} OR c.contact_name ILIKE ${like} OR c.contact_email ILIKE ${like})`);
   }
+  // 2026-12-01 · a By-entity person sees their entity's clients only.
+  const inEntity = clientInEntitySql(actor, p);
+  if (inEntity) where.push(inEntity);
   if ((q.show ?? 'active') === 'active') where.push('c.is_active');
   if (q.show === 'inactive') where.push('NOT c.is_active');
   const sort = CLIENT_SORTS[q.sort ?? 'name'] ?? CLIENT_SORTS.name;
@@ -191,14 +198,18 @@ export async function listClients(q: ClientListQuery, actor: ActingPrincipal): P
     total: rows.rows.length,
     people: people.rows.map(({ role: _role, ...p }) => p),
     account_managers: people.rows.filter((p) => p.role === CLIENT_TEAM_SEAT_ROLE.am).map(({ role: _role, ...p }) => p),
-    billing_entities: entities.rows.map((r) => r.v),
+    billing_entities: entities.rows.map((r) => r.v).filter((e) => entityVisible(actor, e) && !isClosedEntity(e)),
     can: { create: can(actor, CLIENTS_PERM_KEY, 'create'), edit: can(actor, CLIENTS_PERM_KEY, 'edit'), delete: can(actor, CLIENTS_PERM_KEY, 'delete') },
   };
 }
 
 async function loadClient(id: string, actor: ActingPrincipal): Promise<ClientDetail> {
   const p = new Params();
-  const res = await query<ClientSqlRow>(`${clientSelect(actor, p)} WHERE c.id = ${p.add(id)} AND c.deleted_at IS NULL`, p.values);
+  const inEntity = clientInEntitySql(actor, p);
+  const res = await query<ClientSqlRow>(
+    `${clientSelect(actor, p)} WHERE c.id = ${p.add(id)} AND c.deleted_at IS NULL${inEntity ? ` AND ${inEntity}` : ''}`,
+    p.values,
+  );
   const r = res.rows[0];
   if (!r) throw notFound('Client not found');
 
@@ -215,8 +226,8 @@ async function loadClient(id: string, actor: ActingPrincipal): Promise<ClientDet
         ORDER BY COALESCE(t.date_received, t.created_at::date) DESC, t.created_at DESC LIMIT 50`,
       wp.values,
     ),
-    query<{ id: string; name: string; active: boolean; ends_on: string | null }>(
-      `SELECT id::text AS id, name, active, to_char(ends_on, 'YYYY-MM-DD') AS ends_on FROM contract
+    query<{ id: string; name: string; active: boolean; ends_on: string | null; billing_entity: string | null }>(
+      `SELECT id::text AS id, name, active, to_char(ends_on, 'YYYY-MM-DD') AS ends_on, billing_entity FROM contract
         WHERE lower(btrim(client)) = lower(btrim($1)) ORDER BY active DESC, lower(name)`,
       [r.name],
     ),
@@ -228,9 +239,10 @@ async function loadClient(id: string, actor: ActingPrincipal): Promise<ClientDet
     address: r.address,
     payment_terms: r.payment_terms,
     notes: r.notes,
+    sharepoint_folder: r.sharepoint_folder,
     site_list: sites.items,
     recent_work_orders: recent,
-    contracts: contracts.rows.map((c) => ({ id: c.id, name: c.name, status: c.active ? (c.ends_on ? `until ${c.ends_on}` : 'active') : 'inactive' })),
+    contracts: contracts.rows.filter((c) => !c.billing_entity?.trim() || entityVisible(actor, c.billing_entity)).map((c) => ({ id: c.id, name: c.name, status: c.active ? (c.ends_on ? `until ${c.ends_on}` : 'active') : 'inactive' })),
     updated_at: iso(r.updated_at)!,
     can: { edit: can(actor, CLIENTS_PERM_KEY, 'edit'), delete: can(actor, CLIENTS_PERM_KEY, 'delete') },
   };
@@ -257,6 +269,14 @@ function clientPhone(raw: string | null | undefined): string | null {
   return formatUsPhone(t);
 }
 
+/** 2026-12-02 (Elise) · the client's SharePoint folder name, made a legal
+ *  folder name (SharePoint refuses " * : < > ? / \ |). Blank = null. */
+function spFolderInput(input: ClientInput): { sharepoint_folder?: string | null } {
+  if (input.sharepoint_folder === undefined) return {};
+  const t = clean(input.sharepoint_folder ?? null);
+  return { sharepoint_folder: t === null ? null : sharePointSafeName(t) || null };
+}
+
 function checkManager(input: ClientInput): void {
   if (input.account_manager && !UUID_RE.test(input.account_manager)) throw badRequest('That is not a person', { field: 'account_manager' });
 }
@@ -277,6 +297,7 @@ export async function createClient(input: ClientInput, actor: ActingPrincipal): 
   requirePerm(actor, CLIENTS_PERM_KEY, 'create', 'You cannot add clients');
   const name = clean(input.name);
   if (!name) throw badRequest('A client needs a name', { field: 'name' });
+  assertEntityAllowed(actor, clean(input.billing_entity), 'add clients');
   // 2026-11-16 (Elise, UAT #12): a client is added complete — every field of
   // the record but its notes (the form also asks for the first account team,
   // saved by its own call). Records made from names on work orders
@@ -286,7 +307,7 @@ export async function createClient(input: ClientInput, actor: ActingPrincipal): 
     throw badRequest(`Fill in every field to add the client: ${missing.join(', ')}`, { code: 'VALIDATION', field: CLIENT_REQUIRED_ON_CREATE.find(([, l]) => l === missing[0])?.[0], missing });
   }
   checkManager(input);
-  input = { ...input, contact_phone: clientPhone(input.contact_phone) };
+  input = { ...input, contact_phone: clientPhone(input.contact_phone), ...spFolderInput(input) };
   const dup = await query<{ id: string }>(`SELECT id::text AS id FROM client WHERE deleted_at IS NULL AND lower(btrim(name)) = lower($1)`, [name]);
   if (dup.rows[0]) throw conflict(`${name} is already on file`, { field: 'name', existing_id: dup.rows[0].id });
   const cols = ['name', 'created_by'];
@@ -295,6 +316,7 @@ export async function createClient(input: ClientInput, actor: ActingPrincipal): 
     const v = clean(input[c] as string | null);
     if (v !== null) { cols.push(c); vals.push(v); }
   }
+  if (input.sharepoint_folder) { cols.push('sharepoint_folder'); vals.push(input.sharepoint_folder); }
   if (input.account_manager) { cols.push('account_manager'); vals.push(input.account_manager); }
   const ins = await query<{ id: string }>(
     `INSERT INTO client (${cols.join(', ')}) VALUES (${cols.map((_, i) => `$${i + 1}`).join(', ')}) RETURNING id::text AS id`,
@@ -317,7 +339,7 @@ export async function createClient(input: ClientInput, actor: ActingPrincipal): 
 
 const CLIENT_DIFF: (keyof ClientDetail)[] = [
   'name', 'code', 'billing_entity', 'contact_name', 'contact_email', 'contact_phone', 'billing_email', 'address',
-  'portal_type', 'payment_terms', 'notes', 'is_active',
+  'portal_type', 'payment_terms', 'notes', 'sharepoint_folder', 'is_active',
 ];
 
 export async function updateClient(id: string, input: ClientInput, actor: ActingPrincipal): Promise<ClientDetail> {
@@ -359,6 +381,7 @@ export async function updateClient(id: string, input: ClientInput, actor: Acting
     }
   }
   for (const c of CLIENT_TEXT) if (input[c] !== undefined) set(c, clean(input[c] as string | null));
+  if (input.sharepoint_folder !== undefined) set('sharepoint_folder', spFolderInput(input).sharepoint_folder ?? null);
   if (input.account_manager !== undefined) set('account_manager', input.account_manager);
   if (input.is_active !== undefined) set('is_active', input.is_active);
   if (sets.length > 0) {
@@ -404,14 +427,18 @@ export async function deleteClient(id: string, actor: ActingPrincipal): Promise<
 export async function clientHistory(id: string, actor: ActingPrincipal): Promise<PortfolioHistoryEntry[]> {
   requireClientsView(actor);
   if (!UUID_RE.test(id)) throw notFound('Client not found');
+  // 2026-12-04 · By entity: the client must be theirs, and a team or check-in
+  // row of another entity stays out of its history.
+  if (entityOnlyScope(actor)) await loadClient(id, actor);
+  const shown = (v: unknown) => typeof v !== 'string' || !v.trim() || entityVisible(actor, v);
   const res = await query<{ id: string; action: string; a_id: string | null; a_name: string | null; a_kind: 'human' | 'service' | null; before: Record<string, unknown> | null; after: Record<string, unknown> | null; created_at: Date }>(
     `SELECT a.id::text AS id, a.action, p.id::text AS a_id, ${ACTOR_NAME_SQL} AS a_name, p.kind AS a_kind, a.before, a.after, a.created_at
        FROM activity_log a LEFT JOIN principal p ON p.id = a.actor_principal_id
-      WHERE a.entity_type = 'client' AND a.entity_id = $1::text
+      WHERE a.entity_type = 'client' AND a.entity_id = $1::text AND a.created_at >= ${HISTORY_START_SQL}
       ORDER BY a.created_at DESC, a.id DESC LIMIT 200`,
     [id],
   );
-  return res.rows.map((r) => ({ id: r.id, action: r.action, actor: actorOf(r.a_id, r.a_name, r.a_kind), before: r.before, after: r.after, created_at: iso(r.created_at)! }));
+  return res.rows.filter((r) => shown(r.before?.billing_entity) && shown(r.after?.billing_entity)).map((r) => ({ id: r.id, action: r.action, actor: actorOf(r.a_id, r.a_name, r.a_kind), before: r.before, after: r.after, created_at: iso(r.created_at)! }));
 }
 
 // ═══ Asset management requests ═══════════════════════════════════════════════

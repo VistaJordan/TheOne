@@ -67,6 +67,11 @@ export const DEMO_MODE_SECRET_VARS = [
   'SALES_TAX_API_KEY',
   // The Google geocoder key services/addressGeo.ts presents (0132).
   'GOOGLE_MAPS_API_KEY',
+  // The Google sign-in client secret auth/google.ts presents (2026-11-30).
+  'GOOGLE_AUTH_CLIENT_SECRET',
+  // 0171 · the Google OAuth client the email intake's Connect mailbox uses;
+  // it also derives the key the stored mailbox tokens are encrypted with.
+  'GMAIL_OAUTH_CLIENT_SECRET',
 ] as const;
 
 /** The first real credential set while DEMO_MODE is on, or null. Pure — it
@@ -111,6 +116,17 @@ export interface EntraConfig {
   redirectUri: string;
 }
 
+/** Sign in with Google (Elise, 2026-11-30) — on beside Microsoft, never
+    instead of it, when GOOGLE_AUTH_CLIENT_ID and _SECRET are both set. */
+export interface GoogleAuthConfig {
+  clientId: string;
+  clientSecret: string;
+  /** Must match an "Authorized redirect URI" of the Google OAuth client exactly. */
+  redirectUri: string;
+  /** Workspace domains whose verified accounts may sign in (hd + email). */
+  allowedDomains: string[];
+}
+
 export interface Config {
   nodeEnv: string;
   isProduction: boolean;
@@ -118,8 +134,13 @@ export interface Config {
   host: string;
   /** Where the browser lives — used to bounce back after the Entra round trip. */
   webOrigin: string;
+  /** The address put in links people are sent (the sign-off form). Elise,
+      2026-12-07: PUBLIC_LINK_ORIGIN, else WEB_ORIGIN — WEB_ORIGIN also signs
+      people in, so the links can say OBI without touching it. */
+  linkOrigin: string;
   authMode: 'entra' | 'bypass';
   entra: EntraConfig | null;
+  google: GoogleAuthConfig | null;
   sessionTtlHours: number;
   /** "Keep me signed in" (0088): how long a remembered session lasts, pushed
       out again as it is used. REMEMBER_ME_DAYS, 30 by default. */
@@ -170,6 +191,9 @@ export interface Config {
   /** 0054: the Claude API key that drafts a quote from a call transcript.
       Unset = the draft page says AI drafting is not configured. Never logged. */
   anthropicApiKey: string | null;
+  /** 0171 · the Google OAuth web client behind Admin › Integrations ›
+      Connect mailbox (email intake). Both set, or null. Never logged. */
+  gmailOAuth: { clientId: string; clientSecret: string } | null;
   /** 0054: the Claude model that drafts quotes (QUOTE_AI_MODEL). Default
       Claude Haiku 4.5, the cheapest current model (Elise, 2026-10-13). */
   quoteAiModel: string;
@@ -284,6 +308,22 @@ function buildEntra(): EntraConfig | null {
   };
 }
 
+function buildGoogle(webOrigin: string): GoogleAuthConfig | null {
+  const clientId = str('GOOGLE_AUTH_CLIENT_ID');
+  const clientSecret = str('GOOGLE_AUTH_CLIENT_SECRET');
+  if (!clientId || !clientSecret) return null;
+  const domains = (str('GOOGLE_AUTH_ALLOWED_DOMAINS') ?? 'seamlessfm.com')
+    .split(',')
+    .map((d) => d.trim().toLowerCase())
+    .filter(Boolean);
+  return {
+    clientId,
+    clientSecret,
+    redirectUri: str('GOOGLE_AUTH_REDIRECT_URI') ?? `${webOrigin.replace(/\/+$/, '')}/api/auth/google/callback`,
+    allowedDomains: domains,
+  };
+}
+
 function build(): Config {
   const devBypass = bool('AUTH_DEV_BYPASS');
   const demoMode = bool('DEMO_MODE');
@@ -334,8 +374,10 @@ function build(): Config {
     port: Number(str('API_PORT') ?? 5174),
     host: str('API_HOST') ?? '127.0.0.1',
     webOrigin,
+    linkOrigin: (str('PUBLIC_LINK_ORIGIN') ?? webOrigin).replace(/\/+$/, ''),
     authMode,
     entra,
+    google: buildGoogle(webOrigin),
     sessionTtlHours: Number(str('SESSION_TTL_HOURS') ?? 12),
     rememberMeDays: Number(str('REMEMBER_ME_DAYS') ?? 30),
     cookieSecure: webOrigin.startsWith('https://'),
@@ -349,6 +391,11 @@ function build(): Config {
     quoFromNumber: str('QUO_FROM_NUMBER') ?? null,
     quoApiBase: (str('QUO_API_BASE') ?? 'https://api.quo.com/v1').replace(/\/+$/, ''),
     anthropicApiKey: str('ANTHROPIC_API_KEY') ?? null,
+    gmailOAuth: (() => {
+      const clientId = str('GMAIL_OAUTH_CLIENT_ID');
+      const clientSecret = str('GMAIL_OAUTH_CLIENT_SECRET');
+      return clientId && clientSecret ? { clientId, clientSecret } : null;
+    })(),
     quoteAiModel: str('QUOTE_AI_MODEL') ?? 'claude-haiku-4-5',
     assistant: buildAssistant(),
     mail: buildMail(entra, demoMode),

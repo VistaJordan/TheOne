@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { getWorkOrderNotifications } from '../../api/client';
 import { useAuth } from '../../auth/AuthProvider';
 import { feedTime, initials } from '../../lib/fields';
+import { useReadNotice } from '../../hooks/useReadNotice';
 import { Icon } from '../Icon';
 
 /** 2026-11-02 · the work order's Notifications tab: every notice raised about
@@ -18,6 +19,7 @@ export function NotificationsTab({ woId }: { woId: string }) {
     queryKey: ['wo-notifications', woId],
     queryFn: () => getWorkOrderNotifications(woId),
   });
+  const readNotice = useReadNotice(woId);
   const all = q.data?.items ?? [];
   const items = mine ? all.filter((n) => n.recipient.id === actingAs?.id) : all;
   const unread = items.filter((n) => !n.read).length;
@@ -75,7 +77,13 @@ export function NotificationsTab({ woId }: { woId: string }) {
                     </span>
                   </div>
                   <div className="wo-notice-title">
-                    {target ? <Link to={target}>{n.title}</Link> : n.title}
+                    {target ? (
+                      <Link to={target} onClick={() => readNotice(n)}>{n.title}</Link>
+                    ) : !n.read && n.recipient.id === actingAs?.id ? (
+                      <button type="button" className="linkbtn" title="Mark as read" onClick={() => readNotice(n)}>{n.title}</button>
+                    ) : (
+                      n.title
+                    )}
                   </div>
                   {n.body && <div className="wo-notice-body">{n.body}</div>}
                 </div>

@@ -51,6 +51,14 @@ describe('pinned work orders', () => {
   it('the bar is part of the shell and the header has the button', () => {
     expect(src('apps/web/src/components/AppShell.tsx')).toMatch(/<PinnedWoBar \/>/);
     expect(src('apps/web/src/components/wo/WoHeader.tsx')).toMatch(/<PinWoButton woNumber=\{wo\.wo_number\}/);
+    // No "Pinned" heading: the bar is the tabs alone.
+    expect(src('apps/web/src/components/PinnedWoBar.tsx')).not.toMatch(/wopins-head/);
+  });
+
+  it('the list pins a selection from the bulk bar, beside Edit', () => {
+    const bar = src('apps/web/src/components/wo/list/BulkBar.tsx');
+    expect(bar).toMatch(/<BulkEditMenu[^\n]*\r?\n\s*<BulkPinButton targets=\{pinTargets\} \/>/);
+    expect(src('apps/web/src/pages/WorkOrdersPage.tsx')).toMatch(/pinTargets=\{items/);
   });
 });
 
@@ -100,10 +108,10 @@ describe('SharePoint folders', () => {
     expect(sp).toMatch(/'work_order', t\.id::text, t\.wo_number, '', 'skipped'/);
   });
 
-  it('a file is copied only for a work order from after the switch, or one already filed', () => {
+  it('a file is copied for a work order from after the switch, or when added since 0196 (2026-12-03)', () => {
     const sp = src('apps/api/src/services/sharepoint.ts');
-    expect(sp).toMatch(/if \(!start \|\| !\(await workOrderIsSharePoints\(a\.task_id, start\)\)\) return;/);
-    expect(sp).toMatch(/t\.created_at >= \$1::timestamptz\n\s+OR EXISTS \(SELECT 1 FROM sharepoint_folder sf/);
+    expect(sp).toMatch(/if \(!start \|\| !\(await fileIsCovered\(a\.id, start\)\)\) return;/);
+    expect(sp).toMatch(/AND \(t\.created_at >= \$1::timestamptz OR a\.created_at >= \$3::timestamptz\)/);
   });
 });
 
@@ -131,7 +139,7 @@ describe('the parts request on ClickUp', () => {
   it('the comment carries the ten lines', () => {
     const text = popRequestCommentText({ woNumber: 'WO-9', index: 0, total: 1, isNew: true, request: pop('Home Depot'), by: 'Elise' });
     expect(text.split('\n')[0]).toBe('Parts requested on WO-9 · POP request (by Elise)');
-    expect(text).toMatch(/^1- POP: Home Depot$/m);
+    expect(text).toMatch(/^1- Part Name: Home Depot$/m);
     expect(text).toMatch(/^3- QTY: 2$/m);
     expect(text).toMatch(/^10- Screenshot reference: —$/m);
   });

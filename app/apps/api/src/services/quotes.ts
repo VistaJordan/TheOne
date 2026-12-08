@@ -31,12 +31,24 @@ import {
   QUOTE_MOVE_WHILE_ON_SITE_REASON,
   quoteSubmitTarget,
   QUOTE_CORRECTION_PENDING_CODE,
+  isOpsCompletedStatus,
+  quoteCorrected,
+  QUOTE_COST_REQUIRED_CODE,
+  QUOTE_COST_REQUIRED_TEXT,
   QUOTE_CORRECTION_PENDING_TEXT,
   QUOTE_SUBMIT_ACTION,
   QUOTE_SUBMITTED_LOCKED_CODE,
   QUOTE_SUBMITTED_LOCKED_TEXT,
   QUOTE_SUBMITTED_STATUSES,
   approvedMovePlan,
+  effectiveQuotePath,
+  quotePathFor,
+  QUOTE_EVENT_STATUS_NAME,
+  QUOTE_NOT_CORRECTED_CODE,
+  QUOTE_NOT_CORRECTED_TEXT,
+  QUOTE_UNDER_NTE_CODE,
+  QUOTE_UNDER_NTE_TEXT,
+  type QuotePath,
   QUOTE_NOT_SENT_CODE,
   QUOTE_NOT_SENT_TEXT,
   QUOTE_OPTION_REQUIRED_CODE,
@@ -94,6 +106,7 @@ import {
 } from '@theone/shared';
 import { ApiError, badRequest, conflict, forbidden } from '../errors.js';
 import type { ActingPrincipal } from './activity.js';
+import type { AutomationEvent } from './automations.js';
 import { evaluateForTask } from './obligations.js';
 import { contractForTask } from './contracts.js';
 import { Params } from './woFields.js';
@@ -694,6 +707,10 @@ interface QuoteRow {
   cd_by_name: string | null;
   cd_by_kind: 'human' | 'service' | null;
   client_decline_kind: QuoteDeclineKind | null;
+  /** 0197 · as stored; the payload carries the effective one. */
+  correction_path: QuotePath | null;
+  /** A technician is on site now. */
+  wo_on_site: boolean;
   wo_number: string;
   client: string | null;
   city: string | null;
@@ -735,7 +752,11 @@ export const QUOTE_BASE_SQL = `
          q.specs, q.note_to_customer, q.summary_pinned,
          q.approved_section_id::text      AS approved_section_id,
          q.client_decision_note, q.client_approved_on_site,
-         q.client_decline_kind,
+         q.client_decline_kind, q.correction_path,
+         (os.id IS NOT NULL
+           OR EXISTS (SELECT 1 FROM (VALUES (t.id)) k(task_id)
+                        JOIN wo_visit v ON v.task_id = k.task_id
+                         AND v.checked_in_at IS NOT NULL AND v.checked_out_at IS NULL)) AS wo_on_site,
          q.number, q.document_type, q.currency, q.ship_to,
          q.contract_id::text              AS contract_id,
          c.name                           AS contract_name,
@@ -759,6 +780,7 @@ export const QUOTE_BASE_SQL = `
          COALESCE(t.fields->'Escalated' = 'true'::jsonb, false) AS wo_escalated
     FROM quote q
     JOIN task t ON t.id = q.task_id
+    LEFT JOIN status os ON os.id = t.status_id AND os.name IN ('On Site (Assessment)', 'On Site (Job)')
     LEFT JOIN contract c ON c.id = q.contract_id
     LEFT JOIN principal cd ON cd.id = q.client_decided_by
     LEFT JOIN principal cb ON cb.id = q.created_by
@@ -992,6 +1014,15 @@ function totalsSections(sections: QuoteSection[], currentRound: number): TotalsS
     }));
 }
 
+/** 2026-12-03 · how this quote is corrected, as it stands (quotePath.ts). */
+function livePath(q: QuoteRow, totals: QuoteTotals): QuotePath {
+  // 0213 (Elise, 2026-12-07): a BFI quote never goes back to the client, so it
+  // is corrected like one under the NTE — Approvals › Quote check — whatever
+  // its amount, and Mark as correct is its last step.
+  if (q.client_decline_kind === 'bfi') return 'unte';
+  return quotePathFor(quoteTotalForNte(totals), moneyNum(q.nte), q.wo_on_site === true);
+}
+
 function totalsFor(q: QuoteRow, sections: QuoteSection[]): QuoteTotals {
   return computeQuoteTotals({
     sections: totalsSections(sections, currentRoundOf(sections)),
@@ -1138,6 +1169,8 @@ export async function getQuote(taskId: string, actor: ActingPrincipal): Promise<
     ship_to: q.ship_to,
     rates,
     status: q.status,
+    correction_path: effectiveQuotePath(q.status, q.correction_path, livePath(q, totals)),
+    on_site: q.wo_on_site === true,
     rev: Number(q.rev),
     current_round: currentRoundOf(sections),
     total_rule: q.total_rule ?? 'incurred_plus_option',
@@ -1472,6 +1505,8 @@ export interface QuoteListItem {
   id: string;
   task_id: string;
   wo_number: string;
+  /** The client's own WO number, the one the lists show. */
+  wo_ext_name: string | null;
   /** 0048 · the document number. */
   number: string | null;
   title: string | null;
@@ -1499,7 +1534,12 @@ export interface QuoteListItem {
   submitted_by_name: string | null;
   /** 0109: which kind of decline (null unless client_declined) — a BFI
       decline is ready to invoice like a client-approved quote. */
-  client_decline_kind: 'challenged' | 'bfi' | null;
+  client_decline_kind: QuoteDeclineKind | null;
+  /** 2026-12-03 · which of the managers' sections it belongs to. */
+  correction_path: QuotePath;
+  /** Corrected, above the NTE, not sent to the client yet. A quote corrected
+      before 0197 (no path on file) is not brought back as work. */
+  ready_to_send: boolean;
 }
 
 /** A bag/column value as a finite number ("$1,610" → 1610), else null. */
@@ -1562,6 +1602,7 @@ export async function listQuotes(
       id: r.id,
       task_id: r.task_id,
       wo_number: r.wo_number,
+      wo_ext_name: r.ext_name,
       number: r.number,
       title: r.title,
       client: r.client,
@@ -1579,6 +1620,8 @@ export async function listQuotes(
       submitted_by: r.maker_id,
       submitted_by_name: r.maker_name ?? null,
       client_decline_kind: r.client_decline_kind ?? null,
+      correction_path: effectiveQuotePath(r.status, r.correction_path, livePath(r, totals)),
+      ready_to_send: r.status === 'approved' && (r.correction_path === 'ios' || r.correction_path === 'off_site'),
     });
   }
   return { items, total: items.length };
@@ -2271,11 +2314,19 @@ async function transition(
  * it comes back on the reply as `status_move`.
  */
 async function followQuoteEvent(taskId: string, event: QuoteEvent, actor: ActingPrincipal): Promise<VisitStatusMove | null> {
+  return moveForQuote(taskId, (current) => quoteEventStatusName(event, current), actor);
+}
+
+async function moveForQuote(
+  taskId: string,
+  targetFor: (current: string | null) => string | null,
+  actor: ActingPrincipal,
+): Promise<VisitStatusMove | null> {
   const cur = await query<{ name: string }>(
     `SELECT s.name FROM task t JOIN status s ON s.id = t.status_id WHERE t.id = $1 LIMIT 1`,
     [taskId],
   );
-  const target = quoteEventStatusName(event, cur.rows[0]?.name ?? null);
+  const target = targetFor(cur.rows[0]?.name ?? null);
   if (!target) return null;
   const st = await query<{ id: string; name: string }>(
     `SELECT id::text AS id, name FROM status WHERE lower(name) = lower($1) LIMIT 1`,
@@ -2309,6 +2360,55 @@ async function withStatusMove(taskId: string, quote: Quote, event: QuoteEvent, a
 }
 
 /**
+ * 2026-12-03 (Elise) · the technician left while the increase asked on site was
+ * still open. Sent and unanswered: the work order waits for approval. Not sent
+ * yet: from here it is an ordinary quote above the NTE (Quote Ready). A
+ * check-out that completed the job leaves it in Done. null = no increase open.
+ */
+export async function followIncreaseAfterCheckOut(
+  taskId: string,
+  outcome: string | null,
+  actor: ActingPrincipal,
+): Promise<VisitStatusMove | null> {
+  const { openVisitTypes } = await import('./statusGates.js');
+  if ((await openVisitTypes({ query }, taskId)).length > 0) return null;
+  const r = await query<{ status: QuoteStatus }>(
+    `UPDATE quote SET correction_path = 'off_site'
+      WHERE task_id = $1 AND correction_path = 'ios'
+        AND status IN ('pending_correction', 'pending_approval', 'approved', 'sent')
+      RETURNING status`,
+    [taskId],
+  );
+  const status = r.rows[0]?.status;
+  if (!status || outcome === 'completed') return null;
+  if (status !== 'sent') return followQuoteEvent(taskId, 'submitted_for_correction', actor);
+  const waiting = QUOTE_EVENT_STATUS_NAME.sent;
+  return moveForQuote(taskId, (current) => (current === waiting ? null : waiting), actor);
+}
+
+/** Elise, 2026-12-03 · a quote leaves the people writing it only with its Total
+    Cost filled in or ticked TBD. Asked while it can still be typed; a
+    quote already past that is never stuck on it. */
+async function assertTotalCost(taskId: string, status: QuoteStatus): Promise<void> {
+  if (status !== 'draft' && status !== 'pending_correction') return;
+  const r = await query<{ missing: boolean }>(
+    `SELECT (total_cost IS NULL AND is_cost_tbd IS NOT TRUE) AS missing FROM quote WHERE task_id = $1 LIMIT 1`,
+    [taskId],
+  );
+  if (r.rows[0]?.missing) {
+    throw new ApiError('CONFLICT', QUOTE_COST_REQUIRED_TEXT, { code: QUOTE_COST_REQUIRED_CODE });
+  }
+}
+
+/** How the quote is corrected as it stands now (total, NTE, who is on site). */
+async function currentPath(taskId: string): Promise<QuotePath> {
+  const res = await query<QuoteRow>(QUOTE_BY_TASK_SQL, [taskId]);
+  const q = res.rows[0];
+  if (!q) throw new ApiError('NOT_FOUND', 'No quote on this work order');
+  return livePath(q, totalsFor(q, await loadSections(q.id, multOf(q))));
+}
+
+/**
  * Submit (quotes:edit). Where it goes is `quoteSubmitTarget` (0092): a
  * dispatcher's draft → pending_correction ("Submit for correction"); a
  * manager's draft, or a quote a manager corrected → pending_approval
@@ -2328,17 +2428,22 @@ export async function submitQuote(taskId: string, actor: ActingPrincipal): Promi
   if (!target) {
     throw forbidden(QUOTE_CORRECTION_PENDING_TEXT, { code: QUOTE_CORRECTION_PENDING_CODE, status: cur.status });
   }
+  await assertTotalCost(taskId, cur.status);
+  const path = await currentPath(taskId);
   const quote = await transition(taskId, [cur.status], target, QUOTE_SUBMIT_ACTION[target], actor, undefined,
-    'submitted_by = $3, submitted_at = now()', [actor.id]);
+    'submitted_by = $3, submitted_at = now(), correction_path = $4', [actor.id, path]);
   // 2026-11-16 (Elise): Submit for correction moves the work order to Quote
   // Ready without a status request (a refusal rides on status_move).
-  return target === 'pending_correction'
-    ? withStatusMove(taskId, quote, 'submitted_for_correction', actor)
-    : quote;
+  // 2026-12-03: only a quote above the NTE with nobody on site moves it.
+  if (path === 'off_site') return withStatusMove(taskId, quote, 'submitted_for_correction', actor);
+  // 0213: a finished job whose quote was the last thing missing becomes
+  // Dispatcher Completed.
+  return afterOpsCheck(taskId, quote, actor);
 }
 
-/** → approved (quotes:approve). Fills money.quote on the WO. Refused (409)
-    while an NTE override waits on a manager — rule 1.5.2.
+/** Mark as correct (quotes:approve) → approved. 2026-12-03 (Elise): its own
+    click, separate from Send, and it never moves the work order's status.
+    Under the NTE it is the last step; the job may then be Ops Completed.
     2026-10-27 (Elise): "1 dispatcher, then 1 manager, then the client". The
     manager approves a dispatcher's quote straight from correction, or their
     own straight from draft — no second manager (the 0083 D2 check on quotes
@@ -2352,20 +2457,41 @@ export async function approveQuote(taskId: string, actor: ActingPrincipal): Prom
   // payments — not the quote. The quote is how the NTE gets raised: it goes
   // to the client above the NTE and the client's yes sets the new NTE, which
   // then settles the override on its own (reconcileApprovalTasks).
-  await assertWithinSendLimit(taskId, actor);
-  return transition(
+  // The sending limit is asked by Send: an ATL corrects any quote.
+  const cur = await currentStatus(taskId);
+  if (cur) await assertTotalCost(taskId, cur.status);
+  const path = await currentPath(taskId);
+  const quote = await transition(
     taskId,
     QUOTE_APPROVABLE_FROM,
     'approved',
     'quote_approved',
     actor,
     undefined,
-    'approved_by = $3, submitted_by = COALESCE(submitted_by, $3), submitted_at = COALESCE(submitted_at, now())',
-    [actor.id],
+    'approved_by = $3, submitted_by = COALESCE(submitted_by, $3), submitted_at = COALESCE(submitted_at, now()), correction_path = $4',
+    [actor.id, path],
   );
+  if (path !== 'unte') return quote;
+  // It never goes to the client, so the Client Quote field is filled here.
+  await setClientQuoteFromSend(taskId, clientQuoteFieldText(quote.summary.pinned, quote.summary.auto), actor);
+  return afterOpsCheck(taskId, quote, actor);
 }
 
-/** The statuses Approve moves a quote from (2026-10-27). */
+/** The quote was the last thing missing: the work order completes by itself
+    (Ops Completed, or Dispatcher Completed while the manager's correction is
+    still owed), or — a quote back in draft — Dispatcher Completed goes back to
+    Done or BFI (0213). */
+async function afterOpsCheck(taskId: string, quote: Quote, actor: ActingPrincipal): Promise<Quote> {
+  const { autoFinishedStatus } = await import('./opsAuto.js');
+  const moved = await autoFinishedStatus(taskId);
+  if (moved.length === 0) return quote;
+  return {
+    ...((await getQuote(taskId, actor)) ?? quote),
+    status_move: { status: moved[moved.length - 1].to, moved: true, reason: null },
+  };
+}
+
+/** The statuses Mark as correct moves a quote from. */
 const QUOTE_APPROVABLE_FROM: QuoteStatus[] = ['draft', 'pending_correction', 'pending_approval'];
 
 /**
@@ -2373,10 +2499,9 @@ const QUOTE_APPROVABLE_FROM: QuoteStatus[] = ['draft', 'pending_correction', 'pe
  * update to the WO feed, snapshots the revision and queues the ClickUp
  * ClientQuote push — all in the SAME transaction.
  *
- * 2026-10-27 (Elise): "a dispatcher writes the quote, the manager corrects
- * it and submits it to the client" — one click. A quote still in draft,
- * pending correction or pending approval is approved first (approveQuote,
- * its own checks and `quote_approved` row) and then sent.
+ * 2026-12-03 (Elise): only a quote already marked as correct is sent, and one
+ * under the NTE never is. The work order moves to Waiting for Approval, unless
+ * a technician is on site (an increase asked on site moves nothing).
  *
  * 2026-11-14 (Elise, reversing 2026-11-04): a quote above the NTE IS sent.
  * The quote is how the client is asked for the higher amount, and their
@@ -2392,12 +2517,21 @@ export async function sendQuote(taskId: string, actor: ActingPrincipal): Promise
 
   const cur = await currentStatus(taskId);
   if (!cur) throw new ApiError('NOT_FOUND', 'No quote on this work order');
-  if (QUOTE_APPROVABLE_FROM.includes(cur.status)) await approveQuote(taskId, actor);
+  if (QUOTE_APPROVABLE_FROM.includes(cur.status)) {
+    throw conflict(QUOTE_NOT_CORRECTED_TEXT, { code: QUOTE_NOT_CORRECTED_CODE, status: cur.status });
+  }
 
   // Read the numbers on the pool BEFORE the transaction opens: a read that
   // needs no lock (an approved quote is no longer editable).
   const pre = await getQuote(taskId, actor);
   if (!pre) throw new ApiError('NOT_FOUND', 'No quote on this work order');
+  if (pre.status === 'approved' && pre.correction_path === 'unte') {
+    throw conflict(QUOTE_UNDER_NTE_TEXT, { code: QUOTE_UNDER_NTE_CODE });
+  }
+  // On site or not is asked again now; the NTE may have been raised since the
+  // quote was corrected, and it still goes.
+  const live = await currentPath(taskId);
+  const path: QuotePath = live === 'unte' ? pre.correction_path : live;
   const summaryText = pre.summary.pinned ?? pre.summary.auto;
   const firstLine = summaryText.split('\n').find((l) => l.trim().length > 0) ?? pre.wo_number;
   // M4 (Wave C): this is THE client-visible quote message, posted when the
@@ -2421,10 +2555,93 @@ export async function sendQuote(taskId: string, actor: ActingPrincipal): Promise
         grand_total: pre.totals.grand_total,
       });
     },
-    'sent_by = $3, sent_at = now()',
-    [actor.id],
+    // 0213: a quote declined and re-quoted goes out as a new answer.
+    'sent_by = $3, sent_at = now(), correction_path = $4, client_decline_kind = NULL',
+    [actor.id, path],
   );
-  return withStatusMove(taskId, sent, 'sent', actor);
+  await setClientQuoteFromSend(taskId, clientQuoteFieldText(pre.summary.pinned, pre.summary.auto), actor);
+  return path === 'ios' ? sent : withStatusMove(taskId, sent, 'sent', actor);
+}
+
+/**
+ * 2026-12-02 (Elise): the Client Quote field holds the quote alone — not the
+ * summary's header block (client / store / place, the Ref line, the WO
+ * description), which is everything before the first blank line of the
+ * generated summary. A pinned summary loses that block only when it starts
+ * with the very same header; otherwise it is kept whole.
+ */
+export function clientQuoteFieldText(pinned: string | null, auto: string): string {
+  // A work order with no client, place, ref or title has no header: the
+  // summary then starts with its blank line, and nothing is cut.
+  const cut = auto.startsWith('\n') ? -1 : auto.indexOf('\n\n');
+  const header = cut >= 0 ? auto.slice(0, cut) : '';
+  const text = pinned ?? auto;
+  if (header && text.startsWith(header + '\n\n')) return text.slice(header.length + 2).trim();
+  return text.trim();
+}
+
+/** The work order's Client Quote field (All fields; ClickUp's "Client Quote"). */
+export const CLIENT_QUOTE_FIELD_KEY = 'Client Quote';
+
+/**
+ * 2026-12-02 (Elise): sending the quote to the client writes the text the
+ * client got (the summary, pinned or generated) into the Client Quote field,
+ * as the sender's edit — so it is audited, and the ClickUp sync sends it to
+ * ClickUp's Client Quote like any change made in OBI. Each send overwrites it
+ * (a later round's send carries that round's text). After the commit; never
+ * undoes the send.
+ */
+async function setClientQuoteFromSend(taskId: string, text: string, actor: ActingPrincipal): Promise<void> {
+  const value = text.trim();
+  if (!value) return;
+  try {
+    const { updateWorkOrderFields } = await import('./woFieldValues.js');
+    await updateWorkOrderFields(taskId, { [`fields.${CLIENT_QUOTE_FIELD_KEY}`]: value }, actor.id);
+  } catch (err) {
+    console.error('[quotes] could not write the Client Quote field', {
+      task_id: taskId,
+      message: err instanceof Error ? err.message : String(err),
+    });
+  }
+}
+
+/**
+ * 2026-12-03 (Elise): a work order entering Ops Completed sends its quote to
+ * ClickUp. The quote as it stands goes into the Client Quote field, like Send
+ * to client, and the ClickUp sync carries it on. Called by dispatchAutomations
+ * after the commit, so a single move, an approved request and bulk edit all do
+ * it. A work order with no quote in OBI (an imported Client Quote), or one a
+ * manager has not been through, keeps the field as it is. Never throws.
+ */
+export async function fillClientQuoteOnOpsCompleted(event: AutomationEvent): Promise<void> {
+  const entered = (event.changes ?? []).some(
+    (c) => c.field === 'status_id' && isOpsCompletedStatus((c.after as { status_name?: string } | null)?.status_name),
+  );
+  if (!entered) return;
+  try {
+    const cur = await currentStatus(event.taskId);
+    if (!quoteCorrected(cur?.status)) return;
+    // Signed by whoever moved the work order.
+    const moved = await query<{ actor: string }>(
+      `SELECT actor_principal_id::text AS actor FROM activity_log
+        WHERE entity_type = 'task' AND entity_id = $1::text AND field = 'status_id'
+        ORDER BY id DESC LIMIT 1`,
+      [event.taskId],
+    );
+    const { loadPrincipalById } = await import('./auth.js');
+    const { actingFromPrincipal } = await import('./activity.js');
+    const mover = await loadPrincipalById(moved.rows[0]?.actor);
+    if (!mover) return;
+    const actor = actingFromPrincipal(mover);
+    const quote = await getQuote(event.taskId, actor);
+    if (!quote) return;
+    await setClientQuoteFromSend(event.taskId, clientQuoteFieldText(quote.summary.pinned, quote.summary.auto), actor);
+  } catch (err) {
+    console.error('[quotes] could not send the quote on Ops Completed', {
+      task_id: event.taskId,
+      message: err instanceof Error ? err.message : String(err),
+    });
+  }
 }
 
 /**
@@ -2449,11 +2666,13 @@ export async function rejectQuote(
     async (tx) => {
       await addComment(tx, actor.id, taskId, `Quote returned to draft — ${note}`, false);
     },
-    'rev = rev + 1, approved_by = NULL, submitted_by = NULL, submitted_at = NULL',
+    'rev = rev + 1, approved_by = NULL, submitted_by = NULL, submitted_at = NULL, correction_path = NULL',
   );
   // 2026-11-13 (Elise): the work order goes back to Waiting for Quote (from
   // Quote Ready and the approval statuses; a refusal rides on status_move).
-  return withStatusMove(taskId, quote, 'manager_rejected', actor);
+  const moved = await withStatusMove(taskId, quote, 'manager_rejected', actor);
+  // 0213: sent back from Dispatcher Completed → Done or BFI.
+  return moved.status_move?.moved ? moved : afterOpsCheck(taskId, moved, actor);
 }
 
 /** The statuses the submitter may take a quote back from (2026-11-10). */
@@ -2485,7 +2704,7 @@ export async function retractQuote(taskId: string, actor: ActingPrincipal): Prom
   if (q.submitted_by !== actor.id && !actor.isSuperAdmin) {
     throw forbidden('Only the person who submitted this quote can take it back', { code: 'QUOTE_NOT_YOURS' });
   }
-  return transition(
+  const back = await transition(
     taskId,
     QUOTE_RETRACTABLE_FROM,
     'draft',
@@ -2494,8 +2713,10 @@ export async function retractQuote(taskId: string, actor: ActingPrincipal): Prom
     async (tx) => {
       await addComment(tx, actor.id, taskId, 'Quote taken back to draft to edit.', false);
     },
-    'approved_by = NULL, submitted_by = NULL, submitted_at = NULL',
+    'approved_by = NULL, submitted_by = NULL, submitted_at = NULL, correction_path = NULL',
   );
+  // 0213: taken back from Dispatcher Completed → Done or BFI.
+  return afterOpsCheck(taskId, back, actor);
 }
 
 /**
@@ -2626,7 +2847,7 @@ export async function clientApproveQuote(
     [option.id, actor.id, evidenceNote, input.on_site === true, evidenceFile?.id ?? null],
   );
   await setNteFromApproval(taskId, amount, actor);
-  return withStatusMove(taskId, approved, 'client_approved', actor);
+  return afterOpsCheck(taskId, await withStatusMove(taskId, approved, 'client_approved', actor), actor);
 }
 
 /**
@@ -2721,8 +2942,8 @@ export interface ClientDeclineInput {
  *    options come off the live quote (deleted_at + bfi_removed_at, so
  *    restoreBfiOptions brings exactly those back) and the total becomes the
  *    incurred work. After the commit Bill For Incurred is ticked (before the
- *    status move, so the Done gate asks for the BFI proof) and the work order
- *    moves to Done / Incurred; a gate refusal never undoes the decline and
+ *    status move, so Ops Completed asks for the BFI proof) and the work order
+ *    moves to Done; a gate refusal never undoes the decline and
  *    rides on the reply as status_move.
  */
 export async function clientDeclineQuote(
@@ -2793,8 +3014,32 @@ export async function clientDeclineQuote(
     'client_decided_at = now(), client_decided_by = $3, client_decision_note = $4, client_decline_kind = $5',
     [actor.id, note, kind],
   );
+  // 0213 (Elise, 2026-12-07): whatever the kind, the quote goes back to the
+  // dispatcher as a draft — the declined round unlocked (a BFI one without its
+  // proposed options), to edit and submit for correction again. The decision
+  // stays on the quote (client_decided_*, client_decline_kind) and in its
+  // snapshot.
+  await transition(
+    taskId,
+    ['client_declined'],
+    'draft',
+    'quote_returned_to_dispatcher',
+    actor,
+    async (tx, quoteId) => {
+      await tx.query(
+        `UPDATE quote_section SET locked = false
+          WHERE quote_id = $1 AND round = $2 AND deleted_at IS NULL AND approved_at IS NULL`,
+        [quoteId, pre.current_round],
+      );
+      await addComment(tx, actor.id, taskId, 'Quote back to draft for the dispatcher to edit and submit again.', false, {
+        quote_id: quoteId,
+      });
+    },
+    'rev = rev + 1, approved_by = NULL, submitted_by = NULL, submitted_at = NULL, correction_path = NULL, sent_by = NULL, sent_at = NULL',
+  );
   if (kind === 'bfi') await setBfiFlag(taskId, true, actor);
-  return withStatusMove(taskId, declined, quoteDeclineEvent(kind), actor);
+  const back = (await getQuote(taskId, actor)) ?? declined;
+  return withStatusMove(taskId, back, quoteDeclineEvent(kind), actor);
 }
 
 /** Ticks / unticks Bill For Incurred as the person who recorded the decision
@@ -2822,9 +3067,11 @@ async function setBfiFlag(taskId: string, value: boolean, actor: ActingPrincipal
  */
 export async function restoreBfiOptions(taskId: string, actor: ActingPrincipal): Promise<Quote> {
   assertCanEdit(actor);
-  await assertWoAllows(taskId, 'quote.new_round');
   const cur = await currentStatus(taskId);
   if (!cur) throw new ApiError('NOT_FOUND', 'No quote on this work order');
+  // 0213: back in draft, restoring is an edit (open in BFI); from
+  // client_declined it opens a round.
+  await assertWoAllows(taskId, cur.status === 'draft' ? 'quote.edit' : 'quote.new_round');
   const removed = await query<{ n: number }>(
     `SELECT count(*)::int AS n FROM quote_section
       WHERE quote_id = $1 AND bfi_removed_at IS NOT NULL AND deleted_at IS NOT NULL`,
@@ -2834,9 +3081,13 @@ export async function restoreBfiOptions(taskId: string, actor: ActingPrincipal):
     throw badRequest('No options were removed for bill for incurred on this quote', { status: cur.status });
   }
   const round = await currentRoundOfQuote(cur.id);
+  // 0213: a declined quote is back in draft already; its options return to the
+  // round they were removed from. (An older one still in client_declined opens
+  // the next round, as before.)
+  const toRound = cur.status === 'draft' ? round : round + 1;
   const restored = await transition(
     taskId,
-    ['client_declined'],
+    ['client_declined', 'draft'],
     'draft',
     'quote_bfi_options_restored',
     actor,
@@ -2845,10 +3096,10 @@ export async function restoreBfiOptions(taskId: string, actor: ActingPrincipal):
         `UPDATE quote_section
             SET deleted_at = NULL, bfi_removed_at = NULL, locked = false, rejection_note = NULL, round = $2
           WHERE quote_id = $1 AND bfi_removed_at IS NOT NULL AND deleted_at IS NOT NULL`,
-        [quoteId, round + 1],
+        [quoteId, toRound],
       );
     },
-    'rev = rev + 1, approved_by = NULL, sent_by = NULL, sent_at = NULL, approved_section_id = NULL, client_decided_at = NULL, client_decided_by = NULL, client_decision_note = NULL, client_approved_on_site = false, client_decision_attachment_id = NULL, client_decline_kind = NULL',
+    'rev = rev + 1, correction_path = NULL, approved_by = NULL, sent_by = NULL, sent_at = NULL, approved_section_id = NULL, client_decided_at = NULL, client_decided_by = NULL, client_decision_note = NULL, client_approved_on_site = false, client_decision_attachment_id = NULL, client_decline_kind = NULL',
   );
   await setBfiFlag(taskId, false, actor);
   return restored;
@@ -2879,6 +3130,6 @@ export async function startNewRound(taskId: string, actor: ActingPrincipal): Pro
         [quoteId, round + 1],
       );
     },
-    'rev = rev + 1, approved_by = NULL, sent_by = NULL, sent_at = NULL, approved_section_id = NULL, client_decided_at = NULL, client_decided_by = NULL, client_decision_note = NULL, client_approved_on_site = false, client_decision_attachment_id = NULL, client_decline_kind = NULL',
+    'rev = rev + 1, correction_path = NULL, approved_by = NULL, sent_by = NULL, sent_at = NULL, approved_section_id = NULL, client_decided_at = NULL, client_decided_by = NULL, client_decision_note = NULL, client_approved_on_site = false, client_decision_attachment_id = NULL, client_decline_kind = NULL',
   );
 }

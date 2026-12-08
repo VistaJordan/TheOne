@@ -2,9 +2,10 @@
    Audit trail tab and by Admin › Audit log, so the same change reads the same
    in both places. Row shapes are documented in api/services/woAudit.ts. */
 
+import { OBI_TIME_ZONE, easternDate } from '@theone/shared';
 import type { WoFieldDescriptor } from '@theone/shared';
 import { CHECK_OUT_OUTCOME_LABEL, PERM_ACTION_LABELS, PERM_SNAPSHOT_KEYS, isCheckOutOutcome, permGrantWord, permMapChanges } from '@theone/shared';
-import { DASH, fieldValueToString, money } from './fields';
+import { DASH, fieldValueToString, money, parseDay } from './fields';
 
 /** New rows carry `{ value }`; rows written before woAudit.ts hold the bare
     scalar. Both read the same. */
@@ -33,9 +34,13 @@ export function viaLabel(after: unknown): string | null {
   // The email escalation receiver (rule 7.3.2) raises the Escalated flag.
   if (via === 'webhook') return 'the email escalation webhook';
   if (via === 'ecotrak') return 'Ecotrak';
+  if (via === 'clickup') return 'ClickUp';
+  if (via === 'sharepoint') return 'SharePoint';
+  if (via === 'email') return 'the email intake';
   if (via === 'payment') return 'an accepted payment request';
   if (via === 'quote') return 'the quote, on invoicing';
   if (via === 'reopen') return 'Reopen';
+  if (via === 'ops_auto') return 'everything being filled';
   return via === 'visit' ? 'the visit log' : via === 'approval_task' ? 'an approved status change request' : via;
 }
 
@@ -114,13 +119,13 @@ function snapOf(blob: unknown): VisitSnap | null {
   return blob && typeof blob === 'object' && !Array.isArray(blob) ? (blob as VisitSnap) : null;
 }
 
-/** '07:04:12 on Jul 15' — a stamp inside a sentence, in the viewer's local time. */
+/** '07:04:12 on Jul 15' — a stamp inside a sentence, in Eastern time. */
 export function visitStampText(v: unknown): string {
   if (typeof v !== 'string' || !v) return DASH;
-  const d = new Date(v);
+  const d = easternDate(v);
   if (Number.isNaN(d.getTime())) return String(v);
-  const time = d.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
-  const day = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  const time = d.toLocaleTimeString('en-US', { timeZone: OBI_TIME_ZONE, hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
+  const day = d.toLocaleDateString('en-US', { timeZone: OBI_TIME_ZONE, month: 'short', day: 'numeric' });
   return `${time} on ${day}`;
 }
 
@@ -128,6 +133,7 @@ const VISIT_KEY_LABELS: Record<string, string> = {
   visit_type: 'type',
   tech_name: 'tech',
   tech_phone: 'tech phone',
+  other_techs: 'other technicians',
   method: 'method',
   method_detail: 'method detail',
   method_portal: 'portal',
@@ -135,6 +141,8 @@ const VISIT_KEY_LABELS: Record<string, string> = {
   checked_out_at: 'check-out time',
   return_trip_needed: 'return trip needed',
   checkout_outcome: 'how it ended',
+  checkin_note: 'check-in note',
+  checkout_note: 'check-out note',
 };
 
 function visitValueText(key: string, v: unknown): string {
@@ -220,21 +228,21 @@ export function formatValue(v: unknown, f: WoFieldDescriptor | undefined): strin
       return Number.isFinite(n) ? money(n) : String(v);
     }
     case 'date': {
-      const d = new Date(String(v));
+      const d = parseDay(String(v).slice(0, 10));
       return Number.isNaN(d.getTime())
         ? String(v)
-        : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+        : d.toLocaleDateString('en-US', { timeZone: OBI_TIME_ZONE, month: 'short', day: 'numeric', year: 'numeric' });
     }
     case 'datetime': {
       // 'Sep 7, 2026, 8:02:43 AM' — the check-in/out stamps are to the second,
       // and a history row is exactly where the second matters.
       const s = String(v).replace(' ', 'T');
-      const d = new Date(s);
+      const d = easternDate(s);
       if (Number.isNaN(d.getTime())) return String(v);
-      const day = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+      const day = d.toLocaleDateString('en-US', { timeZone: OBI_TIME_ZONE, month: 'short', day: 'numeric', year: 'numeric' });
       if (!/T\d{2}:\d{2}/.test(s)) return day;
       const secs = /T\d{2}:\d{2}:\d{2}/.test(s);
-      return `${day}, ${d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', ...(secs ? { second: '2-digit' } : {}) })}`;
+      return `${day}, ${d.toLocaleTimeString('en-US', { timeZone: OBI_TIME_ZONE, hour: 'numeric', minute: '2-digit', ...(secs ? { second: '2-digit' } : {}) })}`;
     }
     case 'boolean':
       return v === true || v === 'true' ? 'checked' : 'unchecked';
@@ -261,6 +269,8 @@ export const ACTION_LABELS: Record<string, string> = {
   routed: 'Routed',
   deleted: 'Moved to Trash',
   restored: 'Restored',
+  // 2026-11-30 · Trash › Delete permanently (super admins).
+  deleted_permanently: 'Deleted permanently',
   comment_added: 'Message posted',
   // 0055 · the work order went out in a client update (email).
   client_update_sent: 'Client update sent',
@@ -275,6 +285,8 @@ export const ACTION_LABELS: Record<string, string> = {
   client_update_link_regenerated: 'Client link replaced',
   client_update_exported: 'Client update downloaded',
   message_edited: 'Message edited',
+  message_deleted: 'Message deleted',
+  message_reaction: 'Message reaction',
   client_message_sent: 'Sent to client',
   client_message_failed: 'Send to client failed',
   client_message_received: 'Message from client',
@@ -284,8 +296,8 @@ export const ACTION_LABELS: Record<string, string> = {
   quote_submitted: 'Quote submitted',
   quote_submitted_for_correction: 'Quote submitted for correction',
   quote_sent: 'Quote sent',
-  quote_approved: 'Quote approved',
-  quote_rejected: 'Quote rejected',
+  quote_approved: 'Quote marked as correct',
+  quote_rejected: 'Quote sent back',
   // 0054 · calls through Quo and the AI quote draft.
   // 0066 · skills, inductions, portal links, onboarding forms.
   vendor_skill_added: 'Skill added to a vendor',
@@ -417,6 +429,7 @@ export const ACTION_LABELS: Record<string, string> = {
   payment_released: 'Payment released from hold',
   payment_sent_to_yoda: 'Payment sent to Yoda',   // retired verb (0016) — old rows only
   payment_paid: 'Payment paid',
+  payment_from_clickup: 'Payment from ClickUp (Yoda)',
   payment_method_changed: 'Payment method changed',
   payment_delete_requested: 'Payment delete requested',
   payment_delete_rejected: 'Payment delete kept',
@@ -475,12 +488,23 @@ export const ACTION_LABELS: Record<string, string> = {
   after_hours_closed: 'After hours: my jobs',
   on_call_settings_updated: 'On-call sheet settings changed',
   on_call_synced: 'On-call sheet read',
+  on_call_google_connected: 'On-call Google account connected',
+  on_call_google_disconnected: 'On-call Google account disconnected',
+  // 0172 · the guided tour.
+  tour_settings_updated: 'Guided tour switched on or off',
+  tour_finished: 'Finished the guided tour',
+  tour_skipped: 'Skipped the guided tour',
+  app_update_posted: 'OBI update posted',
+  app_update_edited: 'OBI update changed',
+  app_update_removed: 'OBI update removed',
   // Admin › Integrations (0074): every switch flip; ClickUp's setup (0078).
   integration_turned_on: 'Integration turned on',
   integration_turned_off: 'Integration turned off',
   clickup_list_set: 'ClickUp List chosen',
   clickup_map_updated: 'ClickUp field map changed',
   clickup_dedupe_changed: 'ClickUp duplicate check changed',
+  clickup_reopen_fms_changed: 'FMs synced from ClickUp changed',
+  clickup_reopen_filter_changed: 'FMs / Comps synced from ClickUp changed',
   // 0141 · the daily limit on address suggestions.
   google_maps_limit_changed: 'Google Maps daily limit changed',
   // Dashboard › AI usage (0138): a feature's model, daily limit or monthly budget.
@@ -513,6 +537,7 @@ export const ENTITY_LABELS: Record<string, string> = {
   export: 'Export',
   after_hours: 'After hours',
   on_call: 'On call',
+  app_update: 'OBI update',
   webhook: 'Webhook',
   intake_draft: 'Intake draft',
   contract: 'Contract',

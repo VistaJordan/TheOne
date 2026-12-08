@@ -10,6 +10,7 @@
  * page only adds them up.
  */
 
+import { OBI_TIME_ZONE, easternDate } from '@theone/shared';
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -30,9 +31,9 @@ import { errText } from '../ui/Sheet';
 const KEY = (period: AiUsagePeriod) => ['ai', 'usage', period];
 
 const dateText = (iso: string) =>
-  new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+  easternDate(iso).toLocaleString('en-US', { timeZone: OBI_TIME_ZONE, month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
 const dayText = (day: string) =>
-  new Date(`${day}T12:00:00`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+  easternDate(`${day}T12:00:00`).toLocaleDateString('en-US', { timeZone: OBI_TIME_ZONE, weekday: 'short', month: 'short', day: 'numeric' });
 
 export function AiUsagePanel() {
   const [period, setPeriod] = useState<AiUsagePeriod>('month');
@@ -350,7 +351,7 @@ function DaysCard({ data }: { data: AiUsageResponse }) {
     <section className="card ai-adm-card">
       <div className="card-head">
         <h3 className="card-title">By day</h3>
-        <span className="card-meta">Newest first · Central time</span>
+        <span className="card-meta">Newest first · Eastern time</span>
       </div>
       <div className="table-wrap">
         <table className="ct ai-adm-days">

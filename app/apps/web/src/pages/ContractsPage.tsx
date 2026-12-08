@@ -11,6 +11,7 @@
    dialog. Deleting is allowed (quotes keep the multiplier they were priced
    with), but the list warns before it. */
 
+import { easternDay } from '@theone/shared';
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -242,7 +243,7 @@ function ContractDialog({
   const [entity, setEntity] = useState(contract?.billing_entity ?? '');
   const [kind, setKind] = useState<ContractKind>(contract?.kind ?? 'tm');
   const [account, setAccount] = useState(contract?.account_code ?? '');
-  const [startsOn, setStartsOn] = useState(contract?.starts_on ?? new Date().toISOString().slice(0, 10));
+  const [startsOn, setStartsOn] = useState(contract?.starts_on ?? easternDay());
   const [endsOn, setEndsOn] = useState(contract?.ends_on ?? '');
   const [active, setActive] = useState(contract?.active ?? true);
   const [sites, setSites] = useState((contract?.sites_covered ?? []).join(', '));

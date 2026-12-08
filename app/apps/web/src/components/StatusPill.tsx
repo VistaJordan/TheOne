@@ -6,7 +6,7 @@ import type { StatusRef } from '@theone/shared';
 const DAY_INK_OVERRIDE: Record<string, string> = {
   '#f8ae00': '#7c5700', // On Site (Assessment) / On Site (Job) → 5.96:1
   '#6bed5e': '#36772f', // Ready to Invoice                     → 5.11:1
-  '#64c6a2': '#326351', // Done / Incurred                      → 6.27:1
+  '#64c6a2': '#326351', // Done                                 → 6.27:1
 };
 
 interface PillVars extends CSSProperties {

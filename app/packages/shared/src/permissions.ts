@@ -139,6 +139,8 @@ export const FIELD_SECTIONS: FieldSectionDef[] = [
       // Rule 11.2.2's Parts_Required_List (0035): the Parts tab edits it and
       // Waiting for Parts / Please Order Parts are refused while it is empty.
       'fields.Parts Required',
+      // 0190 · "Technician buys the materials": Waiting for Parts without a request.
+      'fields.Tech Buys Materials',
       'fields.20. Last Update',
       'fields.29. PDF Link',
       'fields.28. Sharepoint Link',
@@ -147,6 +149,7 @@ export const FIELD_SECTIONS: FieldSectionDef[] = [
       // 0063 · what the create form asks beside the trade.
       'fields.Sub Category',
       'fields.Problem Type',
+      'fields.Problem Type Other', // 0205
       'fields.Supplier Type',
       'fields.Work Permit Needed',
     ],
@@ -166,6 +169,7 @@ export const FIELD_SECTIONS: FieldSectionDef[] = [
     slug: 'finances',
     keys: [
       'fields.1. Not Fully Paid',
+      'fields.No Cost', // 0198
       'fields.16. Client NTE 🔴',
       'fields.34. Cost',
       // 2026-11-16 (0152): the expected cost, typed — Cost comes from payments.
@@ -186,8 +190,9 @@ export const FIELD_SECTIONS: FieldSectionDef[] = [
       'fields.❌Today',
       'fields.🚨 SLA Requested',
       'fields.🚨 SLA Updated',
-      'fields.Date-Time Received',
+      // 2026-12-03 (Elise) · created, received, due.
       'fields.Date Created',
+      'fields.Date-Time Received',
       'fields.Due Date',
       // 0037 — rule 11.1.1's SLA, a hand-typed datetime the intake gate needs.
       'fields.SLA Due Date',
@@ -257,7 +262,7 @@ export const FIELD_SECTIONS: FieldSectionDef[] = [
       'fields.Quote Check',
       'fields.Audited',
       'fields.GTG',
-      // Rule 11.3.4's BFI_Checkbox (0061): ticked, Done / Incurred asks for a
+      // Rule 11.3.4's BFI_Checkbox (0061): ticked, Ops Completed asks for a
       // before photo and a sign-off instead of an after photo.
       'fields.Bill For Incurred',
       // 0125 · ClickUp's INV/COLL checkbox; admins only for now (view false
@@ -466,13 +471,24 @@ export function woScopeEntityPermKey(entity: string): string {
   return `${WO_SCOPE_ENTITY_ROOT}/${encodeURIComponent(entity)}`;
 }
 
+/** Elise, 2026-12-01 · a third answer, "By entity": the work orders of the
+    billing entities ticked underneath, and not the ones they are on elsewhere.
+    Stored as `approve` on the same path (view false) so the role editor, the
+    per-person Adjust, the audit diff and inheritance need nothing new; unset
+    `approve` inherits `work_orders` approve, which no role holds. */
 export const WO_SCOPE_CHOICES: NonNullable<PermNode['choices']> = [
-  { code: 'all', label: 'Everything', hint: 'Every work order', grant: { view: true } },
+  { code: 'all', label: 'Everything', hint: 'Every work order', grant: { view: true, approve: false } },
   {
     code: 'assigned',
     label: 'Only theirs',
-    hint: 'Work orders assigned to them, plus every billing entity ticked underneath',
-    grant: { view: false },
+    hint: 'Work orders they are on (Assignee, TL, ATL, AM or any other people field), plus every billing entity ticked underneath',
+    grant: { view: false, approve: false },
+  },
+  {
+    code: 'entity',
+    label: 'By entity',
+    hint: 'Only the work orders of the billing entities ticked underneath (not the ones they are on elsewhere)',
+    grant: { view: false, approve: true },
   },
 ];
 
@@ -481,12 +497,14 @@ export interface WoScope {
   all: boolean;
   /** Billing entities (Comp) whose work orders they see in full, when not `all`. */
   entities: string[];
+  /** The work orders they are on count too ("Only theirs"); false = "By entity". */
+  own: boolean;
 }
 
 /** The row scope a permission set resolves to — the API filters by it and
     the web says so on the list. Super admins see everything. */
 export function resolveWoScope(set: PermissionSet | null | undefined, superAdmin = false): WoScope {
-  if (superAdmin || permAllows(set, WO_SCOPE_PERM_KEY, 'view')) return { all: true, entities: [] };
+  if (superAdmin || permAllows(set, WO_SCOPE_PERM_KEY, 'view')) return { all: true, entities: [], own: true };
   const prefix = `${WO_SCOPE_ENTITY_ROOT}/`;
   const keys = new Set<string>();
   for (const map of [set?.role ?? {}, set?.overrides ?? {}]) {
@@ -496,7 +514,7 @@ export function resolveWoScope(set: PermissionSet | null | undefined, superAdmin
   for (const k of keys) {
     if (permAllows(set, k, 'view')) entities.push(decodeURIComponent(k.slice(prefix.length)));
   }
-  return { all: false, entities: entities.sort() };
+  return { all: false, entities: entities.sort(), own: !permAllows(set, WO_SCOPE_PERM_KEY, 'approve') };
 }
 
 // ── Which dashboards a role opens, and what each one counts (0050) ───────────
@@ -543,7 +561,7 @@ export const DASH_SCOPE_CHOICES: NonNullable<PermNode['choices']> = [
   {
     code: 'assigned',
     label: 'Only theirs',
-    hint: 'Counts only the work orders assigned to them, plus any entity ticked under "Which work orders"',
+    hint: 'Counts only the work orders they are on (any people field), plus any entity ticked under "Which work orders"',
     grant: { view: false },
   },
 ];
@@ -568,6 +586,10 @@ export function resolveDashboardScope(
 export function withDashboardScope(set: PermissionSet, ref: string): PermissionSet {
   const all = resolveDashboardScope(set, ref);
   if (all === undefined) return set;
+  // Elise, 2026-12-04 · a By-entity person stays inside their entities on
+  // every dashboard, whatever the dashboard's own choice says.
+  const scope = resolveWoScope(set);
+  if (!scope.all && !scope.own) return set;
   return {
     role: set.role,
     overrides: { ...set.overrides, [WO_SCOPE_PERM_KEY]: { ...set.overrides[WO_SCOPE_PERM_KEY], view: all } },
@@ -652,7 +674,7 @@ export function buildPermissionTree(
       // never widens what its cards count: they are scoped to the viewer like
       // every other query, so sharing spreads the QUESTION, not the rows.
       actions: ['view', 'create'],
-      note: 'Create = build a dashboard of your own and share it with other roles.',
+      note: 'View = open the section and build dashboards of their own. Create = share them with other roles and people.',
       children: [
         {
           key: DASH_BOARDS_PERM_ROOT,
@@ -687,8 +709,8 @@ export function buildPermissionTree(
         {
           key: WO_SCOPE_PERM_KEY,
           label: 'Which work orders',
-          actions: ['view'],
-          note: 'Everything, or only the ones assigned to them. Tick a billing entity below to let them see all of its work orders too. The clients assigned to a person in Admin › Users count as theirs as well.',
+          actions: ['view', 'approve'],
+          note: 'Everything; only the ones they are on; or by entity — only the billing entities ticked below. With Only theirs, a ticked entity is added to theirs. The clients assigned to a person in Admin › Users count as theirs as well.',
           choices: WO_SCOPE_CHOICES,
           children: (opts.entities ?? []).map((e) => ({
             key: woScopeEntityPermKey(e),
@@ -816,6 +838,7 @@ export function buildPermissionTree(
         { key: 'approvals/nte', label: 'NTE increases', actions: ['view', 'approve'] },
         { key: 'approvals/status', label: 'Status changes', actions: ['view', 'approve'], note: 'Requests to change a status. A person always sees their own.' },
         { key: 'approvals/snooze', label: 'Snooze requests', actions: ['view', 'approve'], note: 'Approve = snooze a Pulse clock directly. Without it a snooze is a request a manager decides here. A person always sees their own.' },
+        { key: 'approvals/rates', label: 'Rate changes', actions: ['view', 'approve'], note: 'Requests for another rate on a quote line the price list prices.' },
         { key: 'approvals/reviews', label: 'Manager reviews', actions: ['view', 'approve'] },
         { key: 'approvals/quotes', label: 'Quotes', actions: ['view'], note: 'Deciding stays with Quotes › Approve.' },
         { key: 'approvals/payments', label: 'Payments', actions: ['view'], note: 'Deciding stays with Payments › Approve.' },

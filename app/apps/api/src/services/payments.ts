@@ -50,6 +50,7 @@
 // 400 can be produced.
 
 import { query, withTransaction } from '../db.js';
+import { lastPaymentMethod, notePaymentTechnician } from './paymentVendors.js';
 import type { Queryable } from '../db.js';
 import type {
   ActivityActor,
@@ -136,6 +137,7 @@ interface PaymentRow {
   id: string;
   task_id: string;
   wo_number: string;
+  wo_ext_name: string | null;
   billing_entity: string | null;
   title: string | null;
   client: string | null;
@@ -207,12 +209,13 @@ interface PaymentRow {
   held_by_kind: 'human' | 'service' | null;
   held_at: string | null;
   hold_note: string | null;
+  source: 'obi' | 'clickup' | null;
 }
 
 const SELECT_SQL = `
   SELECT pr.id::text        AS id,
          pr.task_id::text   AS task_id,
-         t.wo_number, t.billing_entity, t.title, t.client,
+         t.wo_number, t.ext_name AS wo_ext_name, t.billing_entity, t.title, t.client,
          pr.vendor_id::text AS vendor_id,
          v.name             AS vendor_name,
          v.phone            AS vendor_phone,
@@ -227,6 +230,7 @@ const SELECT_SQL = `
          pr.status, pr.needs_w9, pr.pending_delete, pr.delete_reason,
          pr.auto_approved,
          pr.overage_reason,
+         pr.source,
          pr.attachment_id::text AS attachment_id,
          rb.id::text        AS requested_by_id,
          rb.display_name    AS requested_by_name,
@@ -460,6 +464,7 @@ function mapPayment(
     id: r.id,
     task_id: r.task_id,
     wo_number: r.wo_number,
+    wo_ext_name: r.wo_ext_name,
     billing_entity: r.billing_entity,
     payee: {
       vendor_id: r.vendor_id,
@@ -513,6 +518,7 @@ function mapPayment(
       r.status === 'requested' && r.held_at
         ? { by: actorOf(r.held_by_id, r.held_by_name, r.held_by_kind), at: r.held_at, note: r.hold_note ?? null }
         : null,
+    source: r.source === 'clickup' ? 'clickup' : 'obi',
   };
 }
 
@@ -613,7 +619,7 @@ export async function listPaymentRequests(taskId: string, viewer?: ActingPrincip
 const HISTORY_ACTIONS: PaymentHistoryAction[] = [
   'payment_requested', 'payment_updated', 'payment_approved', 'payment_paid', 'payment_rejected',
   'payment_method_changed', 'payment_delete_requested', 'payment_delete_rejected', 'payment_deleted',
-  'payment_held', 'payment_released',
+  'payment_held', 'payment_released', 'payment_from_clickup',
 ];
 
 interface HistoryRow {
@@ -792,22 +798,17 @@ export async function vendorYtd(vendorId: string, billingEntity: string | null):
         AND date_part('year', pr.created_at) = date_part('year', now())`,
     [vendorId, billingEntity],
   );
-  // Elise, 2026-11-03: the form opens on the method this technician was last paid by.
-  const last = await query<{ method: PaymentMethod }>(
-    `SELECT pr.method FROM payment_request pr
-      WHERE pr.vendor_id = $1 AND pr.deleted_at IS NULL AND pr.status <> 'rejected'
-        AND pr.recipient_name IS NULL
-      ORDER BY pr.created_at DESC, pr.id DESC
-      LIMIT 1`,
-    [vendorId],
-  );
+  // Elise, 2026-11-03: the form opens on the method this technician was last
+  // paid by. 0179: that is the technician's own record now (loaded from the
+  // payment team's list, moved by every request and ClickUp payment since).
+  const lastMethod = await lastPaymentMethod(vendorId);
   return {
     vendor_id: vendorId,
     year: new Date().getUTCFullYear(),
     billing_entity: billingEntity,
     total: round2(Number(res.rows[0]?.total ?? 0)),
     w9_threshold: W9_THRESHOLD,
-    last_method: last.rows[0]?.method ?? null,
+    last_method: lastMethod,
   };
 }
 
@@ -1258,6 +1259,9 @@ export async function createPaymentRequest(
     );
     createdId = ins.rows[0].id;
     if (vendorId) await recomputeNeedsW9(tx, vendorId);
+    // 0179: the technician's last method is this one (unless the money goes
+    // to someone else's account), and the requester is one of their dispatchers.
+    if (vendorId) await notePaymentTechnician(tx, vendorId, input.recipient_name?.trim() ? null : input.method, actor);
 
     const row = await tx.query<PaymentRow>(`${SELECT_SQL} WHERE pr.id = $1`, [createdId]);
     const full = mapPayment(row.rows[0], { fullAddress: true });
@@ -1370,6 +1374,10 @@ export async function updatePaymentRequest(
       if (!kept.rows[0]) throw conflict('This payment request was processed while you were editing it — reload it', { code: 'PAYMENT_MOVED' });
     }
     if (row.vendor_id) await recomputeNeedsW9(tx, row.vendor_id);
+    // 0179: a request edited to another method moves the technician's last method.
+    if (row.vendor_id && input.method && input.method !== row.method && !row.recipient_name) {
+      await notePaymentTechnician(tx, row.vendor_id, input.method, null);
+    }
     await logPayment(tx, actor.id, row.task_id, 'payment_updated', null, {
       payment_request_id: id,
       fields: Object.keys(fields),
@@ -1524,6 +1532,7 @@ async function assertPaymentNotHeld(
         projected: true,
         payment_request_id: row.id,
         ...(row.overage_reason ? { reason: row.overage_reason } : {}),
+        ...(row.requested_by_name ? { requested_by: row.requested_by_name } : {}),
       },
       move,
       code: NTE_OVERRIDE_REQUIRED_CODE,
@@ -1546,6 +1555,7 @@ async function assertPaymentNotHeld(
         covers: projected,
         payment_request_id: row.id,
         ...(row.overage_reason ? { reason: row.overage_reason } : {}),
+        ...(row.requested_by_name ? { requested_by: row.requested_by_name } : {}),
       },
       move,
       code: OVER_QUOTE_CODE,
@@ -2019,6 +2029,7 @@ export async function convertPaymentMethod(id: string, method: PaymentMethod, ac
       [id, method],
     );
     if (row.vendor_id) await recomputeNeedsW9(tx, row.vendor_id);
+    if (row.vendor_id && !row.recipient_name) await notePaymentTechnician(tx, row.vendor_id, method, null); // 0179
     await logPayment(tx, actor.id, row.task_id, 'payment_method_changed', { payment_request_id: id, method: row.method, status: row.status }, {
       payment_request_id: id,
       method,
@@ -2033,7 +2044,10 @@ async function hardDelete(tx: Queryable, row: PaymentRow, reason: string, actor:
     `UPDATE payment_request SET deleted_at = now(), deleted_by = $2, delete_reason = $3, pending_delete = false WHERE id = $1`,
     [row.id, actor.id, reason],
   );
-  const costChanges = row.status === 'paid' ? await rollCost(tx, row.task_id, actor.id, -Number(row.amount ?? 0)) : [];
+  // 0169 · a payment filed from ClickUp never added to Cost (ClickUp's own
+  // 34. Cost carries it), so deleting one takes nothing off.
+  const costChanges =
+    row.status === 'paid' && row.source !== 'clickup' ? await rollCost(tx, row.task_id, actor.id, -Number(row.amount ?? 0)) : [];
   if (row.vendor_id) await recomputeNeedsW9(tx, row.vendor_id);
   await logPayment(tx, actor.id, row.task_id, 'payment_deleted', { payment_request_id: row.id, status: row.status }, {
     payment_request_id: row.id,
@@ -2117,4 +2131,74 @@ export async function rejectDeletePaymentRequest(id: string, actor: ActingPrinci
     await logPayment(tx, actor.id, row.task_id, 'payment_delete_rejected', null, { payment_request_id: id });
   });
   return mapOne(await loadRow(id), { fullAddress: true, viewer: actor });
+}
+
+// ── 0169 · payments Yoda posts on the ClickUp task ──────────────────────────
+
+export interface ClickUpPaymentInput {
+  taskId: string;
+  /** ClickUp's id for the comment: one payment per comment, ever. */
+  commentId: string;
+  /** When the comment was posted (the payment's date). */
+  postedAt: Date;
+  /** Who posted it on ClickUp ("Ion"), kept in the audit row. */
+  postedBy: string | null;
+  recipient: string;
+  method: PaymentMethod;
+  purpose: PaymentPurposeCode;
+  amount: number;
+  /** The comment's reference ("371974764-DoorDash-J"). */
+  reference: string;
+}
+
+/**
+ * File a payment Yoda posted on the work order's ClickUp task as a PAID
+ * request, signed by the ClickUp sync. Only what Payments on this work order
+ * shows is kept (recipient, method, purpose, amount, date) — never the phone
+ * or the bank numbers in the comment. Cost is NOT touched: ClickUp's own
+ * `34. Cost` is what OBI's Cost takes (clickupInbound.ts), so adding here
+ * would count the payment twice. A comment already filed answers its payment.
+ */
+export async function fileClickUpPayment(
+  input: ClickUpPaymentInput,
+  actorId: string,
+): Promise<{ id: string; created: boolean }> {
+  return withTransaction(async (tx) => {
+    // The task row first (the bag-lock rule), then the purpose number under it.
+    const t = await tx.query<{ id: string }>(
+      `SELECT id FROM task WHERE id = $1 AND deleted_at IS NULL FOR NO KEY UPDATE`,
+      [input.taskId],
+    );
+    if (!t.rows[0]) throw notFound('Work order not found');
+    const had = await tx.query<{ id: string }>(
+      `SELECT id::text AS id FROM payment_request WHERE clickup_comment_id = $1`,
+      [input.commentId],
+    );
+    if (had.rows[0]) return { id: had.rows[0].id, created: false };
+    const purpose = await numberPurpose(tx, input.taskId, input.purpose, null);
+    const ins = await tx.query<{ id: string }>(
+      `INSERT INTO payment_request
+         (task_id, payee_name, purpose, amount, method, status, requested_by,
+          approved_by, approved_at, paid_by, paid_at, created_at, source, clickup_comment_id)
+       VALUES ($1, $2, $3, $4, $5, 'paid', $6, $6, $7, $6, $7, $7, 'clickup', $8)
+       RETURNING id::text AS id`,
+      [input.taskId, input.recipient, purpose, input.amount, input.method, actorId, input.postedAt, input.commentId],
+    );
+    const id = ins.rows[0].id;
+    await logPayment(tx, actorId, input.taskId, 'payment_from_clickup', null, {
+      status: 'paid',
+      payment_request_id: id,
+      payee: input.recipient,
+      purpose,
+      amount: input.amount,
+      method: input.method,
+      via: 'clickup',
+      source: 'clickup',
+      clickup_comment_id: input.commentId,
+      posted_by: input.postedBy,
+      posted_at: input.postedAt.toISOString(),
+      reference: input.reference,
+    });
+    return { id, created: true };
+  });
 }

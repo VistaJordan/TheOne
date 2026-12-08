@@ -7,6 +7,7 @@
 // lives under apps/api (services/vendors.ts, vendorMap.ts, geo.ts).
 
 import type { FeedActor } from './index';
+import { isDispatcherRole } from './access';
 import { permAllows, type PermNode, type PermissionSet } from './permissions';
 import type { SuggestSettings } from './vendorSuggest';
 
@@ -739,6 +740,15 @@ export interface AdminVendorsResponse {
 }
 
 // ── Pure helpers ─────────────────────────────────────────────────────────────
+
+/** 0179 (Elise, 2026-12-01) · on Request payment, and on a visit's Technician
+ *  box (2026-12-04), a dispatcher's search lists only THEIR technicians (the
+ *  ones they have paid, hired or logged a visit with). Everyone else (the
+ *  managers, AP, a super admin) searches the whole list. */
+export function paymentVendorsOnlyTheirs(role: string | null | undefined, isSuperAdmin: boolean): boolean {
+  if (isSuperAdmin) return false;
+  return isDispatcherRole(role);
+}
 
 /** '(409) 555-0143' → '14095550143' (US numbers get their leading 1); null
  *  when there are too few digits. The key two records are "the same phone" by. */

@@ -113,14 +113,26 @@ export const ROLE_EDIT_RESTRICTED_CODE = 'ROLE_EDIT_RESTRICTED';
 
 export const SELF_EDIT_MESSAGE =
   'You cannot change your own role, status, clients or permissions — ask another administrator.';
-export const ROLE_EDIT_MESSAGE = 'Only a super admin or someone in the Admin role can change roles.';
+export const ROLE_EDIT_MESSAGE = 'Only a super admin or someone in the Admin or Account Manager role can change roles.';
 
 /** Role DEFINITIONS (Admin › Roles: create, change, delete) are edited by
     super admins and by people in these roles — on top of `admin/roles` edit. */
-export const ROLE_EDITOR_ROLE_CODES = ['admin'] as const;
+export const ROLE_EDITOR_ROLE_CODES = ['admin', 'am'] as const;
 
 export function mayEditRoleDefinitions(p: { isSuperAdmin: boolean; role: string | null | undefined }): boolean {
   return p.isSuperAdmin || (typeof p.role === 'string' && (ROLE_EDITOR_ROLE_CODES as readonly string[]).includes(p.role));
+}
+
+/** Elise, 2026-11-30 · people in these roles give anyone any role in Admin ›
+    Users (invite or change), whatever that role grants — the "no grant
+    beyond your own" check (GRANT_EXCEEDS_OWN) is not asked of them for a
+    role assignment. Still refused: their own role (SELF_EDIT), a super
+    admin's account and the super-admin flag (SUPER_ADMIN_ONLY), per-person
+    overrides (super admins only), and role definitions keep their own check. */
+export const ROLE_ASSIGNER_ROLE_CODES = ['am'] as const;
+
+export function mayAssignAnyRole(p: { isSuperAdmin: boolean; role: string | null | undefined }): boolean {
+  return p.isSuperAdmin || (typeof p.role === 'string' && (ROLE_ASSIGNER_ROLE_CODES as readonly string[]).includes(p.role));
 }
 
 /**
@@ -205,13 +217,14 @@ export function widgetNamedFields(config: {
   value_field?: string;
   group_field?: string;
   time_field?: string;
+  stack_field?: string;
   filters?: { rules?: { field: string }[] } | null;
   from?: { kind: string; field: string } | null;
   to?: { kind: string; field: string } | null;
 }): string[] {
   if (config.source && config.source !== 'work_orders') return [];
   const out = new Set<string>();
-  for (const k of [config.value_field, config.group_field, config.time_field]) if (k) out.add(k);
+  for (const k of [config.value_field, config.group_field, config.time_field, config.stack_field]) if (k) out.add(k);
   for (const r of config.filters?.rules ?? []) if (r?.field) out.add(r.field);
   for (const leg of [config.from, config.to]) if (leg?.field) out.add(leg.field);
   // The span's own end is not a field (SPAN_END_FIELD in dashboards.ts).

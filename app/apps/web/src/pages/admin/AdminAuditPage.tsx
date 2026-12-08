@@ -28,6 +28,7 @@ import {
   type AuditLogFilters,
 } from '../../api/client';
 import { useDebounced } from '../../hooks/useDebounced';
+import { useAuth } from '../../auth/AuthProvider';
 import { DASH, feedTime, initials } from '../../lib/fields';
 import {
   actionLabel,
@@ -59,6 +60,11 @@ export function AdminAuditPage() {
   const [action, setAction] = useState('');
   const [q, setQ] = useState('');
   const [offset, setOffset] = useState(0);
+  // 0173 · the rows before the fresh start stay on file; a super admin may
+  // bring them back into the list (the API ignores the tick for anyone else).
+  const { actingAs } = useAuth();
+  const mayOpenOld = Boolean(actingAs?.is_super_admin);
+  const [allHistory, setAllHistory] = useState(false);
   const debouncedQ = useDebounced(q, 300);
 
   const filters: AuditLogFilters = useMemo(
@@ -68,8 +74,9 @@ export function AdminAuditPage() {
       actor_id: actorId || undefined,
       action: action || undefined,
       q: debouncedQ || undefined,
+      all_history: (mayOpenOld && allHistory) || undefined,
     }),
-    [from, to, actorId, action, debouncedQ],
+    [from, to, actorId, action, debouncedQ, mayOpenOld, allHistory],
   );
 
   const logQuery = useQuery({
@@ -146,6 +153,16 @@ export function AdminAuditPage() {
             onChange={(e) => setFilter(() => setQ(e.target.value))}
           />
         </label>
+        {mayOpenOld && page?.history_start && (
+          <label className="af af-check" title="Everything logged before the fresh start is kept on file; tick to include it">
+            <input
+              type="checkbox"
+              checked={allHistory}
+              onChange={(e) => setFilter(() => setAllHistory(e.target.checked))}
+            />
+            <span>Include history before {feedTime(page.history_start)}</span>
+          </label>
+        )}
         {anyFilter && (
           <button
             type="button"
@@ -288,7 +305,7 @@ function adminHref(e: AuditLogEntry): string | null {
     case 'fm_cico_method':
       return '/admin/fields';
     case 'saved_view':
-      return '/work-orders';
+      return '/';
     case 'intake_draft':
       return `/incoming/drafts/${encodeURIComponent(e.entity_id)}`;
     case 'pm_schedule':
@@ -418,6 +435,10 @@ function changeOf(
     }
     case 'created':
       return { field: DASH, value: e.after?.source === 'import' ? 'via import' : DASH };
+    case 'message_deleted':
+      return { field: 'internal', value: String(e.before?.body || 'photos or files') };
+    case 'message_reaction':
+      return { field: 'internal', value: e.after?.emoji ? String(e.after.emoji) : `${String(e.before?.emoji ?? '')} taken back` };
     // 0052 · the work order's own thread and its outbox.
     case 'message_edited':
       return {

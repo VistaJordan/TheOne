@@ -6,7 +6,7 @@
 // the automatic match is by name; `matchName` forgives case, spacing,
 // punctuation and the emoji markers ("16. Client NTE 🔴").
 
-import { CLICKUP_WRITABLE_TYPES, clickUpFits, type ClickUpFieldDef } from '@theone/shared';
+import { CLICKUP_WRITABLE_TYPES, DONE_STATUS_NAME, clickUpFits, isOpsCompletedStatus, isOpsOrLaterStatus, isPreOpsStatus, type ClickUpFieldDef } from '@theone/shared';
 import { wallToInstant } from './businessDays.js';
 
 export const matchName = (s: string): string =>
@@ -33,6 +33,35 @@ export const bareName = (s: string): string => matchName(s).replace(/^\d+ /, '')
 /** A person's name for matching our display name to a ClickUp username. */
 export const personKey = (s: string | null | undefined): string => (s ?? '').toLowerCase().replace(/[^a-z]/g, '');
 
+/** People whose ClickUp account is under another name and email: our sign-in
+    email → their ClickUp email. Asked before the email and name matches.
+    Elise, 2026-12-02: Josh (TL) is Antonio Cavalli in ClickUp. */
+export const CLICKUP_PERSON_ALIASES: Readonly<Record<string, string>> = {
+  'josh@byblosvista.com': 'antonio@byblosvista.com',
+  'josh@seamlessfm.com': 'antonio@byblosvista.com',
+};
+
+/** The OBI account a ClickUp assignee is: by email (an alias included), else by
+    full name with a "Trainee" beside it ignored ("Roy Kent (Trainee)" is
+    ClickUp's Roy Kent). A name two accounts share is not guessed. Pure. */
+export function accountForClickUpPerson<T extends { display_name: string; email: string | null }>(
+  person: { username?: string | null; email?: string | null },
+  accounts: readonly T[],
+): T | null {
+  const email = (person.email ?? '').trim().toLowerCase();
+  if (email) {
+    const ourEmail = (a: T) => (a.email ?? '').trim().toLowerCase();
+    const hit =
+      accounts.find((a) => CLICKUP_PERSON_ALIASES[ourEmail(a)] === email) ?? accounts.find((a) => ourEmail(a) === email);
+    if (hit) return hit;
+  }
+  const nameKey = (s: string | null | undefined) => personKey((s ?? '').replace(/\btrainee\b/gi, ''));
+  const key = nameKey(person.username);
+  if (!key) return null;
+  const same = accounts.filter((a) => nameKey(a.display_name) === key);
+  return same.length === 1 ? same[0]! : null;
+}
+
 export const WRITABLE_CU_TYPES = new Set(CLICKUP_WRITABLE_TYPES);
 
 /** Empty in every sense the bag has: null, '', whitespace. */
@@ -41,13 +70,17 @@ export function isBlank(v: unknown): boolean {
 }
 
 /** A date / datetime value as ClickUp's epoch milliseconds, and whether the
-    time of day is meaningful. Our stamps are Chicago wall time. */
+    time of day is meaningful. Our stamps are Eastern wall time. */
 export function toCuDate(v: unknown): { ms: number; time: boolean } | null {
   if (isBlank(v)) return null;
   const s = String(v).trim();
   const d = wallToInstant(s);
   if (!d) return null;
-  return { ms: d.getTime(), time: /\d{2}:\d{2}/.test(s) };
+  // A day with no real time has always gone to ClickUp as midnight CENTRAL
+  // (1 AM Eastern, the same day on both clocks). Kept on purpose: another
+  // moment would make every date on file look changed and send it again.
+  const dayOnly = /^\d{4}-\d{2}-\d{2}([T ]00:00(:00)?)?$/.test(s);
+  return { ms: d.getTime() + (dayOnly ? 3_600_000 : 0), time: /\d{2}:\d{2}/.test(s) };
 }
 
 /** The Vista space's ClickUp status names → ours. The same table the seed
@@ -70,10 +103,11 @@ export const CLICKUP_STATUS_ALIASES: Record<string, string> = {
   approved: 'Approved',
   '!! approved': 'Approved',
   '!! ready to invoice': 'Ready to Invoice',
-  'done/incurred': 'Done / Incurred',
+  'done/incurred': 'Done',
   '<< invoiced not paid >>': 'Invoiced Not Paid',
   invoiced: 'Invoiced',
   '!! canceled/postponed': 'Cancelled / Postponed',
+  'canceled': 'Cancelled',
 };
 
 /** Our statuses that are never sent as a ClickUp status. Invoiced: in the
@@ -91,11 +125,108 @@ export const statusSent = (ours: string): boolean => !CLICKUP_STATUS_NOT_SENT.ha
     name lower-cased. */
 export function toCuStatus(ours: string, cuStatuses: string[]): string | null {
   if (cuStatuses.length === 0) return ours.toLowerCase();
-  const want = matchName(ours);
+  // Ops Completed is ours alone: ClickUp stays at done/incurred (its flag says
+  // it). So are BFI and Dispatcher Completed (0213).
+  const want = matchName(isOpsCompletedStatus(ours) || isPreOpsStatus(ours) ? DONE_STATUS_NAME : ours);
   const hit =
     cuStatuses.find((s) => matchName(CLICKUP_STATUS_ALIASES[s.toLowerCase()] ?? '') === want) ??
     cuStatuses.find((s) => matchName(s) === want);
   return hit ?? null;
+}
+
+/** 2026-12-03 (Elise) · the one flag OBI touches: grey (ClickUp's "Low") when a
+    work order reaches Ops Completed. Null = no flag. */
+export const CLICKUP_GREY_FLAG = 4;
+
+/** What the flag needs: 'grey' = turn it grey, 'clear' = take our grey off (the
+    work order went back to work), null = leave it. Billed work stays grey. */
+export function flagMove(statusName: string, weMadeItGrey: boolean): 'grey' | 'clear' | null {
+  if (isOpsCompletedStatus(statusName)) return weMadeItGrey ? null : 'grey';
+  return weMadeItGrey && !isOpsOrLaterStatus(statusName) ? 'clear' : null;
+}
+
+// ── The four rules of the sync (Elise, 2026-12-01, after the launch day) ─────
+//
+//  1. The flag is ClickUp's. OBI never sends a priority, on a new task or an
+//     existing one (CLICKUP_NEVER_SENT_TARGETS).
+//  2. A due date is never removed. An empty Due Date (or start date) in OBI
+//     sends nothing: no native clear, no clear of a custom "Due Date" field
+//     (CLICKUP_NEVER_CLEARED_TARGETS / _SOURCES). A real date is still sent.
+//  3. No duplicates. A task is never created while ClickUp holds one with the
+//     same name / custom id / Ecotrak ID, whoever it is linked to, and a task
+//     deleted in ClickUp is not created again (services/clickup.ts).
+//  4. Only what people do in OBI after the switch went on is sent. A work
+//     order linked to a task that already existed starts from "everything is
+//     already there"; a change written by a background sync (Ecotrak, the
+//     ClickUp read-back, a migration) is never sent (backgroundSources).
+//  5. ClickUp is never emptied on OBI's own account (Elise, 2026-12-04, after
+//     a restore from Trash wiped a Client Quote). An empty field in OBI clears
+//     ClickUp's only when a person emptied it in OBI (emptiedByPeople).
+
+/** Native targets OBI never writes. */
+export const CLICKUP_NEVER_SENT_TARGETS: ReadonlySet<string> = new Set(['priority']);
+
+/** Native targets OBI sets but never empties. */
+export const CLICKUP_NEVER_CLEARED_TARGETS: ReadonlySet<string> = new Set(['due_date', 'start_date']);
+
+/** OBI fields that are never emptied in ClickUp, whatever they are mapped to. */
+export const CLICKUP_NEVER_CLEARED_SOURCES: ReadonlySet<string> = new Set(['fields.Due Date', 'fields.28. Sharepoint Link']);
+
+/** `via` stamps of writes no person made: never forwarded to ClickUp. */
+export const CLICKUP_BACKGROUND_VIAS: ReadonlySet<string> = new Set(['ecotrak', 'clickup', 'migration']);
+
+/** Rule 5: `via` stamps that never count as a person emptying a field. */
+export const CLICKUP_NOT_A_PERSONS_CLEAR: ReadonlySet<string> = new Set([...CLICKUP_BACKGROUND_VIAS, 'automation', 'import']);
+
+/** An audit row's field → the sync sources it feeds. */
+export function sourcesOfAuditField(field: string): string[] {
+  if (field === 'status_id' || field === 'status') return ['status'];
+  if (field === 'fields.35. WO Description') return [field, 'description'];
+  if (field === 'fields.Client WO #') return [field, 'ext_name'];
+  return [field];
+}
+
+/** Rule 5: the sources whose LATEST change (rows oldest first) is a person
+    emptying a field that held something. Only these may clear ClickUp's. */
+export function emptiedByPeople(
+  rows: readonly { field: string | null; via: string | null; had: boolean; has: boolean }[],
+): Set<string> {
+  const out = new Set<string>();
+  for (const r of rows) {
+    if (!r.field) continue;
+    const emptied = r.had && !r.has && !CLICKUP_NOT_A_PERSONS_CLEAR.has(r.via ?? '');
+    for (const s of sourcesOfAuditField(r.field)) {
+      if (emptied) out.add(s);
+      else out.delete(s);
+    }
+  }
+  return out;
+}
+
+/** The sources whose LATEST change (rows oldest first) was written by a
+    background sync: their value counts as already in ClickUp. A person's
+    later change to the same field takes it out again. */
+export function backgroundSources(rows: readonly { field: string | null; via: string | null }[]): Set<string> {
+  const last = new Map<string, boolean>();
+  for (const r of rows) {
+    if (!r.field) continue;
+    const background = r.via !== null && CLICKUP_BACKGROUND_VIAS.has(r.via);
+    for (const s of sourcesOfAuditField(r.field)) last.set(s, background);
+  }
+  return new Set([...last].filter(([, b]) => b).map(([s]) => s));
+}
+
+/** The sources whose LATEST change (rows oldest first) was OBI's own — a
+    person, a rule, OBI's SharePoint folder: anything but a background sync.
+    A field missing from a link's baseline is still sent when it is here. */
+export function foregroundSources(rows: readonly { field: string | null; via: string | null }[]): Set<string> {
+  const last = new Map<string, boolean>();
+  for (const r of rows) {
+    if (!r.field) continue;
+    const background = r.via !== null && CLICKUP_BACKGROUND_VIAS.has(r.via);
+    for (const s of sourcesOfAuditField(r.field)) last.set(s, background);
+  }
+  return new Set([...last].filter(([, b]) => !b).map(([s]) => s));
 }
 
 /** 'urgent' | 'high' | 'normal' | 'low' → ClickUp's 1–4; anything else none. */
@@ -168,11 +299,36 @@ export const CLICKUP_OPTION_ALIASES: Record<string, Record<string, string>> = {
     [matchName('Learning Experience')]: 'Learning',
     [matchName('RSM LEO')]: 'RSM365',
     [matchName('RSM')]: 'RSM365',
+    [matchName('IRC')]: 'InnovativeRenalCare',
   },
   [matchName('Sales Owner')]: {
     [matchName('Rocio')]: 'Ro',
   },
 };
+
+/** The client record a ClickUp spelling stands for, read backwards from the
+    sync's own alias table (record name → ClickUp's "22. FM" option): an
+    export's "7-Eleven" is our "7-11", "GreenThumbIndustries" our "Green
+    Thumb". One list for both directions, so the two cannot drift. */
+export function clickUpClientAlias(
+  cell: string,
+  records: readonly { name: string; is_active: boolean }[],
+): string | null {
+  const aliases = CLICKUP_OPTION_ALIASES[matchName('22. FM')] ?? {};
+  // Spaces dropped too: the export's Client column says "Innovative Renal
+  // Care" where the FM option says "InnovativeRenalCare".
+  const squash = (s: string) => matchName(s).replace(/ /g, '');
+  const want = squash(cell);
+  const hit = records.find((rec) => {
+    const alias = aliases[matchName(rec.name)];
+    return rec.is_active && alias !== undefined && squash(alias) === want;
+  });
+  if (hit) return hit.name;
+  // 2026-12-02 · the record's own name, spaces and punctuation dropped
+  // ("Biscuitville" on ClickUp = our "Biscuit Ville"), when only one answers.
+  const same = records.filter((rec) => rec.is_active && squash(rec.name) === want);
+  return want && same.length === 1 ? same[0].name : null;
+}
 
 /** `findOption`, after the alias table for that field. */
 export function findOptionFor<O extends { name?: string; label?: string }>(fieldName: string, options: O[], value: string): O | undefined {
@@ -229,4 +385,102 @@ export const fits = clickUpFits;
 export function sig(v: unknown): string {
   if (v === undefined) return 'null';
   return JSON.stringify(v);
+}
+
+// ── ClickUp → OBI: a task's value in the shape our bag holds ─────────────────
+// (Elise, 2026-11-30): the fill of OBI's EMPTY fields from the ClickUp
+// task (services/clickupFill.ts). The other half of toCuFieldValue: a value
+// as GET /task/{id} answers it, turned into what a person would have typed.
+
+const EASTERN_WALL = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'America/New_York',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+});
+
+/** ClickUp's epoch milliseconds as our Eastern wall time: 'YYYY-MM-DD' for a
+    date field, 'YYYY-MM-DDTHH:MM' for a datetime one. */
+export function fromCuDate(v: unknown, withTime: boolean): string | null {
+  if (isBlank(v)) return null;
+  const ms = Number(v);
+  if (!Number.isFinite(ms) || ms <= 0) return null;
+  const p = Object.fromEntries(EASTERN_WALL.formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
+  const day = `${p.year}-${p.month}-${p.day}`;
+  return withTime ? `${day}T${p.hour === '24' ? '00' : p.hour}:${p.minute}` : day;
+}
+
+export interface CuTaskField {
+  id: string;
+  name?: string;
+  type?: string;
+  value?: unknown;
+  type_config?: { options?: Array<{ id: string; name?: string; label?: string; orderindex?: number | string }> };
+}
+
+/** One ClickUp custom field's value for one of our fields of type `ourType`
+    (text | number | money | date | datetime | select | boolean | users …).
+    Null = nothing to take: blank, an unticked box, people (never filled from
+    ClickUp), or a shape we do not read. */
+export function fromCuFieldValue(f: CuTaskField, ourType: string): unknown {
+  if (ourType === 'users') return null;
+  const v = f.value;
+  const type = f.type ?? '';
+  if (type === 'checkbox') return v === true || String(v).toLowerCase() === 'true' ? true : null;
+  if (v === null || v === undefined || (typeof v === 'string' && v.trim() === '')) return null;
+  const options = f.type_config?.options ?? [];
+  const optName = (o: { name?: string; label?: string } | undefined) => (o ? (o.name ?? o.label ?? '').trim() || null : null);
+  switch (type) {
+    case 'drop_down':
+      return optName(options.find((o) => String(o.id) === String(v)) ?? options.find((o) => o.orderindex !== undefined && Number(o.orderindex) === Number(v)));
+    case 'labels': {
+      if (!Array.isArray(v)) return null;
+      const names = v
+        .map((x) => optName(options.find((o) => String(o.id) === (x && typeof x === 'object' ? String((x as { id?: unknown }).id) : String(x)))))
+        .filter((x): x is string => Boolean(x));
+      return names.length ? names.join(', ') : null;
+    }
+    case 'number':
+    case 'currency':
+    case 'emoji': {
+      const n = Number(v);
+      return Number.isFinite(n) ? n : null;
+    }
+    case 'date':
+      return fromCuDate(v, ourType === 'datetime');
+    case 'location': {
+      const a = v && typeof v === 'object' ? (v as { formatted_address?: unknown }).formatted_address : null;
+      return typeof a === 'string' && a.trim() ? a.trim() : null;
+    }
+    case 'users':
+    case 'tasks':
+    case 'attachment':
+      return null;
+    default:
+      if (typeof v === 'string') return v.trim();
+      if (typeof v === 'number' || typeof v === 'boolean') return v;
+      return null;
+  }
+}
+
+/** The people a task was last sent, out of its stored signature. Nobody is
+    stored as "null"; a first push has none. Either way, an empty list. */
+export function pushedPeople(sig: unknown): number[] {
+  try {
+    const v: unknown = JSON.parse(String(sig ?? '[]'));
+    return Array.isArray(v) ? (v as number[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** ClickUp answers 401 both for a bad token and for one field or task the
+    token may not change ("You do not have permission to do this action"). The
+    second is about that value only: the rest of the run goes on. */
+export function notPermitted(e: unknown): boolean {
+  const x = e as { status?: unknown; message?: unknown } | null;
+  return x?.status === 401 && /do not have permission/i.test(String(x.message ?? ''));
 }

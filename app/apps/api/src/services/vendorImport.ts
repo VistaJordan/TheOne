@@ -48,6 +48,7 @@ import type { ActingPrincipal } from './activity.js';
 import { logAdminEvent } from './adminAudit.js';
 import { requirePerm } from './permissions.js';
 import { findDuplicates, getVendor, insertVendor, listBrandSources, listStatuses, requireVendorsView, updateVendor } from './vendors.js';
+import { hiddenVendorBrands } from './woScope.js';
 import { requiredKeys } from './vendorTasks.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -59,9 +60,10 @@ function gate(actor: ActingPrincipal): void {
   requirePerm(actor, VENDOR_IMPORT_PERM_KEY, 'create', 'You cannot import vendors');
 }
 
-async function lists() {
+async function lists(actor: ActingPrincipal) {
   const [statuses, brand_sources] = await Promise.all([listStatuses(), listBrandSources()]);
-  return { statuses, brand_sources };
+  const hidden = hiddenVendorBrands(actor);
+  return { statuses, brand_sources: brand_sources.filter((b) => !hidden.includes(b.key)) };
 }
 
 const digitsOf = (input: VendorInput): string[] =>
@@ -80,7 +82,7 @@ export async function analyzeImport(
 ): Promise<ImportAnalysis> {
   gate(actor);
   if (input.rows.length > IMPORT_MAX_ROWS) throw badRequest(`A file may hold at most ${IMPORT_MAX_ROWS} rows`);
-  const l = await lists();
+  const l = await lists(actor);
   const required = await requiredKeys();
   const out: ImportAnalysis = { total: input.rows.length, ready: 0, no_name: 0, with_errors: 0, duplicates: 0, missing_required: 0, samples: [] };
 
@@ -210,7 +212,7 @@ export async function importRows(
   if (!r || r.uploaded_by !== actor.id) throw notFound('Import not found');
   if (input.rows.length > 250) throw badRequest('Send at most 250 rows at a time');
 
-  const l = await lists();
+  const l = await lists(actor);
   const required = await requiredKeys();
   const s: ImportSummary = { ...EMPTY_SUMMARY, ...r.summary, report: [...(r.summary.report ?? [])] };
 

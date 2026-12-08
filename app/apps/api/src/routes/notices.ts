@@ -25,7 +25,7 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { NOTICE_PAGE_SIZE, PULSE_PERM_KEY, adminPermKey, permAllows } from '@theone/shared';
-import { parse } from '../errors.js';
+import { ApiError, parse } from '../errors.js';
 import {
   afterHoursLog,
   afterHoursState,
@@ -34,8 +34,10 @@ import {
   setAfterHours,
   syncOnCall,
 } from '../services/afterHours.js';
+import { disconnectOnCallGoogle, finishOnCallConnect, startOnCallConnect } from '../services/onCallGoogle.js';
 import { requirePerm } from '../services/permissions.js';
 import { actingPrincipalFromRequest } from '../services/activity.js';
+import { entityOnlyScope, seesAllNotices } from '../services/woScope.js';
 import {
   inboxUnread,
   listInbox,
@@ -89,7 +91,7 @@ export default async function noticeRoutes(app: FastifyInstance): Promise<void> 
     const pulse = await withPulse(req);
     await pruneNotifications(me.id);
     if (pulse) await evaluateDebounced();
-    const all = me.afterHoursWide === true;
+    const all = seesAllNotices(me);
     return listInbox(me.id, {
       read: q.show,
       kinds: parseKinds(q.kinds),
@@ -99,12 +101,13 @@ export default async function noticeRoutes(app: FastifyInstance): Promise<void> 
       withPulse: pulse,
       name: me.name,
       allWorkOrders: all,
+      entities: entityOnlyScope(me),
     });
   });
 
   app.get('/notices/count', async (req) => {
     const me = actingPrincipalFromRequest(req);
-    return { unread: await inboxUnread(me.id, await withPulse(req), me.name, me.afterHoursWide === true) };
+    return { unread: await inboxUnread(me.id, await withPulse(req), me.name, seesAllNotices(me), entityOnlyScope(me)) };
   });
 
   app.post('/notices/mark', async (req) => {
@@ -112,7 +115,7 @@ export default async function noticeRoutes(app: FastifyInstance): Promise<void> 
     const body = parse(markSchema, req.body);
     const pulse = await withPulse(req);
     const changed = await markInbox(me.id, pulse, body);
-    return { changed, unread: await inboxUnread(me.id, pulse, me.name, me.afterHoursWide === true) };
+    return { changed, unread: await inboxUnread(me.id, pulse, me.name, seesAllNotices(me), entityOnlyScope(me)) };
   });
 
   // Elise 2026-11-14: the Messages tab calls this with the messages it shows,
@@ -124,7 +127,7 @@ export default async function noticeRoutes(app: FastifyInstance): Promise<void> 
       req.body,
     );
     const changed = await markMessageNoticesSeen(me.id, body.wo_number, body.message_ids);
-    return { changed, unread: await inboxUnread(me.id, await withPulse(req), me.name, me.afterHoursWide === true) };
+    return { changed, unread: await inboxUnread(me.id, await withPulse(req), me.name, seesAllNotices(me), entityOnlyScope(me)) };
   });
 
   // ── After hours (Elise, 2026-11-16; the header button since 2026-11-17) ──
@@ -157,6 +160,7 @@ export default async function noticeRoutes(app: FastifyInstance): Promise<void> 
         sheet: z.string().max(500).nullable(),
         tab: z.string().max(100).nullable(),
         start_hour: z.number().int().min(0).max(23),
+        start_minute: z.number().int().min(0).max(59).optional(),
         end_hour: z.number().int().min(1).max(24),
       }),
       req.body,
@@ -170,6 +174,33 @@ export default async function noticeRoutes(app: FastifyInstance): Promise<void> 
     const actor = actingPrincipalFromRequest(req);
     requirePerm(actor, adminPermKey('settings'), 'edit', 'You cannot make changes in Admin › settings');
     await syncOnCall(actor);
+    return onCallOverview();
+  });
+
+  // The Google account the sheet is read with (2026-12-04): the person signed
+  // in connects their own, never while viewing as. Google sends them back to
+  // /auth/google/callback (routes/auth.ts), which hands over to the GET here.
+  app.post('/admin/on-call/google', async (req) => {
+    if (!req.auth) throw new ApiError('UNAUTHORIZED', 'Sign in to continue');
+    if (req.auth.isImpersonating) throw new ApiError('FORBIDDEN', 'Stop viewing as someone else to connect a Google account');
+    const { origin } = parse(z.object({ origin: z.string().min(1).max(300) }), req.body);
+    const host = String(req.headers['x-forwarded-host'] ?? req.headers.host ?? '').split(',')[0].trim() || null;
+    return startOnCallConnect(req.auth.user, { origin, host });
+  });
+
+  app.get('/admin/on-call/google/callback', async (req, reply) => {
+    if (!req.auth) throw new ApiError('UNAUTHORIZED', 'Sign in to continue');
+    const q = parse(
+      z.object({ code: z.string().max(2000).optional(), state: z.string().max(2000).optional(), error: z.string().max(200).optional() }),
+      req.query,
+    );
+    return reply.redirect(await finishOnCallConnect(req.auth.user, q));
+  });
+
+  app.delete('/admin/on-call/google', async (req) => {
+    if (!req.auth) throw new ApiError('UNAUTHORIZED', 'Sign in to continue');
+    if (req.auth.isImpersonating) throw new ApiError('FORBIDDEN', 'Stop viewing as someone else to disconnect a Google account');
+    await disconnectOnCallGoogle(req.auth.user);
     return onCallOverview();
   });
 

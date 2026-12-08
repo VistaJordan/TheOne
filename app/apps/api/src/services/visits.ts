@@ -64,8 +64,23 @@ import {
   checkOutStatusName,
   isCheckOutOutcome,
   isStatusRequestMode,
+  VISIT_NOTE_MAX,
+  VISIT_NOTE_REQUIRED_CODE,
+  VISIT_NOTE_REQUIRED_TEXT,
+  VISIT_CHECKIN_NOTE_REQUIRED_TEXT,
+  VISIT_TECH_REQUIRED_CODE,
+  visitTechMissingText,
   VISIT_OUTCOME_REQUIRED_CODE,
   VISIT_OUTCOME_REQUIRED_TEXT,
+  VISIT_EXTRA_TECHS_MAX,
+  VISIT_JOB_COMPLETED_CODE,
+  VISIT_LOCKED_CODE,
+  VISIT_NOT_CHECKED_IN_CODE,
+  checkOutBlockedText,
+  jobCompletedText,
+  visitLockedText,
+  visitTypeLockedText,
+  type VisitTech,
   type CheckOutOutcome,
   type StatusChangeDetail,
   type VisitPendingRequest,
@@ -86,6 +101,7 @@ import { CREATED_AT_SQL } from './activity.js';
 import { ACTOR_NAME_SQL } from '../lib/actorName.js';
 import { requirePerm } from './permissions.js';
 import { cicoForClient } from './clientCico.js';
+import { postVisitToTeams } from './teams.js';
 import { changed, logTaskChanges, type TaskChange } from './woAudit.js';
 import { dispatchAutomations } from './automations.js';
 import { addWorkingHours } from '../lib/businessDays.js';
@@ -151,10 +167,13 @@ interface Row {
   return_trip_needed: boolean;
   tech_name: string | null;
   tech_phone: string | null;
+  extra_techs: VisitTech[] | null;
   method: string | null;
   method_detail: string | null;
   method_portal: string | null;
   checkout_outcome: CheckOutOutcome | null;
+  checkin_note: string | null;
+  checkout_note: string | null;
   checked_in_at: string | null;
   checked_out_at: string | null;
   ci_id: string | null; ci_name: string | null; ci_kind: 'human' | 'service' | null;
@@ -166,8 +185,8 @@ interface Row {
 
 const SELECT_SQL = `
   SELECT v.id::text AS id, v.task_id::text AS task_id, v.seq, v.visit_type, v.status,
-         v.return_trip_needed, v.tech_name, v.tech_phone, v.method, v.method_detail, v.method_portal,
-         v.checkout_outcome,
+         v.return_trip_needed, v.tech_name, v.tech_phone, v.extra_techs, v.method, v.method_detail, v.method_portal,
+         v.checkout_outcome, v.checkin_note, v.checkout_note,
          ${ISO('v.checked_in_at')}  AS checked_in_at,
          ${ISO('v.checked_out_at')} AS checked_out_at,
          ci.id::text AS ci_id, ci.display_name AS ci_name, ci.kind::text AS ci_kind,
@@ -194,10 +213,13 @@ function mapRow(r: Row): WoVisit {
     return_trip_needed: Boolean(r.return_trip_needed),
     tech_name: r.tech_name,
     tech_phone: r.tech_phone,
+    extra_techs: r.extra_techs ?? [],
     method: r.method,
     method_detail: r.method_detail,
     method_portal: r.method_portal,
     checkout_outcome: r.checkout_outcome ?? null,
+    checkin_note: r.checkin_note ?? null,
+    checkout_note: r.checkout_note ?? null,
     checked_in_at: r.checked_in_at,
     checked_out_at: r.checked_out_at,
     checked_in_by: actorOf(r.ci_id, r.ci_name, r.ci_kind),
@@ -229,6 +251,7 @@ async function pendingByVisit(q: Q, taskId: string): Promise<Map<string, VisitPe
       approval_task_id: r.id,
       action: v.action,
       outcome: v.outcome ?? null,
+      note: v.note ?? null,
       at: v.action === 'check_in' ? v.checked_in_at : v.checked_out_at,
       to_status_name: r.detail?.to_status_id !== r.detail?.from_status_id ? r.detail?.to_status_name ?? null : null,
       requested_by: r.who,
@@ -398,6 +421,21 @@ function techPhone(v: unknown): string | null {
   return formatUsPhone(t);
 }
 
+/** 0200 · the other technicians: each with a name and a US phone, like the
+    first one; a row left wholly blank is dropped. */
+function extraTechs(v: VisitInput['extra_techs']): VisitTech[] {
+  const out: VisitTech[] = [];
+  for (const t of v ?? []) {
+    const name = text(t.name, 'Tech name', 200);
+    const phone = techPhone(t.phone);
+    if (!name && !phone) continue;
+    requireTech(name, phone);
+    out.push({ name: name!, phone, vendor_id: t.vendor_id ?? null });
+  }
+  if (out.length > VISIT_EXTRA_TECHS_MAX) throw new ApiError('BAD_REQUEST', `A visit takes at most ${VISIT_EXTRA_TECHS_MAX + 1} technicians`);
+  return out;
+}
+
 /** An ISO datetime (with or without seconds / zone) → UTC ISO to the second. */
 function stamp(v: unknown, label: string): string | null {
   if (v === null || v === undefined || v === '') return null;
@@ -418,12 +456,15 @@ interface Clean {
   return_trip_needed?: boolean;
   tech_name?: string | null;
   tech_phone?: string | null;
+  extra_techs?: VisitTech[];
   method?: string | null;
   method_detail?: string | null;
   method_portal?: string | null;
   checked_in_at?: string | null;
   checked_out_at?: string | null;
   checkout_outcome?: CheckOutOutcome | null;
+  checkin_note?: string | null;
+  checkout_note?: string | null;
 }
 
 function clean(input: VisitInput, forCreate: boolean): Clean {
@@ -444,6 +485,7 @@ function clean(input: VisitInput, forCreate: boolean): Clean {
   }
   if ('tech_name' in input) out.tech_name = text(input.tech_name, 'Tech name', 200);
   if ('tech_phone' in input) out.tech_phone = techPhone(input.tech_phone);
+  if (input.extra_techs !== undefined) out.extra_techs = extraTechs(input.extra_techs);
   if ('method' in input) out.method = text(input.method, 'Method', 60);
   if ('method_detail' in input) out.method_detail = text(input.method_detail, 'Method detail', 300);
   if ('method_portal' in input) out.method_portal = text(input.method_portal, 'Portal', 80);
@@ -454,6 +496,12 @@ function clean(input: VisitInput, forCreate: boolean): Clean {
       throw new ApiError('BAD_REQUEST', VISIT_OUTCOME_REQUIRED_TEXT, { code: VISIT_OUTCOME_REQUIRED_CODE });
     }
     out.checkout_outcome = input.checkout_outcome;
+  }
+  if ('checkin_note' in input && input.checkin_note !== undefined) {
+    out.checkin_note = text(input.checkin_note, 'Check-in note', VISIT_NOTE_MAX);
+  }
+  if ('checkout_note' in input && input.checkout_note !== undefined) {
+    out.checkout_note = text(input.checkout_note, 'Check-out note', VISIT_NOTE_MAX);
   }
   return out;
 }
@@ -557,10 +605,13 @@ function snapshot(v: WoVisit): Record<string, unknown> & { name: string } {
     return_trip_needed: v.return_trip_needed,
     tech_name: v.tech_name,
     tech_phone: v.tech_phone,
+    other_techs: v.extra_techs.map((t) => (t.phone ? `${t.name} ${t.phone}` : t.name)).join(', ') || null,
     method: v.method,
     method_detail: v.method_detail,
     method_portal: v.method_portal,
     checkout_outcome: v.checkout_outcome,
+    checkin_note: v.checkin_note,
+    checkout_note: v.checkout_note,
     checked_in_at: v.checked_in_at,
     checked_out_at: v.checked_out_at,
   };
@@ -610,10 +661,13 @@ async function moveOnSite(taskId: string, visitType: string, actor: ActingPrinci
 }
 
 /** 2026-11-18 (Elise) · a check-out moves the work order by how the visit
-    ended (CHECK_OUT_STATUS_NAME): Done / Incurred, Waiting for Quote, Return
+    ended (CHECK_OUT_STATUS_NAME): Done, Waiting for Quote, Return
     Trip Needed, Waiting for Parts. Same terms as the check-in's move. */
 async function moveAfterCheckOut(taskId: string, outcome: CheckOutOutcome | null, actor: ActingPrincipal): Promise<VisitStatusMove | null> {
-  return moveForVisit(taskId, checkOutStatusName(outcome), actor);
+  const move = await moveForVisit(taskId, checkOutStatusName(outcome), actor);
+  // 2026-12-03 · an increase asked on site is still open: the quote decides.
+  const { followIncreaseAfterCheckOut } = await import('./quotes.js');
+  return (await followIncreaseAfterCheckOut(taskId, outcome, actor)) ?? move;
 }
 
 async function moveForVisit(taskId: string, name: string | null, actor: ActingPrincipal): Promise<VisitStatusMove | null> {
@@ -680,6 +734,47 @@ function requireOutcome(outcome: CheckOutOutcome | null | undefined): CheckOutOu
   return outcome;
 }
 
+/** 400 unless a new check-out (Elise, 2026-12-02) or check-in (2026-12-04) has its note. */
+function requireNote(note: string | null | undefined, missing: string = VISIT_NOTE_REQUIRED_TEXT): string {
+  const t = typeof note === 'string' ? note.trim() : '';
+  if (!t) throw new ApiError('BAD_REQUEST', missing, { code: VISIT_NOTE_REQUIRED_CODE });
+  return t;
+}
+
+/** 400 unless a check-in names its technician and their phone (Elise, 2026-12-03). */
+function requireTech(name: string | null | undefined, phone: string | null | undefined): void {
+  const problem = visitTechMissingText(name, phone);
+  if (problem) throw new ApiError('BAD_REQUEST', problem, { code: VISIT_TECH_REQUIRED_CODE });
+}
+
+const personOf = (a: ActingPrincipal) => ({ role: a.role, isSuperAdmin: a.isSuperAdmin });
+
+/** 2026-12-03 (Elise) · 409 when a dispatcher touches an approved check-out. */
+function assertNotLocked(actor: ActingPrincipal, v: { status: string }): void {
+  const why = visitLockedText(personOf(actor), v);
+  if (why) throw new ApiError('CONFLICT', why, { code: VISIT_LOCKED_CODE });
+}
+
+/** The same, for the writes that reach a visit another way (its location, the
+    record behind its technician). */
+export async function assertVisitNotLocked(visitId: string, actor: ActingPrincipal): Promise<void> {
+  const r = await query<{ status: string }>(`SELECT status FROM wo_visit WHERE id = $1`, [visitId]);
+  if (r.rows[0]) assertNotLocked(actor, r.rows[0]);
+}
+
+/** 409 when a dispatcher checks out a visit nobody checked in. */
+function assertCheckedInFirst(actor: ActingPrincipal, status: string): void {
+  const why = checkOutBlockedText(personOf(actor), status);
+  if (why) throw new ApiError('CONFLICT', why, { code: VISIT_NOT_CHECKED_IN_CODE });
+}
+
+/** 409 when a dispatcher checks in on a job already completed. */
+async function assertJobNotCompleted(actor: ActingPrincipal, taskId: string): Promise<void> {
+  const s = await query<{ name: string }>(`SELECT s.name FROM task t JOIN status s ON s.id = t.status_id WHERE t.id = $1`, [taskId]);
+  const why = jobCompletedText(personOf(actor), s.rows[0]?.name, await rowsForTask({ query }, taskId));
+  if (why) throw new ApiError('CONFLICT', why, { code: VISIT_JOB_COMPLETED_CODE });
+}
+
 /** The status_move a raised request answers with: `status` is where the
     work order goes once approved, '' when it stays where it is. */
 function requestedMove(plan: VisitRequestPlan, task: { id: string }): VisitStatusMove {
@@ -714,7 +809,13 @@ export async function createVisit(
     { status: c.status, checked_in_at: c.checked_in_at, checked_out_at: c.checked_out_at },
     now,
   );
+  if (stamps.status === 'checked_out') assertCheckedInFirst(actor, 'planned');
+  if (stamps.status === 'checked_in') await assertJobNotCompleted(actor, taskId);
+  if (stamps.status !== 'planned') requireTech(c.tech_name, c.tech_phone);
   const outcome = stamps.status === 'checked_out' ? requireOutcome(c.checkout_outcome) : null;
+  const note = stamps.status === 'checked_out' ? requireNote(c.checkout_note) : null;
+  const inNote = stamps.status === 'checked_in' ? requireNote(c.checkin_note, VISIT_CHECKIN_NOTE_REQUIRED_TEXT) : null;
+  const said = inNote ?? note;
 
   // 2026-11-18 (Elise) · someone who requests status changes requests the
   // check-in / check-out too: the visit is logged planned, the request is
@@ -735,6 +836,8 @@ export async function createVisit(
   const checkedIn = request ? null : stamps.checked_in_at;
   const checkedOut = request ? null : stamps.checked_out_at;
   const storedOutcome = request ? null : outcome;
+  const storedNote = request ? null : note;
+  const storedInNote = request ? null : inNote;
   const rtn = status === 'checked_out' ? (outcome ? outcome === 'return' : Boolean(c.return_trip_needed)) : false;
 
   let created: WoVisit | null = null;
@@ -757,9 +860,9 @@ export async function createVisit(
       `INSERT INTO wo_visit
          (task_id, seq, visit_type, status, return_trip_needed, tech_name, tech_phone, method,
           method_detail, checked_in_at, checked_out_at, checked_in_by, checked_out_by, created_by,
-          method_portal, checkout_outcome)
+          method_portal, checkout_outcome, checkout_note, extra_techs, checkin_note)
        VALUES ($1, (SELECT COALESCE(MAX(seq), 0) + 1 FROM wo_visit WHERE task_id = $1),
-               $2, $3, $4, $5, $6, $7, $8, $9::timestamptz, $10::timestamptz, $11, $12, $13, $14, $15)
+               $2, $3, $4, $5, $6, $7, $8, $9::timestamptz, $10::timestamptz, $11, $12, $13, $14, $15, $16, $17::jsonb, $18)
        RETURNING id::text AS id`,
       [
         taskId,
@@ -777,6 +880,9 @@ export async function createVisit(
         actor.id,
         portal,
         storedOutcome,
+        storedNote,
+        JSON.stringify(c.extra_techs ?? []),
+        storedInNote,
       ],
     );
     created = await rowById(tx, ins.rows[0].id);
@@ -790,6 +896,8 @@ export async function createVisit(
   await dispatchAutomations({ taskId, kind: 'changed', changes: mirror });
   const made = created as WoVisit | null;
   if (!made) throw new ApiError('INTERNAL', 'Visit insert produced no row');
+  // 0210 · last of all: the note goes to Teams from this person's account.
+  const tellTeams = async () => (said ? postVisitToTeams(taskId, { action, outcome, note: said }, actor.id) : null);
 
   if (plan) {
     const { raiseVisitRequest } = await import('./approvals.js');
@@ -801,9 +909,10 @@ export async function createVisit(
       checked_in_at: stamps.checked_in_at,
       checked_out_at: action === 'check_out' ? stamps.checked_out_at : null,
       outcome,
+      note: said,
     }, actor);
     const fresh = await rowsForTask({ query }, taskId);
-    return { item: fresh.find((x) => x.id === made.id) ?? made, items: fresh, status_move: requestedMove(plan, item) };
+    return { item: fresh.find((x) => x.id === made.id) ?? made, items: fresh, status_move: requestedMove(plan, item), teams_note: await tellTeams() };
   }
   // Rule 2.2.2: a visit logged straight as checked in is a check-in; one
   // logged straight as checked out moves by how it ended (2026-11-18).
@@ -813,7 +922,7 @@ export async function createVisit(
       : status === 'checked_out'
         ? await moveAfterCheckOut(taskId, outcome, actor)
         : null;
-  return { item: made, items, status_move };
+  return { item: made, items, status_move, teams_note: await tellTeams() };
 }
 
 export async function updateVisit(
@@ -827,6 +936,9 @@ export async function updateVisit(
 
   const cur = await rowById({ query }, visitId);
   if (!cur) throw new ApiError('NOT_FOUND', 'Visit not found');
+  assertNotLocked(actor, cur);
+  const typeLocked = c.visit_type !== undefined && c.visit_type !== cur.visit_type ? visitTypeLockedText(personOf(actor), cur) : null;
+  if (typeLocked) throw new ApiError('CONFLICT', typeLocked, { code: VISIT_LOCKED_CODE });
   // 2026-11-10 (Elise) · the method is not edited on a visit (see createVisit).
   const methodChanged =
     (c.method !== undefined && (c.method ?? null) !== cur.method) ||
@@ -842,6 +954,7 @@ export async function updateVisit(
   if (c.visit_type !== undefined) next.visit_type = c.visit_type;
   if (c.tech_name !== undefined) next.tech_name = c.tech_name;
   if (c.tech_phone !== undefined) next.tech_phone = c.tech_phone;
+  if (c.extra_techs !== undefined) next.extra_techs = c.extra_techs;
   if (c.method !== undefined) next.method = c.method;
   if (c.method_detail !== undefined) next.method_detail = c.method_detail;
   if (c.method_portal !== undefined) next.method_portal = c.method_portal;
@@ -863,6 +976,12 @@ export async function updateVisit(
   // changed afterwards is a correction that moves nothing.
   const checkInNow = stamps.status === 'checked_in' && cur.status !== 'checked_in';
   const checkOutNow = stamps.status === 'checked_out' && cur.status !== 'checked_out';
+  if (checkOutNow) assertCheckedInFirst(actor, cur.status);
+  if (checkInNow) await assertJobNotCompleted(actor, cur.task_id);
+  // 2026-12-03 · leaving planned is the technician arriving: who, and their
+  // phone. Afterwards either can be corrected, not emptied.
+  const techEmptied = (cur.tech_name && !next.tech_name) || (cur.tech_phone && !next.tech_phone);
+  if (stamps.status !== 'planned' && (cur.status === 'planned' || techEmptied)) requireTech(next.tech_name, next.tech_phone);
   const outcome: CheckOutOutcome | null =
     stamps.status !== 'checked_out'
       ? null
@@ -871,6 +990,28 @@ export async function updateVisit(
         : c.checkout_outcome !== undefined
           ? c.checkout_outcome
           : cur.checkout_outcome;
+  // 2026-12-02 · a new check-out needs its note; afterwards the note can be
+  // corrected but not emptied, and it leaves with the check-out.
+  const note: string | null =
+    stamps.status !== 'checked_out'
+      ? null
+      : checkOutNow
+        ? requireNote(c.checkout_note)
+        : c.checkout_note !== undefined
+          ? (cur.checkout_note ? requireNote(c.checkout_note) : c.checkout_note)
+          : cur.checkout_note;
+  // 2026-12-04 · the same for the arrival (planned → checked in). Putting a
+  // checked-out visit back to checked in is a correction: nothing to say again.
+  const arriving = checkInNow && cur.status === 'planned';
+  const inNote: string | null =
+    stamps.status === 'planned'
+      ? null
+      : arriving
+        ? requireNote(c.checkin_note, VISIT_CHECKIN_NOTE_REQUIRED_TEXT)
+        : c.checkin_note !== undefined
+          ? (cur.checkin_note ? requireNote(c.checkin_note, VISIT_CHECKIN_NOTE_REQUIRED_TEXT) : c.checkin_note)
+          : cur.checkin_note;
+  const said = arriving ? inNote : checkOutNow ? note : null;
 
   // 2026-11-18 (Elise) · a status-request person's check-in / check-out is a
   // request: the visit keeps its status and stamps until a manager approves.
@@ -889,6 +1030,8 @@ export async function updateVisit(
     next.checked_in_at = stamps.checked_in_at;
     next.checked_out_at = stamps.checked_out_at;
     next.checkout_outcome = outcome;
+    next.checkout_note = note;
+    next.checkin_note = inNote;
   }
   // Who stamped: kept while the stamp is the one already there, the actor
   // when the stamp is new or changed, nobody once it is cleared.
@@ -925,6 +1068,8 @@ export async function updateVisit(
     await dispatchAutomations({ taskId: cur.task_id, kind: 'changed', changes: mirror });
   }
 
+  const tellTeams = async () =>
+    said ? postVisitToTeams(cur.task_id, { action: arriving ? 'check_in' : 'check_out', outcome, note: said }, actor.id) : null;
   if (plan) {
     const { raiseVisitRequest } = await import('./approvals.js');
     const { item } = await raiseVisitRequest(cur.task_id, plan, {
@@ -937,9 +1082,10 @@ export async function updateVisit(
       checked_in_at: checkInNow || !cur.checked_in_at ? stamps.checked_in_at : null,
       checked_out_at: checkOutNow ? stamps.checked_out_at : null,
       outcome,
+      note: said,
     }, actor);
     const fresh = await rowsForTask({ query }, cur.task_id);
-    return { item: fresh.find((x) => x.id === visitId) ?? cur, items: fresh, status_move: requestedMove(plan, item) };
+    return { item: fresh.find((x) => x.id === visitId) ?? cur, items: fresh, status_move: requestedMove(plan, item), teams_note: await tellTeams() };
   }
 
   const status_move = checkInNow
@@ -947,7 +1093,7 @@ export async function updateVisit(
     : checkOutNow
       ? await moveAfterCheckOut(cur.task_id, outcome, actor)
       : null;
-  return { item: updated ?? cur, items, status_move };
+  return { item: updated ?? cur, items, status_move, teams_note: await tellTeams() };
 }
 
 async function writeVisitRow(tx: Q, visitId: string, next: WoVisit, inBy: string | null, outBy: string | null): Promise<void> {
@@ -956,7 +1102,8 @@ async function writeVisitRow(tx: Q, visitId: string, next: WoVisit, inBy: string
         SET visit_type = $2, status = $3, return_trip_needed = $4,
             tech_name = $5, tech_phone = $6, method = $7, method_detail = $12, method_portal = $13,
             checked_in_at = $8::timestamptz, checked_out_at = $9::timestamptz,
-            checked_in_by = $10, checked_out_by = $11, checkout_outcome = $14
+            checked_in_by = $10, checked_out_by = $11, checkout_outcome = $14, checkout_note = $15,
+            extra_techs = $16::jsonb, checkin_note = $17
       WHERE id = $1`,
     [
       visitId,
@@ -973,6 +1120,9 @@ async function writeVisitRow(tx: Q, visitId: string, next: WoVisit, inBy: string
       next.method_detail,
       next.method_portal,
       next.checkout_outcome,
+      next.checkout_note,
+      JSON.stringify(next.extra_techs),
+      next.checkin_note,
     ],
   );
 }
@@ -1018,6 +1168,8 @@ export async function applyVisitRequest(d: VisitRequestDetail, requesterId: stri
     next.checked_out_at = null;
     next.status = 'checked_in';
     next.checkout_outcome = null;
+    next.checkin_note = d.note?.trim() || cur.checkin_note;
+    next.checkout_note = null;
     next.return_trip_needed = false;
     inBy = requesterId;
     outBy = null;
@@ -1029,6 +1181,7 @@ export async function applyVisitRequest(d: VisitRequestDetail, requesterId: stri
     next.checked_out_at = d.checked_out_at ?? nowStamp();
     next.status = 'checked_out';
     next.checkout_outcome = d.outcome;
+    next.checkout_note = d.note?.trim() || cur.checkout_note;
     next.return_trip_needed = d.outcome === 'return';
     outBy = requesterId;
   }
@@ -1049,6 +1202,7 @@ export async function deleteVisit(visitId: string, actor: ActingPrincipal): Prom
   requireVisitEdit(actor);
   const cur = await rowById({ query }, visitId);
   if (!cur) throw new ApiError('NOT_FOUND', 'Visit not found');
+  assertNotLocked(actor, cur);
 
   let items: WoVisit[] = [];
   let mirror: TaskChange[] = [];

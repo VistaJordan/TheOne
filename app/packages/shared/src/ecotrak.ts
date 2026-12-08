@@ -83,10 +83,15 @@ export const ECOTRAK_PUSH_BY_STATUS_NAME: Readonly<Record<string, readonly strin
   'Waiting for Advice': [],
   'Waiting for Approval': ['PROPOSAL_SUBMITTED'],
   'Ready to Invoice': [],
-  'Done / Incurred': ['SOFT_COMPLETED'],
+  'Done': ['SOFT_COMPLETED'],
+  // Ours alone (2026-12-03): the portal was told at Done.
+  'Ops Completed': [],
+  'BFI': [],
+  'Dispatcher Completed': [],
   'Invoiced': [],
   'Invoiced Not Paid': [],
   'Cancelled / Postponed': ['CANCELLED'],
+  'Cancelled': ['CANCELLED'],
   // Statuses that exist only on phase-0-ground; neither is in 2.7. Approved
   // is the client's own decision (PROPOSAL_APPROVED comes inbound), so
   // nothing is echoed back. (The Emergency status was removed in 0148: an

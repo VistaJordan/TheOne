@@ -72,21 +72,22 @@ describe('#2 · Ready to Invoice / Invoiced Not Paid / Invoiced need the job don
     expect([...DONE_OR_LATER_STATUS_NAMES].sort()).toEqual(fromMap);
   });
 
-  it('gates each billing status with the Done gate from before Done', () => {
+  it('gates each billing status until Ops Completed', () => {
     for (const name of INVOICING_GATED_STATUS_NAMES) {
       expect(PHASE_BY_STATUS_NAME[name], name).toBeDefined();
-      expect(statusGateFor(name)).toBe('done');
-      expect(statusGateFor(name, 'On Site (Job)')).toBe('done');
-      expect(statusGateFor(name.toUpperCase(), 'Approved')).toBe('done');
+      expect(statusGateFor(name)).toBe('billing');
+      expect(statusGateFor(name, 'On Site (Job)')).toBe('billing');
+      expect(statusGateFor(name.toUpperCase(), 'Approved')).toBe('billing');
+      expect(statusGateFor(name, 'Done')).toBe('billing');
     }
   });
 
-  it('opens them to a work order already done or later', () => {
-    expect(statusGateFor('Invoiced', 'Done / Incurred')).toBeNull();
+  it('opens them to a work order in Ops Completed or later', () => {
+    expect(statusGateFor('Invoiced', 'Ops Completed')).toBeNull();
     expect(statusGateFor('Invoiced Not Paid', 'Ready to Invoice')).toBeNull();
     expect(statusGateFor('Invoiced', 'Invoiced Not Paid')).toBeNull();
-    // Done / Incurred itself stays gated from Ready to Invoice, as before.
-    expect(statusGateFor('Done / Incurred', 'Ready to Invoice')).toBe('done');
+    // Done itself stays gated from Ready to Invoice, as before.
+    expect(statusGateFor('Done', 'Ready to Invoice')).toBe('done');
   });
 
   it('every path that moves a status hands the gate the current status or lets it read one', () => {
@@ -115,15 +116,16 @@ describe('M3 · what a gate asked for is not emptied while the work order sits t
     expect(gateHoldingField('Job Sched', 'Parts Required', null)).toBeNull();
   });
 
-  it('holds the Cost from Done / Incurred on', () => {
-    for (const s of DONE_OR_LATER_STATUS_NAMES) expect(gateHoldingField(s, '34. Cost', null), s).toBe('done');
-    expect(gateHoldingField('Invoiced', '34. Cost', 'TBD')).toBe('done');
+  it('holds the Cost from Ops Completed on', () => {
+    for (const s of DONE_OR_LATER_STATUS_NAMES) expect(gateHoldingField(s, '34. Cost', null), s).toBe(['Done', 'BFI', 'Dispatcher Completed'].includes(s) ? null : 'ops');
+    expect(gateHoldingField('Invoiced', '34. Cost', 'TBD')).toBe('ops');
     expect(gateHoldingField('Invoiced', '34. Cost', 0)).toBeNull();
     expect(gateHoldingField('On Site (Job)', '34. Cost', null)).toBeNull();
-    expect(gateHoldingField('Done / Incurred', 'Admin Comment', null)).toBeNull();
+    expect(gateHoldingField('Ops Completed', 'Admin Comment', null)).toBeNull();
   });
 
-  it('holds the quote in Quote Ready and from Done on', () => {
+  it('holds the quote in Quote Ready and from Ops Completed on', () => {
+    expect(statusHoldsQuote('Done')).toBe(false);
     expect(statusHoldsQuote('Quote Ready')).toBe(true);
     expect(statusHoldsQuote('Invoiced')).toBe(true);
     expect(statusHoldsQuote('Waiting for Quote')).toBe(false);
@@ -243,10 +245,11 @@ describe('M5 · the status follows the quote', () => {
   it('runs after each of the three quote acts, through changeStatus with source quote', () => {
     const q = src('apps/api/src/services/quotes.ts');
     expect(q).toContain("await changeStatus(taskId, st.rows[0].id, actor.id, undefined, 'quote');");
-    expect(fn(q, 'export async function sendQuote(')).toContain("return withStatusMove(taskId, sent, 'sent', actor);");
-    expect(fn(q, 'export async function clientApproveQuote(')).toContain("return withStatusMove(taskId, approved, 'client_approved', actor);");
+    expect(fn(q, 'export async function sendQuote(')).toContain("return path === 'ios' ? sent : withStatusMove(taskId, sent, 'sent', actor);");
+    expect(fn(q, 'export async function clientApproveQuote(')).toContain("await withStatusMove(taskId, approved, 'client_approved', actor)");
     // 0109: a challenged decline follows 'client_declined', a BFI one 'client_declined_bfi'.
-    expect(fn(q, 'export async function clientDeclineQuote(')).toContain('return withStatusMove(taskId, declined, quoteDeclineEvent(kind), actor);');
+    // 0213: after the quote is back in draft for the dispatcher.
+    expect(fn(q, 'export async function clientDeclineQuote(')).toContain('return withStatusMove(taskId, back, quoteDeclineEvent(kind), actor);');
   });
 });
 
@@ -272,10 +275,9 @@ describe('M4 · the client message goes on send', () => {
     const builder = src('apps/web/src/pages/QuoteBuilderPage.tsx');
     const approve = builder.slice(builder.indexOf('const approveMutation'), builder.indexOf('const sendMutation'));
     expect(approve).not.toContain('sendQuote');
-    // 2026-10-27 (Elise): outside the builder the manager's one click sends
-    // (the API approves on the way).
+    // 2026-12-03 (Elise): correcting and sending are two clicks everywhere.
     expect(src('apps/web/src/components/quote/QuoteDecision.tsx')).toContain('sendQuote');
-    expect(fn(q, 'export async function sendQuote(')).toContain('QUOTE_APPROVABLE_FROM.includes(cur.status)) await approveQuote(');
+    expect(fn(q, 'export async function sendQuote(')).not.toContain('await approveQuote(');
   });
 });
 

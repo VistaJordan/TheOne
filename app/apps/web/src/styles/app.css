@@ -490,6 +490,10 @@ input {
   color: var(--tab-on-ink);
 }
 
+/* A work order: a short number, then dispatcher · client · status in full. */
+.gs-hit.is-wo .gs-hit-label { flex: 0 1 auto; }
+.gs-hit.is-wo .gs-hit-meta { flex: 1 1 0; max-width: none; min-width: 0; text-align: right; }
+
 .gs-hit-icon {
   flex: none;
   display: grid;
@@ -1316,10 +1320,12 @@ a.bd-row:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; 
 }
 
 .status-menu-pop {
-  position: absolute;
-  top: calc(100% + 6px);
+  /* Portalled to the body and placed by StatusChangeMenu, so no scroll box
+     clips it. */
+  position: fixed;
+  top: 0;
   left: 0;
-  z-index: 100;
+  z-index: 1000;
   min-width: 250px;
   /* Fallback only — the component measures the trigger and sets an inline
      max-height that reaches ~5cm above the viewport's bottom edge. */
@@ -1340,11 +1346,7 @@ a.bd-row:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; 
 .status-menu-scroll {
   min-height: 0;
   overflow-y: auto;
-  scrollbar-width: none;
-}
-
-.status-menu-scroll::-webkit-scrollbar {
-  display: none;
+  scrollbar-width: thin;
 }
 
 .status-menu-search {
@@ -1369,10 +1371,6 @@ a.bd-row:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; 
   outline-offset: -1px;
 }
 
-.status-menu-pop.is-right {
-  left: auto;
-  right: 0;
-}
 
 .status-menu-note {
   padding: 8px 10px;
@@ -1683,7 +1681,33 @@ a.bd-row:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; 
 }
 
 .dash-widget .card-title { font-size: 12.5px; }
-.dash-widget-tools { display: inline-flex; gap: 10px; }
+.dash-widget-tools { display: inline-flex; align-items: center; gap: 10px; }
+/* The card's tools stay out of the way of its figures until it is pointed at
+   or reached with the keyboard; a touch screen always shows them. */
+@media (hover: hover) {
+  .dash-widget .dash-widget-tools { opacity: 0; }
+  .dash-widget:hover .dash-widget-tools,
+  .dash-widget:focus-within .dash-widget-tools { opacity: 1; }
+}
+.dash-grip {
+  display: inline-flex;
+  padding: 2px;
+  border: 0;
+  background: none;
+  color: var(--ink-3);
+  cursor: grab;
+}
+.dash-grip:hover { color: var(--ink); }
+.dash-widget.is-drop { outline: 2px solid var(--accent); outline-offset: 2px; }
+.dash-unhide { width: 100%; justify-content: space-between; border: 0; background: none; text-align: left; cursor: pointer; }
+.dash-unhide b { color: var(--accent-text); font-weight: 600; }
+.dash-card-filter { display: flex; align-items: center; gap: 10px; }
+.chart-tip.is-stack { display: flex; flex-direction: column; align-items: stretch; gap: 3px; }
+.chart-tip-row { display: flex; align-items: center; gap: 6px; }
+.chart-tip-row .chart-tip-val { margin-left: auto; padding-left: 14px; }
+.chart-legend.is-inline { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 6px 0 8px; }
+.chart-legend.is-inline li { display: inline-flex; align-items: center; gap: 6px; }
+.chart-legend-dash { width: 14px; border-top: 2px dashed var(--ink-2); }
 
 /* The card's body keeps the same inset as every other card (.card-pad): the
    chart, its legend, the table and the total under them never touch the
@@ -1937,6 +1961,8 @@ a.dash-widget-total:hover strong { color: var(--accent-text); }
 .intg-list { list-style: none; margin: 0; padding: 0; }
 .intg-row { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: 14px; align-items: start; padding: 14px 16px; border-top: 1px solid var(--row-border); }
 .intg-row:first-child { border-top: 0; }
+.intg-row:not(.is-open) { align-items: center; padding-block: 10px; }
+.intg-row:not(.is-open) { align-items: center; padding-block: 10px; }
 .intg-row.is-off .intg-logo, .intg-row.is-off .intg-summary { opacity: 0.55; }
 .intg-logo { width: 56px; height: 56px; display: grid; place-items: center; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); overflow: hidden; }
 .intg-logo img { width: 44px; height: 44px; object-fit: contain; border-radius: 10px; }
@@ -1946,6 +1972,12 @@ a.dash-widget-total:hover strong { color: var(--accent-text); }
 .intg-name b { font-weight: 600; }
 .intg-name small { color: var(--ink-3); font-size: 12px; }
 .intg-state { align-self: center; }
+.intg-more { all: unset; cursor: pointer; font-size: 12.5px; color: var(--accent); }
+.intg-more:hover { text-decoration: underline; }
+.intg-more:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.intg-more { all: unset; cursor: pointer; font-size: 12.5px; color: var(--accent); }
+.intg-more:hover { text-decoration: underline; }
+.intg-more:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
 .intg-state.is-ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 40%, transparent); }
 .intg-state.is-warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 45%, transparent); }
 .intg-state.is-off { color: var(--ink-3); }
@@ -1974,6 +2006,8 @@ a.dash-widget-total:hover strong { color: var(--accent-text); }
 .cu-scroll { overflow-x: auto; min-width: 0; }
 .cu-problems a { color: var(--accent); }
 .cu-input { flex: 1 1 280px; max-width: 520px; }
+.fld.teams-pick, .cu-panel .fld.teams-pick { width: auto; flex: none; min-width: 120px; }
+.teams-hours { flex-wrap: nowrap; }
 .cu-stats { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; font-size: 12.5px; color: var(--ink-2); }
 .cu-stats b { color: var(--ink); font-weight: 600; }
 .cu-stats .is-warn, .cu-stats .is-warn b { color: var(--warn); }
@@ -1988,6 +2022,7 @@ a.dash-widget-total:hover strong { color: var(--accent-text); }
 .cu-toggle { justify-self: start; }
 .cu-check { align-items: flex-start; flex-wrap: nowrap; font-size: 12.5px; color: var(--ink-2); line-height: 1.5; cursor: pointer; }
 .cu-check input { margin-top: 3px; flex: none; }
+.cu-fms { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 4px 14px; margin-top: 8px; }
 .cu-problems, .cu-map { width: 100%; font-size: 12.5px; }
 .cu-err { color: var(--warn); overflow-wrap: anywhere; }
 .cu-map select.fld { max-width: 320px; }
@@ -2049,10 +2084,13 @@ button.cum-tile:hover { border-color: var(--ink-3); }
 .afterhours-btn.is-on { background: var(--warn-bg); border-color: var(--warn-border); color: var(--warn); }
 .afterhours-err { font-size: 12px; color: var(--danger); }
 @media (max-width: 720px) { .afterhours-btn { font-size: 0; gap: 0; } .afterhours-btn svg { font-size: 14px; } }
+.oncall-time { display: flex; gap: 6px; }
+.oncall-time .fld { flex: 1 1 auto; }
 .oncall-sub { font-size: 13px; font-weight: 600; margin: 14px 0 0; }
 .oncall-days { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; font-size: 13px; margin: 8px 0 0; }
 .oncall-days dt { color: var(--ink-3); }
 .oncall-days dd { margin: 0; }
+.oncall-missing { max-height: 260px; overflow: auto; }
 .afterhours-log { flex-basis: 100%; max-height: 260px; overflow: auto; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
 .afterhours-table { width: 100%; border-collapse: collapse; font-size: 12px; }
 .afterhours-table th, .afterhours-table td { padding: 6px 10px; text-align: left; border-bottom: 1px solid var(--row-border); }
@@ -2091,19 +2129,6 @@ button.cum-tile:hover { border-color: var(--ink-3); }
   background: var(--topbar-bg);
   border-top: 1px solid var(--border);
   font-family: var(--font-ui);
-}
-.wopins-head {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 0 12px;
-  color: var(--ink-3);
-  font-size: 11px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  border-right: 1px solid var(--row-border);
 }
 .wopins-row {
   flex: 1;
@@ -2164,3 +2189,81 @@ button.cum-tile:hover { border-color: var(--ink-3); }
 .wopins-close:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .btn.is-pinned { border-color: var(--accent); color: var(--accent-text); }
 @media print { .wopins, .copy-reason-chip { display: none !important; } }
+
+/* ── 0172 · Guided tour (components/GuidedTour.tsx) ─────────────────────── */
+/* A full-screen layer: clicks on the page wait until the tour ends; the thing
+   a step is about sits in a lit window, the rest is dimmed. */
+.tour-layer { position: fixed; inset: 0; z-index: 3000; }
+.tour-dim { position: absolute; inset: 0; background: var(--tour-scrim); }
+.tour-spot {
+  position: fixed;
+  border-radius: var(--radius-sm);
+  outline: 2px solid var(--accent);
+  outline-offset: 0;
+  box-shadow: 0 0 0 200vmax var(--tour-scrim);
+  pointer-events: none;
+}
+.tour-card {
+  position: fixed;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 16px 16px 12px;
+}
+.tour-count { font-size: 12px; color: var(--ink-3); margin-bottom: 4px; }
+.tour-title { margin: 0 0 6px; font-size: 16px; font-weight: 600; }
+.tour-body { margin: 0 0 12px; font-size: 13.5px; line-height: 1.5; color: var(--ink-2); }
+.tour-progress { height: 3px; background: var(--border); border-radius: 2px; overflow: hidden; margin-bottom: 12px; }
+.tour-progress span { display: block; height: 100%; background: var(--accent); }
+.tour-actions { display: flex; align-items: center; gap: 8px; }
+.tour-gap { flex: 1; }
+.tour-skip { font-size: 13px; color: var(--ink-3); }
+@media (prefers-reduced-motion: no-preference) {
+  .tour-spot, .tour-card { transition: top .2s ease, left .2s ease, width .2s ease, height .2s ease; }
+  .tour-progress span { transition: width .2s ease; }
+}
+.tour-admin-people { margin-top: 12px; }
+.tour-admin-table { margin-top: 8px; width: 100%; }
+/* 0172 · the search box and Take a tour, side by side in the middle of the
+   bar (the search slot keeps its own width rules; the pair is centred). */
+.topbar-center {
+  flex: 1 1 320px;
+  max-width: 680px;
+  min-width: 0;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.topbar-center .topbar-search-slot { margin: 0; flex: 1 1 auto; }
+/* 0172 · Take a tour, beside the search box. */
+.topbar-tour {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--topbar-line);
+  background: var(--topbar-field);
+  color: var(--topbar-ink-2);
+  font: inherit;
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.topbar-tour:hover { background: var(--topbar-hover); color: var(--topbar-ink); }
+.topbar-tour:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 1100px) { .topbar-tour span { display: none; } }
+
+/* 2026-11-30 · Admin › Trash: select several, Restore or Delete permanently. */
+.trash-bar { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; }
+.trash-count { font-size: 13px; color: var(--ink-2); }
+.trash-bar .trash-search { flex: 0 1 320px; width: 320px; min-width: 0; }
+.trash-ext { display: block; font-size: 12px; color: var(--ink-3); }
+.trash-gap { flex: 1; }
+.trash-check { width: 36px; }
+tr.is-picked td { background: var(--side-active-bg); }

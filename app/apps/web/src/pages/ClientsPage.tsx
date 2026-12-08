@@ -6,6 +6,7 @@
  * which is why a client that has work orders or sites cannot be renamed here.
  * A client named on a new work order appears in this list by itself. */
 
+import { useSearchAsYouType } from '../hooks/useSearchAsYouType';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -42,6 +43,8 @@ export function ClientsPage() {
   };
   const q = useQuery({ queryKey: ['clients', params], queryFn: () => listClients(params), placeholderData: keepPreviousData });
   const [searchText, setSearchText] = useState(sp.get('search') ?? '');
+  // The list follows the box as it is typed: no Enter needed.
+  useSearchAsYouType(searchText, sp.get('search') ?? '', (search) => set({ search }));
   const [adding, setAdding] = useState(false);
   const sort = sp.get('sort') ?? 'name';
   const dir = sp.get('dir') === 'desc' ? 'desc' : 'asc';
@@ -163,7 +166,7 @@ function newClientMissing(d: Draft, team: Record<'billing_entity' | 'am' | 'tl' 
   return need.filter(([, v]) => v.trim() === '').map(([k]) => k);
 }
 
-type Draft = Record<'name' | 'code' | 'billing_entity' | 'contact_name' | 'contact_email' | 'contact_phone' | 'billing_email' | 'address' | 'portal_type' | 'payment_terms' | 'notes', string> & { is_active: boolean };
+type Draft = Record<'name' | 'code' | 'billing_entity' | 'contact_name' | 'contact_email' | 'contact_phone' | 'billing_email' | 'address' | 'portal_type' | 'payment_terms' | 'notes' | 'sharepoint_folder', string> & { is_active: boolean };
 
 function ClientFormDialog({ client, meta, onClose, onSaved }: {
   client: ClientDetail | null;
@@ -177,7 +180,8 @@ function ClientFormDialog({ client, meta, onClose, onSaved }: {
     name: client?.name ?? '', code: client?.code ?? '', billing_entity: client?.billing_entity ?? '',
     contact_name: client?.contact_name ?? '', contact_email: client?.contact_email ?? '', contact_phone: client?.contact_phone ?? '',
     billing_email: client?.billing_email ?? '', address: client?.address ?? '', portal_type: client?.portal_type ?? '',
-    payment_terms: client?.payment_terms ?? '', notes: client?.notes ?? '', is_active: client?.is_active ?? true,
+    payment_terms: client?.payment_terms ?? '', notes: client?.notes ?? '', sharepoint_folder: client?.sharepoint_folder ?? '',
+    is_active: client?.is_active ?? true,
   });
   const [problem, setProblem] = useState<string | null>(null);
   const set = (k: keyof Draft, v: string | boolean) => setD((cur) => ({ ...cur, [k]: v }));
@@ -211,6 +215,7 @@ function ClientFormDialog({ client, meta, onClose, onSaved }: {
         name: d.name.trim(), code: txt('code'), billing_entity: txt('billing_entity'),
         contact_name: txt('contact_name'), contact_email: txt('contact_email'), contact_phone: txt('contact_phone'), billing_email: txt('billing_email'),
         address: txt('address'), portal_type: txt('portal_type'), payment_terms: txt('payment_terms'), notes: txt('notes'), is_active: d.is_active,
+        sharepoint_folder: txt('sharepoint_folder'),
       };
       if (client) return updateClient(client.id, input);
       return createClient(input).then(async (res) => {
@@ -314,6 +319,13 @@ function ClientFormDialog({ client, meta, onClose, onSaved }: {
           ))}
           {field('Payment terms', <input className="fld" value={d.payment_terms} onChange={(e) => set('payment_terms', e.target.value)} />)}
           {field('Billing address', <textarea className="fld" rows={2} value={d.address} onChange={(e) => set('address', e.target.value)} />, true)}
+          {field(
+            'SharePoint folder',
+            <input className="fld" value={d.sharepoint_folder} placeholder={d.name.trim() || undefined} onChange={(e) => set('sharepoint_folder', e.target.value)} />,
+            true,
+            'The client’s folder name in SharePoint, under the year and Comp (e.g. “Flynn” for Flynn Group). Work orders are filed inside it. Empty: OBI uses a folder spelled like the name, and makes none until one is set.',
+            true,
+          )}
           {field('Notes', <textarea className="fld" rows={3} value={d.notes} onChange={(e) => set('notes', e.target.value)} />, true, undefined, true)}
           {client && (
             <label className="tmap-check pf-field">
@@ -430,6 +442,7 @@ export function ClientDetailPage() {
     ['Client portal', c.portal_type],
     ['Payment terms', c.payment_terms],
     ['Billing address', c.address],
+    ['SharePoint folder', c.sharepoint_folder],
     ['Notes', c.notes],
   ];
   return shell(

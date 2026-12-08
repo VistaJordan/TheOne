@@ -1,5 +1,6 @@
 import { MessageLines } from './MessageLines';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -10,11 +11,10 @@ import {
   onSiteMoveProblem,
   describeEcotrakRefusal,
   describeStatusGate,
-  doneGateMissing,
   quoteGateMissing,
   quoteSubmitted,
   ecotrakTransitionRefused,
-  partsRequiredFilled,
+  partsGateMet,
   REOPEN_REQUIRED_MESSAGE,
   isCancelStatusName,
   requestableStatuses,
@@ -28,6 +28,7 @@ import {
   statusOrderPortal,
   statusOrderRefused,
   type GateCheck,
+  type OpsPending,
   type StatusGate,
   type StatusRef,
 } from '@theone/shared';
@@ -39,8 +40,11 @@ import { bucketStatuses, useStatusGroups } from '../lib/statusGroups';
 import { StatusCircle } from './StatusCircle';
 import { StatusPill } from './StatusPill';
 
-/** The panel stops ~5 cm (≈190 px at 96 dpi) above the bottom of the viewport. */
-const BOTTOM_GAP_PX = 190;
+/** 2026-12-01 (Elise): the panel floats above the page (a portal on the body,
+    fixed to the trigger) so a list's scroll box no longer cuts it off; it
+    opens upward when there is more room above, and reaches to EDGE_GAP_PX
+    from the edge of the window. */
+const EDGE_GAP_PX = 12;
 const MIN_HEIGHT_PX = 240;
 
 /**
@@ -75,7 +79,7 @@ interface StatusChangeMenuProps {
   /** Rules 11.2.1 / 11.2.2 / 11.3.x, when the caller knows: `quoteFilled`
       false = the quote is missing or empty (null = unknown, no tag);
       `partsValue` = the Parts Required bag value; `visitComplete` = a visit
-      has both stamps; `costValue` = the Cost bag value. A pick the gate
+      has both stamps; `opsPending` = what Ops Completed still needs. A pick the gate
       would refuse is tagged before the click; the API is still the judge
       and answers 409 with the sentence. */
   gateHints?: GateHints;
@@ -93,11 +97,12 @@ export interface GateHints {
   quoteStatus?: string | null;
   approvedPhotos?: number | null;
   partsValue?: unknown;
+  /** 2026-12-02 · the "Technician buys the materials" tick. */
+  techBuys?: unknown;
   visitComplete?: boolean | null;
-  costValue?: unknown;
-  /** Rule 11.3.4: the BFI checkbox and the kinds of the approved files
-      (null = not loaded yet, no tag). */
-  proof?: { bfi: unknown; approvedKinds: readonly string[] } | null;
+  /** In Done: what Ops Completed still needs (undefined = not loaded yet, no
+      tag). Null = the work order is not in Done. */
+  opsPending?: OpsPending | null;
   /** 2026-11-30: the types of visits checked in and not yet checked out
       (omitted = unknown, no tag). A hint; the API reads every visit. */
   openVisitTypes?: readonly unknown[];
@@ -105,7 +110,7 @@ export interface GateHints {
 
 /** What the hints say the gate would find missing, or null when the pick
     may go ahead as far as the caller knows. An unknown hint never tags. */
-function hintedBlock(gate: StatusGate, h: GateHints): { missing: GateCheck[] } | null {
+function hintedBlock(gate: StatusGate, h: GateHints, target: string): { missing: GateCheck[] } | null {
   if (gate === 'quote') {
     const missing = quoteGateMissing({
       quoteFilled: h.quoteFilled !== false,
@@ -114,14 +119,10 @@ function hintedBlock(gate: StatusGate, h: GateHints): { missing: GateCheck[] } |
     });
     return missing.length > 0 ? { missing } : null;
   }
-  if (gate === 'parts') return 'partsValue' in h && !partsRequiredFilled(h.partsValue) ? { missing: [] } : null;
-  const missing = doneGateMissing({
-    visitComplete: h.visitComplete ?? true,
-    costValue: 'costValue' in h ? h.costValue : 0,
-    quoteFilled: h.quoteFilled !== false,
-    proof: h.proof ?? null,
-  });
-  return missing.length > 0 ? { missing } : null;
+  if (gate === 'parts') return 'partsValue' in h && !partsGateMet(target, h.partsValue, h.techBuys) ? { missing: [] } : null;
+  if (gate === 'done') return h.visitComplete === false ? { missing: ['visit'] } : null;
+  if (gate === 'ops') return h.opsPending && h.opsPending.missing.length > 0 ? { missing: h.opsPending.missing } : null;
+  return h.opsPending === undefined || h.opsPending?.done_before_ops ? null : { missing: ['ops_completed'] };
 }
 
 /** Click the trigger → dropdown of all statuses (grouped) → PATCH (or, for a
@@ -218,7 +219,8 @@ export function StatusChangeMenu({
   useEffect(() => {
     if (!open) return;
     const onDown = (e: MouseEvent) => {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) setOpen(false);
+      const t = e.target as Node;
+      if (rootRef.current && !rootRef.current.contains(t) && !popRef.current?.contains(t)) setOpen(false);
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setOpen(false);
@@ -231,20 +233,33 @@ export function StatusChangeMenu({
     };
   }, [open]);
 
-  // Size the panel to reach BOTTOM_GAP_PX above the viewport's bottom edge —
-  // measured, because the trigger scrolls with the page.
+  // Place the panel against the trigger, measured, because the trigger
+  // scrolls with the page and with the list it sits in.
   useLayoutEffect(() => {
     if (!open) return;
     const el = popRef.current;
-    if (!el) return;
+    const root = rootRef.current;
+    if (!el || !root) return;
     const fit = () => {
-      const top = el.getBoundingClientRect().top;
-      el.style.maxHeight = `${Math.max(MIN_HEIGHT_PX, window.innerHeight - top - BOTTOM_GAP_PX)}px`;
+      const r = root.getBoundingClientRect();
+      const below = window.innerHeight - r.bottom - EDGE_GAP_PX - 6;
+      const above = r.top - EDGE_GAP_PX - 6;
+      const up = below < MIN_HEIGHT_PX + 120 && above > below;
+      el.style.top = up ? 'auto' : `${r.bottom + 6}px`;
+      el.style.bottom = up ? `${window.innerHeight - r.top + 6}px` : 'auto';
+      el.style.maxHeight = `${Math.max(160, up ? above : below)}px`;
+      const w = el.offsetWidth;
+      const left = align === 'right' ? r.right - w : r.left;
+      el.style.left = `${Math.max(EDGE_GAP_PX, Math.min(left, window.innerWidth - w - EDGE_GAP_PX))}px`;
     };
     fit();
     window.addEventListener('resize', fit);
-    return () => window.removeEventListener('resize', fit);
-  }, [open]);
+    window.addEventListener('scroll', fit, true);
+    return () => {
+      window.removeEventListener('resize', fit);
+      window.removeEventListener('scroll', fit, true);
+    };
+  }, [open, align]);
 
   // No grant at all: the pill is read-only. A verb the viewer cannot use is
   // not drawn here because the pill IS the value — there is nothing to lock.
@@ -298,7 +313,7 @@ export function StatusChangeMenu({
           trailing={<span className="pill-caret" aria-hidden="true">▾</span>}
         />
       )}
-      {open && (
+      {open && createPortal(
         <div
           className={`status-menu-pop${align === 'right' ? ' is-right' : ''}`}
           role="menu"
@@ -339,7 +354,7 @@ export function StatusChangeMenu({
                   // Rules 11.2.1 / 11.2.2: tag the pick when the caller's
                   // hints say the gate would refuse it.
                   const gate = active ? null : statusGateFor(s.name, current.name);
-                  const gateHit = gate && gateHints ? hintedBlock(gate, gateHints) : null;
+                  const gateHit = gate && gateHints ? hintedBlock(gate, gateHints, s.name) : null;
                   const gateNote = gate && gateHit ? describeStatusGate(gate, s.name, gateHit.missing) : null;
                   const direct = !active && mode === 'request' && movesDirectly(s.name);
                   // 2026-10-29: out of a Cancel… status only through Reopen.
@@ -404,7 +419,8 @@ export function StatusChangeMenu({
               </div>
             ))}
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
       {approving && (
         <ApprovedMoveDialog

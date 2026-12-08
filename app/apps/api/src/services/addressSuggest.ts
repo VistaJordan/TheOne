@@ -4,10 +4,10 @@
 // Three things stand between a keystroke and Google: the Google Maps switch
 // in Admin › Integrations, the key on the server, and the daily cap on
 // suggestion requests (GOOGLE_PLACES_DAILY_CAP, the whole team together, a
-// Chicago day). Any of them missing answers `available: false` with the
+// Eastern day). Any of them missing answers `available: false` with the
 // reason and the box is plain typing — never an error on the form.
 //
-// Every request made is counted in google_usage (one row per Chicago day and
+// Every request made is counted in google_usage (one row per Eastern day and
 // kind), which is what the Integrations row and its panel show, so the spend
 // can be watched from inside OBI as well as on Google's own billing page.
 
@@ -32,7 +32,7 @@ import { logAdminEvent } from './adminAudit.js';
 import { integrationOn } from './integrations.js';
 import { allowFor, requirePerm, type PermissionBearer } from './permissions.js';
 
-const TODAY = `(now() AT TIME ZONE 'America/Chicago')::date`;
+const TODAY = `(now() AT TIME ZONE 'America/New_York')::date`;
 
 /** The limit when nobody has typed one in Admin › Integrations: the
     server's GOOGLE_PLACES_DAILY_CAP, else the default. 0 = no cap. */
@@ -149,7 +149,7 @@ function fold(rows: { kind: string; uses: number | string }[]): GoogleUsageCount
   return out;
 }
 
-/** Today, this month and last month (Chicago), and the last 14 days used.
+/** Today, this month and last month (Eastern), and the last 14 days used.
     Before 0140, or with the database away, everything reads zero. */
 export async function googleUsageOverview(user: PermissionBearer): Promise<GoogleUsageOverview> {
   requirePerm(user, INTEGRATIONS_PERM_KEY, 'view', 'Admin › Integrations is not available to you');

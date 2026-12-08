@@ -26,17 +26,11 @@ function fn(file: string, signature: string): string {
 }
 
 describe('quoteSubmitTarget · where Submit takes the quote', () => {
-  it("a dispatcher's draft goes for correction; a manager's for approval", () => {
-    for (const code of DISPATCHER_ROLE_CODES) expect(quoteSubmitTarget(code, 'draft')).toBe('pending_correction');
-    for (const code of ['tl', 'atl', 'am', 'admin', 'oa', 'ar', null, undefined]) {
-      expect(quoteSubmitTarget(code, 'draft')).toBe('pending_approval');
+  it('every draft goes for correction (2026-12-03), and is submitted once', () => {
+    for (const code of [...DISPATCHER_ROLE_CODES, 'tl', 'atl', 'am', 'admin', 'oa', 'ar', null, undefined]) {
+      expect(quoteSubmitTarget(code, 'draft')).toBe('pending_correction');
+      expect(quoteSubmitTarget(code, 'pending_correction')).toBeNull();
     }
-  });
-
-  it('from pending correction only a manager submits; a dispatcher is locked', () => {
-    for (const code of DISPATCHER_ROLE_CODES) expect(quoteSubmitTarget(code, 'pending_correction')).toBeNull();
-    expect(quoteSubmitTarget('tl', 'pending_correction')).toBe('pending_approval');
-    expect(quoteSubmitTarget('admin', 'pending_correction')).toBe('pending_approval');
   });
 
   it('each target has a button label and an audit action', () => {
@@ -94,20 +88,16 @@ describe('migration 0092', () => {
 });
 
 describe('the screens', () => {
-  it('the builder draws the label from submit_target and locks a dispatcher mid-correction', () => {
+  it('the builder locks Mark as correct for a dispatcher mid-correction', () => {
     const b = src('apps/web/src/pages/QuoteBuilderPage.tsx');
-    expect(b).toContain('QUOTE_SUBMIT_LABEL[submitTarget]');
     expect(b).toContain("status === 'pending_correction'");
-    expect(b).toContain("lockedButton('Submit for approval', QUOTE_CORRECTION_PENDING_TEXT");
+    expect(b).toContain("gated('Mark as correct', 'check', canApprove, QUOTE_CORRECTION_PENDING_TEXT");
   });
 
-  it('the Quotes page has the lane, the inbox opens the row, the pill names it', () => {
+  it('the Quotes page has the lane, the inbox opens the row', () => {
     expect(src('apps/web/src/pages/QuotesPage.tsx')).toContain("{ key: 'pending_correction', label: 'Pending correction' }");
     const inbox = src('apps/web/src/pages/ApprovalsPage.tsx');
     expect(inbox).toContain("item.status === 'pending_approval' || item.status === 'pending_correction'");
-    expect(inbox).toContain('Review and send');
-    const pill = src('apps/web/src/components/quote/QuoteStatusPill.tsx');
-    expect(pill).toContain("pending_correction: { label: 'Pending correction'");
-    expect(pill).toContain("['draft', 'pending_correction', 'pending_approval', 'approved', 'sent', 'client_approved']");
+    expect(inbox).toContain('Mark as correct');
   });
 });

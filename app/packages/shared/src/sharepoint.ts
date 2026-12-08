@@ -42,6 +42,10 @@ export interface SharePointSettings {
   copy_files_since: string | null;
 }
 
+/** 2026-12-03 (Elise) · files of Drive's From client group are copied into this
+    folder inside the work order's own; it is made with the first one. */
+export const SHAREPOINT_FROM_CLIENT_FOLDER = 'From client';
+
 export const SHAREPOINT_DEFAULTS: SharePointSettings = {
   site_url: null,
   library: 'Documents',
@@ -141,17 +145,24 @@ export function sharePointStateAbbr(name: string | null | undefined): string | n
 }
 
 /**
- * The number that follows "WO#" in the folder name. A work order the Ecotrak
- * sync raised is numbered ECO-<id> with the Ecotrak id in ext_name, and the
- * live tree files it as WO#<id>; a hand-typed WO-39403 becomes WO#39403.
- * Anything else is used as written.
+ * The number that follows "WO#" in the folder name: the client's WO number
+ * (ext_name) when there is one — an Ecotrak ECO-<id> files as WO#<id>, our
+ * WO-45518 as WO#Flynn-27241-012 — else ours, a WO-39403 becoming WO#39403.
  */
 export function sharePointWoNumber(woNumber: string, extName: string | null | undefined): string {
   const n = String(woNumber ?? '').trim();
   const ext = String(extName ?? '').trim();
-  if (/^ECO-/i.test(n) && ext !== '') return ext;
-  return n.replace(/^WO\s*[#:\-–]?\s*/i, '') || n;
+  // 2026-12-02 (Elise) · the team names a folder by the CLIENT's WO number
+  // ("WO#Flynn-27241-012, Bonita Springs, FL" for our WO-45518), so the
+  // client WO # wins whenever there is one.
+  if (ext !== '') return ext.replace(WO_PREFIX, '') || ext;
+  return n.replace(WO_PREFIX, '') || n;
 }
+
+/** A leading "WO" with a separator or straight before a digit ("WO-39403",
+    "WO#39403", "wo 39403", "WO39403") — never the start of a number that
+    merely begins with WO, like 7-Eleven's "WOT1960828". */
+const WO_PREFIX = /^WO(?:\s*[#:\-–]\s*|\s+|(?=\d))/i;
 
 /** `{name}` placeholders, each value made safe for a single folder name. */
 export function fillSharePointTemplate(template: string, vars: Record<string, string | number | null | undefined>): string {
@@ -219,6 +230,97 @@ export function sharePointYearOf(dateReceived: string | null | undefined, create
     if (Number.isFinite(y) && y >= 2000 && y <= 2100) return y;
   }
   return now.getUTCFullYear();
+}
+
+// ── Which folder is the client's (Elise, 2026-12-02) ─────────────────────────
+//
+// The team's library already holds a folder per client under "{year} - {Comp}",
+// often spelled differently from the client record ("Flynn" for Flynn Group,
+// "7-Eleven" for 7-11). A second folder for a client that has one is what must
+// never happen, so before OBI makes a client folder it reads what is there:
+//   same       — the same name, or the same letters and digits ("Bashas" for
+//                Basha's, "MOD PIZZA" for MOD Pizza): that folder is used;
+//   close      — one name inside the other, or a letter or two apart
+//                ("Polo Campero", "Menards Casper"): nothing is made, the
+//                client's SharePoint folder is set by a person first;
+//   none       — no folder resembles it: nothing is made either ("IRC" lives
+//                in "Innovative Renal Care", which no rule could guess). A
+//                client folder is made only under the name a person wrote in
+//                the client's SharePoint folder.
+
+/** Letters and digits only, lower case: "Basha's" and "Bashas" read alike. */
+export function sharePointNameKey(name: string): string {
+  return String(name ?? '').toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]/g, '');
+}
+
+function editDistance(a: string, b: string, cap: number): number {
+  if (Math.abs(a.length - b.length) > cap) return cap + 1;
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    let rowMin = i;
+    for (let j = 1; j <= b.length; j++) {
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      rowMin = Math.min(rowMin, cur[j]);
+    }
+    if (rowMin > cap) return cap + 1;
+    prev = cur;
+  }
+  return prev[b.length];
+}
+
+export type SharePointClientFolderMatch =
+  | { kind: 'same'; folder: string }
+  | { kind: 'close'; folders: string[] }
+  | { kind: 'none' };
+
+/** The client's folder among the folders under its "{year} - {Comp}" folder. */
+export function matchClientFolder(client: string, folders: string[]): SharePointClientFolderMatch {
+  const want = String(client ?? '').trim();
+  const exact = folders.find((f) => f.trim().toLowerCase() === want.toLowerCase());
+  if (exact) return { kind: 'same', folder: exact };
+  const key = sharePointNameKey(want);
+  if (key === '') return { kind: 'none' };
+  const same = folders.filter((f) => sharePointNameKey(f) === key);
+  if (same.length === 1) return { kind: 'same', folder: same[0] };
+  if (same.length > 1) return { kind: 'close', folders: same };
+  const close = folders.filter((f) => {
+    const k = sharePointNameKey(f);
+    if (k === '') return false;
+    if (Math.min(k.length, key.length) >= 3 && (k.includes(key) || key.includes(k))) return true;
+    return Math.min(k.length, key.length) >= 5 && editDistance(k, key, 2) <= 2;
+  });
+  return close.length > 0 ? { kind: 'close', folders: close } : { kind: 'none' };
+}
+
+/** A work order's existing folder in its client folder: a name that starts
+    "WO#<number>" (any case, spaces around "#" ignored) and whose number ends
+    there — "WO#8133555, Hurricane,WV" for 8133555, never "WO#81335551". */
+export function matchWoFolder(number: string, folders: string[]): string | null {
+  const n = String(number ?? '').trim().toLowerCase();
+  if (n === '') return null;
+  for (const f of folders) {
+    const m = f.trim().toLowerCase().match(/^wo\s*#\s*(.*)$/);
+    if (!m) continue;
+    const rest = m[1];
+    if (!rest.startsWith(n)) continue;
+    const next = rest.charAt(n.length);
+    if (next === '' || !/[a-z0-9]/.test(next)) return f;
+  }
+  return null;
+}
+
+/** The refusal a close match gets (on the folder row and in the Admin list). */
+export function closeClientFolderMessage(client: string, folders: string[], entityPath: string): string {
+  const list = folders.map((f) => `"${f}"`).join(', ');
+  return `SharePoint already has ${list} under "${entityPath}", which looks like ${client}. ` +
+    `Open the client in Clients and set its SharePoint folder (the exact folder name, or ${client} to make a new one).`;
+}
+
+/** The refusal when nothing under the entity folder resembles the client. */
+export function missingClientFolderMessage(client: string, entityPath: string): string {
+  return `No folder for ${client} under "${entityPath}". Open the client in Clients and set its SharePoint folder: ` +
+    `the name of its folder there, or the name for a new one.`;
 }
 
 // ── Rows the API hands the browser ──────────────────────────────────────────

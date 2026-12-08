@@ -21,6 +21,7 @@ import { WoTabActiveContext } from '../lib/woTabActive';
 import { WoHeader } from '../components/wo/WoHeader';
 import { UpdatesFeed } from '../components/wo/UpdatesFeed';
 import { PhotosCard } from '../components/wo/PhotosCard';
+import { SharePointLinkCard } from '../components/wo/SharePointLinkCard';
 import { NotificationsTab } from '../components/wo/NotificationsTab';
 import { OverviewDetailsCard } from '../components/wo/OverviewDetailsCard';
 import { OverviewLatestCards } from '../components/wo/OverviewLatestCards';
@@ -353,8 +354,8 @@ export function WorkOrderDetailPage() {
           inStatusDays={inStatusDays}
           obligations={obligations}
           onClockClick={revealObligations}
-          quoteFilled={quoteQuery.data ? quoteSectionsHaveData(quoteQuery.data.quote?.sections) : null}
-          quoteStatus={quoteQuery.data ? (quoteQuery.data.quote?.status ?? null) : undefined}
+          quoteFilled={wo.imported_client_quote ? true : quoteQuery.data ? quoteSectionsHaveData(quoteQuery.data.quote?.sections) : null}
+          quoteStatus={wo.imported_client_quote ? 'sent' : quoteQuery.data ? (quoteQuery.data.quote?.status ?? null) : undefined}
           actions={<ReopenButton woId={wo.id} woNumber={wo.wo_number} record={recordQuery.data} onNote={setRecordNote} />}
           folded={tab !== 'overview'}
         />
@@ -464,6 +465,7 @@ export function WorkOrderDetailPage() {
               of their own (they used to close the Overview tab). */}
           {keep('drive', (
             <div role="tabpanel" aria-label="Drive">
+              <SharePointLinkCard wo={wo} />
               <PhotosCard wo={wo} />
             </div>
           ))}
@@ -678,6 +680,7 @@ function TabButton({ id, tab, onSelect, children }: TabButtonProps) {
       role="tab"
       aria-selected={tab === id}
       className={`seg-btn${tab === id ? ' is-on' : ''}`}
+      data-tour={`wo-tab-${id}`}
       onClick={() => onSelect(id)}
     >
       {children}

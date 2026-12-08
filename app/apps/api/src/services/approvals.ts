@@ -36,8 +36,10 @@ import type {
 } from '@theone/shared';
 import {
   ACCEPTANCE_REJECT_STATUS_NAME,
+  isCancelStatusName,
   ACCEPTANCE_SOURCE_LABEL,
   APPROVAL_TASK_LABEL,
+  INCOMING_COLUMNS,
   INTAKE_REQUIRED_FIELDS,
   CLIENT_PORTAL_TYPE_KEY,
   intakeMissing,
@@ -55,6 +57,8 @@ import {
   mayDecideOverQuote,
   selfApprovalMessage,
   selfApprovalVerdict,
+  projectedCost,
+  vendorMoneyOut,
   STATUS_REQUEST_HIDDEN_CODE,
   describeRequestHidden,
   STATUS_APPROVAL_NOTE_CODE,
@@ -70,9 +74,9 @@ import {
 import { ApiError, badRequest, conflict, forbidden } from '../errors.js';
 import type { ActingPrincipal } from './activity.js';
 import { Params } from './woFields.js';
-import { assignedToSql, woScopeSql } from './woScope.js';
+import { assignedToSql, entityOnlyScope, seesWholeScope, woScopeSql } from './woScope.js';
 import { assertDispatchers } from './dataRules.js';
-import { allowFor, requirePerm } from './permissions.js';
+import { allowFor, canViewField, requirePerm } from './permissions.js';
 import { K_COST } from './money.js';
 import { assertCheckOutGate, assertOnSiteMove, assertStatusGate } from './statusGates.js';
 import { assertStatusOrder } from './statusOrder.js';
@@ -155,6 +159,7 @@ interface Row {
   intake_fields: Record<string, unknown> | null;
   /** Rule 2.6.4: the work order's Ecotrak status, for the inbox's tag. */
   wo_ecotrak_status: string | null;
+  wo_ext_name: string | null;
 }
 
 /** The intake keys as one small object off the bag — the list never ships
@@ -162,6 +167,8 @@ interface Row {
     vocabulary (none carries a quote). */
 const INTAKE_FIELDS_SQL = `jsonb_build_object(${[
   ...INTAKE_REQUIRED_FIELDS.map((f) => f.key),
+  // 2026-12-03 · the Incoming columns the gate does not ask for.
+  ...INCOMING_COLUMNS.map((c) => c.field.slice('fields.'.length)).filter((k) => !INTAKE_REQUIRED_FIELDS.some((f) => f.key === k)),
   // The SLA is asked of Corrigo clients only (intakeFieldAsked).
   CLIENT_PORTAL_TYPE_KEY,
 ].map((k) => `'${k}', t.fields->'${k}'`).join(', ')})`;
@@ -186,7 +193,7 @@ const SELECT_SQL = `
          hb.id::text AS hb_id, hb.display_name AS hb_name, hb.kind::text AS hb_kind,
          ${ISO('a.held_at')} AS held_at,
          a.hold_note,
-         t.wo_number, t.title AS wo_title, t.client, t.billing_entity, t.trade,
+         t.wo_number, t.ext_name AS wo_ext_name, t.title AS wo_title, t.client, t.billing_entity, t.trade,
          t.fields->>'Due Date'   AS wo_due,
          t.nte::float8           AS wo_nte,
          t.fields->>'34. Cost'   AS wo_cost,
@@ -250,10 +257,26 @@ function mapTask(r: Row): ApprovalTask {
   };
 }
 
+/** The Incoming columns' values; what the Ecotrak sync keeps only on the
+    promoted columns is read from there. */
+function intakeValues(r: Row): Record<string, unknown> {
+  const promoted: Record<string, unknown> = {
+    'fields.16. Client NTE 🔴': r.wo_nte,
+    'fields.35. WO Description': r.wo_description,
+    'fields.Client': r.client,
+    'fields.Trade': r.trade,
+    'fields.21. Comp': r.billing_entity,
+  };
+  return Object.fromEntries(
+    INCOMING_COLUMNS.map((c) => [c.field, r.intake_fields?.[c.field.slice('fields.'.length)] ?? promoted[c.field] ?? null]),
+  );
+}
+
 function mapListItem(r: Row): ApprovalListItem {
   return {
     ...mapTask(r),
     wo_ecotrak_status: r.wo_ecotrak_status,
+    wo_ext_name: r.wo_ext_name,
     wo_number: r.wo_number,
     wo_title: r.wo_title,
     client: r.client,
@@ -276,6 +299,7 @@ function mapListItem(r: Row): ApprovalListItem {
             client: r.client,
           }).map((f) => f.label)
         : [],
+    ...(r.type === 'wo_acceptance' ? { intake_values: intakeValues(r) } : {}),
   };
 }
 
@@ -303,7 +327,9 @@ function num(v: unknown): number | null {
  */
 function onTheJobSql(viewer: ActingPrincipal, p: Params): string {
   // 2026-11-17 · the person on call, with After hours on, sees them all.
-  if (viewer.afterHoursWide) return '';
+  // 2026-12-01 · …and so does a By-entity person: the scope holds them to
+  // their entity, inside which they see every approval.
+  if (seesWholeScope(viewer)) return '';
   return `AND (a.type = 'wo_acceptance' OR a.created_by = ${p.add(viewer.id)} OR ${assignedToSql(p.add(viewer.name), 't')})`;
 }
 
@@ -325,7 +351,9 @@ export async function listApprovalTasks(
   // was reassigned afterwards.
   const p = new Params();
   const scope = woScopeSql(viewer, p);
-  const scopeSql = scope ? `AND (${scope} OR a.created_by = ${p.add(viewer.id)})` : '';
+  // 2026-12-04 · By entity: only their entity, their own asks included.
+  const limited = entityOnlyScope(viewer) !== null;
+  const scopeSql = !scope ? '' : limited ? `AND ${scope}` : `AND (${scope} OR a.created_by = ${p.add(viewer.id)})`;
   const res = await query<Row>(
     `${SELECT_SQL}
       WHERE t.deleted_at IS NULL ${scopeSql} ${opts.allWorkOrders ? '' : onTheJobSql(viewer, p)}
@@ -342,6 +370,11 @@ export async function listApprovalTasks(
         i.created_by?.id === viewer.id ||
         allow(approvalSectionPermKey(approvalSectionOf(i.type)), 'view'),
     );
+  for (const i of items) {
+    if (i.intake_values) {
+      i.intake_values = Object.fromEntries(Object.entries(i.intake_values).filter(([k]) => canViewField(allow, k)));
+    }
+  }
   // 2026-11-19 · rows an OP Admin may decide on the work orders they hold.
   const { oaInterimTasks } = await import('./oaInterim.js');
   const oaTasks = await oaInterimTasks(
@@ -474,6 +507,33 @@ async function describe(
   };
 }
 
+/** The refreshed title and detail of an NTE hold that names a payment still
+    waiting; null = it names none, so the rule's own words stand. */
+async function refreshPaymentHold(
+  taskId: string,
+  held: Record<string, unknown> | null,
+  fresh: Record<string, unknown>,
+): Promise<{ title: string; detail: Record<string, unknown> } | null> {
+  if (typeof held?.payment_request_id !== 'string' || !(await holdSubjectLive(held))) return null;
+  const { cost, nte } = fresh;
+  if (typeof cost !== 'number' || typeof nte !== 'number') return null;
+  const res = await query<{ amount: number; payee: string | null; bills: number }>(
+    `SELECT pr.amount::float8 AS amount, COALESCE(v.name, pr.payee_name) AS payee,
+            (SELECT COALESCE(sum(b.total), 0)::float8 FROM vendor_bill b
+              WHERE b.task_id = $2 AND b.status IN ('approved', 'paid')) AS bills
+       FROM payment_request pr LEFT JOIN vendor v ON v.id = pr.vendor_id
+      WHERE pr.id = $1::uuid`,
+    [held.payment_request_id, taskId],
+  );
+  const p = res.rows[0];
+  if (!p) return null;
+  const projected = projectedCost(vendorMoneyOut(cost, p.bills), p.amount);
+  return {
+    title: `Paying ${money(p.amount)} to ${p.payee ?? 'the technician'} would take Cost to ${money(projected)}, over the client NTE ${money(nte)}`,
+    detail: { ...held, cost: projected, nte, over_by: Math.round((projected - nte) * 100) / 100, covers: projected },
+  };
+}
+
 /**
  * Raise a task — or, when an OPEN one of the same type already sits on the
  * work order, refresh its title and numbers instead. `created` says which.
@@ -490,7 +550,7 @@ export async function createApprovalTask(
     const hit = await query<{ code: string }>(`SELECT code FROM role WHERE code = $1 LIMIT 1`, [role]);
     if (!hit.rows[0]) throw badRequest(`No role is coded "${role}"`, { assign_role: role });
   }
-  const { title, detail } = await describe(input);
+  let { title, detail } = await describe(input);
 
   // 0083 (#5): a rule raising an NTE override for a cost a manager already
   // OK'd — the payment that was held, approved and then paid — raises
@@ -510,6 +570,14 @@ export async function createApprovalTask(
   );
   if (open.rows[0]) {
     const before = await getApprovalTask(open.rows[0].id);
+    // 2026-12-03 (Elise): a rule's refresh (Cost changed) of a hold a payment
+    // was raised on used to replace the whole detail, so the requester, their
+    // reason and the payment it decides were lost. While that payment still
+    // waits they stay, and only the figures move.
+    if (!input.preset && input.type === 'nte_override') {
+      const kept = await refreshPaymentHold(input.taskId, before.detail as Record<string, unknown> | null, detail);
+      if (kept) ({ title, detail } = kept);
+    }
     await withTransaction(async (tx) => {
       // A person's repeat request replaces the target AND becomes theirs;
       // a rule's refresh keeps the numbers current and the row as it was.
@@ -872,6 +940,10 @@ async function decide(
   if (moveTo !== null) {
     const { changeStatus } = await import('./workOrders.js');
     await changeStatus(cur.task_id, moveTo, actor.id, undefined, { kind: 'approval_task', id });
+  }
+  if (visitToApply?.action === 'check_out') {
+    const { followIncreaseAfterCheckOut } = await import('./quotes.js');
+    await followIncreaseAfterCheckOut(cur.task_id, visitToApply.outcome ?? null, actor);
   }
   // Rule 7.1.3 / 7.1.4: the assignee lands in the Assignee seat through the
   // ordinary field write (audited as the manager's edit, mirrors and
@@ -1267,7 +1339,7 @@ async function reconcileAcceptance(taskId: string, actorId: string): Promise<voi
   if (!t) return;
   const why = t.assignee
     ? `Assigned to ${t.assignee} directly`
-    : t.status_name.toLowerCase() === ACCEPTANCE_REJECT_STATUS_NAME.toLowerCase()
+    : isCancelStatusName(t.status_name)
       ? `The work order was moved to ${t.status_name} directly`
       : null;
   if (!why) return;
@@ -1594,12 +1666,16 @@ export async function requestStatusChange(
     // BRD 2.7: a move the portal's steps refuse is refused up front.
     await assertStatusOrder({ query }, taskId, to.rows[0].name);
   }
-  return createApprovalTask({
+  const raised = await createApprovalTask({
     taskId,
     type: 'status_change',
     actorId: actor.id,
     toStatusId,
   });
+  // 2026-12-01 (Elise): the work order's TL, ATL and AM hear about the ask.
+  const { notifyStatusRequested } = await import('./requestNotices.js');
+  await notifyStatusRequested(raised.item, { id: actor.id, name: actor.name });
+  return raised;
 }
 
 // ── Check-in / check-out requests (Elise, 2026-11-18) ───────────────────────
@@ -1694,12 +1770,15 @@ export async function raiseVisitRequest(
     to_status_name: plan.to.name,
     visit,
   };
-  return createApprovalTask({
+  const raised = await createApprovalTask({
     taskId,
     type: 'status_change',
     actorId: actor.id,
     preset: { title, detail: { ...detail } },
   });
+  const { notifyStatusRequested } = await import('./requestNotices.js');
+  await notifyStatusRequested(raised.item, { id: actor.id, name: actor.name });
+  return raised;
 }
 
 /**
@@ -1759,7 +1838,8 @@ export async function approvalCounts(viewer: ActingPrincipal): Promise<ApprovalC
   const p = new Params();
   const me = p.add(viewer.id);
   const scope = woScopeSql(viewer, p);
-  const scopeSql = scope ? `AND (${scope} OR a.created_by = ${me})` : '';
+  const limited = entityOnlyScope(viewer) !== null;
+  const scopeSql = !scope ? '' : limited ? `AND ${scope}` : `AND (${scope} OR a.created_by = ${me})`;
   const res = await query<{ type: ApprovalTaskType; status: ApprovalTaskStatus; mine: boolean; acked: boolean; n: number | string }>(
     `SELECT a.type, a.status, (a.created_by = ${me}) AS mine, (a.acknowledged_at IS NOT NULL) AS acked, count(*)::int AS n
        FROM approval_task a JOIN task t ON t.id = a.task_id
@@ -1794,7 +1874,9 @@ export async function approvalCounts(viewer: ActingPrincipal): Promise<ApprovalC
   if (allow('quotes', 'approve') && allow(approvalSectionPermKey('quotes'), 'view')) {
     const q = await query<{ n: number | string }>(
       `SELECT count(*)::int AS n FROM quote q JOIN task t ON t.id = q.task_id
-        WHERE q.status IN ('pending_approval', 'pending_correction') AND t.deleted_at IS NULL ${only}`,
+        WHERE (q.status IN ('pending_approval', 'pending_correction')
+               OR (q.status = 'approved' AND q.correction_path IN ('ios', 'off_site')))
+          AND t.deleted_at IS NULL ${only}`,
       qp.values,
     );
     to_decide += Number(q.rows[0]?.n ?? 0);
@@ -1810,7 +1892,7 @@ export async function approvalCounts(viewer: ActingPrincipal): Promise<ApprovalC
   // Elise, 2026-11-09: submitted purchase requests wait in the inbox too. One
   // with no work order follows no work-order scope, as on the Purchasing list.
   if (allow(PURCHASING_PERM.requests, 'approve') && allow(approvalSectionPermKey('purchases'), 'view')) {
-    const scoped = moneyScope ? `AND (r.task_id IS NULL OR ${moneyScope})` : '';
+    const scoped = !moneyScope ? '' : limited ? `AND r.task_id IS NOT NULL AND ${moneyScope}` : `AND (r.task_id IS NULL OR ${moneyScope})`;
     const pu = await query<{ n: number | string }>(
       `SELECT count(*)::int AS n FROM purchase_request r LEFT JOIN task t ON t.id = r.task_id
         WHERE r.status = 'submitted' ${scoped}`,

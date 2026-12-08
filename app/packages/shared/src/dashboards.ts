@@ -15,13 +15,17 @@
  *   meaning — and every widget can drill through to the list that produced it.
  */
 
+import { easternDay } from './easternTime';
 import type { WoFilterSet } from './index';
+import type { WidgetStack } from './dashboardStack';
+import { MAIN_DASHBOARD } from './mainDashboard';
 
 // ── Widgets ──────────────────────────────────────────────────────────────────
 
 export const WIDGET_KINDS = [
   'number',
   'bar',
+  'stacked',
   'donut',
   'table',
   'line',
@@ -36,6 +40,7 @@ export type WidgetKind = (typeof WIDGET_KINDS)[number];
 export const WIDGET_KIND_LABELS: Record<WidgetKind, string> = {
   number: 'A single number',
   bar: 'Bars',
+  stacked: 'Columns stacked by a second field',
   donut: 'A donut',
   table: 'A table',
   line: 'A line over time',
@@ -48,7 +53,7 @@ export const WIDGET_KIND_LABELS: Record<WidgetKind, string> = {
 
 /** 0049 · the kinds that ASK something of the records. The other three are
     furniture — text, a picture, a button — and never run a query. */
-export const QUERY_WIDGET_KINDS: readonly WidgetKind[] = ['number', 'bar', 'donut', 'table', 'line', 'gauge', 'live'];
+export const QUERY_WIDGET_KINDS: readonly WidgetKind[] = ['number', 'bar', 'stacked', 'donut', 'table', 'line', 'gauge', 'live'];
 export function widgetAsksQuestion(kind: WidgetKind): boolean {
   return QUERY_WIDGET_KINDS.includes(kind);
 }
@@ -254,11 +259,28 @@ export const PAGE_FILTER_FIELDS: readonly PageFilterField[] = [
   { key: 'trade', label: 'Trade' },
   { key: 'fields.Store', label: 'Store' },
   { key: 'fields.Assignee', label: 'Dispatcher' },
+  { key: 'fields.TL', label: 'Team Lead' },
+  { key: 'fields.ATL', label: 'ATL' },
 ];
 
 export interface PageFilter {
   field: string;
   value: string;
+}
+
+/** The filters that apply to the person looking (Elise, 2026-12-04): a saved
+    value their dropdown does not offer is left out. The filters are the
+    signed-in person's, so a super admin viewing as someone held to SFM brought
+    their own BKR along: the box read Any and every card counted 0. A field with
+    no options (typed, or not loaded yet) keeps its value. */
+export function offeredPageFilters(
+  filters: PageFilter[],
+  optionsOf: (field: string) => readonly { value: string }[] | null | undefined,
+): PageFilter[] {
+  return filters.filter((f) => {
+    const options = optionsOf(f.field) ?? [];
+    return options.length === 0 || options.some((o) => o.value === f.value);
+  });
 }
 
 /** The board's filter bar as filter rules, ANDed into every card. */
@@ -347,6 +369,11 @@ export interface WidgetConfig {
       a card answers one question, cut one way. */
   time_field?: string;
   bucket?: TimeBucket;
+  /** kind = 'stacked': the field each column is split by. The columns are
+      time_field's buckets when it is set, else group_field's values. */
+  stack_field?: string;
+  /** kind = 'stacked': draw the columns' average as a dashed line. */
+  average_line?: boolean;
   /** 0073 · metric = 'duration': the two ends of the span, and how the spans
       are reduced (average by default). */
   from?: DurationLeg;
@@ -477,6 +504,8 @@ export interface WidgetResult {
   buckets: WidgetBucket[];
   /** Rows in buckets past `limit`, already reduced. */
   other: number;
+  /** kind = 'stacked': the columns and what each is made of. */
+  stack?: WidgetStack;
   /** Set when the widget cannot be answered — a field that no longer exists,
       say. The card says so instead of the page failing. */
   error?: string;
@@ -531,6 +560,7 @@ const OPEN_WORK: WoFilterSet = {
 };
 
 export const PREBUILT_DASHBOARDS: readonly PrebuiltDashboard[] = [
+  MAIN_DASHBOARD,
   {
     key: 'dispatch-center',
     name: 'Dispatch Center',
@@ -1337,15 +1367,16 @@ function ymd(d: Date): string {
 }
 
 /**
- * The period as dates and as a sentence. Computed in UTC so the browser and
- * the API agree on which month it is regardless of where the reader sits;
- * a day either side matters less than the two disagreeing.
+ * The period as dates and as a sentence. The current month is the Eastern
+ * one, so the browser and the API agree wherever the reader sits.
  */
 export function resolvePeriod(
   period: DashboardPeriod,
   now: Date = new Date(),
 ): { from: string | null; to: string | null; label: string } {
   const { preset, offset } = period;
+  // Today's Eastern day, held as a UTC date so the arithmetic below is whole days.
+  now = new Date(`${easternDay(now)}T00:00:00Z`);
   if (preset === 'all') return { from: null, to: null, label: 'All time' };
 
   if (preset === 'last_30') {

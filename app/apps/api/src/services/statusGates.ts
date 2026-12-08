@@ -14,35 +14,71 @@
 
 import {
   BFI_KEY,
+  FINAL_COST_KEY,
+  NO_COST_KEY,
+  NOT_FULLY_PAID_KEY,
+  quoteClientApprovalOwed,
+  technicianPaid,
   CHECK_IN_REQUIRED_CODE,
   CHECK_OUT_REQUIRED_CODE,
   describeOnSiteMoveProblem,
   onSiteMoveProblem,
-  FINAL_COST_KEY,
   INVOICING_GATED_STATUS_NAMES,
   PARTS_REQUIRED_KEY,
   STATUS_GATE_ERROR_CODE,
   describeGateHold,
   describeStatusGate,
-  doneGateMissing,
   gateHoldingField,
+  isDoneStatus,
+  opsGateMissing,
+  quoteCorrected,
   quoteGateMissing,
   quoteSubmitted,
   statusHoldsQuote,
-  partsRequiredFilled,
+  partsGateMet,
+  TECH_BUYS_PARTS_KEY,
   statusGateFor,
-  type DoneGateCheck,
   type GateCheck,
+  type OpsGateCheck,
+  type OpsPending,
   type QuoteGateCheck,
   type StatusGate,
 } from '@theone/shared';
 import type { Queryable } from '../db.js';
 import { ApiError } from '../errors.js';
 
+/**
+ * Elise, 2026-12-01 · the quote the ClickUp import brought: work orders the
+ * CSV import created (`created` row, source 'import') whose `Client Quote`
+ * field holds the text sent to the client and that have NO quote on the Quote
+ * tab. For them that text counts as a quote with data, already submitted, so
+ * the quote steps of the status gates pass. Once a quote is started on the
+ * Quote tab, that quote decides again. Nothing is copied or rewritten.
+ */
+export const IMPORTED_CLIENT_QUOTE_KEY = 'Client Quote';
+
+export async function importedClientQuoteTaskIds(q: Queryable, ids: readonly string[]): Promise<Set<string>> {
+  if (ids.length === 0) return new Set();
+  const res = await q.query<{ task_id: string }>(
+    `SELECT t.id::text AS task_id
+       FROM task t
+      WHERE t.id = ANY($1::uuid[])
+        AND btrim(COALESCE(t.fields ->> $2, '')) <> ''
+        AND NOT EXISTS (SELECT 1 FROM quote q WHERE q.task_id = t.id)
+        AND EXISTS (SELECT 1 FROM activity_log a
+                     WHERE a.entity_type = 'task' AND a.entity_id = t.id::text
+                       AND a.action = 'created' AND a.after ->> 'source' = 'import')`,
+    [ids, IMPORTED_CLIENT_QUOTE_KEY],
+  );
+  return new Set(res.rows.map((r) => r.task_id));
+}
+
 /** The ids in `ids` whose quote contains data — a line item or a non-blank
-    scope line in any section. An empty draft does not count (11.2.1). */
+    scope line in any section. An empty draft does not count (11.2.1). An
+    imported Client Quote counts too (importedClientQuoteTaskIds). */
 export async function quoteFilledTaskIds(q: Queryable, ids: readonly string[]): Promise<Set<string>> {
   if (ids.length === 0) return new Set();
+  const imported = await importedClientQuoteTaskIds(q, ids);
   const res = await q.query<{ task_id: string }>(
     `SELECT DISTINCT q.task_id::text AS task_id
        FROM quote q
@@ -54,7 +90,7 @@ export async function quoteFilledTaskIds(q: Queryable, ids: readonly string[]): 
                          WHERE btrim(sl.v) <> ''))`,
     [ids],
   );
-  return new Set(res.rows.map((r) => r.task_id));
+  return new Set([...imported, ...res.rows.map((r) => r.task_id)]);
 }
 
 /** The types of the visits checked in and not yet checked out. */
@@ -98,6 +134,7 @@ export async function quoteGateMissingFor(q: Queryable, ids: readonly string[]):
   const out = new Map<string, QuoteGateCheck[]>();
   if (ids.length === 0) return out;
   const filled = await quoteFilledTaskIds(q, ids);
+  const imported = await importedClientQuoteTaskIds(q, ids);
   const res = await q.query<{ task_id: string; quote_status: string | null; approved_photos: number | string }>(
     `SELECT t.id::text AS task_id,
             (SELECT q.status FROM quote q WHERE q.task_id = t.id LIMIT 1) AS quote_status,
@@ -115,7 +152,7 @@ export async function quoteGateMissingFor(q: Queryable, ids: readonly string[]):
       r.task_id,
       quoteGateMissing({
         quoteFilled: filled.has(r.task_id),
-        quoteSubmitted: quoteSubmitted(r.quote_status),
+        quoteSubmitted: quoteSubmitted(r.quote_status) || imported.has(r.task_id),
         approvedPhotos: Number(r.approved_photos ?? 0),
       }),
     );
@@ -124,54 +161,102 @@ export async function quoteGateMissingFor(q: Queryable, ids: readonly string[]):
 }
 
 /**
- * Rules 11.3.1–11.3.4 against the rows: which of the Done gate's checks
- * fail for one work order. 11.3.1 reads the visit log (0021) — "both stamps
- * NOT NULL" is a visit that checked in and checked out, any visit, since a
- * planned return trip after a finished job must not undo the job; 11.3.2
- * reads the Cost bag key; 11.3.3 asks the 11.2.1 question of the quote.
+ * What one work order still lacks for Ops Completed (2026-12-03), and whether
+ * it sat in Done before that status existed (0194). The check-out is any visit
+ * with both stamps, since a planned return trip after a finished job must not
+ * undo the job; a quote imported with the work order counts as corrected.
  */
-export async function doneGateMissingFor(q: Queryable, taskId: string): Promise<DoneGateCheck[]> {
+export async function opsPendingFor(q: Queryable, taskId: string): Promise<OpsPending> {
   const res = await q.query<{
     visit_complete: boolean;
-    cost: unknown;
     bfi: unknown;
+    quote_status: string | null;
+    quote_path: string | null;
+    job_payment: boolean;
+    any_payment: boolean;
+    any_request: boolean;
+    not_fully_paid: unknown;
+    no_cost: unknown;
+    cost: unknown;
     approved_kinds: string[] | null;
+    done_before_ops: boolean;
   }>(
     `SELECT EXISTS (SELECT 1 FROM wo_visit v
                      WHERE v.task_id = t.id
                        AND v.checked_in_at IS NOT NULL
                        AND v.checked_out_at IS NOT NULL) AS visit_complete,
-            t.fields -> $2::text AS cost,
-            t.fields -> $3::text AS bfi,
+            t.fields -> $2::text AS bfi,
+            (SELECT q.status FROM quote q WHERE q.task_id = t.id LIMIT 1) AS quote_status,
+            (SELECT q.correction_path FROM quote q WHERE q.task_id = t.id LIMIT 1) AS quote_path,
+            EXISTS (SELECT 1 FROM payment_request p
+                     WHERE p.task_id = t.id AND p.deleted_at IS NULL
+                       AND p.status IN ('approved', 'paid') AND upper(btrim(p.purpose)) LIKE 'J%') AS job_payment,
+            EXISTS (SELECT 1 FROM payment_request p
+                     WHERE p.task_id = t.id AND p.deleted_at IS NULL
+                       AND p.status IN ('approved', 'paid')) AS any_payment,
+            EXISTS (SELECT 1 FROM payment_request p
+                     WHERE p.task_id = t.id AND p.deleted_at IS NULL) AS any_request,
+            t.fields -> $3::text AS not_fully_paid,
+            t.fields -> $4::text AS cost,
+            t.fields -> $5::text AS no_cost,
             ARRAY(SELECT DISTINCT a.kind
                     FROM attachment a
                    WHERE a.task_id = t.id
                      AND a.review_status = 'approved'
                      AND a.kind IS NOT NULL
-                     AND a.storage_key IS NOT NULL) AS approved_kinds
+                     AND a.storage_key IS NOT NULL) AS approved_kinds,
+            t.done_before_ops
        FROM task t
       WHERE t.id = $1
       LIMIT 1`,
-    [taskId, FINAL_COST_KEY, BFI_KEY],
+    [taskId, BFI_KEY, NOT_FULLY_PAID_KEY, FINAL_COST_KEY, NO_COST_KEY],
   );
   const row = res.rows[0];
   const quoteFilled = (await quoteFilledTaskIds(q, [taskId])).has(taskId);
-  return doneGateMissing({
-    visitComplete: Boolean(row?.visit_complete),
-    costValue: row?.cost ?? null,
-    quoteFilled,
-    // 11.3.4 (0061): an approved after photo, or for a BFI job an approved
-    // before photo and sign-off. Only files that are really in storage count.
-    proof: { bfi: row?.bfi ?? null, approvedKinds: row?.approved_kinds ?? [] },
-  });
+  const imported = (await importedClientQuoteTaskIds(q, [taskId])).has(taskId);
+  return {
+    missing: opsGateMissing({
+      visitComplete: Boolean(row?.visit_complete),
+      quoteFilled,
+      quoteSubmitted: quoteSubmitted(row?.quote_status) || imported,
+      quoteCorrected: quoteCorrected(row?.quote_status) || imported,
+      clientApprovalOwed: quoteClientApprovalOwed(row?.quote_status, row?.quote_path),
+      paid: technicianPaid({
+        jobPayment: row?.job_payment === true,
+        anyPayment: row?.any_payment === true,
+        anyRequest: row?.any_request === true,
+        bfi: row?.bfi,
+        notFullyPaid: row?.not_fully_paid,
+        noCost: row?.no_cost,
+        cost: row?.cost,
+      }),
+      // Only files that are really in storage count.
+      proof: { bfi: row?.bfi ?? null, approvedKinds: row?.approved_kinds ?? [] },
+    }),
+    done_before_ops: row?.done_before_ops === true,
+  };
+}
+
+/** What the `done`, `ops` or `billing` gate finds missing on one work order. */
+export async function completionGateMissing(
+  q: Queryable,
+  taskId: string,
+  gate: 'done' | 'ops' | 'billing',
+  currentStatusName: string | null | undefined,
+): Promise<GateCheck[]> {
+  const pending = await opsPendingFor(q, taskId);
+  if (gate === 'ops') return pending.missing;
+  if (gate === 'done') return pending.missing.filter((m: OpsGateCheck) => m === 'visit');
+  // In Done since before 0194: billed from there, as it always was.
+  return isDoneStatus(currentStatusName) && pending.done_before_ops ? [] : ['ops_completed'];
 }
 
 /**
  * Why a move of ONE work order into `targetStatusName` would be refused, or
  * null when it may go ahead. `partsValue` lets a caller that already holds
  * (or is about to write) the bag value skip the read — the bulk editor may
- * set Parts Required and the status in the same patch. For the Done gate
- * `missing` says which of the three checks failed.
+ * set Parts Required and the status in the same patch. `missing` says which
+ * checks failed.
  */
 export async function statusGateBlocker(
   q: Queryable,
@@ -180,8 +265,8 @@ export async function statusGateBlocker(
   partsValue?: unknown,
   currentStatusName?: string | null,
 ): Promise<{ gate: StatusGate; message: string; missing?: GateCheck[] } | null> {
-  // #2 (Wave C): a billing status is gated unless the work order is already
-  // done or later, so the current status is read when the caller did not say.
+  // The billing statuses open from Ops Completed (or each other), so the
+  // current status is read when the caller did not say.
   let current = currentStatusName;
   const n = targetStatusName.trim().toLowerCase();
   if (current === undefined && INVOICING_GATED_STATUS_NAMES.some((s) => s.toLowerCase() === n)) {
@@ -193,8 +278,8 @@ export async function statusGateBlocker(
   }
   const gate = statusGateFor(targetStatusName, current);
   if (!gate) return null;
-  if (gate === 'done') {
-    const missing = await doneGateMissingFor(q, taskId);
+  if (gate === 'done' || gate === 'ops' || gate === 'billing') {
+    const missing = await completionGateMissing(q, taskId, gate, current);
     return missing.length === 0
       ? null
       : { gate, message: describeStatusGate(gate, targetStatusName, missing), missing };
@@ -205,16 +290,12 @@ export async function statusGateBlocker(
       ? null
       : { gate, message: describeStatusGate(gate, targetStatusName, missing), missing };
   }
-  let ok: boolean;
-  if (partsValue !== undefined) {
-    ok = partsRequiredFilled(partsValue);
-  } else {
-    const res = await q.query<{ parts: unknown }>(
-      `SELECT fields -> $2::text AS parts FROM task WHERE id = $1 LIMIT 1`,
-      [taskId, PARTS_REQUIRED_KEY],
-    );
-    ok = partsRequiredFilled(res.rows[0]?.parts ?? null);
-  }
+  // 2026-12-02 · the parts request, or (Waiting for Parts) the tech-buys tick.
+  const res = await q.query<{ parts: unknown; tech: unknown }>(
+    `SELECT fields -> $2::text AS parts, fields -> $3::text AS tech FROM task WHERE id = $1 LIMIT 1`,
+    [taskId, PARTS_REQUIRED_KEY, TECH_BUYS_PARTS_KEY],
+  );
+  const ok = partsGateMet(targetStatusName, partsValue !== undefined ? partsValue : (res.rows[0]?.parts ?? null), res.rows[0]?.tech ?? null);
   return ok ? null : { gate, message: describeStatusGate(gate, targetStatusName) };
 }
 
@@ -272,9 +353,13 @@ export function assertGateHoldsFields(
   patch: readonly { jsonKey: string; value: unknown }[],
   labelOf: (jsonKey: string) => string = (k) => k,
   woNumber?: string,
+  /** The bag before this save; the patch is laid over it (2026-12-02). */
+  bagBefore?: Record<string, unknown> | null,
 ): void {
+  const bagAfter: Record<string, unknown> = { ...(bagBefore ?? {}) };
+  for (const p of patch) bagAfter[p.jsonKey] = p.value;
   for (const p of patch) {
-    const gate = gateHoldingField(currentStatusName, p.jsonKey, p.value);
+    const gate = gateHoldingField(currentStatusName, p.jsonKey, p.value, bagAfter);
     if (!gate) continue;
     const status = currentStatusName ?? '';
     throw new ApiError('CONFLICT', `${woNumber ? `${woNumber}: ` : ''}${describeGateHold(`"${labelOf(p.jsonKey)}"`, status)}`, {
@@ -289,7 +374,7 @@ export function assertGateHoldsFields(
 }
 
 /** M3 for the quote: 409 when a quote write leaves the quote without data
-    while the work order sits in Quote Ready or done-or-later. Asked on the
+    while the work order sits in Quote Ready or in Ops Completed or later. Asked on the
     quote's own transaction after the write, so a refusal rolls it back. */
 export async function assertQuoteHeld(q: Queryable, taskId: string): Promise<void> {
   const res = await q.query<{ name: string }>(

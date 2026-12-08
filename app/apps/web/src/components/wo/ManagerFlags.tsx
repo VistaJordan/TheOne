@@ -3,11 +3,10 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ApiRequestError, patchWorkOrderFields, type WorkOrderDetailV2 } from '../../api/client';
 import { useAuth } from '../../auth/AuthProvider';
 import { DASH } from '../../lib/fields';
-import { useCanEditField, useWoCatalogue, useWoFieldSave } from './fieldEdit';
-import { PENALTY_FIELDS, fieldPermKey, flagTicked, penaltyDescriptionProblem } from '@theone/shared';
+import { InlineField, useCanEditField, useWoCatalogue, useWoFieldSave } from './fieldEdit';
+import { PENALTY_FIELDS, PROFITABILITY_EXCEPTION_KEY, PROFITABILITY_NOTES_KEY, fieldPermKey, flagTicked, penaltyDescriptionProblem } from '@theone/shared';
 
-/** A manager's note (0094: Manager notes on Finances, Manager description on
-    Penalties) as an open text box, not a pencil: whoever may edit the field
+/** A manager's note (0094: the Manager notes of the Profitability exception) as an open text box, not a pencil: whoever may edit the field
     types straight into it and it saves when they leave it. Read-only for
     everyone else (the dispatcher tiers, VR Officer, OP Admin). */
 export function NoteField({ wo, fieldKey, label, placeholder }: {
@@ -60,6 +59,36 @@ const PENALTY_LABEL: Record<string, string> = {
   Recall: 'Recall',
   'Penalty Description': 'Manager description',
 };
+
+/** 2026-12-03 (Elise) · Profitability exception, a subsection of the Penalties
+    card (it sat on the Finances card): a manager accepts this job's margin as
+    it is and says why. Still two fields of the Finances section, so who sees
+    and who edits them is unchanged; the dispatcher tiers are view-only. */
+function ProfitabilityBlock({ wo }: { wo: WorkOrderDetailV2 }) {
+  const byKey = useWoCatalogue();
+  const tick = `fields.${PROFITABILITY_EXCEPTION_KEY}`;
+  const notes = `fields.${PROFITABILITY_NOTES_KEY}`;
+  if (!byKey.get(tick) && !byKey.get(notes)) return null;
+  return (
+    <div className="mf-sub">
+      <h3 className="mf-sub-title">Profitability exception</h3>
+      <dl className="kvlist">
+        {byKey.get(tick) && (
+          <div className="kvrow">
+            <dt>Accepted</dt>
+            <dd><InlineField wo={wo} fieldKey={tick} label="Profitability exception" /></dd>
+          </div>
+        )}
+        {byKey.get(notes) && (
+          <div className="kvrow is-note">
+            <dt>Manager notes</dt>
+            <dd><NoteField wo={wo} fieldKey={notes} label="Manager notes" placeholder="Why this margin is accepted" /></dd>
+          </div>
+        )}
+      </dl>
+    </div>
+  );
+}
 
 /** 2026-10-27 · the Penalties section (0094) as the card of the Penalties tab: the five
     flags as checkboxes, then the manager's description. Shown to anyone who
@@ -174,6 +203,7 @@ export function PenaltiesCard({ wo }: { wo: WorkOrderDetailV2 }) {
           </button>
         </div>
       )}
+      <ProfitabilityBlock wo={wo} />
     </section>
   );
 }

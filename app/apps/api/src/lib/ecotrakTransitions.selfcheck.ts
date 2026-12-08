@@ -30,18 +30,18 @@ is('Accepted → Submitting Proposal', o('ACCEPTED', 'Waiting for Quote'), 'allo
 is('Accepted → Pending Parts', o('ACCEPTED', 'Waiting for Parts'), 'allowed');
 is('Accepted → En route then Arrived', o('ACCEPTED', 'On Site (Job)'), 'allowed');
 is('Accepted → assessment on site (same two-step)', o('ACCEPTED', 'On Site (Assessment)'), 'allowed');
-is('Accepted → Completed is not listed', o('ACCEPTED', 'Done / Incurred'), 'blocked');
+is('Accepted → Completed is not listed', o('ACCEPTED', 'Done'), 'blocked');
 is('Accepted → Return Visit Required is not listed', o('ACCEPTED', 'Return Trip Needed'), 'blocked');
 is('Accepted → Assessment Sched pushes nothing', o('ACCEPTED', 'Assessment Sched'), 'no_push');
 is('En route → Arrived', o('ENROUTE', 'On Site (Job)'), 'allowed');
-is('Arrived → Completed', o('ARRIVED', 'Done / Incurred'), 'allowed');
+is('Arrived → Completed', o('ARRIVED', 'Done'), 'allowed');
 // ACCEPTED appears in no allowed list (accepting is a one-time act), so going back to Open is deferred, not refused.
 is('Arrived → Accepted is deferred', o('ARRIVED', 'Open'), 'unlisted');
 is('Pending Parts → En route is not listed (2.7)', o('PENDING_PARTS', 'On Site (Job)'), 'blocked');
 is('Pending Parts → Pending Parts is staying put', o('PENDING_PARTS', 'Waiting for Parts'), 'allowed');
 is('Return Visit Required → En route then Arrived', o('RETURN_VISIT_REQUIRED', 'On Site (Job)'), 'allowed');
 is('Proposal Approved → En route (2.7)', o('PROPOSAL_APPROVED', 'On Site (Job)'), 'allowed');
-is('Proposal Approved → Completed is not listed (2.7)', o('PROPOSAL_APPROVED', 'Done / Incurred'), 'blocked');
+is('Proposal Approved → Completed is not listed (2.7)', o('PROPOSAL_APPROVED', 'Done'), 'blocked');
 is('Proposal Rejected → Return Visit Required (2.7)', o('PROPOSAL_REJECTED', 'Return Trip Needed'), 'allowed');
 is('Completed is locked', o('COMPLETED', 'On Site (Job)'), 'locked');
 is('Cancelled is locked', o('CANCELLED', 'Open'), 'locked');

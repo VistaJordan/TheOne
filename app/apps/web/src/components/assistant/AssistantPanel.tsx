@@ -11,6 +11,7 @@
 // who may teach it — the notes it reads before every answer and the answers
 // people marked.
 
+import { OBI_TIME_ZONE, easternDate } from '@theone/shared';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { FormEvent, KeyboardEvent, ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -372,7 +373,7 @@ function Chat({ configured, remaining }: { configured: boolean; remaining: numbe
 
 // ── Earlier conversations ────────────────────────────────────────────────────
 
-const dayText = (iso: string) => new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+const dayText = (iso: string) => easternDate(iso).toLocaleString('en-US', { timeZone: OBI_TIME_ZONE, month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
 function History() {
   const s = useAssistant();

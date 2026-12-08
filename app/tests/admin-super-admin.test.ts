@@ -214,8 +214,9 @@ describe('services/users.ts checks again, on the row, inside one locked transact
   });
 
   it('disableUser passes the flag through to updateUser', () => {
-    // UAT Wave B (#18) added the editor's own tree as a fifth argument.
-    expect(disable).toMatch(/updateUser\(\s*id,\s*\{\s*status:\s*'disabled'\s*\},\s*actorId,\s*\w+(?:,\s*\w+)?\s*\)/);
+    // UAT Wave B (#18) added the editor's own tree as a fifth argument; 0178 the
+    // AM's any-role switch as a sixth (always false here: disabling assigns no role).
+    expect(disable).toMatch(/updateUser\(\s*id,\s*\{\s*status:\s*'disabled'\s*\},\s*actorId,\s*\w+(?:,\s*\w+){0,2}\s*\)/);
   });
 
   it('the last-super-admin count and the UPDATE run in one transaction, on the row locked FOR NO KEY UPDATE, under the ring lock', () => {

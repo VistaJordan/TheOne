@@ -2,6 +2,7 @@
    dates, parts, flags and the soft-close checklist. Kept out of the components
    so each card stays a pure renderer and the null-handling lives in one place. */
 
+import { easternDate } from '@theone/shared';
 import type { WorkOrderAttachment, WorkOrderDetailV2, Money } from '../api/client';
 import {
   DASH,
@@ -207,7 +208,7 @@ export interface DateRow {
 export function deriveDates(wo: WorkOrderDetailV2): DateRow[] {
   const f = wo.fields ?? {};
   const sla = dateVal(field(f, FIELD.slaDue));
-  const slaOverdue = sla != null && Date.parse(sla) < Date.now();
+  const slaOverdue = sla != null && easternDate(sla).getTime() < Date.now();
 
   return [
     { key: 'Received', value: numericDate(wo.date_received ?? dateVal(field(f, FIELD.dateReceived))), always: true },
@@ -346,17 +347,12 @@ export interface HeaderMeta {
   location: string | null;
   trade: string | null;
   billingEntity: string | null;
-  priorityLabel: string | null;
 }
 
 export function deriveHeaderMeta(wo: WorkOrderDetailV2): HeaderMeta {
   const f = wo.fields ?? {};
   const store = str(field(f, FIELD.store));
   const location = [wo.city, wo.state].filter(Boolean).join(', ') || null;
-  const priorityLabel =
-    wo.priority === 'urgent' ? 'Urgent'
-      : wo.priority === 'high' ? 'High priority'
-        : null;
 
   return {
     // Only 12 of the 28 seeded WOs carry a 'Client' dropdown value; '22. FM'
@@ -367,6 +363,5 @@ export function deriveHeaderMeta(wo: WorkOrderDetailV2): HeaderMeta {
     location,
     trade: wo.trade ?? str(field(f, 'Trade')),
     billingEntity: wo.billing_entity ?? str(field(f, FIELD.comp)),
-    priorityLabel,
   };
 }

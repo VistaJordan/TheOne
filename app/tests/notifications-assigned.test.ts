@@ -49,7 +49,7 @@ describe('who is on the job', () => {
   });
 
   it('a mention and the answer to your own request always show', () => {
-    expect([...NOTICE_KINDS_ALWAYS_SHOWN].sort()).toEqual(['approval_reminder', 'payment_rejected', 'quote_due', 'request_decided', 'wo_mention']);
+    expect([...NOTICE_KINDS_ALWAYS_SHOWN].sort()).toEqual(['approval_reminder', 'payment_rejected', 'request_decided', 'wo_mention']);
   });
 });
 
@@ -80,18 +80,18 @@ describe('the inbox and the badge', () => {
     const cte = svc.slice(svc.indexOf('const INBOX_CTE'), svc.indexOf('export interface InboxOptions'));
     expect(cte.match(/\$\{ON_THE_JOB\('t'\)\}/g)?.length).toBe(2);
     expect(cte).toContain('n.task_id IS NULL OR t.id IS NULL OR n.kind IN (${ALWAYS_SHOWN})');
-    expect(svc).toContain('const base: unknown[] = [principalId, o.withPulse, o.allWorkOrders, o.name];');
+    expect(svc).toContain('const base: unknown[] = [principalId, o.withPulse, o.allWorkOrders, o.name, o.entities];');
   });
   it('the badge counts what the page shows by default (wide while on call, 2026-11-17)', () => {
-    expect(svc).toContain('[principalId, withPulse, allWorkOrders, name],');
-    expect(read('apps/api/src/routes/notices.ts')).toContain('me.afterHoursWide === true');
+    expect(svc).toContain('[principalId, withPulse, allWorkOrders, name, entities],');
+    expect(read('apps/api/src/routes/notices.ts')).toContain('seesAllNotices(me)');
   });
 });
 
 describe('After hours', () => {
   it('the wide view is decided on the server, from the on-call shift and the logged presses', () => {
     const notices = read('apps/api/src/routes/notices.ts');
-    expect(notices).toContain('const all = me.afterHoursWide === true;');
+    expect(notices).toContain('const all = seesAllNotices(me);');
     const approvals = read('apps/api/src/routes/approvals.ts');
     expect(approvals).toContain('listApprovalTasks(actor, 500, { allWorkOrders: actor.afterHoursWide === true })');
     const svc = read('apps/api/src/services/afterHours.ts');
@@ -104,7 +104,7 @@ describe('After hours', () => {
     const svc = read('apps/api/src/services/approvals.ts');
     expect(svc).toContain("AND (a.type = 'wo_acceptance' OR a.created_by = ${p.add(viewer.id)} OR ${assignedToSql(p.add(viewer.name), 't')})");
     expect(svc).toContain("${opts.allWorkOrders ? '' : onTheJobSql(viewer, p)}");
-    expect(svc).toContain('if (viewer.afterHoursWide) return');
+    expect(svc).toContain('if (seesWholeScope(viewer)) return');
     expect(svc).toContain('const moneyScope = woScopeSql({ ...viewer, assignedOnly: true }, qp);');
   });
 
@@ -113,7 +113,7 @@ describe('After hours', () => {
       expect(read(`apps/api/src/routes/${f}.ts`), f).toContain('withAssignedOnly(');
     }
     const scope = read('apps/api/src/services/woScope.ts');
-    expect(scope).toContain('if (!actor.assignedOnly || actor.afterHoursWide) return base;');
+    expect(scope).toContain('if (!actor.assignedOnly || seesWholeScope(actor)) return base;');
     expect(scope).toContain('if (scope.all || actor.afterHoursWide) return sites;');
   });
 
@@ -132,11 +132,11 @@ describe('quotes due', () => {
 
   it('48 working hours: Monday 10:00 → Wednesday; Friday 10:00 → Tuesday', () => {
     expect(QUOTE_DUE_AFTER_HOURS).toBe(48);
-    // 2026-11-16 is a Monday; 16:00Z is 10:00 in Chicago.
-    expect(wallStamp(addWorkingHours(new Date('2026-11-16T16:00:00Z'), 48, []))).toBe('2026-11-18T10:00');
-    expect(wallStamp(addWorkingHours(new Date('2026-11-20T16:00:00Z'), 48, []))).toBe('2026-11-24T10:00');
+    // 2026-11-16 is a Monday; 15:00Z is 10:00 Eastern.
+    expect(wallStamp(addWorkingHours(new Date('2026-11-16T15:00:00Z'), 48, []))).toBe('2026-11-18T10:00');
+    expect(wallStamp(addWorkingHours(new Date('2026-11-20T15:00:00Z'), 48, []))).toBe('2026-11-24T10:00');
     // Thanksgiving skipped when it is on the holiday table.
-    expect(wallStamp(addWorkingHours(new Date('2026-11-25T16:00:00Z'), 48, ['2026-11-26']))).toBe('2026-11-30T10:00');
+    expect(wallStamp(addWorkingHours(new Date('2026-11-25T15:00:00Z'), 48, ['2026-11-26']))).toBe('2026-11-30T10:00');
   });
 
   it('due today on the day, overdue after, nothing before', () => {
@@ -147,17 +147,19 @@ describe('quotes due', () => {
     expect(quoteDueNoticeTitle('WO-9', 'overdue', '2026-11-18')).toBe('Quote overdue on WO-9 (was due Nov 18)');
   });
 
-  it('one reminder per work order per day, to its OM, TL, ATL and every OP Admin, while no quote is on its way', () => {
-    expect([...QUOTE_DUE_SEAT_KEYS]).toEqual(['Assignee', 'TL', 'ATL']);
-    expect([...QUOTE_DUE_ROLE_CODES]).toEqual(['oa']);
-    expect(NOTICE_KINDS_ALWAYS_SHOWN).toContain('quote_due');
+  it('one reminder per work order per day, to the dispatcher in its Assignee seat alone, while no quote is on its way', () => {
+    expect([...QUOTE_DUE_SEAT_KEYS]).toEqual(['Assignee']);
+    expect([...QUOTE_DUE_ROLE_CODES]).toEqual(['om_probation', 'om', 'senior_om']);
+    expect(NOTICE_KINDS_ALWAYS_SHOWN).not.toContain('quote_due');
     const svc = read('apps/api/src/services/notices.ts');
     expect(svc).toContain('dedupeKey: `quote_due:${r.task_id}:${r.entered_at.getTime()}:${today}`');
     // 2026-11-19: the list is shared with Late Quote (QUOTE_ON_ITS_WAY_STATUSES).
     expect(svc).toContain('q.status = ANY($3::text[])');
     expect(svc).toContain('[...QUOTE_ON_ITS_WAY_STATUSES]');
-    expect(svc).toContain("unnest(ARRAY[${QUOTE_DUE_SEAT_SQL}]) AS seat(k)");
-    expect(svc).toContain('OR p.role = ANY($2::text[])');
+    expect(svc).toContain("${assignedToSql('p.display_name', 't', QUOTE_DUE_SEAT_KEYS)}");
+    expect(svc).toContain('AND p.role = ANY($2::text[])');
+    // Reminders sent before 2026-12-03 leave the other inboxes as well.
+    expect(svc).toContain("AND ${OWES_THE_QUOTE('n.kind')}");
     expect(read('apps/api/src/routes/webhooks.ts')).toContain('await raiseQuoteDueNotifications(true)');
   });
 });

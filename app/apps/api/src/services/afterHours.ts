@@ -7,8 +7,9 @@
 //   · Who is on call is a Google Sheet (Admin › Settings › On call), read into
 //     `on_call_shift` (0155) every ON_CALL_SYNC_MINUTES when somebody asks,
 //     hourly by the client-updates cron, and on Sync now.
-//   · A shift on day D runs start_hour → end_hour Chicago (12 AM → 3 PM by
-//     default, `onCallShiftNow` in shared). While it runs the header shows the
+//   · A shift on day D runs start → end Lebanon time (D 11:55 PM → D+1 3 PM by
+//     default; Saturday / Sunday: Friday 11:55 PM → Monday 3 PM;
+//     `onCallShiftNow` in shared). While it runs the header shows the
 //     After hours button and the wide view is ON by default.
 //   · A press switches between the wide view and their own jobs. Each press is
 //     an audit row (`after_hours_opened` / `after_hours_closed`, entity
@@ -27,10 +28,10 @@
 import {
   AFTER_HOURS_OFF,
   ON_CALL_DEFAULT_SETTINGS,
-  ON_CALL_ROLE_CODES,
+  ON_CALL_SHEET_ROLE_CODES,
   ON_CALL_SYNC_MINUTES,
   afterHoursWide,
-  chicagoWall,
+  lebanonWall,
   isOnCallRole,
   onCallShiftNow,
   parseOnCallSheet,
@@ -41,7 +42,8 @@ import {
 import { config } from '../config.js';
 import { query, withTransaction } from '../db.js';
 import { badRequest, conflict } from '../errors.js';
-import { readSheetRows } from '../lib/googleSheets.js';
+import { gmailAccessToken } from '../lib/gmailApi.js';
+import { readSheetRows, serviceAccountReader, type SheetReader } from '../lib/googleSheets.js';
 import { logAdminEvent } from './adminAudit.js';
 import type { ActingPrincipal } from './activity.js';
 
@@ -62,6 +64,7 @@ export interface OnCallSettingsInput {
   sheet: string | null;
   tab: string | null;
   start_hour: number;
+  start_minute?: number;
   end_hour: number;
 }
 
@@ -71,8 +74,9 @@ export async function saveOnCallSettings(actor: ActingPrincipal, input: OnCallSe
   if (input.sheet?.trim() && !ref.sheet_id) throw badRequest('Paste the Google Sheet’s link (or its id).', { field: 'sheet' });
   const start = Math.trunc(input.start_hour);
   const end = Math.trunc(input.end_hour);
-  if (!(start >= 0 && start <= 23) || !(end >= 1 && end <= 24) || start === end) {
-    throw badRequest('The shift needs a start hour (0–23) and a different end hour (1–24).', { field: 'end_hour' });
+  const startMinute = Math.trunc(input.start_minute ?? 0);
+  if (!(start >= 0 && start <= 23) || !(end >= 1 && end <= 24) || !(startMinute >= 0 && startMinute <= 59) || (start === end && startMinute === 0)) {
+    throw badRequest('The shift needs a start time and a different end hour (1–24).', { field: 'end_hour' });
   }
   const next: OnCallSettings = {
     sheet_id: ref.sheet_id,
@@ -81,6 +85,7 @@ export async function saveOnCallSettings(actor: ActingPrincipal, input: OnCallSe
     gid: ref.gid ?? (ref.sheet_id === before.sheet_id ? before.gid : null),
     tab: input.tab?.trim() || null,
     start_hour: start,
+    start_minute: startMinute,
     end_hour: end,
   };
   await query(
@@ -108,6 +113,34 @@ export interface OnCallSyncResult {
   error: string | null;
   shifts: number;
   unmatched: { row: number; text: string }[];
+}
+
+/** Its own key in the access-token cache: a mailbox's token cannot read sheets. */
+export const onCallTokenKey = (email: string) => `on-call-sheet:${email}`;
+
+/** A token belongs to the OAuth client it was given to: one from another
+    client (the credentials changed) counts as not connected. */
+async function connectedGoogle(): Promise<{ email: string; client_id?: string; refresh_token_enc: string } | null> {
+  const res = await query<{ value: { email: string; client_id?: string; refresh_token_enc: string } }>(`SELECT value FROM on_call_setting WHERE key = 'google'`);
+  const g = res.rows[0]?.value;
+  return g && config.google && g.client_id === config.google.clientId ? g : null;
+}
+
+/** The connected Google account, else the server's service account. */
+async function sheetReader(): Promise<SheetReader> {
+  const g = await connectedGoogle();
+  const client = config.google;
+  if (g && client) {
+    return {
+      email: g.email,
+      token: () =>
+        gmailAccessToken(onCallTokenKey(g.email), g.refresh_token_enc, client).catch((e: Error) => {
+          throw new Error(`${e.message}. If this keeps happening, connect ${g.email} again.`);
+        }),
+    };
+  }
+  if (config.mail.gmail) return serviceAccountReader(config.mail.gmail);
+  throw new Error('No Google account is connected. Press Connect Google account.');
 }
 
 let running: Promise<OnCallSyncResult> | null = null;
@@ -149,15 +182,13 @@ async function doSync(actor: ActingPrincipal | null): Promise<OnCallSyncResult> 
   let result: OnCallSyncResult;
   try {
     if (!settings.sheet_id) throw new Error('No on-call sheet is set yet.');
-    const creds = config.mail.gmail;
-    if (!creds) throw new Error('The Google service account is not set up on the server (GMAIL_SERVICE_ACCOUNT_JSON).');
-    const rows = await readSheetRows(creds, settings.sheet_id, { tab: settings.tab, gid: settings.gid });
+    const rows = await readSheetRows(await sheetReader(), settings.sheet_id, { tab: settings.tab, gid: settings.gid });
     const people = await query<{ id: string; name: string; email: string | null; role: string | null }>(
       `SELECT id::text AS id, display_name AS name, email, role FROM principal
         WHERE kind = 'human' AND status <> 'disabled' AND role = ANY($1::text[])`,
-      [[...ON_CALL_ROLE_CODES]],
+      [[...ON_CALL_SHEET_ROLE_CODES]],
     );
-    const today = chicagoWall(new Date()).day;
+    const today = lebanonWall(new Date()).day;
     const parsed = parseOnCallSheet(rows, people.rows, Number(today.slice(0, 4)), today);
     const yesterday = new Date(Date.parse(`${today}T12:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
     const keep = parsed.shifts.filter((s) => s.day >= yesterday);
@@ -171,7 +202,7 @@ async function doSync(actor: ActingPrincipal | null): Promise<OnCallSyncResult> 
         );
       }
     });
-    result = { ok: true, at, error: null, shifts: keep.length, unmatched: parsed.unmatched.slice(0, 50) };
+    result = { ok: true, at, error: null, shifts: keep.length, unmatched: parsed.unmatched.slice(0, 2000) };
   } catch (err) {
     result = { ok: false, at, error: err instanceof Error ? err.message : String(err), shifts: 0, unmatched: [] };
   }
@@ -205,6 +236,8 @@ async function syncIfStale(): Promise<void> {
 
 export interface OnCallOverview {
   settings: OnCallSettings;
+  /** The Google account the sheet is read as, once connected. */
+  google_account: string | null;
   service_account: string | null;
   last_sync: OnCallSyncResult | null;
   /** Today and the next 13 days, by day. */
@@ -212,22 +245,28 @@ export interface OnCallOverview {
 }
 
 export async function onCallOverview(): Promise<OnCallOverview> {
-  const today = chicagoWall(new Date()).day;
+  const now = new Date();
+  const today = lebanonWall(now).day;
+  const yesterday = new Date(Date.parse(`${today}T12:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+  // Last night's date stays on the list while its shift still runs.
+  const from = onCallShiftNow([yesterday], now, await getOnCallSettings()).day ?? today;
   const res = await query<{ day: string; id: string; name: string; role: string | null }>(
     `SELECT to_char(s.day, 'YYYY-MM-DD') AS day, s.principal_id::text AS id, COALESCE(p.display_name, s.name) AS name, p.role
        FROM on_call_shift s LEFT JOIN principal p ON p.id = s.principal_id
       WHERE s.day >= $1::date AND s.day < $1::date + 14
       ORDER BY s.day, name`,
-    [today],
+    [from],
   );
   const byDay = new Map<string, OnCallOverview['upcoming'][number]['people']>();
   for (const r of res.rows) {
+    if (!isOnCallRole(r.role)) continue; // a role changed since the last read
     const list = byDay.get(r.day) ?? [];
     list.push({ id: r.id, name: r.name, role: r.role });
     byDay.set(r.day, list);
   }
   return {
     settings: await getOnCallSettings(),
+    google_account: (await connectedGoogle())?.email ?? null,
     service_account: config.mail.gmail?.clientEmail ?? null,
     last_sync: await lastSync(),
     upcoming: [...byDay.entries()].map(([day, people]) => ({ day, people })),
@@ -248,10 +287,10 @@ export async function afterHoursState(who: Who, opts: { sync?: boolean } = {}): 
   try {
     if (opts.sync) await syncIfStale().catch(() => undefined);
     const settings = await getOnCallSettings();
-    const today = chicagoWall(new Date()).day;
+    const today = lebanonWall(new Date()).day;
     const days = await query<{ day: string }>(
       `SELECT to_char(day, 'YYYY-MM-DD') AS day FROM on_call_shift
-        WHERE principal_id = $1 AND day BETWEEN $2::date - 1 AND $2::date`,
+        WHERE principal_id = $1 AND day BETWEEN $2::date - 3 AND $2::date + 2`,
       [who.id, today],
     );
     const shift = onCallShiftNow(days.rows.map((r) => r.day), new Date(), settings);

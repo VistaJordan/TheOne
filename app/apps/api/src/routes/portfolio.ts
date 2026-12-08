@@ -279,6 +279,7 @@ export default async function portfolioRoutes(app: FastifyInstance): Promise<voi
       portal_type: text(40),
       payment_terms: text(120),
       notes: text(4000),
+      sharepoint_folder: text(200),
       is_active: z.boolean().optional(),
     })
     .strict();

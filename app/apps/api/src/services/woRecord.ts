@@ -17,6 +17,7 @@
 //   · money is read through the existing services, each with its own gate; a
 //     viewer without quotes / payments / invoicing sees those parts empty.
 
+import { easternDay } from '@theone/shared';
 import {
   CANCEL_BILLED_CODE,
   ETA_IN_PAST_CODE,
@@ -79,7 +80,7 @@ const num = (v: unknown): number | null => {
   return Number.isFinite(n) ? n : null;
 };
 const can = (a: ActingPrincipal, key: string, action: PermAction): boolean => permAllows(a.perms, key, action, a.isSuperAdmin);
-const today = (): string => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Chicago' });
+const today = (): string => easternDay();
 const NTE_APPROVAL_KEY = approvalSectionPermKey('nte');
 
 function requireEdit(a: ActingPrincipal): void {
@@ -188,11 +189,11 @@ const bagText = (t: TaskRow, key: string): string | null => {
 /**
  * When the work order's clock starts (Elise, 2026-11-16, UAT #16). It used to
  * be the received DAY at midnight UTC — 6 or 7 pm the evening before in
- * Chicago — so a work order made at lunchtime read "open for 18 hours". Now:
+ * Eastern — so a work order made at lunchtime read "open for 18 hours". Now:
  * the Received on moment itself (`Date-Time Received`, a stamp), when it is
  * not in the future; else, when the received day is the day it was created
- * (Chicago), the moment it was created; else midnight of the received day in
- * Chicago (an older work order loaded with only a day).
+ * (Eastern), the moment it was created; else midnight of the received day in
+ * Eastern (an older work order loaded with only a day).
  */
 function receivedStart(t: TaskRow, now: Date): Date {
   const stamp = bagText(t, 'Date-Time Received');
@@ -237,7 +238,9 @@ export async function getWoRecord(taskId: string, actor: ActingPrincipal): Promi
       [taskId],
     ),
     query<{ id: string; seq: number; visit_type: string; tech_name: string | null; checked_in_at: Date | null; checked_out_at: Date | null; geofence_result: 'inside' | 'outside' | 'no_site' | 'no_boundary' | null; geofence_ft: number | null }>(
-      `SELECT id::text AS id, seq, visit_type, tech_name, checked_in_at, checked_out_at, geofence_result, geofence_ft
+      `SELECT id::text AS id, seq, visit_type,
+              NULLIF(concat_ws(', ', tech_name, (SELECT string_agg(x->>'name', ', ') FROM jsonb_array_elements(extra_techs) x)), '') AS tech_name,
+              checked_in_at, checked_out_at, geofence_result, geofence_ft
          FROM wo_visit WHERE task_id = $1 ORDER BY seq`,
       [taskId],
     ),
@@ -573,7 +576,7 @@ async function loadMoney(taskId: string, t: TaskRow, actor: ActingPrincipal): Pr
             total: quote.totals.grand_total,
           }
         : null,
-      invoices: invoices.map((i) => line(`Invoice ${i.number}`, i.issued_at ? `sent ${i.issued_at.toISOString().slice(0, 10)}` : null, Number(i.total), i.status, null)),
+      invoices: invoices.map((i) => line(`Invoice ${i.number}`, i.issued_at ? `sent ${easternDay(i.issued_at)}` : null, Number(i.total), i.status, null)),
       payables: (payments?.items ?? []).map((p) => line(p.payee.name ?? 'Payee', p.purpose, p.amount, p.status, null)),
       vendor_bills: bills.map((b) => line(b.vendor_name, b.bill_number ? `bill ${b.bill_number}` : null, b.total, b.status, null)),
       revenue,
@@ -772,7 +775,7 @@ export async function cancelWo(taskId: string, reason: string | null, actor: Act
  *  work order sitting in a Cancel… status — stamped by Cancel or moved there
  *  some other way (the status menu, a rejected acceptance, an approved
  *  request) — so no cancelled job is left without a way back. Since
- *  2026-11-17 (Elise) a work order in Done / Incurred is reopened the same
+ *  2026-11-17 (Elise) a work order in Done is reopened the same
  *  way (`REOPEN_DONE_STATUS_NAMES`), and the move skips the portal's step
  *  order (source 'reopen'), which never leads back to Open. */
 export async function reopenWo(taskId: string, reason: string | null, actor: ActingPrincipal): Promise<WoRecord> {
@@ -994,11 +997,11 @@ export async function listOpenNteRequests(actor: ActingPrincipal): Promise<NteRe
   const p = new Params();
   const scope = woScopeSql(actor, p);
   const res = await query<{
-    id: string; task_id: string; wo_number: string; client: string | null; trade: string | null;
+    id: string; task_id: string; wo_number: string; ext_name: string | null; client: string | null; trade: string | null;
     current_nte: string | null; requested_nte: string; estimated_cost: string | null; reason: string;
     requested_by: string | null; requested_by_name: string | null; created_at: string;
   }>(
-    `SELECT r.id::text AS id, t.id::text AS task_id, t.wo_number, t.client, t.trade,
+    `SELECT r.id::text AS id, t.id::text AS task_id, t.wo_number, t.ext_name, t.client, t.trade,
             r.current_nte::text AS current_nte, r.requested_nte::text AS requested_nte, r.estimated_cost::text AS estimated_cost, r.reason,
             r.requested_by::text AS requested_by, pr.display_name AS requested_by_name,
             to_char(r.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS created_at
@@ -1015,6 +1018,7 @@ export async function listOpenNteRequests(actor: ActingPrincipal): Promise<NteRe
     id: r.id,
     task_id: r.task_id,
     wo_number: r.wo_number,
+    ext_name: r.ext_name,
     client: r.client,
     trade: r.trade,
     current_nte: r.current_nte === null ? null : Number(r.current_nte),
@@ -1031,6 +1035,7 @@ export interface NteRequestRow {
   id: string;
   task_id: string;
   wo_number: string;
+  ext_name: string | null;
   client: string | null;
   trade: string | null;
   current_nte: number | null;
@@ -1134,6 +1139,8 @@ export async function locateVisit(taskId: string, visitId: string, at: { lat: nu
   if (!UUID_RE.test(visitId)) throw notFound('That visit does not exist');
   const v = await query<{ seq: number }>(`SELECT seq FROM wo_visit WHERE id = $1 AND task_id = $2`, [visitId, taskId]);
   if (!v.rows[0]) throw notFound('That visit does not exist');
+  const { assertVisitNotLocked } = await import('./visits.js');
+  await assertVisitNotLocked(visitId, actor);
   if (!at) {
     await query(`UPDATE wo_visit SET check_in_lat = NULL, check_in_lng = NULL, geofence_ft = NULL, geofence_limit_ft = NULL, geofence_result = NULL, located_by = NULL, located_at = NULL WHERE id = $1`, [visitId]);
     await logChange(taskId, actor, `Visit ${v.rows[0].seq} location`, 'recorded', null);

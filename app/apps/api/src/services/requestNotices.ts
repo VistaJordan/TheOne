@@ -14,9 +14,13 @@
 import {
   APPROVAL_TASK_LABEL,
   ASSIGNEE_FIELD_KEY,
+  RATE_CHANGE_REQUESTED_NOTICE_KIND,
   REQUEST_DECIDED_NOTICE_KIND,
+  STATUS_REQUESTED_NOTICE_KIND,
+  STATUS_REQUESTED_SEAT_KEYS,
   assigneeNames,
   requestDecidedNoticeTitle,
+  statusRequestedNoticeTitle,
   type ApprovalTask,
 } from '@theone/shared';
 import { query } from '../db.js';
@@ -61,5 +65,56 @@ export async function notifyRequestDecided(
     });
   } catch (err) {
     console.error('[requestNotices] could not raise the notice', (err as Error).message);
+  }
+}
+
+/**
+ * "Jordan requested a status change on WO-123" (Elise, 2026-12-01): when a
+ * status change request — or a check-in / check-out request, which rides the
+ * same task — is raised or re-targeted, the people in the work order's TL,
+ * ATL and AM seats are told. Those seats are "on the job", so the notice
+ * shows in their inbox. `notify` skips the requester and anyone disabled;
+ * the dedupe key (task id + last change) makes one notice per ask.
+ * Called after the request's commit. Never throws.
+ */
+export async function notifyStatusRequested(task: ApprovalTask, actor: { id: string; name?: string | null }): Promise<void> {
+  const rate = task.type === 'rate_change';
+  if ((task.type !== 'status_change' && !rate) || task.status !== 'open') return;
+  const kind = rate ? RATE_CHANGE_REQUESTED_NOTICE_KIND : STATUS_REQUESTED_NOTICE_KIND;
+  try {
+    const wo = await query<{ wo_number: string; names: string[] | null }>(
+      `SELECT wo_number,
+              ARRAY(SELECT fields->>k FROM unnest($2::text[]) AS k WHERE coalesce(fields->>k, '') <> '') AS names
+         FROM task WHERE id = $1`,
+      [task.task_id, [...STATUS_REQUESTED_SEAT_KEYS]],
+    );
+    const row = wo.rows[0];
+    if (!row) return;
+    const names = (row.names ?? [])
+      .flatMap((v) => v.split(','))
+      .map((n) => n.trim().toLowerCase())
+      .filter(Boolean);
+    if (!names.length) return;
+    const seat = await query<{ id: string }>(
+      `SELECT id::text AS id FROM principal
+        WHERE kind = 'human' AND status <> 'disabled'
+          AND lower(btrim(display_name)) = ANY($1::text[])`,
+      [names],
+    );
+    if (!seat.rows.length) return;
+    const who = task.created_by?.display_name || actor.name || null;
+    await notify(
+      seat.rows.map((r) => r.id),
+      {
+        kind,
+        title: statusRequestedNoticeTitle(row.wo_number, who, rate ? 'rate change' : undefined),
+        body: task.title || null,
+        link: `/work-orders/${encodeURIComponent(row.wo_number)}`,
+        actorId: actor.id,
+        dedupeKey: `${kind}:${task.id}:${task.updated_at}`,
+      },
+    );
+  } catch (err) {
+    console.error('[requestNotices] could not raise the request notice', (err as Error).message);
   }
 }

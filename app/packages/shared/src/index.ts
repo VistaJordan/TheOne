@@ -94,10 +94,15 @@ export const PHASE_BY_STATUS_NAME: Record<string, Phase | null> = {
   'Please Order Parts': 'Parts',
   'Waiting for Parts': 'Parts',
   'Ready to Invoice': 'Done',
-  'Done / Incurred': 'Done',
+  'Done': 'Done',
+  // 0213 — KEEP IN STEP with DONE_OR_LATER_STATUS_NAMES.
+  'BFI': 'Done',
+  'Dispatcher Completed': 'Done',
+  'Ops Completed': 'Done',
   'Invoiced Not Paid': 'Invoiced',
   'Invoiced': 'Invoiced',
   'Cancelled / Postponed': null,
+  'Cancelled': null,
 };
 
 // ── Status ───────────────────────────────────────────────────────────────────
@@ -143,6 +148,8 @@ export interface WorkOrderListItem {
   emergency: boolean;
   /** Rules 7.3.x: the `Escalated` checkbox, projected the same way. */
   escalated: boolean;
+  /** 0194 · in Done since before Ops Completed existed: billed from Done. */
+  done_before_ops: boolean;
   date_received: string | null;
   home_list: string | null;
   status: StatusRef;
@@ -453,6 +460,14 @@ export interface WorkOrderDetail {
   /** 2026-11-30 · who raised it (a person or a system actor) and how, read
       from its `created` activity row. */
   created_by?: import('./createdBy').WoCreatedBy | null;
+  /** 0169 · Yoda's payment page (the PPR link) for this work order's ClickUp
+      task (`/payment?customTaskId=WO-…`); null until the work order has a
+      ClickUp task (or an imported `26. PPR Link`). */
+  ppr_link?: string | null;
+  /** 2026-12-01 · imported from ClickUp with its Client Quote text and no
+      quote on the Quote tab: the status gates take that text as the quote,
+      submitted. */
+  imported_client_quote?: boolean;
 }
 
 // ── Money (S2) ───────────────────────────────────────────────────────────────
@@ -633,6 +648,8 @@ export interface WoMessagesResponse {
   /** The client CMMS this work order is linked to, or null. */
   client_system: ClientSystem | null;
   quo: MessagesResponse;
+  /** 0205 · photos and videos can be sent (file storage is set up and on). */
+  storage_ready: boolean;
 }
 
 /** POST (201) / PATCH (200) /api/work-orders/:id/messages[/:messageId]. */
@@ -782,7 +799,8 @@ const QUOTE_BUILD_ACTIONS: readonly WoAction[] = [
 /**
  * Which actions a WO status allows. Mirrors the lifecycle in
  * product/wo-lifecycle.md and Yoda's "finished WO" guard:
- *   · quoting is open through In Progress / Parts, closed from Done onward;
+ *   · quoting is open through In Progress / Parts and in Done (the quote is
+ *     one of the things Ops Completed waits for), closed from Ops Completed on;
  *   · the client's decision can still be recorded late (Done);
  *   · a new round opens after client approval, while the job is still live;
  *   · payment REQUESTS run through Done (AP pays techs at final soft close) and
@@ -795,10 +813,12 @@ export function allowedWoActions(statusName: string, phase: Phase | null): WoAct
   // vocabulary's "Cancelled / Postponed". A status the phase map does not know
   // (one an admin added or renamed) is NOT a cancellation: it stays live
   // rather than locking every quote and payment action on the work order.
-  const canceled = /cancel+ed\s*\/\s*postponed/.test(name);
+  const canceled = /^\W*cancel+ed(\s*\/\s*postponed)?$/.test(name);
   const invoiced = phase === 'Invoiced';
   const done = phase === 'Done';
   const live = !canceled && !invoiced && !done;
+  // 0213: BFI and Dispatcher Completed are still being written and corrected.
+  const quoting = live || name === 'done' || name === 'bfi' || name === 'dispatcher completed';
   const label = statusName.trim();
 
   const map = {} as WoActionMap;
@@ -809,7 +829,7 @@ export function allowedWoActions(statusName: string, phase: Phase | null): WoAct
   for (const a of QUOTE_BUILD_ACTIONS) {
     set(
       a,
-      live,
+      quoting,
       canceled
         ? `Quotes are closed — the work order is ${label}`
         : `Quotes are closed once a work order reaches ${label}`,
@@ -1084,7 +1104,7 @@ export type QuoteHistoryEvent =
 export const QUOTE_HISTORY_EVENT_LABELS: Record<QuoteHistoryEvent, string> = {
   submitted_for_correction: 'Submitted for correction',
   submitted: 'Submitted for approval',
-  approved: 'Approved',
+  approved: 'Marked as correct',
   sent: 'Sent to the client',
   client_approved: 'Client approved',
   client_declined: 'Client declined',
@@ -1118,6 +1138,10 @@ export interface Quote {
   /** 0048 · the multiplier and default rates this quote is priced with. */
   rates: QuoteRates;
   status: QuoteStatus;
+  /** 2026-12-03 · how the quote is corrected (quotePath.ts); live while a draft. */
+  correction_path: import('./quotePath').QuotePath;
+  /** A technician is on site now. */
+  on_site: boolean;
   rev: number;
   /** The round currently being built / decided. */
   current_round: number;
@@ -1142,7 +1166,7 @@ export interface Quote {
   client_decision_note: string | null;
   client_approved_on_site: boolean;
   /** 0109: which kind of decline (null unless client_declined). */
-  client_decline_kind: 'challenged' | 'bfi' | null;
+  client_decline_kind: import('./workflow').QuoteDeclineKind | null;
   /** 0109: proposed options a BFI decline took off the live quote and that
       "Restore removed options" can still bring back (0 = none). */
   bfi_removed_options: number;
@@ -1231,6 +1255,8 @@ export interface PaymentRequest {
   id: string;
   task_id: string;
   wo_number: string;
+  /** The client's own number (ClickUp's task name), shown in Approvals. */
+  wo_ext_name: string | null;
   billing_entity: string | null;
   payee: PaymentRequestPayee;
   purpose: string;
@@ -1294,6 +1320,8 @@ export interface PaymentRequest {
       yet"). Still `requested`, still in the Approvals › Payments lane, still
       approvable or rejectable; Release clears it. Null = not held. */
   hold: { by: ActivityActor | null; at: string; note: string | null } | null;
+  /** 0169 · 'clickup' = filed from a payment Yoda posted on the ClickUp task. */
+  source?: 'obi' | 'clickup';
 }
 
 /** One row of GET /api/payments — the request plus the work order it sits on. */
@@ -1397,7 +1425,9 @@ export type PaymentHistoryAction =
   | 'payment_delete_rejected'
   | 'payment_deleted'
   | 'payment_held'
-  | 'payment_released';
+  | 'payment_released'
+  /** 0169 · a payment Yoda posted on the ClickUp task, filed as paid. */
+  | 'payment_from_clickup';
 
 export interface PaymentHistoryEvent {
   id: string;
@@ -1450,7 +1480,7 @@ export type ObligationTier = 0 | 1 | 2 | 3;
 /** Resolution is EVIDENCE-ONLY: the engine resolves, nobody dismisses. */
 export type ObligationState = 'open' | 'snoozed' | 'resolved';
 
-/** Business clocks pause outside Mon–Fri 08:00–18:00 CT; emergencies do not. */
+/** Business clocks pause outside Mon–Fri 08:00–18:00 ET; emergencies do not. */
 export type ObligationClock = 'business' | '24x7';
 
 /** What the clock is about: the work order, a quote, or a payment request. */
@@ -1607,7 +1637,7 @@ export type ApprovalTaskType =
   // snooze directly (no `approvals/snooze` approve). Applied by the approval.
   | 'snooze_request'
   // Elise, 2026-11-19: a dispatcher asks for another rate on a price-list
-  // quote line (Manager reviews). Applied by the approval.
+  // quote line (Rate changes). Applied by the approval.
   | 'rate_change';
 
 export type ApprovalTaskStatus = 'open' | 'approved' | 'rejected' | 'cancelled';
@@ -1622,7 +1652,7 @@ export const APPROVALS_PERM_KEY = 'approvals';
  * `view` here — deciding those stays with `quotes:approve` and the payments
  * grant, so the money rules keep one gate.
  */
-export type ApprovalSectionKey = 'intake' | 'nte' | 'money' | 'status' | 'snooze' | 'reviews' | 'quotes' | 'payments' | 'purchases';
+export type ApprovalSectionKey = 'intake' | 'nte' | 'money' | 'status' | 'snooze' | 'rates' | 'reviews' | 'quotes' | 'payments' | 'purchases';
 
 export const APPROVAL_SECTIONS: { key: ApprovalSectionKey; label: string; decides: boolean }[] = [
   { key: 'intake', label: 'Pending acceptance', decides: true },
@@ -1630,6 +1660,7 @@ export const APPROVAL_SECTIONS: { key: ApprovalSectionKey; label: string; decide
   { key: 'money', label: 'Money holds', decides: true },
   { key: 'status', label: 'Status changes', decides: true },
   { key: 'snooze', label: 'Snooze requests', decides: true },
+  { key: 'rates', label: 'Rate changes', decides: true },
   { key: 'reviews', label: 'Manager reviews', decides: true },
   { key: 'quotes', label: 'Quotes', decides: false },
   { key: 'payments', label: 'Payments', decides: false },
@@ -1687,6 +1718,8 @@ export function approvalSectionOf(type: ApprovalTaskType): ApprovalSectionKey {
       ? 'status'
       : type === 'snooze_request'
         ? 'snooze'
+      : type === 'rate_change'
+        ? 'rates'
       : type === 'wo_acceptance'
         ? 'intake'
         : 'reviews';
@@ -1733,12 +1766,13 @@ export const APPROVAL_TASK_LABEL: Record<ApprovalTaskType, string> = {
  * (7.1.2). The task is cancelled on its own once somebody assigns or cancels
  * the work order by hand.
  */
-export type AcceptanceSource = 'ecotrak' | 'import' | 'manual';
+export type AcceptanceSource = 'ecotrak' | 'import' | 'manual' | 'email';
 
 export const ACCEPTANCE_SOURCE_LABEL: Record<AcceptanceSource, string> = {
   ecotrak: 'Ecotrak',
   import: 'CSV import',
   manual: 'Created by hand',
+  email: 'Email',
 };
 
 /** Where a rejected work order lands (rule 7.1.2). Looked up by name. */
@@ -1900,11 +1934,17 @@ export interface ApprovalListItem extends ApprovalTask {
       Status` bag key, null when not linked), so the inbox can tag a status
       request Ecotrak would refuse before the manager approves it. */
   wo_ecotrak_status: string | null;
+  /** The client's own number for the work order (`task.ext_name`), drawn
+      under our WO # on Incoming Work Orders. */
+  wo_ext_name: string | null;
   /** Rule 11.1.1, wo_acceptance rows only: the intake fields still empty on
       the work order (labels, in the rule's order). Accepting is refused
       until this is empty; the Incoming page locks the verb and lists them.
       Always empty on every other task type. */
   intake_missing: string[];
+  /** 2026-12-03 · wo_acceptance rows only: the Incoming columns' values, keyed
+      `fields.<bag key>`, without the fields the viewer may not see. */
+  intake_values?: Record<string, unknown>;
 }
 
 /** GET /api/approvals — every task across live work orders, open first. */
@@ -2065,6 +2105,8 @@ export interface ApiError {
 // ── Permissions (0015) ───────────────────────────────────────────────────────
 export * from './permissions';
 export * from './permDiff';
+export * from './easternTime';
+export * from './closedEntities';
 export * from './messaging';
 export * from './addressParts';
 export * from './addressSuggest';
@@ -2181,7 +2223,7 @@ export function isQuoteOwed(statusName: string | null | undefined, phase: Phase 
 }
 
 /** Business time zone for "today" and the quote clock (rule 2.3.2). */
-export const BUSINESS_TIME_ZONE = 'America/Chicago';
+export const BUSINESS_TIME_ZONE = 'America/New_York';
 
 /** 'YYYY-MM-DD' of `now` in the business time zone. */
 export function businessDay(now: Date = new Date()): string {
@@ -2192,6 +2234,15 @@ export function businessDay(now: Date = new Date()): string {
     month: '2-digit',
     day: '2-digit',
   }).format(now);
+}
+
+/** Elise, 2026-12-04 · a due date reads as its day's name when it is yesterday,
+    today or tomorrow (business day); null for any other date. */
+export function nearDayWord(value: unknown, today: string = businessDay()): 'Yesterday' | 'Today' | 'Tomorrow' | null {
+  const day = String(value ?? '').slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return null;
+  const apart = Math.round((Date.parse(`${day}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000);
+  return apart === 0 ? 'Today' : apart === -1 ? 'Yesterday' : apart === 1 ? 'Tomorrow' : null;
 }
 
 /** One row of the System_Holiday_Table (rule 2.3.2), Admin › Settings. */
@@ -2212,6 +2263,8 @@ export interface WoVisit {
   return_trip_needed: boolean;
   tech_name: string | null;
   tech_phone: string | null;
+  /** 0200 · the technicians beside the first one. */
+  extra_techs: import('./visitStatus').VisitTech[];
   method: string | null;
   /** 0098 · which portal, when the method is Portal ("Service Channel",
       "Corrigo"); copied from the FM table with the method; null otherwise. */
@@ -2232,6 +2285,11 @@ export interface WoVisit {
       Parts); null before it checks out, and on visits checked out before 0157
       that needed no return trip. */
   checkout_outcome: import('./visitStatus').CheckOutOutcome | null;
+  /** 0210 · typed at check-in (required since 2026-12-04; null before). */
+  checkin_note: string | null;
+  /** 0191 · what was done on the visit, typed at check-out (required since
+      2026-12-02; null on visits checked out before). */
+  checkout_note: string | null;
   /** 2026-11-18 · the check-in / check-out waiting for a manager on this
       visit, or null. */
   pending_request: import('./visitStatus').VisitPendingRequest | null;
@@ -2246,6 +2304,8 @@ export interface VisitInput {
   return_trip_needed?: boolean;
   tech_name?: string | null;
   tech_phone?: string | null;
+  /** 0200 · the whole list of the other technicians. */
+  extra_techs?: import('./visitStatus').VisitTech[];
   method?: string | null;
   method_detail?: string | null;
   /** 0098 · kept only while the method is Portal. */
@@ -2254,6 +2314,10 @@ export interface VisitInput {
   checked_out_at?: string | null;
   /** 0157 · required with a new check-out: decides where the status goes. */
   checkout_outcome?: import('./visitStatus').CheckOutOutcome | null;
+  /** 0210 · required with a new check-in. */
+  checkin_note?: string | null;
+  /** 0191 · required with a new check-out: what was done on the visit. */
+  checkout_note?: string | null;
   /** 0057 · the vendor record the technician was picked from (null = typed by
       hand). The name and phone still travel as text. */
   vendor_id?: string | null;
@@ -2297,6 +2361,8 @@ export interface WoVisitResponse {
   item: WoVisit;
   items: WoVisit[];
   status_move?: VisitStatusMove | null;
+  /** 0210 · why Teams did not take this person's message, or null. */
+  teams_note?: string | null;
 }
 
 /** One row of the FM → check-in method table (Admin › Custom fields). */
@@ -2333,6 +2399,10 @@ export * from './invoices';
 export * from './attachments';
 // 0042: dashboards as records — widgets, sharing, and the ones we ship.
 export * from './dashboards';
+export * from './dashboardStack';
+export * from './dashboardView';
+export * from './mainDashboard';
+export * from './relativeDates';
 // 0046: contracts and labor rates — what a client has agreed the work costs.
 export * from './contracts';
 // 0051: planned maintenance — schedules that raise work orders by the calendar.
@@ -2386,6 +2456,7 @@ export * from './assigneeAvailability';
 
 // 0074: Admin › Integrations — every connector, each with one switch.
 export * from './integrations';
+export * from './emailIntake';
 // 0075 · Admin › Documentation: the living BRD, SOP and lifecycle registry.
 export * from './docs';
 // Advisory lock keys: the one registry, so no two purposes can ever share an int4.
@@ -2400,6 +2471,7 @@ export * from './access';
 export * from './workflow';
 export * from './statusOrder';
 export * from './quoteSubmit';
+export * from './quotePath';
 // 2026-11-16 · how much a person may send to a client on their own (ATL $5,000).
 export * from './quoteSendLimit';
 export * from './unassigned';
@@ -2409,10 +2481,17 @@ export * from './paymentApproval';
 export * from './dataQuality';
 // UAT follow-up T1: test sign-in accounts, one per role.
 export * from './testAccounts';
+export * from './passwordAccounts';
 export * from './quoteDefaults';
 // 0145 (2026-11-16): quote templates — saved quote content to start a quote from.
 export * from './quoteTemplates';
 export * from './quoteTax';
 export * from './notices';
 export * from './onCall';
+export * from './tour';
+export * from './appUpdates';
 export * from './woImport';
+export * from './clickupInbound';
+export * from './clickupChanges';
+export * from './clickupImport';
+export * from './teams';

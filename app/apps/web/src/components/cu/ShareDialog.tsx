@@ -7,6 +7,7 @@
  * (contact@seamlessfm.com); the dialog says plainly when email is not set up.
  */
 
+import { OBI_TIME_ZONE, easternDay } from '@theone/shared';
 import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -49,14 +50,14 @@ const TABS: { id: Tab; label: string }[] = [
 const errText = (e: unknown, fallback: string) => (e instanceof ApiRequestError ? e.message : fallback);
 
 const WHEN = new Intl.DateTimeFormat('en-US', {
-  timeZone: 'America/Chicago',
+  timeZone: OBI_TIME_ZONE,
   month: 'short',
   day: 'numeric',
   year: 'numeric',
   hour: 'numeric',
   minute: '2-digit',
 });
-export const whenCT = (iso: string | null | undefined) => (iso ? `${WHEN.format(new Date(iso))} CT` : '—');
+export const whenCT = (iso: string | null | undefined) => (iso ? `${WHEN.format(new Date(iso))} ET` : '—');
 
 export function ShareDialog({
   tracker,
@@ -408,7 +409,7 @@ function ScheduleTab({ tracker, mail }: { tracker: ClientUpdate; mail: MailStatu
           </select>
         </label>
         <label className="field">
-          <span className="lbl">At (Central time)</span>
+          <span className="lbl">At (Eastern time)</span>
           <input
             className="fld"
             type="time"
@@ -485,7 +486,7 @@ function LinkTab({ tracker }: { tracker: ClientUpdate }) {
   const [confirmRegen, setConfirmRegen] = useState(false);
   const live = shareLinkLive(tracker.share, new Date());
   const url = tracker.share.token ? `${window.location.origin}${sharePath(tracker.share.token)}` : null;
-  const expiresDay = tracker.share.expires_at ? tracker.share.expires_at.slice(0, 10) : '';
+  const expiresDay = tracker.share.expires_at ? easternDay(tracker.share.expires_at) : '';
 
   const done = (text: string) => () => {
     setNote({ tone: 'ok', text });

@@ -13,7 +13,9 @@
 // rather than broken — `storageReady()` is false, the browser is told so, and
 // the upload button explains itself instead of failing on click.
 
-import { del, get, put } from '@vercel/blob';
+import { createHmac, timingSafeEqual } from 'node:crypto';
+import { del, get, head, put } from '@vercel/blob';
+import { generateClientTokenFromReadWriteToken } from '@vercel/blob/client';
 import {
   ATTACHMENT_ALLOWED_TYPES,
   ATTACHMENT_KINDS,
@@ -25,6 +27,9 @@ import {
   type AttachmentReview,
   type AttachmentReviewStatus,
   type AttachmentUpload,
+  type AttachmentUploadStart,
+  type AttachmentUploadTicket,
+  attachmentLandsApproved,
   autoAttachmentName,
   autoNameNumber,
   nextAutoNumber,
@@ -61,6 +66,23 @@ function requireStorage(): string {
     );
   }
   return t;
+}
+
+/** Trash › Delete permanently (2026-11-30): remove these stored files, best
+    effort. A file that is already gone, or storage that is off or unreachable,
+    is skipped; returns how many were removed. */
+export async function deleteStoredFiles(keys: string[]): Promise<number> {
+  if (keys.length === 0 || !storageReady()) return 0;
+  let removed = 0;
+  for (const key of keys) {
+    try {
+      await del(key, { token: requireStorage() });
+      removed += 1;
+    } catch {
+      /* already gone or unreachable: the record is gone either way */
+    }
+  }
+  return removed;
 }
 
 // ── Permissions ──────────────────────────────────────────────────────────────
@@ -218,13 +240,128 @@ async function lockTaskForNaming(tx: Queryable, taskId: string): Promise<void> {
 }
 
 /** The row just inserted, read in its own statement (see addAttachment). */
-/** How long after creating a work order its creator may still file From client files. */
-const FROM_CLIENT_WINDOW_MIN = 60;
-
 async function readInserted(id: string): Promise<Attachment> {
   const res = await query<Row>(`${SELECT} WHERE a.id = $1`, [id]);
   if (!res.rows[0]) throw new ApiError('INTERNAL', 'The file was stored but could not be read back');
   return mapRow(res.rows[0]);
+}
+
+// ── Direct uploads (Elise, 2026-12-01: no size limit) ────────────────────────
+//
+// A serverless request body tops out near 4.5MB, so a file no longer passes
+// through the API. Step 1: the API issues a path under the work order's folder
+// and a client token the store accepts for exactly that path (an hour, the
+// declared type only). Step 2: the browser puts the file there itself, any
+// size (multipart past 50MB). Step 3: addAttachment registers it — the ticket
+// proves the API issued that path to this person for this work order, `head`
+// reads the size and type the store actually holds, and a key already on file
+// is refused, so nobody can register a file they did not upload here.
+
+/** How long the browser has to finish putting the file in the store. */
+const UPLOAD_TOKEN_MINUTES = 60;
+
+function contentTypeOf(raw: string | null | undefined): string {
+  return (raw ?? '').toLowerCase().split(';')[0].trim();
+}
+
+function uploadPathname(woNumber: string, fileName: string): string {
+  // The work order's number leads the path so the store is browsable by a
+  // human in an emergency; the random part keeps two files of the same name
+  // apart without a lookup.
+  return `work-orders/${safeName(woNumber)}/${Date.now()}-${Math.random().toString(36).slice(2, 10)}-${fileName}`;
+}
+
+function uploadTicket(secret: string, taskId: string, actorId: string, pathname: string): string {
+  return createHmac('sha256', secret).update(`attachment-upload|${taskId}|${actorId}|${pathname}`).digest('hex');
+}
+
+function ticketMatches(secret: string, taskId: string, actorId: string, pathname: string, ticket: string): boolean {
+  const want = Buffer.from(uploadTicket(secret, taskId, actorId, pathname), 'hex');
+  const got = Buffer.from(/^[0-9a-f]{64}$/i.test(ticket) ? ticket : '', 'hex');
+  return got.length === want.length && timingSafeEqual(got, want);
+}
+
+/** Step 1: a path and a client token for one file on this work order. */
+export async function startAttachmentUpload(
+  taskId: string,
+  woNumber: string,
+  input: AttachmentUploadStart,
+  actor: ActingPrincipal,
+): Promise<AttachmentUploadTicket> {
+  requireAdd(actor);
+  const blobToken = requireStorage();
+  const contentType = contentTypeOf(input.content_type);
+  if (!ATTACHMENT_ALLOWED_TYPES.includes(contentType)) {
+    throw badRequest(`Files of type "${contentType || 'unknown'}" cannot be uploaded here`);
+  }
+  if (!(input.byte_size > 0)) throw badRequest('That file is empty');
+  const pathname = uploadPathname(woNumber, safeName(input.file_name ?? 'file'));
+  const clientToken = await generateClientTokenFromReadWriteToken({
+    token: blobToken,
+    pathname,
+    allowedContentTypes: [contentType],
+    addRandomSuffix: false,
+    allowOverwrite: false,
+    validUntil: Date.now() + UPLOAD_TOKEN_MINUTES * 60_000,
+  });
+  return { pathname, client_token: clientToken, ticket: uploadTicket(blobToken, taskId, actor.id, pathname) };
+}
+
+// ── Files sent in a message (0205) ───────────────────────────────────────────
+//
+// The same direct upload, for the Messages tab. The route has already asked the
+// posting grant; the ticket is signed for a message ("message:<person>"), so it
+// cannot register a Drive file, nor a Drive ticket a message's.
+
+export async function startMessageFileUpload(
+  taskId: string,
+  woNumber: string,
+  input: AttachmentUploadStart,
+  actorId: string,
+): Promise<AttachmentUploadTicket> {
+  const blobToken = requireStorage();
+  const contentType = contentTypeOf(input.content_type);
+  if (!ATTACHMENT_ALLOWED_TYPES.includes(contentType)) {
+    throw badRequest(`Files of type "${contentType || 'unknown'}" cannot be sent in a message`);
+  }
+  const pathname = uploadPathname(woNumber, safeName(input.file_name));
+  const clientToken = await generateClientTokenFromReadWriteToken({
+    token: blobToken,
+    pathname,
+    allowedContentTypes: [contentType],
+    addRandomSuffix: false,
+    allowOverwrite: false,
+    validUntil: Date.now() + UPLOAD_TOKEN_MINUTES * 60_000,
+  });
+  return { pathname, client_token: clientToken, ticket: uploadTicket(blobToken, taskId, `message:${actorId}`, pathname) };
+}
+
+/** What the store holds for a file a message is about to carry. */
+export async function claimMessageFile(
+  taskId: string,
+  actorId: string,
+  f: { file_name: string; storage_key: string; ticket: string },
+): Promise<{ file_name: string; storage_key: string; content_type: string; byte_size: number }> {
+  const blobToken = requireStorage();
+  if (!ticketMatches(blobToken, taskId, `message:${actorId}`, f.storage_key, f.ticket)) {
+    throw badRequest('That upload was not started on this work order — add the file again');
+  }
+  let stored: { size: number; contentType: string };
+  try {
+    stored = await head(f.storage_key, { token: blobToken });
+  } catch {
+    throw badRequest(`${f.file_name} did not reach storage — add it again`);
+  }
+  const contentType = contentTypeOf(stored.contentType);
+  if (!(stored.size > 0) || !ATTACHMENT_ALLOWED_TYPES.includes(contentType)) throw badRequest(`${f.file_name} cannot be sent`);
+  return { file_name: safeName(f.file_name), storage_key: f.storage_key, content_type: contentType, byte_size: stored.size };
+}
+
+/** The bytes of a stored file; the caller has checked who may read it. */
+export async function streamStoredFile(storageKey: string): Promise<ReadableStream> {
+  const blob = await get(storageKey, { access: 'private', token: requireStorage() });
+  if (!blob || blob.statusCode !== 200 || !blob.stream) throw notFound('That file is no longer in storage');
+  return blob.stream;
 }
 
 export async function addAttachment(
@@ -236,61 +373,74 @@ export async function addAttachment(
   requireAdd(actor);
   const blobToken = requireStorage();
 
-  const contentType = (input.content_type ?? '').toLowerCase().split(';')[0].trim();
+  let contentType = contentTypeOf(input.content_type);
   if (!ATTACHMENT_ALLOWED_TYPES.includes(contentType)) {
     throw badRequest(`Files of type "${contentType || 'unknown'}" cannot be uploaded here`);
   }
 
-  let bytes: Buffer;
-  try {
-    bytes = Buffer.from(input.data ?? '', 'base64');
-  } catch {
-    throw badRequest('That file could not be read');
-  }
-  if (bytes.length === 0) throw badRequest('That file is empty');
-  if (bytes.length > ATTACHMENT_MAX_BYTES) {
-    throw badRequest(
-      `That file is larger than ${Math.round(ATTACHMENT_MAX_BYTES / (1024 * 1024))}MB. Shrink it and try again.`,
-    );
-  }
-
   const fileName = safeName(input.file_name ?? 'file');
 
-  // 2026-11-14 (Elise): a file attached on Add work order is what the client
-  // shared with us — filed as "From client" and approved as it lands, not
-  // quarantined for review. Only the person who created the work order, within
-  // FROM_CLIENT_WINDOW_MIN of creating it, may file one that way, so the flag
-  // is not a way round rule 1.3.1 for proof of work (the Done gate never reads
-  // a "client" file anyway).
-  const fromClient = input.from_client === true;
-  if (fromClient) {
-    const created = await query(
-      `SELECT 1 FROM activity_log
-        WHERE entity_type = 'task' AND entity_id = $1 AND action = 'created'
-          AND actor_principal_id = $2
-          AND created_at > now() - make_interval(mins => $3)
-        LIMIT 1`,
-      [taskId, actor.id, FROM_CLIENT_WINDOW_MIN],
-    );
-    if (created.rowCount === 0) {
-      throw badRequest('Only the files attached while creating the work order are filed as From client');
-    }
-  }
+  // Elise, 2026-12-01: a From client file — attached on Add work order
+  // (`from_client`) or dropped on the Drive tab's From client column — is what
+  // the client sent us, not proof of work, so it is filed approved as it
+  // lands, named C1, C2…, by whoever adds it (it used to be the work order's
+  // creator within an hour only). Every other upload waits for a reviewer
+  // (rule 1.3.1).
+  const fromClient = attachmentLandsApproved(input.kind ?? null, input.from_client);
   const reviewStatus = fromClient ? 'approved' : 'pending';
 
-  // The work order's number leads the path so the store is browsable by a
-  // human in an emergency; the random suffix keeps two files of the same name
-  // apart without a lookup.
-  const pathname = `work-orders/${safeName(woNumber)}/${Date.now()}-${Math.random()
-    .toString(36)
-    .slice(2, 8)}-${fileName}`;
-
-  const blob = await put(pathname, bytes, {
-    access: 'private',
-    token: blobToken,
-    contentType,
-    addRandomSuffix: false,
-  });
+  let storageKey: string;
+  let byteSize: number;
+  if (input.storage_key) {
+    // A direct upload (startAttachmentUpload): the file is in the store already.
+    storageKey = input.storage_key;
+    if (
+      !storageKey.startsWith(`work-orders/${safeName(woNumber)}/`) ||
+      !ticketMatches(blobToken, taskId, actor.id, storageKey, input.ticket ?? '')
+    ) {
+      throw badRequest('That upload was not started on this work order — upload the file again');
+    }
+    const taken = await query(`SELECT 1 FROM attachment WHERE storage_key = $1 LIMIT 1`, [storageKey]);
+    if ((taken.rowCount ?? 0) > 0) throw badRequest('That file is already on the work order');
+    let stored: { size: number; contentType: string };
+    try {
+      stored = await head(storageKey, { token: blobToken });
+    } catch {
+      throw badRequest('The file did not reach storage — upload it again');
+    }
+    if (!(stored.size > 0)) throw badRequest('That file is empty');
+    const storedType = contentTypeOf(stored.contentType);
+    if (storedType && storedType !== contentType) {
+      if (!ATTACHMENT_ALLOWED_TYPES.includes(storedType)) {
+        throw badRequest(`Files of type "${storedType}" cannot be uploaded here`);
+      }
+      contentType = storedType;
+    }
+    byteSize = stored.size;
+  } else {
+    // The base64 route (a tab opened before 2026-12-01, a script): bounded by
+    // what a request body carries.
+    let bytes: Buffer;
+    try {
+      bytes = Buffer.from(input.data ?? '', 'base64');
+    } catch {
+      throw badRequest('That file could not be read');
+    }
+    if (bytes.length === 0) throw badRequest('That file is empty');
+    if (bytes.length > ATTACHMENT_MAX_BYTES) {
+      throw badRequest(
+        `That file is larger than ${Math.round(ATTACHMENT_MAX_BYTES / (1024 * 1024))}MB. Reload the page and try again.`,
+      );
+    }
+    const blob = await put(uploadPathname(woNumber, fileName), bytes, {
+      access: 'private',
+      token: blobToken,
+      contentType,
+      addRandomSuffix: false,
+    });
+    storageKey = blob.pathname;
+    byteSize = bytes.length;
+  }
 
   // 2026-11-14: INSERT … RETURNING, then read the row back in its own query.
   // An INSERT inside a WITH, read by the same statement's SELECT, cannot see the row it
@@ -313,9 +463,9 @@ export async function addAttachment(
     [
       taskId,
       storedName,
-      blob.pathname,
+      storageKey,
       contentType,
-      bytes.length,
+      byteSize,
       input.client_visible ?? false,
       input.visit_id ?? null,
       actor.id,
@@ -341,13 +491,13 @@ export async function addAttachment(
         file_name: storedName,
         ...(storedName !== fileName ? { uploaded_as: fileName } : {}),
         content_type: contentType,
-        byte_size: bytes.length,
+        byte_size: byteSize,
         client_visible: input.client_visible ?? false,
         visit_id: input.visit_id ?? null,
         ...(!fromClient && input.kind ? { dropped_on: input.kind } : {}),
         // 0061 / rule 1.3.1: it waits for a reviewer — unless the client sent it.
         review_status: reviewStatus,
-        ...(fromClient ? { kind: 'client', via: 'create_form' } : {}),
+        ...(fromClient ? { kind: 'client', via: input.from_client ? 'create_form' : 'drive' } : {}),
       }),
     ],
   );
@@ -379,6 +529,10 @@ export async function addSystemAttachment(
         not a photo anyone has to look at first), named like an approval
         (SO1, SO2…) and copied to SharePoint like one. */
     approved?: boolean;
+    /** 2026-12-01: a larger limit than ATTACHMENT_MAX_BYTES. That limit is
+        what a browser upload's request body can carry; a file the server
+        fetched itself (an Ecotrak photo) does not pass through one. */
+    maxBytes?: number;
   },
 ): Promise<Attachment> {
   const blobToken = requireStorage();
@@ -394,7 +548,7 @@ export async function addSystemAttachment(
   } else {
     const bytes = input.bytes ?? Buffer.alloc(0);
     if (bytes.length === 0) throw badRequest('That file is empty');
-    if (bytes.length > ATTACHMENT_MAX_BYTES) throw badRequest('That file is too large to file');
+    if (bytes.length > (input.maxBytes ?? ATTACHMENT_MAX_BYTES)) throw badRequest('That file is too large to file');
     const pathname = `work-orders/${safeName(woNumber)}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}-${fileName}`;
     const blob = await put(pathname, bytes, { access: 'private', token: blobToken, contentType, addRandomSuffix: false });
     storageKey = blob.pathname;

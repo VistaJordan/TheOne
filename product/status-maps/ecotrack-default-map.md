@@ -15,15 +15,16 @@ This is Jack's original map with the decisions from the review applied. The reas
 * Job Sched -> can change to: On Site (Job), Job Sched (reschedule), Open (only while the portal still shows Accepted), Waiting for Advice, Cancelled / Postponed
 * PM Sched -> can change to: On Site (Job), Open, Cancelled / Postponed
 * On Site (Assessment) -> can change to: Return Trip Needed, Waiting for Quote, Waiting for Advice
-* On Site (Job) -> can change to: Done / Incurred, Return Trip Needed, Please Order Parts, Waiting for Parts, Waiting for Quote, Waiting for Advice
+* On Site (Job) -> can change to: Done, Return Trip Needed, Please Order Parts, Waiting for Parts, Waiting for Quote, Waiting for Advice
 * Return Trip Needed -> can change to: Job Sched, Please Order Parts, Waiting for Parts, Waiting for Advice, Cancelled / Postponed
 * Waiting for Quote -> can change to: Quote Ready, Waiting for Advice, Cancelled / Postponed
 * Quote Ready -> can change to: Waiting for Approval (submitting the proposal), Cancelled / Postponed
-* Waiting for Approval -> can change to: Job Sched, Please Order Parts or Waiting for Parts (once the client approves); Done / Incurred or Return Trip Needed (once the client rejects); Cancelled / Postponed (any time)
+* Waiting for Approval -> can change to: Job Sched, Please Order Parts or Waiting for Parts (once the client approves); Done or Return Trip Needed (once the client rejects); Cancelled / Postponed (any time)
 * Please Order Parts -> can change to: Waiting for Parts, Waiting for Advice, Cancelled / Postponed
 * Waiting for Parts -> can change to: Job Sched, Cancelled / Postponed
 * Waiting for Advice -> can change to: Assessment Sched, Job Sched, Open (only while the portal still shows Accepted), Return Trip Needed (not while the portal shows Accepted, Proposal Submitted or Proposal Approved), Cancelled / Postponed
-* Done / Incurred -> can change to: Ready to Invoice
+* Done -> can change to: Ops Completed, Ready to Invoice (only work orders already in Done before 2026-12-03)
+* Ops Completed -> can change to: Ready to Invoice, Done
 * Ready to Invoice -> can change to: Invoiced
 * Invoiced -> can change to: Invoiced Not Paid
 * Invoiced Not Paid -> can change to: Invoiced
@@ -73,7 +74,7 @@ This is Jack's original map with the decisions from the review applied. The reas
 | **On Site (Assessment)** | Return Trip Needed | Return Visit Required | |
 | On Site (Assessment) | Waiting for Quote | Submitting Proposal | |
 | On Site (Assessment) | Waiting for Advice | nothing | |
-| **On Site (Job)** | Done / Incurred | Completed | |
+| **On Site (Job)** | Done | Completed | |
 | On Site (Job) | Return Trip Needed | Return Visit Required | |
 | On Site (Job) | Waiting for Parts | Pending Parts | |
 | On Site (Job) | Waiting for Quote | Submitting Proposal | |
@@ -86,7 +87,7 @@ This is Jack's original map with the decisions from the review applied. The reas
 | **Waiting for Approval** | Job Sched | nothing | Portal shows Proposal Approved |
 | Waiting for Approval | Please Order Parts | nothing | Portal shows Proposal Approved |
 | Waiting for Approval | Waiting for Parts | Pending Parts | Portal shows Proposal Approved |
-| Waiting for Approval | Done / Incurred | Completed | Portal shows Proposal Rejected |
+| Waiting for Approval | Done | Completed | Portal shows Proposal Rejected |
 | Waiting for Approval | Return Trip Needed | Return Visit Required | Portal shows Proposal Rejected |
 | Waiting for Approval | Cancelled / Postponed | nothing | |
 | **Please Order Parts** | Waiting for Parts | Pending Parts | |
@@ -97,7 +98,8 @@ This is Jack's original map with the decisions from the review applied. The reas
 | Waiting for Advice | Open | nothing | Portal still shows Accepted |
 | Waiting for Advice | Return Trip Needed | Return Visit Required | Portal shows Arrived, Pending Parts, Submitting Proposal, Proposal Rejected or Return Visit Required |
 | Waiting for Advice | Cancelled / Postponed | nothing | |
-| **Done / Incurred** | Ready to Invoice | nothing | |
+| **Done** | Ops Completed | nothing | |
+| **Ops Completed** | Ready to Invoice | nothing | |
 | **Ready to Invoice** | Invoiced | nothing | |
 | **Invoiced** | Invoiced Not Paid | nothing | |
 | **Invoiced Not Paid** | Invoiced | nothing | |
@@ -105,7 +107,7 @@ This is Jack's original map with the decisions from the review applied. The reas
 
 **Removed from Jack's draft:**
 - Return Trip Needed → Waiting for Quote: EcoTrack doesn't allow Return Visit Required → Submitting Proposal.
-- Done / Incurred → Return Trip Needed: Completed is final in EcoTrack. A recall comes in as a new work order.
+- Done → Return Trip Needed: Completed is final in EcoTrack. A recall comes in as a new work order.
 
 ## When the client changes the status on the portal
 

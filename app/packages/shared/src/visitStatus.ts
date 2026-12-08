@@ -15,6 +15,9 @@
 // The move itself is services/visits.ts (moveOnSite); this is the vocabulary
 // the API and the browser share.
 
+import { isDispatcherRole } from './access';
+import { isDoneOrLaterStatus } from './statusGates';
+
 export const ON_SITE_ASSESSMENT_STATUS_NAME = 'On Site (Assessment)';
 export const ON_SITE_JOB_STATUS_NAME = 'On Site (Job)';
 
@@ -98,7 +101,7 @@ export function describeOnSiteMoveProblem(problem: 'check_in' | 'check_out' | nu
 // ── Check-in / check-out requests and the check-out outcomes (Elise, 2026-11-18)
 //
 // A check-out says how the visit ended, and that decides where the work order
-// goes: Completed → Done / Incurred, Quote → Waiting for Quote, Return →
+// goes: Completed → Done, Quote → Waiting for Quote, Return →
 // Return Trip Needed, Parts → Waiting for Parts. Someone who must REQUEST
 // status changes (work_orders/status create without edit) requests the
 // check-in and the check-out too: the visit stays as it was, a status_change
@@ -127,7 +130,7 @@ export const CHECK_OUT_OUTCOME_SHORT: Record<CheckOutOutcome, string> = {
 };
 
 export const CHECK_OUT_STATUS_NAME: Record<CheckOutOutcome, string> = {
-  completed: 'Done / Incurred',
+  completed: 'Done',
   quote: 'Waiting for Quote',
   return: 'Return Trip Needed',
   parts: 'Waiting for Parts',
@@ -146,6 +149,97 @@ export const VISIT_OUTCOME_REQUIRED_CODE = 'VISIT_OUTCOME_REQUIRED';
 export const VISIT_OUTCOME_REQUIRED_TEXT =
   'Pick how the visit ended: Check out - Completed, Quote, Return or Parts';
 
+/** Elise, 2026-12-02 · a check-out says what happened on site: a note is
+    required with every new check-out (the row's select, a typed check-out
+    time, a request). Corrections to a visit already out are not asked. */
+export const VISIT_NOTE_REQUIRED_CODE = 'VISIT_NOTE_REQUIRED';
+export const VISIT_NOTE_REQUIRED_TEXT = 'Add a note to check out: what was done on this visit';
+/** Elise, 2026-12-04 · a new check-in needs its note too. */
+export const VISIT_CHECKIN_NOTE_REQUIRED_TEXT = 'Add a note to check in';
+export const VISIT_NOTE_MAX = 2000;
+
+/** Elise, 2026-12-03 · a check-in names the technician and their phone number
+    (New visit, the row's select, a typed check-in time, a request). */
+export const VISIT_TECH_REQUIRED_CODE = 'VISIT_TECH_REQUIRED';
+export function visitTechMissingText(name: string | null | undefined, phone: string | null | undefined): string | null {
+  const missing = [name?.trim() ? null : 'name', phone?.trim() ? null : 'phone number'].filter(Boolean);
+  return missing.length === 0 ? null : `Add the technician’s ${missing.join(' and ')} to check in`;
+}
+
+// ── Several technicians on one visit (0200, Elise 2026-12-03) ────────────────
+
+/** A technician beside the visit's first one (tech_name / tech_phone). */
+export interface VisitTech {
+  name: string;
+  phone: string | null;
+  /** The record they were picked from; null = typed by hand. */
+  vendor_id?: string | null;
+}
+
+export const VISIT_EXTRA_TECHS_MAX = 10;
+
+/** Every technician of a visit, the first one first. */
+export function visitTechs(v: { tech_name: string | null; tech_phone: string | null; extra_techs?: readonly VisitTech[] | null }): VisitTech[] {
+  const first = v.tech_name?.trim() ? [{ name: v.tech_name.trim(), phone: v.tech_phone }] : [];
+  return [...first, ...(v.extra_techs ?? [])];
+}
+
+// ── What a dispatcher can no longer do to a visit (Elise, 2026-12-03) ────────
+//
+// A dispatcher's check-ins and check-outs are approved by a manager. Once the
+// check-out is approved the visit is the manager's: no edit, no other type or
+// status, no second request, no delete. A check-out needs a check-in, and a
+// completed job needs Reopen before the next check-in. The API refuses with
+// these sentences and the CICO card locks the same controls with them.
+
+export interface VisitPerson {
+  role: string | null | undefined;
+  isSuperAdmin?: boolean;
+}
+
+export const VISIT_LOCKED_CODE = 'VISIT_LOCKED';
+export const VISIT_NOT_CHECKED_IN_CODE = 'VISIT_NOT_CHECKED_IN';
+export const VISIT_JOB_COMPLETED_CODE = 'VISIT_JOB_COMPLETED';
+
+const held = (p: VisitPerson): boolean => !p.isSuperAdmin && isDispatcherRole(p.role);
+
+/** Why this person cannot change or delete the visit, or null. */
+export function visitLockedText(p: VisitPerson, v: { status: string }): string | null {
+  return held(p) && v.status === 'checked_out'
+    ? 'This check-out is approved. Ask a manager to change the visit'
+    : null;
+}
+
+/** Why this person cannot change the visit's type, or null. */
+export function visitTypeLockedText(p: VisitPerson, v: { status: string; pending_request?: unknown }): string | null {
+  if (!held(p)) return null;
+  if (v.status !== 'planned') return 'This visit is approved. Ask a manager to change its type';
+  return v.pending_request ? 'A request on this visit is waiting for a manager' : null;
+}
+
+/** Why this person cannot check the visit out, or null. */
+export function checkOutBlockedText(p: VisitPerson, status: string): string | null {
+  return held(p) && status === 'planned' ? 'Check in first: this visit was never checked in' : null;
+}
+
+/** Why this person cannot check in again, or null: the job is completed. */
+export function jobCompletedText(
+  p: VisitPerson,
+  woStatusName: string | null | undefined,
+  visits: readonly { status: string; checkout_outcome: CheckOutOutcome | null }[],
+): string | null {
+  if (!held(p) || !woStatusName || !isDoneOrLaterStatus(woStatusName)) return null;
+  return visits.some((v) => v.status === 'checked_out' && v.checkout_outcome === 'completed')
+    ? 'This job is already completed. Ask a manager to reopen the work order first'
+    : null;
+}
+
+export function checkOutNoteOf(v: unknown): string | null {
+  if (typeof v !== 'string') return null;
+  const t = v.trim();
+  return t === '' ? null : t;
+}
+
 export type VisitRequestAction = 'check_in' | 'check_out';
 
 /** `detail.visit` on a status_change task raised by a check-in / check-out. */
@@ -160,6 +254,8 @@ export interface VisitRequestDetail {
   /** check_out only. */
   checked_out_at: string | null;
   outcome: CheckOutOutcome | null;
+  /** The check-in's or the check-out's note, written on the visit once approved. */
+  note?: string | null;
 }
 
 /** How a request reads in a title, a chip, the inbox. */
@@ -173,6 +269,8 @@ export interface VisitPendingRequest {
   approval_task_id: string;
   action: VisitRequestAction;
   outcome: CheckOutOutcome | null;
+  /** The note sent with it. */
+  note?: string | null;
   /** The stamp asked for (check-in for check_in, check-out for check_out). */
   at: string | null;
   to_status_name: string | null;

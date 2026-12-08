@@ -96,6 +96,17 @@ export interface EcotrakWebhookRow {
   permission?: { action?: string | null } | null;
 }
 
+/** One document on a work order or an asset. `fileName` is the link to its
+ *  bytes; `documentType` "photo" marks a picture. */
+export interface EcotrakDocument {
+  id?: number | string | null;
+  fileName?: string | null;
+  thumbnailPath?: string | null;
+  description?: string | null;
+  typeDescription?: string | null;
+  documentType?: string | null;
+}
+
 export interface EcotrakConfig {
   tokenUrl: string;
   baseUrl: string;
@@ -110,7 +121,9 @@ export interface EcotrakConfig {
  */
 export function configFromEnv(ref = 'ECOTRAK'): EcotrakConfig {
   const get = (k: string): string => {
-    const v = process.env[`${ref}_${k}`];
+    // A value pasted from a file can carry a byte-order mark or stray spaces
+    // ("Failed to parse URL from ﻿https://…"): drop them.
+    const v = process.env[`${ref}_${k}`]?.replace(/^﻿+/, '').trim();
     if (!v) throw new Error(`missing env ${ref}_${k}`);
     return v;
   };
@@ -254,6 +267,65 @@ export class EcotrakClient implements WorkOrderSource {
     } catch (e) {
       if ((e as Error).message.includes('404')) return [];
       throw e;
+    }
+  }
+
+  /** 2026-12-01 · the documents (photos, files) on a work order. Note the
+   *  /api/ prefix. Read only; [] when there are none or Ecotrak says 404. */
+  async fetchDocuments(externalId: string): Promise<EcotrakDocument[]> {
+    try {
+      const r = await this.get<{ documents?: EcotrakDocument[]; document?: EcotrakDocument[] } | EcotrakDocument[]>(
+        `/api/workorders/${encodeURIComponent(externalId)}/document`,
+      );
+      const list = Array.isArray(r) ? r : r?.documents ?? r?.document ?? [];
+      return Array.isArray(list) ? list : [];
+    } catch (e) {
+      if ((e as Error).message.includes('404')) return [];
+      throw e;
+    }
+  }
+
+  /** 2026-12-01 · the attachments of an asset (its photo shows on Ecotrak's
+   *  work-order page). Read only. */
+  async fetchAssetAttachments(assetId: string): Promise<EcotrakDocument[]> {
+    try {
+      const r = await this.get<EcotrakDocument[] | { attachments?: EcotrakDocument[] }>(
+        `/api/assets/${encodeURIComponent(assetId)}/attachments`,
+      );
+      const list = Array.isArray(r) ? r : r?.attachments ?? [];
+      return Array.isArray(list) ? list : [];
+    } catch (e) {
+      if ((e as Error).message.includes('404')) return [];
+      throw e;
+    }
+  }
+
+  /**
+   * 2026-12-01 · one document's bytes, through its `fileName` link (a
+   * presigned storage link: it must NOT carry our bearer token as well, so
+   * the token goes only to a link on Ecotrak's own host). A GET, bounded in
+   * time and size; null on any failure — a missing photo never fails a sync.
+   */
+  async downloadDocument(doc: EcotrakDocument, maxBytes: number, timeoutMs = 8000): Promise<Uint8Array | null> {
+    if (!integrationOn('ecotrak')) return null;
+    const url = doc?.fileName ?? '';
+    if (!/^https:\/\//i.test(url)) return null;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const ours = url.startsWith(`${this.cfg.baseUrl}/`);
+      const res = await fetch(url, {
+        headers: ours ? { Authorization: `Bearer ${await this.accessToken()}` } : {},
+        signal: controller.signal,
+      });
+      if (!res.ok) return null;
+      if (Number(res.headers.get('content-length') ?? 0) > maxBytes) return null;
+      const buf = new Uint8Array(await res.arrayBuffer());
+      return buf.byteLength > 0 && buf.byteLength <= maxBytes ? buf : null;
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timer);
     }
   }
 

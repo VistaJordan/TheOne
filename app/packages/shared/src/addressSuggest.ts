@@ -20,7 +20,7 @@ export const ADDRESS_SUGGEST_DEBOUNCE_MS = 300;
 /** How many suggestions the list shows. */
 export const ADDRESS_SUGGEST_MAX = 5;
 /** Suggestion requests a day, the whole team together, before the box goes
-    back to plain typing until tomorrow (Chicago); 0 = no cap. The number in
+    back to plain typing until tomorrow (Eastern); 0 = no cap. The number in
     force is the one typed under Google Maps in Admin › Integrations (0141),
     else GOOGLE_PLACES_DAILY_CAP on the server, else this. */
 export const ADDRESS_SUGGEST_DAILY_CAP_DEFAULT = 3000;
@@ -115,7 +115,7 @@ export const GOOGLE_PLACE_ID_RE = /^[A-Za-z0-9_-]{10,300}$/;
 
 // ── Use, for the Integrations page ───────────────────────────────────────────
 
-/** What is counted, one row per Chicago day and kind (table google_usage). */
+/** What is counted, one row per Eastern day and kind (table google_usage). */
 export const GOOGLE_USAGE_KINDS = ['autocomplete', 'place_details', 'geocode'] as const;
 export type GoogleUsageKind = (typeof GOOGLE_USAGE_KINDS)[number];
 

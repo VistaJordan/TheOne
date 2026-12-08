@@ -5,9 +5,13 @@
 // safe and reversible. Note the KPI tiles still match two statuses by NAME
 // (services/kpis.ts); the Workflows page warns before those are renamed.
 
-import { query } from '../db.js';
+import { query, withTransaction } from '../db.js';
+import { deleteStoredFiles } from './attachments.js';
 import { config } from '../config.js';
 import { ApiError } from '../errors.js';
+import type { ActingPrincipal } from './activity.js';
+import { Params } from './woFields.js';
+import { entityTaskSql } from './woScope.js';
 
 // ── Custom fields ────────────────────────────────────────────────────────────
 
@@ -97,20 +101,25 @@ export async function listWorkflow(): Promise<WorkflowItem[]> {
 export interface TrashItem {
   id: string;
   wo_number: string;
+  /** The Client WO #: what the team searches by. */
+  ext_name: string | null;
   title: string;
   client: string | null;
   status: string;
   deleted_at: string;
 }
 
-export async function listTrash(): Promise<TrashItem[]> {
+export async function listTrash(viewer: ActingPrincipal): Promise<TrashItem[]> {
+  const p = new Params();
+  const scope = entityTaskSql(viewer, p);
   const res = await query<TrashItem>(
-    `SELECT t.id, t.wo_number, t.title, t.client, s.name AS status,
+    `SELECT t.id, t.wo_number, t.ext_name, t.title, t.client, s.name AS status,
             to_char((t.deleted_at AT TIME ZONE 'UTC'), 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS deleted_at
        FROM task t
        JOIN status s ON s.id = t.status_id
-      WHERE t.deleted_at IS NOT NULL
+      WHERE t.deleted_at IS NOT NULL ${scope ? `AND ${scope}` : ''}
       ORDER BY t.deleted_at DESC`,
+    p.values,
   );
   return res.rows;
 }
@@ -130,6 +139,96 @@ export async function restoreTask(id: string, actorId: string): Promise<{ wo_num
     [actorId, id, JSON.stringify({ wo_number: res.rows[0].wo_number })],
   );
   return { wo_number: res.rows[0].wo_number };
+}
+
+/** Restore several at once (Trash › select, then Restore). One work order that
+    is no longer in the trash does not stop the rest. */
+export async function restoreTasks(
+  ids: string[],
+  actorId: string,
+): Promise<{ restored: string[]; failed: { id: string; error: string }[] }> {
+  const restored: string[] = [];
+  const failed: { id: string; error: string }[] = [];
+  for (const id of ids) {
+    try {
+      restored.push((await restoreTask(id, actorId)).wo_number);
+    } catch (e) {
+      failed.push({ id, error: e instanceof Error ? e.message : 'Could not restore it' });
+    }
+  }
+  return { restored, failed };
+}
+
+/**
+ * Trash › Delete permanently (Elise, 2026-11-30; super admins only, checked by
+ * the route). Each work order goes in its own transaction, with EVERYTHING on
+ * it: the tables that reference task(id) ON DELETE CASCADE (visits, messages,
+ * attachments, quotes, payment requests, invoices, vendor bills…), the SET
+ * NULL ones keep their row without the link, and the legacy `payable` stub
+ * (NO ACTION) is deleted first. Money records go too — Elise's call.
+ *
+ * Kept: the audit trail (activity_log is append-only and has no FK; its rows
+ * stay readable in Admin › Audit) plus one `deleted_permanently` row with a
+ * snapshot of what went. Not touched: the ClickUp task, the SharePoint folder,
+ * Ecotrak (a work order Ecotrak sends again is created again). The stored files
+ * (photos, sign-off sheets) are removed from Blob storage after the commit.
+ */
+export async function purgeTasks(
+  ids: string[],
+  actorId: string,
+): Promise<{ deleted: string[]; failed: { id: string; wo_number: string | null; error: string }[]; files_removed: number }> {
+  const deleted: string[] = [];
+  const failed: { id: string; wo_number: string | null; error: string }[] = [];
+  const keys: string[] = [];
+  for (const id of ids) {
+    let woNumber: string | null = null;
+    try {
+      const out = await withTransaction(async (tx) => {
+        const cur = await tx.query<{ wo_number: string; title: string; client: string | null; status: string | null; deleted_at: string }>(
+          `SELECT t.wo_number, t.title, t.client, s.name AS status, t.deleted_at::text AS deleted_at
+             FROM task t LEFT JOIN status s ON s.id = t.status_id
+            WHERE t.id = $1 AND t.deleted_at IS NOT NULL
+            FOR UPDATE OF t`,
+          [id],
+        );
+        const row = cur.rows[0];
+        if (!row) throw new ApiError('NOT_FOUND', 'That work order is not in the trash');
+        woNumber = row.wo_number;
+        const counts = await tx.query<Record<string, number>>(
+          `SELECT
+             (SELECT count(*)::int FROM payment_request WHERE task_id = $1) AS payment_requests,
+             (SELECT count(*)::int FROM invoice WHERE task_id = $1) AS invoices,
+             (SELECT count(*)::int FROM vendor_bill WHERE task_id = $1) AS vendor_bills,
+             (SELECT count(*)::int FROM quote WHERE task_id = $1) AS quotes,
+             (SELECT count(*)::int FROM wo_visit WHERE task_id = $1) AS visits,
+             (SELECT count(*)::int FROM comment WHERE task_id = $1) AS messages,
+             (SELECT count(*)::int FROM attachment WHERE task_id = $1) AS files`,
+          [id],
+        );
+        const files = await tx.query<{ k: string }>(
+          `SELECT storage_key AS k FROM attachment WHERE task_id = $1 AND storage_key IS NOT NULL
+           UNION SELECT storage_key FROM wo_signoff WHERE task_id = $1 AND storage_key IS NOT NULL
+           UNION SELECT f.storage_key FROM comment_file f JOIN comment c ON c.id = f.comment_id WHERE c.task_id = $1`,
+          [id],
+        );
+        await tx.query(`UPDATE task SET parent_task_id = NULL WHERE parent_task_id = $1`, [id]);
+        await tx.query(`DELETE FROM payable WHERE task_id = $1`, [id]);
+        await tx.query(`DELETE FROM task WHERE id = $1`, [id]);
+        await tx.query(
+          `INSERT INTO activity_log (actor_principal_id, entity_type, entity_id, action, before)
+           VALUES ($1, 'task', $2, 'deleted_permanently', $3::jsonb)`,
+          [actorId, id, JSON.stringify({ ...row, removed: counts.rows[0] ?? {} })],
+        );
+        return { wo: row.wo_number, keys: files.rows.map((f) => f.k) };
+      });
+      deleted.push(out.wo);
+      keys.push(...out.keys);
+    } catch (e) {
+      failed.push({ id, wo_number: woNumber, error: e instanceof Error ? e.message : 'Could not delete it' });
+    }
+  }
+  const files_removed = await deleteStoredFiles(keys);
+  return { deleted, failed, files_removed };
 }
 
 // ── Settings ─────────────────────────────────────────────────────────────────

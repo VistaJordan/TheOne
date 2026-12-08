@@ -10,19 +10,35 @@
 
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { INCOMING_COLUMNS } from '@theone/shared';
 import type { WorkOrderListItemV2 } from '../api/client';
 import { ApiRequestError, patchWorkOrderFields } from '../api/client';
 import { Icon } from './Icon';
-import { StatusPill } from './StatusPill';
+import { IncomingCell, incomingColumnClass } from './IncomingCell';
+import { TrashWoButton } from './wo/TrashWoButton';
 import { AssignDialog } from './wo/AssignDialog';
-import { useCanEditField } from './wo/fieldEdit';
-import { DASH, FIELD, numericDate } from '../lib/fields';
+import { useCanEditField, useWoCatalogue } from './wo/fieldEdit';
+import { FIELD } from '../lib/fields';
 import { useLinkNav } from '../lib/linkNav';
-import { UNASSIGNED_QUERY_KEY, UNASSIGNED_STORE_KEY as STORE_KEY, fetchUnassigned } from '../lib/unassigned';
+import { UNASSIGNED_QUERY_KEY, fetchUnassigned } from '../lib/unassigned';
 
 const ASSIGNEE_KEY = `fields.${FIELD.assignee}`;
 
+/** The columns' values; a work order whose field is only on its promoted
+    column (older imports) reads it from there. */
+function valuesOf(r: WorkOrderListItemV2): Record<string, unknown> {
+  const c = r.custom ?? {};
+  return {
+    ...c,
+    [`fields.${FIELD.nte}`]: c[`fields.${FIELD.nte}`] ?? r.nte,
+    'fields.Trade': c['fields.Trade'] ?? r.trade,
+    'fields.Client': c['fields.Client'] ?? r.client,
+    [`fields.${FIELD.comp}`]: c[`fields.${FIELD.comp}`] ?? r.billing_entity,
+  };
+}
+
 export function UnassignedSection() {
+  const catalogue = useWoCatalogue();
   const { linkTo } = useLinkNav();
   const qc = useQueryClient();
   const canAssign = useCanEditField(ASSIGNEE_KEY);
@@ -68,56 +84,50 @@ export function UnassignedSection() {
       {!rows.isError && (
         <div className="card intake-list">
           <div className="intake-tbl">
-            <table className="ct">
+            <table className="ct in-table">
               <thead>
                 <tr>
-                  <th>WO#</th>
-                  <th>Client · Store</th>
-                  <th>Trade</th>
-                  <th>Status</th>
-                  <th>Received</th>
-                  <th>Age</th>
-                  <th />
+                  <th className="col-wo">WO #</th>
+                  {INCOMING_COLUMNS.map((c) => <th key={c.id} className={incomingColumnClass(c.id)}>{c.label}</th>)}
                 </tr>
               </thead>
               <tbody>
                 {rows.isLoading && (
-                  <tr className="ct-empty"><td colSpan={7}>Loading the unassigned work orders…</td></tr>
+                  <tr className="ct-empty"><td colSpan={INCOMING_COLUMNS.length + 1}>Loading the unassigned work orders…</td></tr>
                 )}
                 {!rows.isLoading && items.length === 0 && (
-                  <tr className="ct-empty"><td colSpan={7}>Every live work order has a dispatcher.</td></tr>
+                  <tr className="ct-empty"><td colSpan={INCOMING_COLUMNS.length + 1}>Every live work order has a dispatcher.</td></tr>
                 )}
                 {items.map((r) => {
-                  const store = r.custom?.[STORE_KEY] ?? null;
                   return (
                     <tr key={r.id} className={`is-link${r.emergency ? ' is-emergency' : ''}${r.escalated ? ' is-escalated' : ''}`} {...linkTo(`/work-orders/${encodeURIComponent(r.wo_number)}`)}>
-                      <td className="mono">{r.wo_number}</td>
-                      <td>
-                        {r.client || DASH}
-                        {store && <span className="intake-dim"> · {store}</span>}
-                      </td>
-                      <td>{r.trade || DASH}</td>
-                      <td><StatusPill status={r.status} /></td>
-                      <td>{numericDate(r.date_received) ?? DASH}</td>
-                      <td>{r.age_days == null ? DASH : `${r.age_days}d`}</td>
-                      <td onClick={(e) => e.stopPropagation()}>
-                        {canAssign ? (
-                          <button
-                            type="button"
-                            className="btn-sm"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setError(null);
-                              setTarget(r);
-                            }}
-                          >
-                            <Icon name="user-plus" size={12} />
-                            Assign
-                          </button>
-                        ) : (
-                          <span className="intake-dim" title="Needs edit on the Assignee field">View only</span>
-                        )}
-                      </td>
+                      {/* The client's own number, as in the queue above; ours when the client gave none. */}
+                      <td className="col-wo mono">{(r.ext_name ?? '').trim() || r.wo_number}</td>
+                      {INCOMING_COLUMNS.map((c) => (
+                        <IncomingCell key={c.id} column={c} woId={r.id} values={valuesOf(r)} catalogue={catalogue}>
+                          {c.id !== 'in_assignee' ? undefined : (
+                            <>
+                              {canAssign ? (
+                            <button
+                              type="button"
+                              className="btn-sm"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setError(null);
+                                setTarget(r);
+                              }}
+                            >
+                              <Icon name="user-plus" size={12} />
+                              Assign
+                            </button>
+                          ) : (
+                            <span className="intake-dim" title="Needs edit on the Assignee field">Unassigned</span>
+                              )}
+                              <TrashWoButton incoming woId={r.id} woNumber={(r.ext_name ?? '').trim() || r.wo_number} />
+                            </>
+                          )}
+                        </IncomingCell>
+                      ))}
                     </tr>
                   );
                 })}
@@ -129,7 +139,7 @@ export function UnassignedSection() {
 
       {target && (
         <AssignDialog
-          woNumber={target.wo_number}
+          woNumber={(target.ext_name ?? '').trim() || target.wo_number}
           client={target.client}
           current={null}
           busy={assign.isPending}

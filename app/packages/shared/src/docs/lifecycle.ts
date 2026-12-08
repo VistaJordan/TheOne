@@ -24,7 +24,7 @@ export const LIFECYCLE: LifecycleModel = {
       title: 'Birth and acceptance',
       phases: ['Intake'],
       summary:
-        'A work order arrives from a client system (Ecotrak today), a CSV import, a planned-maintenance schedule, an OP Admin draft or the Add work order form. One created by the Ecotrak sync or the import without an assignee waits on Incoming Work Orders until a manager accepts it and names a dispatcher; the Ready to Assign gate holds it back until the 13 intake fields are filled. Drafts, schedules and the form hand over already assigned.',
+        'A work order arrives from a client system (Ecotrak today), a CSV import, a planned-maintenance schedule, an OP Admin draft or the Add work order form. An Ecotrak work order comes in once it is accepted on Ecotrak and shows under Unassigned on Incoming Work Orders; one created by the import without an assignee waits there until a manager accepts it and names a dispatcher; the Ready to Assign gate holds it back until the 13 intake fields are filled. Drafts, schedules and the form hand over already assigned.',
       who: ['Team Lead', 'Associate Team Lead', 'Account Manager', 'Operations Admin'],
     },
     {
@@ -64,7 +64,7 @@ export const LIFECYCLE: LifecycleModel = {
       title: 'Soft close and audit',
       phases: ['Done'],
       summary:
-        'Done / Incurred needs a visit checked in and out, a quote with data and an approved after photo (or, for Bill For Incurred, a before photo and a sign-off). Entering the Done group may propose an invoice and a vendor bill when an auto-invoice contract covers the job. AR audits the record and marks it Ready to Invoice.',
+        'Done needs a visit checked in and out. Ops Completed needs the rest: the quote corrected by a manager (and approved by the client above the NTE), an approved J payment (unless No cost is ticked), an approved after photo and sign-off (or, for Bill For Incurred, a before photo and a sign-off), and Done moves there by itself once all of it is in. Entering Ops Completed may propose an invoice and a vendor bill when an auto-invoice contract covers the job. AR audits the record and marks it Ready to Invoice.',
       who: ['OM (dispatcher)', 'Accounts Payable', 'Accounts Receivable'],
     },
     {
@@ -109,7 +109,7 @@ export const LIFECYCLE: LifecycleModel = {
       meaning: 'The technician is checked in on the assessment visit.',
       enteredBy: 'Automatically when an Assessment visit is checked in on the CICO tab (rule 2.2.2), whatever the status before; a person who requests status changes requests the check-in, and the move happens when a manager approves it.',
       who: 'The system, from the visit log.',
-      onEnter: ['Ecotrak would push: ENROUTE then ARRIVED.', 'Checking out stamps Quote Due Date = check-out + 48 business hours (Chicago, weekends and holidays skipped).'],
+      onEnter: ['Ecotrak would push: ENROUTE then ARRIVED.', 'Checking out stamps Quote Due Date = check-out + 48 business hours (Eastern, weekends and holidays skipped).'],
     },
     {
       status: 'Return Trip Needed',
@@ -160,7 +160,7 @@ export const LIFECYCLE: LifecycleModel = {
     },
     {
       status: 'Waiting for Parts',
-      meaning: 'Parts are ordered; Parts Arrival Date says when. Due Today lists the arrival under Parts arriving.',
+      meaning: 'Parts are ordered; Material ETA says when. Due Today lists the arrival under Parts arriving.',
       enteredBy: 'Change status; refused until Parts Required is written (rule 11.2.2).',
       who: 'Dispatcher or Accounts Payable.',
       gate: 'parts',
@@ -186,38 +186,66 @@ export const LIFECYCLE: LifecycleModel = {
       onEnter: ['Ecotrak would push: ENROUTE then ARRIVED.'],
     },
     {
-      status: 'Done / Incurred',
-      meaning: 'The work is complete and the technician cost is known.',
-      enteredBy: 'Change status; refused until a visit is checked in and out, Cost is set, the quote has data and an after photo is approved — or a before photo and a sign-off for Bill For Incurred (rules 11.3.1 to 11.3.4).',
+      status: 'Done',
+      meaning: 'The technician has finished and left. The quote, the pictures, the sign-off or the payment answer may still be missing.',
+      enteredBy: 'Check out - Completed on the visit, or Change status; refused until a visit is checked in and out (rule 11.3.1).',
       who: 'Dispatcher or a manager.',
       gate: 'done',
       onEnter: [
         'Ecotrak would push: SOFT_COMPLETED.',
-        'Entering the Done group from outside it proposes an invoice (from a client contract with "Bill automatically on completion", when no invoice exists) and a vendor bill (from a time-and-materials vendor contract, when none exists) — rule 6.4.',
+        'The header reads "Pending…" and lists what Ops Completed still needs.',
+      ],
+    },
+    {
+      status: 'BFI',
+      meaning: 'The client declined the quote and pays for the incurred work only (bill for incurred).',
+      enteredBy: 'Automatically when the client’s decline is recorded as BFI: the proposed options come off the quote, Bill For Incurred is ticked and the quote goes back to the dispatcher as a draft. A manager may also pick it.',
+      who: 'The system, from the client’s decision; or a manager.',
+      onEnter: [
+        'The header reads "Pending…" and lists what Ops Completed still needs: no payment and no after photo are asked.',
+        'The corrected quote is checked under Approvals › Quote check.',
+      ],
+    },
+    {
+      status: 'Dispatcher Completed',
+      meaning: 'Everything Ops Completed asks for is in and the quote is submitted for correction: the manager is the one holding the job up.',
+      enteredBy: 'Automatically from Done or BFI once everything is in and the quote waits for correction. Back to Done or BFI when the dispatcher takes the quote back or a manager sends it back. A manager may also pick it.',
+      who: 'The system; or a manager.',
+      onEnter: ['The manager’s Mark as correct moves it to Ops Completed.'],
+    },
+    {
+      status: 'Ops Completed',
+      meaning: 'The dispatcher has filled everything: billing may start.',
+      enteredBy: 'Change status, with no manager approval; refused until the quote is corrected by a manager, and an after photo and a sign-off are approved (a before photo and a sign-off for Bill For Incurred) (rules 11.3.3 and 11.3.4).',
+      who: 'Dispatcher or a manager.',
+      gate: 'ops',
+      onEnter: [
+        'Nothing changes on the client portal; ClickUp stays at done/incurred and its flag turns grey.',
+        'Entering it proposes an invoice (from a client contract with "Bill automatically on completion", when no invoice exists) and a vendor bill (from a time-and-materials vendor contract, when none exists) — rule 6.4.',
         'Days since Done starts counting for the AR audit.',
       ],
     },
     {
       status: 'Ready to Invoice',
       meaning: 'The AR audit is clean: Admin and Quote checks ticked, nothing flagged. (Also in the Done group, so a direct move here proposes billing the same way.)',
-      enteredBy: 'Change status after the Receivables › Audit checks; refused until the Done gate is met, unless the work order is already in Done / Incurred or later (UAT #2).',
+      enteredBy: 'Change status after the Receivables › Audit checks; refused unless the work order is in Ops Completed or another billing status.',
       who: 'Accounts Receivable.',
-      gate: 'done',
+      gate: 'billing',
     },
     {
       status: 'Invoiced Not Paid',
       meaning: 'The invoice has been sent; collection is running (Active group).',
-      enteredBy: 'Change status when the invoice is sent; refused until the Done gate is met, unless the work order is already in Done / Incurred or later (UAT #2).',
+      enteredBy: 'Change status when the invoice is sent; refused unless the work order is in Ops Completed or another billing status.',
       who: 'Accounts Receivable.',
-      gate: 'done',
+      gate: 'billing',
       onEnter: ['Total Invoiced comes from the invoice when it is sent (UAT #10); Profit = Total Invoiced minus Cost.'],
     },
     {
       status: 'Invoiced',
       meaning: 'Paid and closed; the archive list.',
-      enteredBy: 'Change status when the client pays (Mark paid on the invoice); refused until the Done gate is met, unless the work order is already in Done / Incurred or later (UAT #2).',
+      enteredBy: 'Change status when the client pays (Mark paid on the invoice); refused unless the work order is in Ops Completed or another billing status.',
       who: 'Accounts Receivable.',
-      gate: 'done',
+      gate: 'billing',
     },
     {
       status: 'Cancelled / Postponed',
@@ -225,6 +253,13 @@ export const LIFECYCLE: LifecycleModel = {
       enteredBy: 'Reject on Incoming Work Orders (reason required), Cancel work order on the record (reason required; not once the invoice is sent or paid or a payment is paid, UAT M9), or a client rejection. Reopen (reason required) returns it to Open (UAT M31, as changed 2026-10-29); a direct status pick cannot take it out.',
       who: 'Managers.',
       onEnter: ['Ecotrak would push: CANCELLED.', 'An open acceptance on the work order is cancelled (an open status request stays until it is withdrawn or decided).'],
+    },
+    {
+      status: 'Cancelled',
+      meaning: 'Not going ahead at all. Off the pipeline; no phase.',
+      enteredBy: 'Change status. Reopen (reason required) returns it to Open; a direct status pick cannot take it out.',
+      who: 'Managers.',
+      onEnter: ['Ecotrak would push: CANCELLED.', 'An open acceptance on the work order is cancelled.'],
     },
   ],
 
@@ -240,7 +275,8 @@ export const LIFECYCLE: LifecycleModel = {
     { from: 'Quote Ready', to: 'Waiting for Advice', label: 'question to client', kind: 'branch' },
     { from: 'Waiting for Advice', to: 'Waiting for Approval', label: 'answered', kind: 'branch' },
     { from: 'Waiting for Approval', to: 'Approved', label: 'client approval recorded', kind: 'system' },
-    { from: 'Waiting for Approval', to: 'Waiting for Quote', label: 'client declines · re-quote', kind: 'system' },
+    { from: 'Waiting for Approval', to: 'Waiting for Quote', label: 'client declines · send as quote or challenged', kind: 'system' },
+    { from: 'Waiting for Approval', to: 'BFI', label: 'client declines · BFI', kind: 'system' },
     { from: 'Waiting for Approval', to: 'Cancelled / Postponed', label: 'client rejects', kind: 'exception' },
     { from: 'Approved', to: 'Job Sched', label: 'no parts', kind: 'main' },
     { from: 'Approved', to: 'Please Order Parts', label: 'parts needed', kind: 'branch' },
@@ -249,11 +285,17 @@ export const LIFECYCLE: LifecycleModel = {
     { from: 'Job Sched', to: 'On Site (Job)', label: 'check-in', kind: 'system' },
     { from: 'PM Sched', to: 'On Site (Job)', label: 'check-in', kind: 'system' },
     { from: 'On Site (Job)', to: 'Return Trip Needed', label: 'not finished', kind: 'exception' },
-    { from: 'On Site (Job)', to: 'Done / Incurred', label: 'check-out · cost · after photo', kind: 'main' },
-    { from: 'Done / Incurred', to: 'Ready to Invoice', label: 'AR audit clean', kind: 'main' },
+    { from: 'On Site (Job)', to: 'Done', label: 'check-out', kind: 'main' },
+    { from: 'Done', to: 'Ops Completed', label: 'quote · photos · sign-off', kind: 'main' },
+    { from: 'Done', to: 'Dispatcher Completed', label: 'all in · quote submitted', kind: 'system' },
+    { from: 'BFI', to: 'Dispatcher Completed', label: 'all in · quote submitted', kind: 'system' },
+    { from: 'Dispatcher Completed', to: 'Ops Completed', label: 'quote corrected', kind: 'system' },
+    { from: 'BFI', to: 'Ops Completed', label: 'quote · before photo · sign-off', kind: 'main' },
+    { from: 'Ops Completed', to: 'Ready to Invoice', label: 'AR audit clean', kind: 'main' },
     { from: 'Ready to Invoice', to: 'Invoiced Not Paid', label: 'invoice sent', kind: 'main' },
     { from: 'Invoiced Not Paid', to: 'Invoiced', label: 'paid', kind: 'main' },
     { from: 'Open', to: 'Cancelled / Postponed', label: 'rejected on Incoming', kind: 'exception' },
+    { from: 'Open', to: 'Cancelled', label: 'cancelled', kind: 'exception' },
   ],
 
   side: [
@@ -310,7 +352,7 @@ export const LIFECYCLE: LifecycleModel = {
       title: 'The quote clock and Due Today',
       statuses: ['Waiting for Quote', 'Quote Ready'],
       brd: ['2.3.1', '4.1', '4.3'],
-      summary: 'Quote Due Date = assessment check-out + 48 wall-clock hours skipping Saturdays, Sundays and the holiday table, in America/Chicago. Due Today shows what is due on a chosen day.',
+      summary: 'Quote Due Date = assessment check-out + 48 wall-clock hours skipping Saturdays, Sundays and the holiday table, in America/New_York. Due Today shows what is due on a chosen day.',
       steps: [
         'Due Today segments: All · Escalations (due on or before the day, not scheduled or on site) · Scheduled · Quote (owed that day, and overdue while still before Quote Ready when the day is today) · Parts arriving, each for Today, Tomorrow or any date.',
         'The date turns red in the list, the Dates card and the CICO summary only while the quote is still owed.',
@@ -323,7 +365,7 @@ export const LIFECYCLE: LifecycleModel = {
       brd: ['11.2.1', '1.5.2'],
       summary: 'One quote per work order, numbered Q-<entity>-<year>-<n>, priced from the client contract in force, submitted, approved and sent.',
       steps: [
-        'Create quote, fill Tech reported that…, lines, scope and options; it autosaves. A dispatcher clicks Submit for correction: a manager corrects the quote in place and clicks Approve (a manager approves their own quote straight from draft; no second manager since 2026-10-27), or Reject with note (back to draft, from pending correction, pending approval or approved), then Send to client, which posts the client-visible message and moves the work order to Waiting for Approval.',
+        'Create quote, fill Tech reported that…, lines, scope and options; it autosaves. The dispatcher clicks Submit for correction (Request increase on site above the NTE while the technician is there). A manager marks it as correct or sends it back. Under the NTE that is the end; above it the manager then clicks Send to client, which posts the client-visible message and moves the work order to Waiting for Approval, unless the technician is on site.',
         'Grand Total counts the options marked Include in summary plus their line tax; the incurred lines are context.',
         'An AI draft from a Quo call transcript lands in the same builder; prices come only from the transcript, the vendor cost plus contract markup, or the contract rates, never invented.',
         'Approving and sending are locked while an NTE override task is open on the work order (409); rejecting never is.',
@@ -333,7 +375,7 @@ export const LIFECYCLE: LifecycleModel = {
     {
       key: 'requests',
       title: 'Status change requests and the Approvals inbox',
-      statuses: ['Assessment Sched', 'Waiting for Quote', 'Job Sched', 'Done / Incurred'],
+      statuses: ['Assessment Sched', 'Waiting for Quote', 'Job Sched', 'Done'],
       brd: ['2.4.1', '2.4.2', '2.4.3', '2.4.4', '7.2.2', '7.2.3', '8.1.3'],
       summary: 'Roles in request mode (OM tiers) ask for a status move (any status; these are examples); a manager approves or rejects it in Approvals; the requester acknowledges the decision.',
       steps: [
@@ -346,7 +388,7 @@ export const LIFECYCLE: LifecycleModel = {
     {
       key: 'money',
       title: 'Technician payments and the Cost rule',
-      statuses: ['On Site (Job)', 'Done / Incurred'],
+      statuses: ['On Site (Job)', 'Done'],
       brd: ['1.5.2', '11.3.2'],
       summary: 'A payment request per technician payment (the Yoda flow, 0076): requested → approved → paid, or rejected; processed rows are deleted only with an admin as the second person. Paying adds the amount to Cost; deleting a paid request subtracts it.',
       steps: [
@@ -360,15 +402,15 @@ export const LIFECYCLE: LifecycleModel = {
     {
       key: 'photos',
       title: 'Photos, approval and proof before Done',
-      statuses: ['On Site (Assessment)', 'On Site (Job)', 'Done / Incurred'],
+      statuses: ['On Site (Assessment)', 'On Site (Job)', 'Done'],
       brd: ['1.3.1', '1.3.2', '1.3.3', '1.3.4', '11.3.4'],
-      summary: 'Every upload is quarantined until a reviewer approves it with a kind (before, after, sign-off, from client, other); Done needs an approved after photo, or for Bill For Incurred a before photo and a sign-off.',
+      summary: 'Every upload but a From client file is quarantined until a reviewer approves it with a kind (before, after, sign-off, from client, other); Done needs an approved after photo, or for Bill For Incurred a before photo and a sign-off.',
       steps: ['Pending files are visible only to reviewers and the uploader.', 'Approved files are copied to the work order\'s SharePoint folder when that switch is on.'],
     },
     {
       key: 'invoice',
       title: 'Invoicing, the Total Invoiced rule and billing proposals',
-      statuses: ['Done / Incurred', 'Ready to Invoice', 'Invoiced Not Paid', 'Invoiced'],
+      statuses: ['Done', 'Ready to Invoice', 'Invoiced Not Paid', 'Invoiced'],
       brd: ['6.4'],
       summary: 'One invoice per work order, drafted from the approved quote, numbered <entity>-<year>-<n>, draft → sent → paid or void.',
       steps: [
@@ -380,7 +422,7 @@ export const LIFECYCLE: LifecycleModel = {
     {
       key: 'client',
       title: 'Keeping the client informed',
-      statuses: ['Waiting for Approval', 'Job Sched', 'Done / Incurred'],
+      statuses: ['Waiting for Approval', 'Job Sched', 'Done'],
       summary: 'Client-visible messages on the work order queue for the client\'s CMMS; Client Updates trackers share a live view by link, email or schedule.',
       steps: ['A client-visible message cannot be edited once sent.', 'Each real send counts as a chase for the approval follow-up obligation.'],
     },

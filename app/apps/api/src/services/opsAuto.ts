@@ -1,0 +1,154 @@
+// The finished statuses move by themselves (Elise, 2026-12-03; 0213 2026-12-07).
+//
+//  · Done or BFI → Ops Completed once everything Ops Completed asks for is in
+//    place. The list is opsPendingFor, the one the header's "Pending" line
+//    shows, so nothing pending = it moves; the ClickUp sync then turns the
+//    task's flag grey.
+//  · Done or BFI → Dispatcher Completed once everything is in but the
+//    manager's correction: the quote is submitted and waits for it. Then
+//    Dispatcher Completed → Ops Completed when the manager corrects it. So the
+//    status says who holds the job up: the dispatcher, or the manager.
+//  · Dispatcher Completed → back to Done or BFI (whichever it came from) when
+//    the quote is back in draft: the dispatcher took it back, or a manager sent
+//    it back.
+//
+// Asked when a quote is submitted, corrected, taken back or sent back, when a
+// work order lands in one of these statuses, and every minute for the rest
+// (photos, sign-off, payments).
+//
+// Left alone: work orders in Done since before Ops Completed existed, and a
+// work order a PERSON moved out of the status this would move it to (their
+// decision is not undone every minute).
+
+import {
+  BFI_STATUS_NAME,
+  DISPATCHER_COMPLETED_STATUS_NAME,
+  DONE_STATUS_NAME,
+  OPS_COMPLETED_STATUS_NAME,
+  dispatcherCompletedReady,
+  isBfiStatus,
+  isDispatcherCompletedStatus,
+  isDoneStatus,
+  statusNameToday,
+  type OpsGateCheck,
+} from '@theone/shared';
+import { query } from '../db.js';
+import { serviceActorId } from './serviceActors.js';
+import { opsPendingFor } from './statusGates.js';
+
+export const OPS_AUTO_ACTOR_NAME = 'Ops completed';
+
+export interface FinishedMove {
+  taskId: string;
+  to: string;
+}
+
+/** Where a work order in Dispatcher Completed goes back to: the status it
+    entered Dispatcher Completed from, else BFI for a Bill For Incurred job,
+    else Done. Pure. */
+export function statusBeforeDispatcherCompleted(enteredFrom: string | null | undefined, bfiTicked: boolean): string {
+  const from = statusNameToday(enteredFrom ?? '');
+  if (isBfiStatus(from)) return BFI_STATUS_NAME;
+  if (isDoneStatus(from)) return DONE_STATUS_NAME;
+  return bfiTicked ? BFI_STATUS_NAME : DONE_STATUS_NAME;
+}
+
+/** Which way one work order in Done, BFI or Dispatcher Completed moves, given
+    what it still lacks. Null = it stays. Pure. */
+export function finishedStatusTarget(state: {
+  current: string;
+  missing: readonly OpsGateCheck[];
+  quoteStatus: string | null;
+  /** The status a PERSON last moved it out of; this never moves it back there. */
+  personLeft: string | null;
+  /** Where Dispatcher Completed goes back to. */
+  backTo: string;
+}): string | null {
+  const left = (state.personLeft ?? '').trim().toLowerCase();
+  const allowed = (target: string) => left !== target.toLowerCase();
+  if (state.missing.length === 0) return allowed(OPS_COMPLETED_STATUS_NAME) ? OPS_COMPLETED_STATUS_NAME : null;
+  if (isDispatcherCompletedStatus(state.current)) {
+    return (state.quoteStatus ?? 'draft') === 'draft' ? state.backTo : null;
+  }
+  if (dispatcherCompletedReady(state.missing, state.quoteStatus) && allowed(DISPATCHER_COMPLETED_STATUS_NAME)) {
+    return DISPATCHER_COMPLETED_STATUS_NAME;
+  }
+  return null;
+}
+
+/** One work order, or every candidate. Never throws; answers what moved. */
+export async function autoFinishedStatus(taskId?: string): Promise<FinishedMove[]> {
+  const moves: FinishedMove[] = [];
+  try {
+    const rows = await query<{
+      id: string;
+      current: string;
+      quote_status: string | null;
+      bfi: unknown;
+      person_left: string | null;
+      entered_dc_from: string | null;
+    }>(
+      `SELECT t.id::text AS id, s.name AS current,
+              (SELECT q.status FROM quote q WHERE q.task_id = t.id LIMIT 1) AS quote_status,
+              t.fields -> 'Bill For Incurred' AS bfi,
+              (SELECT CASE WHEN a.after ->> 'via' IN ('ops_auto', 'quote') THEN NULL
+                           ELSE a.before ->> 'status_name' END
+                 FROM activity_log a
+                WHERE a.entity_type = 'task' AND a.entity_id = t.id::text
+                  AND a.action = 'status_changed'
+                ORDER BY a.id DESC LIMIT 1) AS person_left,
+              (SELECT a.before ->> 'status_name' FROM activity_log a
+                WHERE a.entity_type = 'task' AND a.entity_id = t.id::text
+                  AND a.action = 'status_changed' AND a.after ->> 'status_name' = $4
+                ORDER BY a.id DESC LIMIT 1) AS entered_dc_from
+         FROM task t
+         JOIN status s ON s.id = t.status_id AND s.name IN ($1, $2, $4)
+        WHERE t.deleted_at IS NULL
+          AND NOT (s.name = $1 AND t.done_before_ops)
+          AND ($3::uuid IS NULL OR t.id = $3::uuid)
+          -- Cheap reason nothing can move forward yet, so the list stays short:
+          -- no approved sign-off (both proofs ask for one). Dispatcher Completed
+          -- is always read: it may have to go back.
+          AND (s.name = $4
+               OR EXISTS (SELECT 1 FROM attachment a
+                           WHERE a.task_id = t.id AND a.kind = 'signoff' AND a.review_status = 'approved'))
+        ORDER BY t.updated_at DESC
+        LIMIT 500`,
+      [DONE_STATUS_NAME, BFI_STATUS_NAME, taskId ?? null, DISPATCHER_COMPLETED_STATUS_NAME],
+    );
+    if (rows.rows.length === 0) return moves;
+    const ids = await query<{ id: string; name: string }>(
+      `SELECT id::text AS id, name FROM status WHERE name IN ($1, $2, $3, $4)`,
+      [DONE_STATUS_NAME, BFI_STATUS_NAME, DISPATCHER_COMPLETED_STATUS_NAME, OPS_COMPLETED_STATUS_NAME],
+    );
+    const statusId = new Map(ids.rows.map((r) => [r.name, r.id]));
+    for (const r of rows.rows) {
+      try {
+        const pending = await opsPendingFor({ query }, r.id);
+        const bfiTicked = r.bfi === true || String(r.bfi ?? '').trim().toLowerCase() === 'true';
+        const target = finishedStatusTarget({
+          current: r.current,
+          missing: pending.missing,
+          quoteStatus: r.quote_status,
+          personLeft: r.person_left,
+          backTo: statusBeforeDispatcherCompleted(r.entered_dc_from, bfiTicked),
+        });
+        const id = target ? statusId.get(target) : undefined;
+        if (!target || !id || target === r.current) continue;
+        const { changeStatus } = await import('./workOrders.js');
+        await changeStatus(r.id, id, await serviceActorId(OPS_AUTO_ACTOR_NAME, 'OC'), undefined, 'ops_auto');
+        moves.push({ taskId: r.id, to: target });
+      } catch (e) {
+        console.error('[ops-auto] could not move', r.id, e instanceof Error ? e.message : e);
+      }
+    }
+  } catch (e) {
+    console.error('[ops-auto] failed', e instanceof Error ? e.message : e);
+  }
+  return moves;
+}
+
+/** How many work orders moved (the cron's count). Never throws. */
+export async function autoOpsCompleted(taskId?: string): Promise<number> {
+  return (await autoFinishedStatus(taskId)).length;
+}

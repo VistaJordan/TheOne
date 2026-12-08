@@ -9,11 +9,12 @@
 // `client_cico_added | client_cico_updated | client_cico_removed`, with the
 // whole row before / after — the Account team's pattern.
 
-import { CICO_PORTAL_METHOD, CLIENTS_PERM_KEY, PORTAL_TYPE_KEY, VISIT_METHODS, permAllows, pickClientTeam, portalTypeFromCico } from '@theone/shared';
+import { CICO_PORTAL_METHOD, CLIENTS_PERM_KEY, PORTAL_TYPE_KEY, VISIT_METHODS, permAllows, pickClientPortalType, pickClientTeam, portalTypeFromCico, portalTypeOption } from '@theone/shared';
 import type { ClientCicoInput, ClientCicoMethod, ClientCicoResponse, ClientPortalTypeForForm } from '@theone/shared';
 import { query, withTransaction } from '../db.js';
 import { badRequest, conflict, notFound } from '../errors.js';
 import type { ActingPrincipal } from './activity.js';
+import { assertEntityAllowed, entityVisible } from './woScope.js';
 import { logAdminEvent } from './adminAudit.js';
 import { requirePerm } from './permissions.js';
 import { ensureClientPriceCard } from './prices.js';
@@ -60,8 +61,9 @@ export async function listClientCico(clientId: string, actor: ActingPrincipal): 
     billingEntities(),
   ]);
   return {
-    items: rows.rows.map(mapRow),
-    billing_entities: entities,
+    // 2026-12-01 · a By-entity person sees their entity's rows only.
+    items: rows.rows.filter((r) => entityVisible(actor, r.billing_entity)).map(mapRow),
+    billing_entities: entities.filter((e) => entityVisible(actor, e)),
     can_edit: permAllows(actor.perms, CLIENTS_PERM_KEY, 'edit', actor.isSuperAdmin),
   };
 }
@@ -93,6 +95,7 @@ export async function saveClientCico(
   requirePerm(actor, CLIENTS_PERM_KEY, 'edit', 'You cannot edit clients');
   const name = await clientName(clientId);
   const v = cleanInput(input);
+  assertEntityAllowed(actor, v.billing_entity, 'change check-in methods');
   if (rowId !== null && !UUID_RE.test(rowId)) throw notFound('Check-in method not found');
   const { before, after } = await withTransaction(async (tx) => {
     const clash = await tx.query<{ id: string }>(
@@ -217,13 +220,7 @@ async function cicoRows(): Promise<PortalRow[]> {
     the Add work order form fills the field from it. */
 export async function portalTypesForForm(): Promise<ClientPortalTypeForForm[]> {
   try {
-    const [rows, options] = await Promise.all([cicoRows(), portalTypeOptions()]);
-    const out: ClientPortalTypeForForm[] = [];
-    for (const r of rows) {
-      const portal_type = portalTypeFromCico(r, options);
-      if (portal_type) out.push({ client: r.client, billing_entity: r.billing_entity, portal_type });
-    }
-    return out;
+    return await portalEntries();
   } catch (e) {
     const err = e as { code?: string; message?: string };
     console.error('client portal types unavailable', { code: err.code, message: err.message });
@@ -231,16 +228,39 @@ export async function portalTypesForForm(): Promise<ClientPortalTypeForForm[]> {
   }
 }
 
-function portalTypeIn(rows: PortalRow[], options: string[], client: unknown, comp: unknown): string | null {
-  return portalTypeFromCico(pickClientTeam(rows, text(client), text(comp)), options);
+/** Every portal type the fill can use: each client record's own Portal type
+    (billing_entity '', 0193) and each check-in row's, as dropdown options. */
+async function portalEntries(): Promise<ClientPortalTypeForForm[]> {
+  const [rows, options, records] = await Promise.all([cicoRows(), portalTypeOptions(), recordPortals()]);
+  const out: ClientPortalTypeForForm[] = [];
+  for (const r of records) {
+    const portal_type = portalTypeOption(r.portal_type, options);
+    if (portal_type) out.push({ client: r.client, billing_entity: '', portal_type });
+  }
+  for (const r of rows) {
+    const portal_type = portalTypeFromCico(r, options);
+    if (portal_type) out.push({ client: r.client, billing_entity: r.billing_entity, portal_type });
+  }
+  return out;
+}
+
+async function recordPortals(): Promise<{ client: string; portal_type: string }[]> {
+  const r = await query<{ client: string; portal_type: string }>(
+    `SELECT name AS client, portal_type FROM client
+      WHERE deleted_at IS NULL AND portal_type IS NOT NULL AND btrim(portal_type) <> ''`,
+  );
+  return r.rows;
+}
+
+function portalTypeIn(entries: ClientPortalTypeForForm[], client: unknown, comp: unknown): string | null {
+  return pickClientPortalType(entries, text(client), text(comp));
 }
 
 /** `createWorkOrder`'s half: an empty Client Portal Type takes the client's. */
 export async function fillPortalType(bag: Record<string, unknown>): Promise<void> {
   if (!blankValue(bag[PORTAL_TYPE_KEY]) || !text(bag['Client'])) return;
   try {
-    const [rows, options] = await Promise.all([cicoRows(), portalTypeOptions()]);
-    const v = portalTypeIn(rows, options, bag['Client'], bag['21. Comp']);
+    const v = portalTypeIn(await portalEntries(), bag['Client'], bag['21. Comp']);
     if (v) bag[PORTAL_TYPE_KEY] = v;
   } catch (e) {
     const err = e as { code?: string; message?: string };
@@ -262,9 +282,9 @@ export async function refillPortalTypeOnEdit(
 ): Promise<{ before: unknown; after: string | null } | null> {
   if (explicit.has(PORTAL_TYPE_KEY)) return null;
   try {
-    const [rows, options] = await Promise.all([cicoRows(), portalTypeOptions()]);
-    const was = portalTypeIn(rows, options, before.client, before.comp);
-    const now = portalTypeIn(rows, options, bag['Client'], bag['21. Comp']);
+    const entries = await portalEntries();
+    const was = portalTypeIn(entries, before.client, before.comp);
+    const now = portalTypeIn(entries, bag['Client'], bag['21. Comp']);
     const cur = bag[PORTAL_TYPE_KEY];
     const held = text(cur);
     if (held !== null && held !== was) return null;

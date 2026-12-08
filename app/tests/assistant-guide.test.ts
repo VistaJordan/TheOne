@@ -81,13 +81,13 @@ const TEMPLATES: Record<string, string> = {
 const FROM_SHARED: Record<string, { file: string; literal?: string }> = {
   'Admin console': { file: 'packages/shared/src/permissions.ts' },
   'Entity · <Comp>': { file: 'packages/shared/src/permissions.ts', literal: 'Entity · ' },
+  'Main Dashboard': { file: 'packages/shared/src/mainDashboard.ts' },
   'Which dashboards': { file: 'packages/shared/src/permissions.ts' },
   'Which work orders it counts': { file: 'packages/shared/src/permissions.ts' },
   'Not on the form': { file: 'packages/shared/src/woCreate.ts' },
   'On the form': { file: 'packages/shared/src/woCreate.ts' },
-  // The quote builder's Submit button reads its label from QUOTE_SUBMIT_LABEL.
-  'Submit for correction': { file: 'packages/shared/src/quoteSubmit.ts' },
   // 2026-11-18 · the visit row's check-out options are CHECK_OUT_OUTCOME_LABEL.
+  'Request increase on site': { file: 'packages/shared/src/quotePath.ts' },
   'Check out - Completed': { file: 'packages/shared/src/visitStatus.ts' },
   'Check out - Quote': { file: 'packages/shared/src/visitStatus.ts' },
   'Check out - Return': { file: 'packages/shared/src/visitStatus.ts' },

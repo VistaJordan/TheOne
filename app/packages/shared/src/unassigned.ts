@@ -22,3 +22,31 @@ export function unassignedWorkFilter(): WoFilterSet {
   ];
   return { match: 'all', rules };
 }
+
+/** Elise, 2026-12-03 · Move to Trash on the rows of Incoming Work Orders: OP
+    Admin and up. Only for a work order still incoming (waiting to be accepted,
+    or live with nobody assigned); any other needs the delete grant. */
+export const INCOMING_TRASH_ROLES: readonly string[] = ['oa', 'atl', 'tl', 'am', 'admin'];
+
+export function mayTrashIncoming(role: string | null | undefined, isSuperAdmin: boolean): boolean {
+  return isSuperAdmin || (role != null && INCOMING_TRASH_ROLES.includes(role));
+}
+
+/** Elise, 2026-12-03 · the columns of both tables on Incoming Work Orders, in
+    her order, after the WO # that opens the row. The FM is the Client (the same
+    company; `22. FM` is ClickUp's copy and is not typed in OBI). */
+export const INCOMING_COLUMNS = [
+  { id: 'in_due', label: 'Due date', field: 'fields.Due Date' },
+  { id: 'in_nte', label: 'NTE', field: 'fields.16. Client NTE 🔴' },
+  { id: 'in_address', label: 'Address', field: 'fields.17. Address' },
+  { id: 'in_store', label: 'Store', field: 'fields.Store' },
+  { id: 'in_trade', label: 'Trade', field: 'fields.Trade' },
+  { id: 'in_description', label: 'WO description', field: 'fields.35. WO Description' },
+  { id: 'in_afm', label: 'Client AFM', field: 'fields.✅ Client AFM' },
+  { id: 'in_splink', label: 'SP link', field: 'fields.28. Sharepoint Link' },
+  { id: 'in_assignee', label: 'Assignee', field: ASSIGNEE_FIELD_KEY },
+  { id: 'in_fm', label: 'FM', field: 'fields.Client' },
+  { id: 'in_comp', label: 'Comp', field: 'fields.21. Comp' },
+] as const;
+export type IncomingColumn = (typeof INCOMING_COLUMNS)[number];
+export type IncomingColumnId = IncomingColumn['id'];

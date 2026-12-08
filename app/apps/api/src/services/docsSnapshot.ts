@@ -63,7 +63,7 @@ function roleView(set: PermissionSet): Pick<DocsSnapshotRole, 'sections' | 'wo_s
   });
   return {
     sections,
-    wo_scope: resolveWoScope(set).all ? 'everything' : 'only_theirs',
+    wo_scope: resolveWoScope(set).all ? 'everything' : resolveWoScope(set).own ? 'only_theirs' : 'by_entity',
     status_mode: permAllows(set, 'work_orders/status', 'edit') ? 'direct' : permAllows(set, 'work_orders/status', 'create') ? 'request' : 'none',
   };
 }

@@ -80,7 +80,7 @@ export function VendorPicker({ trade, onPick, onManual }: Props) {
                   Add “{debounced}” as a new technician
                 </span>
                 <span className="vpick-row-sub">
-                  No vendor matches — it is saved to the vendor list when you submit
+                  No technician matches. Add them here — they are saved to the vendor list when you submit
                 </span>
               </button>
             </li>

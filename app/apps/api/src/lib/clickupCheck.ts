@@ -70,15 +70,15 @@ export function normText(v: unknown): string {
   return String(v).replace(/\r\n?/g, '\n').replace(/\s+/g, ' ').trim();
 }
 
-const CHICAGO_DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Chicago', year: 'numeric', month: '2-digit', day: '2-digit' });
+const EASTERN_DAY = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' });
 
-/** A ClickUp date: to the minute (UTC) when the time counts, else the Chicago day. */
+/** A ClickUp date: to the minute (UTC) when the time counts, else the Eastern day. */
 export function normDate(v: unknown, time: boolean | undefined): string {
   if (v === null || v === undefined || v === '') return NULL;
   const ms = Number(v);
   if (!Number.isFinite(ms)) return NULL;
   const d = new Date(ms);
-  return time ? d.toISOString().slice(0, 16) : CHICAGO_DAY.format(d);
+  return time ? d.toISOString().slice(0, 16) : EASTERN_DAY.format(d);
 }
 
 function normNumber(v: unknown): string {
@@ -168,8 +168,8 @@ function dateText(v: unknown, time: boolean | undefined): string | null {
   if (!Number.isFinite(ms)) return String(v);
   const d = new Date(ms);
   return time
-    ? d.toLocaleString('en-US', { timeZone: 'America/Chicago', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })
-    : CHICAGO_DAY.format(d);
+    ? d.toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })
+    : EASTERN_DAY.format(d);
 }
 
 /** What ClickUp holds for this want: comparable form, and as ClickUp shows it. */

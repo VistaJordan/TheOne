@@ -25,6 +25,7 @@ import {
   dispatcherTier,
   grantsExceeding,
   isDispatcherRole,
+  mayAssignAnyRole,
   mayEditRoleDefinitions,
   moneyHiddenPermKeys,
   permAllows,
@@ -98,8 +99,8 @@ describe('migration 0084 (D4: the role matrix lives here)', () => {
     const keys = [...list![1].matchAll(/'((?:[^']|'')*)'/g)].map((m) => m[1]).sort();
     // 0094 added the Penalties section and the two Finances rows after 0084
     // and flags them itself; the seed still re-applies the whole shared list.
-    // 0125 added INV/COLL to AR the same way, 0152 Projected Cost to Finances.
-    const since0094 = new Set([...MANAGER_FLAG_NEW_FIELDS.map((f) => f.key), 'INV/COLL', 'Projected Cost']);
+    // 0125 added INV/COLL to AR the same way, 0152 Projected Cost and 0198 No Cost to Finances.
+    const since0094 = new Set([...MANAGER_FLAG_NEW_FIELDS.map((f) => f.key), 'INV/COLL', 'Projected Cost', 'No Cost']);
     expect(keys).toEqual(clientUnsafeDefaultBagKeys().filter((k) => !since0094.has(k)));
     const seed = src('packages/db/src/seed.ts');
     expect(seed).toMatch(/UPDATE field_def SET client_safe = false WHERE key = ANY\(\$1::text\[\]\)`, \[clientUnsafeDefaultBagKeys\(\)\]/);
@@ -280,11 +281,22 @@ describe('#18 · self-edit and grants beyond one’s own', () => {
     expect(err.details).toMatchObject({ code: GRANT_EXCEEDS_OWN_CODE, exceeds: ['invoicing:approve'] });
   });
 
-  it('role definitions: super admins and the Admin role only', () => {
+  it('role definitions: super admins, the Admin role and the Account Manager role only', () => {
     expect(mayEditRoleDefinitions({ isSuperAdmin: true, role: 'om' })).toBe(true);
     expect(mayEditRoleDefinitions({ isSuperAdmin: false, role: 'admin' })).toBe(true);
     expect(mayEditRoleDefinitions({ isSuperAdmin: false, role: 'hr' })).toBe(false);
     expect(mayEditRoleDefinitions({ isSuperAdmin: false, role: 'tl' })).toBe(false);
+    expect(mayEditRoleDefinitions({ isSuperAdmin: false, role: 'am' })).toBe(true);
+  });
+
+  it('role assignment: the Account Manager (and super admins) may hand out any role', () => {
+    expect(mayAssignAnyRole({ isSuperAdmin: false, role: 'am' })).toBe(true);
+    expect(mayAssignAnyRole({ isSuperAdmin: true, role: 'om' })).toBe(true);
+    expect(mayAssignAnyRole({ isSuperAdmin: false, role: 'admin' })).toBe(false);
+    expect(mayAssignAnyRole({ isSuperAdmin: false, role: 'hr' })).toBe(false);
+    expect(mayAssignAnyRole({ isSuperAdmin: false, role: null })).toBe(false);
+    expect(src('apps/api/src/routes/admin.ts').match(/const anyRole = mayAssignAnyRole\(writer\(req\)\);/g)?.length).toBe(2);
+    expect(src('packages/db/migrations/0178_am_assigns_roles.sql')).toMatch(/'admin\/users'[\s\S]*WHERE code = 'am'/);
   });
 
   const users = src('apps/api/src/services/users.ts');
@@ -296,6 +308,8 @@ describe('#18 · self-edit and grants beyond one’s own', () => {
       return users.slice(s, users.indexOf('\nexport ', s + 1));
     };
     expect(fn('inviteUser')).toMatch(/assertGrantWithinOwn\(actorPerms, actorIsSuperAdmin, await getRolePermissionsByCode\(input\.role\)\)/);
+    expect(fn('inviteUser')).toMatch(/if \(!actorAssignsAnyRole\) \{\s*assertGrantWithinOwn/);
+    expect(fn('updateUser')).toMatch(/input\.role !== current\.role && !actorAssignsAnyRole\)/);
     expect(fn('updateUser')).toMatch(/assertNoSelfRightsChange\(id, actorId, input, current\)/);
     expect(fn('updateUser')).toMatch(/assertNoSelfRightsChange\(id, actorId, input, locked\.rows\[0\]\)/);
     expect(fn('updateUser')).toMatch(/assertGrantWithinOwn\(actorPerms, actorIsSuperAdmin, await getRolePermissionsByCode\(input\.role\)\)/);
@@ -471,7 +485,7 @@ describe('M28 · audit rows and dashboard cards', () => {
   it('wiring: Admin › Audit, its export and the /activity feed', () => {
     const log = src('apps/api/src/services/auditLog.ts');
     expect(log).toMatch(/items: rows\.rows\.map\(mapRow\)\.map\(\(e\) => redactActivityValues\(allow, e\)\)/);
-    expect(src('apps/api/src/routes/admin.ts')).toMatch(/listAuditLog\(parse\(auditQuerySchema, req\.query\), allowFor\(permissionSubject\(req\)\)\)/);
+    expect(src('apps/api/src/routes/admin.ts')).toMatch(/listAuditLog\(auditFilters\(req\), allowFor\(permissionSubject\(req\)\)\)/);
     expect(src('apps/api/src/routes/admin.ts')).toMatch(/exportAuditCsv\(filters, allowFor\(permissionSubject\(req\)\)\)/);
     expect(src('apps/api/src/routes/activity.ts')).toMatch(/filter\(\(e\) => activityValuesVisible\(allow, e\.field\)\)/);
   });

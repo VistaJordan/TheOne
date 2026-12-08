@@ -19,6 +19,7 @@
 
 import {
   CLIENT_MESSAGE_INTEGRATION,
+  EMAIL_INTAKE_BY_INTEGRATION,
   GOOGLE_USAGE_KINDS,
   INTEGRATIONS,
   INTEGRATIONS_PERM_KEY,
@@ -136,7 +137,7 @@ async function ecotrakConfigured(): Promise<Configured> {
     if (!c) return { configured: false, note: 'No active Ecotrak connection on file.' };
     const creds = ['TOKEN_URL', 'BASE_URL', 'CLIENT_ID', 'CLIENT_SECRET'].filter((k) => !process.env[`ECOTRAK_${k}`]?.trim());
     if (creds.length > 0) return { configured: false, note: `Missing ${creds.map((k) => `ECOTRAK_${k}`).join(', ')} on the server.` };
-    const synced = c.last_synced_at ? `last sync ${new Date(c.last_synced_at).toLocaleString('en-US', { timeZone: 'America/Chicago', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}` : 'never synced';
+    const synced = c.last_synced_at ? `last sync ${new Date(c.last_synced_at).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}` : 'never synced';
     return { configured: true, note: `${c.name} · read only · ${synced}.` };
   } catch {
     return { configured: false, note: 'No Ecotrak connection table yet.' };
@@ -209,6 +210,28 @@ async function configuredOf(key: IntegrationKey): Promise<Configured> {
       const missing = [!token && 'CLICKUP_API_TOKEN on the server', !list && 'the List (set it up below)'].filter(Boolean);
       return { configured: false, note: `Missing ${missing.join(' and ')}.` };
     }
+    case 'clickup_inbound': {
+      const token = Boolean(process.env.CLICKUP_API_TOKEN?.trim());
+      const day = (d: Date) => new Date(d).toLocaleDateString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric' });
+      let hook: string | null = null;
+      let auto: string | null = null;
+      try {
+        const r = await query<{ registered_at: Date }>(`SELECT registered_at FROM clickup_webhook WHERE id = 1`);
+        hook = r.rows[0] ? day(r.rows[0].registered_at) : null;
+      } catch {
+        /* before 0169 */
+      }
+      try {
+        const r = await query<{ created_at: Date }>(`SELECT created_at FROM clickup_automation_hook WHERE id = 1`);
+        auto = r.rows[0] ? day(r.rows[0].created_at) : null;
+      } catch {
+        /* before 0174 */
+      }
+      if (token && auto) return { configured: true, note: `Automation link made ${auto} · cost changes and Yoda payments come back.` };
+      if (token && hook) return { configured: true, note: `Webhook registered ${hook} · cost changes and Yoda payments come back.` };
+      const missing = [!token && 'CLICKUP_API_TOKEN on the server', !hook && 'the automation link (below)'].filter(Boolean);
+      return { configured: false, note: `Missing ${missing.join(' and ')}.` };
+    }
     case 'google_maps': {
       // Read by its literal name, like lib/googleGeocode.ts (which imports
       // nothing from here either way: this file imports no connector).
@@ -218,7 +241,7 @@ async function configuredOf(key: IntegrationKey): Promise<Configured> {
       try {
         const r = await query<{ kind: string; uses: string }>(
           `SELECT kind, sum(uses)::text AS uses FROM google_usage
-            WHERE day >= date_trunc('month', (now() AT TIME ZONE 'America/Chicago')::date)::date GROUP BY kind`,
+            WHERE day >= date_trunc('month', (now() AT TIME ZONE 'America/New_York')::date)::date GROUP BY kind`,
         );
         for (const row of r.rows) {
           if ((GOOGLE_USAGE_KINDS as readonly string[]).includes(row.kind)) month[row.kind as GoogleUsageKind] = Number(row.uses);
@@ -228,6 +251,21 @@ async function configuredOf(key: IntegrationKey): Promise<Configured> {
       }
       return { configured: true, note: `Key set · ${googleUsageSentence(month)}` };
     }
+    // 0171 · Email intake: the OAuth client and the source's mailbox. Imported
+    // late: the intake service imports this file.
+    case 'email_intake_7eleven':
+    case 'email_intake_servicechannel':
+    case 'email_intake_openwrench':
+    case 'email_intake_trulieve':
+    case 'email_intake_corrigo':
+    case 'email_intake_seamgo': {
+      const { emailIntakeConfigured } = await import('./emailIntake.js');
+      return emailIntakeConfigured(EMAIL_INTAKE_BY_INTEGRATION[key]!);
+    }
+    case 'teams':
+      return config.entra
+        ? { configured: true, note: 'Uses the Microsoft sign-in app and its ChatMessage.Send permission.' }
+        : { configured: false, note: 'Microsoft sign-in is not set up on this server.' };
     case 'entra':
       return config.entra
         ? { configured: true, note: 'Tenant and app registration set · sign-in through Microsoft.' }

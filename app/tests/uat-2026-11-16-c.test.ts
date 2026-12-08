@@ -24,7 +24,7 @@ const src = (rel: string) => readFileSync(new URL(`../${rel}`, import.meta.url),
 describe('#44 · the POP request', () => {
   it('has the ten lines in the team’s order', () => {
     expect(POP_REQUEST_LINES.map((l) => l.label)).toEqual([
-      'POP', 'Link', 'QTY', 'Estimated Total Cost', 'Specs if Applicable',
+      'Part Name', 'Link', 'QTY', 'Estimated Total Cost', 'Specs if Applicable',
       'Delivery Address', "Store or Tech's name", 'Phone Number', 'Full Address', 'Screenshot reference',
     ]);
   });
@@ -35,7 +35,7 @@ describe('#44 · the POP request', () => {
     r.values.link = 'https://example.com/part?id=1';
     r.values.qty = '2';
     const text = formatPopRequest(r)!;
-    expect(text.split('\n')[0]).toBe('1- POP: Home Depot #4512');
+    expect(text.split('\n')[0]).toBe('1- Part Name: Home Depot #4512');
     expect(text.split('\n')[1]).toBe('2- Link: https://example.com/part?id=1');
     expect(text.split('\n')[9]).toBe('10- Screenshot reference:');
     expect(parsePopRequest(text)).toEqual(r);
@@ -55,7 +55,7 @@ describe('#44 · the POP request', () => {
 
   it('the Parts card draws the form over Parts Required', () => {
     expect(src('apps/web/src/components/wo/PartsCard.tsx')).toContain('<PopRequestBlock wo={wo} />');
-    expect(src('apps/web/src/components/wo/PopRequestBlock.tsx')).toContain('uploadAttachment(wo.id');
+    expect(src('apps/web/src/components/wo/PopRequestBlock.tsx')).toContain('uploadFile(wo.id, file');
   });
 });
 
@@ -102,5 +102,15 @@ describe('#24 / #45 · Projected Cost; Cost from the payments only', () => {
   it('Pay still adds the amount to Cost inside the payment', () => {
     const pay = src('apps/api/src/services/payments.ts');
     expect(pay).toContain('return rollCost(tx, row.task_id, actor.id, amount);');
+  });
+});
+
+describe('the first POP line is Part Name (Elise, 2026-12-01)', () => {
+  it('writes Part Name and still reads a request saved as POP', async () => {
+    const { parsePopRequest, isPopRequestText } = await import('../packages/shared/src/popRequest');
+    expect(parsePopRequest('1- POP: Fry basket\n3- QTY: 2').values.pop).toBe('Fry basket');
+    expect(parsePopRequest('1- Part Name: Fry basket').values.pop).toBe('Fry basket');
+    expect(isPopRequestText('1- POP:')).toBe(true);
+    expect(isPopRequestText('1- Part Name:')).toBe(true);
   });
 });

@@ -178,12 +178,12 @@ async function sharesOf(by: { signoffId: string } | { taskId: string }): Promise
 }
 
 function publicUrl(token: string): string {
-  return `${config.webOrigin}${signoffPublicPath(token)}`;
+  return `${config.linkOrigin}${signoffPublicPath(token)}`;
 }
 
 /** 0156: the sign-off form the manager signs on (the web app's page). */
 function formUrl(token: string): string {
-  return `${config.webOrigin}${signoffFormPath(token)}`;
+  return `${config.linkOrigin}${signoffFormPath(token)}`;
 }
 
 async function present(row: SheetRow, f: Facts): Promise<WoSignoff> {
@@ -231,7 +231,12 @@ async function techniciansOf(taskId: string, f: Facts): Promise<SignoffTechnicia
     }
   }
   const visits = await query<{ tech_name: string | null; tech_phone: string | null; seq: number }>(
-    `SELECT tech_name, tech_phone, seq FROM wo_visit WHERE task_id = $1 AND tech_phone IS NOT NULL ORDER BY seq DESC`,
+    `SELECT tech_name, tech_phone, seq FROM (
+       SELECT tech_name, tech_phone, seq, 0::bigint AS n FROM wo_visit WHERE task_id = $1
+       UNION ALL
+       SELECT x.t->>'name', x.t->>'phone', v.seq, x.n
+         FROM wo_visit v, jsonb_array_elements(v.extra_techs) WITH ORDINALITY AS x(t, n) WHERE v.task_id = $1
+     ) q WHERE tech_phone IS NOT NULL ORDER BY seq DESC, n`,
     [taskId],
   );
   for (const v of visits.rows) {
@@ -517,7 +522,7 @@ async function fileSignedCopy(
     via,
     approved: opts.approved,
   });
-  const link = `${config.webOrigin}/api/work-orders/${encodeURIComponent(f.wo_number)}/attachments/${attachment.id}`;
+  const link = `${config.linkOrigin}/api/work-orders/${encodeURIComponent(f.wo_number)}/attachments/${attachment.id}`;
   let changes: TaskChange[] = [];
   await withTransaction(async (tx) => {
     // The bag as the row holds it now, locked FOR NO KEY UPDATE for this
@@ -715,8 +720,8 @@ export async function dismissReply(taskId: string, replyId: string, actor: Actin
 
 // ── 0156 · The sign-off form ─────────────────────────────────────────────────
 
-const CHICAGO_DAY = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', month: 'short', day: 'numeric', year: 'numeric' });
-const CHICAGO_TIME = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', hour: 'numeric', minute: '2-digit' });
+const EASTERN_DAY = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', year: 'numeric' });
+const EASTERN_TIME = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' });
 
 function formActorId(): Promise<string> {
   return serviceActorId('Sign-off form', 'SF');
@@ -746,7 +751,7 @@ export async function publicSignoffForm(token: string): Promise<SignoffFormView>
     wo_ref: refOf(f),
     address: f.address,
     closeout_required: layout === 'bkr_emcor',
-    date_label: CHICAGO_DAY.format(new Date()),
+    date_label: EASTERN_DAY.format(new Date()),
     signed: row.signed_name ? { name: row.signed_name, at: iso(row.signed_at) ?? new Date().toISOString() } : null,
     pdf_url: signoffPublicPath(token),
   };
@@ -790,7 +795,7 @@ export async function submitSignoffForm(token: string, input: SignoffFormSubmit)
 
   try {
     const now = new Date();
-    const dateLabel = CHICAGO_DAY.format(now);
+    const dateLabel = EASTERN_DAY.format(now);
     const wo_ref = refOf(f);
     const bytes = await renderSignoffSheet({
       layout,
@@ -802,7 +807,7 @@ export async function submitSignoffForm(token: string, input: SignoffFormSubmit)
         closeout_number: closeout,
         rating,
         signature_png: new Uint8Array(png),
-        stamp: `Signed electronically · ${dateLabel}, ${CHICAGO_TIME.format(now)} CT`,
+        stamp: `Signed electronically · ${dateLabel}, ${EASTERN_TIME.format(now)} ET`,
       },
     });
     const actorId = await formActorId();

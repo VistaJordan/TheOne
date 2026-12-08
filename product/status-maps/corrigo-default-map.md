@@ -14,16 +14,17 @@ The fixes from [corrigo-review.md](corrigo-review.md) are applied. A quote can't
 * Assessment Sched -> can change to: Job Sched, PM Sched, On Site (Assessment) [Check In], Cancelled / Postponed
 * Job Sched -> can change to: Assessment Sched, PM Sched, On Site (Job) [Check In], Cancelled / Postponed
 * PM Sched -> can change to: Assessment Sched, Job Sched, On Site (Assessment) [Check In], On Site (Job) [Check In], Cancelled / Postponed
-* On Site (Assessment) -> can change to: Return Trip Needed [Pause], Waiting for Quote [Pause], Waiting for Parts [Pause], Please Order Parts, Done / Incurred [Check Out > OK]
-* On Site (Job) -> can change to: Return Trip Needed [Pause], Waiting for Quote [Pause], Waiting for Parts [Pause], Please Order Parts, Done / Incurred [Check Out > OK]
-* Please Order Parts -> can change to: Return Trip Needed [Pause], Waiting for Quote [Pause], Waiting for Parts [Pause], Done / Incurred [Check Out > OK], Cancelled / Postponed
+* On Site (Assessment) -> can change to: Return Trip Needed [Pause], Waiting for Quote [Pause], Waiting for Parts [Pause], Please Order Parts, Done [Check Out > OK]
+* On Site (Job) -> can change to: Return Trip Needed [Pause], Waiting for Quote [Pause], Waiting for Parts [Pause], Please Order Parts, Done [Check Out > OK]
+* Please Order Parts -> can change to: Return Trip Needed [Pause], Waiting for Quote [Pause], Waiting for Parts [Pause], Done [Check Out > OK], Cancelled / Postponed
 * Return Trip Needed -> can change to: Assessment Sched, Job Sched, PM Sched, On Site (Assessment) [Check In], On Site (Job) [Check In], Waiting for Advice, Waiting for Quote, Cancelled / Postponed
 * Waiting for Quote -> can change to: Assessment Sched, Job Sched, PM Sched, On Site (Assessment) [Check In], On Site (Job) [Check In], Quote Ready, Waiting for Advice, Cancelled / Postponed
 * Waiting for Parts -> can change to: Assessment Sched, Job Sched, PM Sched, On Site (Assessment) [Check In], On Site (Job) [Check In], Quote Ready, Waiting for Advice, Waiting for Approval [Submit quote], Cancelled / Postponed
 * Quote Ready -> can change to: Waiting for Advice, Waiting for Approval [Submit quote, or Resubmit Quote after a rejection], Cancelled / Postponed
 * Waiting for Advice -> can change to: Assessment Sched, Job Sched, PM Sched, On Site (Assessment) [Check In], On Site (Job) [Check In], Waiting for Quote, Cancelled / Postponed
 * Waiting for Approval -> can change to: Job Sched, PM Sched, On Site (Job) [Check In] (only once the client approves); Quote Ready (once the client rejects); Cancelled / Postponed (any time)
-* Done / Incurred -> can change to: Ready to Invoice
+* Done -> can change to: Ops Completed, Ready to Invoice (only work orders already in Done before 2026-12-03)
+* Ops Completed -> can change to: Ready to Invoice, Done
 * Ready to Invoice -> can change to: Invoiced
 * Invoiced -> can change to: Invoiced Not Paid
 * Invoiced Not Paid -> can change to: Invoiced
@@ -48,6 +49,6 @@ The fixes from [corrigo-review.md](corrigo-review.md) are applied. A quote can't
 | On Site (Assessment), On Site (Job) | Check In |
 | Return Trip Needed, Waiting for Quote, Waiting for Parts | Pause (plus a chat message with the reason) |
 | Waiting for Approval | Submit quote (Resubmit Quote after a rejection) |
-| Done / Incurred | Check Out > OK (→ Completed) |
+| Done | Check Out > OK (→ Completed) |
 | Cancelled / Postponed | Reject > Write the Reason > Reject from New or Open, otherwise nothing |
 | All other statuses | nothing |

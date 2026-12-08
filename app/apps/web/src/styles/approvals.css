@@ -143,7 +143,7 @@
    Incoming row's title — warn tone, never red: nothing is wrong, something
    is owed. */
 .scr-intake .scr-gate { color: var(--warn); }
-.ct .payq-who .apq-missing {
+.ct .apq-missing {
   display: flex;
   align-items: center;
   gap: 4px;
@@ -151,8 +151,8 @@
   color: var(--warn);
   white-space: normal;
 }
-.ct .payq-who .apq-missing .ic { flex: none; }
-.ct .payq-who .apq-missing a { color: inherit; text-decoration: underline; }
+.ct .apq-missing .ic { flex: none; }
+.ct .apq-missing a { color: inherit; text-decoration: underline; }
 @media (max-width: 900px) { .scr { max-width: 100%; } }
 
 /* UAT #6 · the NTE increase request a notice pointed at. */
@@ -172,4 +172,21 @@
 .ct .apq-reason span {
   display: inline-block; max-width: 260px; overflow: hidden;
   text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; color: var(--ink-2);
+}
+
+/* Pinned head (Elise, 2026-12-07): the summary line, the sections, the lanes
+   and the filters stay in view while the list scrolls under them. The page
+   scrolls inside `.canvas`, whose 22px top padding the negative top cancels,
+   so the band sits flush under the top bar. Approvals only (`is-pinned`). */
+.apq-top.is-pinned {
+  position: sticky;
+  top: -22px;
+  z-index: 5;
+  margin: -22px -24px 0;
+  padding: 22px 24px 1px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
+}
+@media (max-height: 560px) {
+  .apq-top.is-pinned { position: static; margin: 0; padding: 0; border-bottom: 0; }
 }

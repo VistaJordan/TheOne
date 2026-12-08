@@ -24,6 +24,7 @@ import type { ClientTeam, ClientTeamForForm, ClientTeamInput, ClientTeamsOvervie
 import { query, withTransaction } from '../db.js';
 import { badRequest, conflict, notFound } from '../errors.js';
 import type { ActingPrincipal } from './activity.js';
+import { assertEntityAllowed, entityVisible } from './woScope.js';
 import { logAdminEvent } from './adminAudit.js';
 import { requirePerm } from './permissions.js';
 import { ensureClientPriceCard } from './prices.js';
@@ -48,7 +49,7 @@ const mapTeam = (r: TeamRow): ClientTeam => ({
 const snap = (t: ClientTeam) => ({ billing_entity: t.billing_entity, tl: t.tl, atl: t.atl, sales: t.sales, am: t.am });
 
 /** The Comp values a team may be filed under: the field's own options. */
-async function billingEntities(): Promise<string[]> {
+export async function billingEntities(): Promise<string[]> {
   const r = await query<{ options: unknown }>(
     `SELECT type_config->'options' AS options FROM field_def WHERE key = '21. Comp' ORDER BY position NULLS LAST LIMIT 1`,
   );
@@ -143,8 +144,9 @@ export async function listClientTeams(clientId: string, actor: ActingPrincipal):
   await clientName(clientId);
   const [teams, entities, people, sales] = await Promise.all([loadTeams(clientId), billingEntities(), activePeople(), salespeople()]);
   return {
-    teams,
-    billing_entities: entities,
+    // 2026-12-01 · a By-entity person sees their entity's teams only.
+    teams: teams.filter((t) => entityVisible(actor, t.billing_entity)),
+    billing_entities: entities.filter((e) => entityVisible(actor, e)),
     people: people.map((p) => p.name),
     people_by_seat: bySeat(people),
     salespeople: sales,
@@ -168,6 +170,7 @@ export async function saveClientTeam(
   requirePerm(actor, CLIENTS_PERM_KEY, 'edit', 'You cannot edit clients');
   const name = await clientName(clientId);
   const v = cleanInput(input);
+  assertEntityAllowed(actor, v.billing_entity, 'change account teams');
   if (teamId !== null && !UUID_RE.test(teamId)) throw notFound('Team not found');
   const { before, after } = await withTransaction(async (tx) => {
     const clash = await tx.query<{ id: string }>(
@@ -247,9 +250,9 @@ export async function teamsOverview(actor: ActingPrincipal): Promise<ClientTeams
     );
     const [entities, people, sales] = await Promise.all([billingEntities(), activePeople(), salespeople()]);
     return {
-      teams: r.rows,
+      teams: r.rows.filter((t) => entityVisible(actor, t.billing_entity)),
       ready: true,
-      billing_entities: entities,
+      billing_entities: entities.filter((e) => entityVisible(actor, e)),
       people: people.map((p) => p.name),
       people_by_seat: bySeat(people),
       salespeople: sales,

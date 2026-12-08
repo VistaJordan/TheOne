@@ -15,7 +15,7 @@ describe('retired fields', () => {
     read('packages/db/migrations/0128_retire_ppr_link.sql');
 
   it('0121 and 0128 retire every label on the list, and only those', () => {
-    expect(RETIRED_FIELD_LABELS).toHaveLength(13);
+    expect(RETIRED_FIELD_LABELS).toHaveLength(12); // Sharepoint Link back in 0176
     for (const label of RETIRED_FIELD_LABELS) expect(sql).toContain(`'${label}'`);
     for (const kept of ['Parts Required', 'Total Invoiced', 'Ecotrak ID']) {
       expect(RETIRED_FIELD_LABELS).not.toContain(kept);

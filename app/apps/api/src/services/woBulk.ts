@@ -17,7 +17,7 @@ import { Params, listCustomFields, resolveField } from './woFields.js';
 import { woScopeSql } from './woScope.js';
 import { changed, logTaskChanges, type TaskChange } from './woAudit.js';
 import { addressWritten, fillFromAddress } from './addressFill.js';
-import { CHECK_IN_REQUIRED_CODE, CHECK_OUT_REQUIRED_CODE, describeOnSiteMoveProblem, onSiteMoveProblem, ADDRESS_KEY, CLIENT_PORTAL_TYPE_KEY, EMERGENCY_KEY, ESCALATED_KEY, STATUS_ORDER_CODE, checkStatusOrder, flagTicked, statusOrderRefused } from '@theone/shared';
+import { CHECK_IN_REQUIRED_CODE, CHECK_OUT_REQUIRED_CODE, describeOnSiteMoveProblem, onSiteMoveProblem, ADDRESS_KEY, CLIENT_PORTAL_TYPE_KEY, EMERGENCY_KEY, ESCALATED_KEY, RECALL_KEY, STATUS_ORDER_CODE, checkStatusOrder, flagTicked, statusOrderRefused } from '@theone/shared';
 import { statusOrderError } from './statusOrder.js';
 import { dispatchAutomations } from './automations.js';
 import { raiseAcceptanceTasks } from './approvals.js';
@@ -25,25 +25,27 @@ import { assertReadyToAssign, awaitingAcceptance } from './intakeGate.js';
 import { applyProfitFormula } from './money.js';
 import { stampDateCreated } from './dateCreated.js';
 import { assertNotVisitOwned } from './visits.js';
-import { assertCompletionAssignees, assertSupportTrainees, assertOaSeat, assertDateOrder, assertPenaltyDescription, assertDispatchers, assertMayClearEmergency, assertMayClearEscalation, assertNotHistoryField, canonicalClient, clientRecordNames, disabledAssigneeKeys } from './dataRules.js';
+import { assertCompletionAssignees, assertSupportTrainees, assertOaSeat, assertDateOrder, assertPenaltyDescription, assertDispatchers, assertMayClearEmergency, assertMayClearEscalation, assertMayClearRecall, assertNotHistoryField, canonicalClient, clientRecordNames } from './dataRules.js';
 import { checkWriteValue } from './woFieldValues.js';
 import { assertMoneyNotLocked } from './moneySync.js';
+import { clickUpClientAlias } from '../lib/clickupValues.js';
 import { assertNteNotSynced } from './nteSync.js';
-import { assertGateHoldsFields, doneGateMissingFor, quoteGateMissingFor } from './statusGates.js';
+import { MIRROR_BY_JSON_KEY } from './woMirrors.js';
+import { assertGateHoldsFields, completionGateMissing, quoteGateMissingFor } from './statusGates.js';
 import {
   PARTS_REQUIRED_KEY,
   STATUS_GATE_ERROR_CODE,
   describeStatusGate,
-  partsRequiredFilled,
+  partsGateMet,
+  TECH_BUYS_PARTS_KEY,
   statusGateFor,
-  type DoneGateCheck,
+  type GateCheck,
   type WorkOrderListItem,
   isComputedWoColumn,
   permAllows,
   VALIDATION_CODE,
   CLIENT_FIELD_KEY,
   importUnknownClientMessage,
-  ASSIGNEE_DISABLED_CODE,
   ASSIGNEE_FIELD_KEY,
   COMPLETION_ASSIGNEE_KEY,
   SUPPORT_TRAINEE_KEY,
@@ -62,6 +64,7 @@ import {
   parseImportDate,
   resolveImportStatus,
   WO_DESCRIPTION_KEY,
+  UNASSIGNED_STATUS_GROUPS,
 } from '@theone/shared';
 
 /** `$1, $2, …` for a list of values — the id sets below are bound as ordinary scalars. */
@@ -202,6 +205,9 @@ export async function bulkUpdate(
     // 2026-11-12: unticking Emergency in bulk is not a dispatcher's call.
     const emg = customPatch.find((c) => c.key === EMERGENCY_KEY);
     if (emg && !flagTicked(emg.value)) await assertMayClearEmergency(actorId);
+    // 2026-12-04: nor is the recall tick.
+    const rec = customPatch.find((c) => c.key === RECALL_KEY);
+    if (rec && !flagTicked(rec.value)) await assertMayClearRecall(actorId);
   }
 
   const rows = await query<{
@@ -260,19 +266,23 @@ export async function bulkUpdate(
       const partsPatch = customPatch.find((c) => c.key === PARTS_REQUIRED_KEY);
       // 11.2.1 (widened 2026-10-22): data, submitted, an approved picture — per row.
       const quoteMissing = gate === 'quote' ? await quoteGateMissingFor({ query }, gated.map((x) => x.r.id)) : null;
-      // Rules 11.3.1–11.3.3: the Done gate reads visits, cost and quote per row.
-      const doneMissing = new Map<string, DoneGateCheck[]>();
-      if (gate === 'done') {
-        for (const { r } of gated) doneMissing.set(r.id, await doneGateMissingFor({ query }, r.id));
+      // The completion gates read visits, quote and files per row.
+      const completion = new Map<string, GateCheck[]>();
+      if (gate === 'done' || gate === 'ops' || gate === 'billing') {
+        for (const { r } of gated) completion.set(r.id, await completionGateMissing({ query }, r.id, gate, r.status_name));
       }
       const blocked = gated
         .map((x) => x.r)
         .filter((r) =>
           gate === 'quote'
             ? (quoteMissing?.get(r.id)?.length ?? 1) > 0
-            : gate === 'done'
-              ? (doneMissing.get(r.id)?.length ?? 0) > 0
-              : !partsRequiredFilled(partsPatch ? partsPatch.value : r.fields?.[PARTS_REQUIRED_KEY]),
+            : gate !== 'parts'
+              ? (completion.get(r.id)?.length ?? 0) > 0
+              : !partsGateMet(
+                  target.name,
+                  partsPatch ? partsPatch.value : r.fields?.[PARTS_REQUIRED_KEY],
+                  customPatch.find((c) => c.key === TECH_BUYS_PARTS_KEY)?.value ?? r.fields?.[TECH_BUYS_PARTS_KEY],
+                ),
         );
       if (blocked.length > 0) {
         const names = blocked.map((r) => r.wo_number);
@@ -281,7 +291,8 @@ export async function bulkUpdate(
             ? `${names[0]} is missing it.`
             : `${names.length} of the selected work orders are missing it (${names.slice(0, 5).join(', ')}${names.length > 5 ? ', …' : ''}).`;
         // The missing steps may be a "- " list (missingStepsText): who goes on its own line.
-        throw new ApiError('CONFLICT', `${describeStatusGate(gate, target.name)}\n${who}`, {
+        const missing = names.length === 1 ? (quoteMissing?.get(blocked[0].id) ?? completion.get(blocked[0].id)) : undefined;
+        throw new ApiError('CONFLICT', `${describeStatusGate(gate, target.name, missing)}\n${who}`, {
           code: STATUS_GATE_ERROR_CODE,
           gate,
           status: target.name,
@@ -355,6 +366,7 @@ export async function bulkUpdate(
         customPatch.map((c) => ({ jsonKey: c.key, value: c.value })),
         (k) => k,
         r.wo_number,
+        r.fields,
       );
     }
   }
@@ -390,7 +402,7 @@ export async function bulkUpdate(
           `SELECT s.name FROM task t JOIN status s ON s.id = t.status_id WHERE t.id = $1`,
           [row.id],
         );
-        assertGateHoldsFields(st.rows[0]?.name ?? null, customPatch.map((c) => ({ jsonKey: c.key, value: c.value })), (k) => k, row.wo_number);
+        assertGateHoldsFields(st.rows[0]?.name ?? null, customPatch.map((c) => ({ jsonKey: c.key, value: c.value })), (k) => k, row.wo_number, rowFields);
       }
       const sets: string[] = [];
       const params: unknown[] = [];
@@ -525,6 +537,20 @@ export async function bulkUpdate(
   return { requested: ids.length, updated, skipped };
 }
 
+/** 2026-12-03 · 403 unless every one is still incoming: waiting to be accepted,
+    or live with nobody assigned (Move to Trash on Incoming Work Orders). */
+export async function assertAllIncoming(ids: string[]): Promise<void> {
+  const r = await query<{ wo_number: string }>(
+    `SELECT t.wo_number FROM task t JOIN status s ON s.id = t.status_id
+      WHERE t.id = ANY($1::uuid[])
+        AND NOT EXISTS (SELECT 1 FROM approval_task a WHERE a.task_id = t.id AND a.type = 'wo_acceptance' AND a.status = 'open')
+        AND NOT (COALESCE(btrim(t.fields->>'Assignee'), '') = '' AND s.status_group::text = ANY($2::text[]))
+      LIMIT 1`,
+    [ids, [...UNASSIGNED_STATUS_GROUPS]],
+  );
+  if (r.rows[0]) throw new ApiError('FORBIDDEN', `${r.rows[0].wo_number} is no longer incoming, so you cannot move it to Trash`);
+}
+
 /** Soft delete — the row moves to Trash, where the admin console restores it. */
 export async function bulkDelete(ids: string[], actorId: string): Promise<BulkResult> {
   if (ids.length === 0) throw new ApiError('BAD_REQUEST', 'No work orders selected');
@@ -635,9 +661,15 @@ export async function exportCsv(
     actor,
   );
 
+  // A custom date field is its day, whatever time an older value carries.
+  const days = new Set<string>();
+  for (const key of cols) if (key.startsWith('fields.') && (await resolveField(key)).type === 'date') days.add(key);
+
   const csv = toCsv(
     labels,
-    page.items.map((item) => cols.map((key) => cellFor(item, key))),
+    page.items.map((item) =>
+      cols.map((key) => (days.has(key) ? String(cellFor(item, key)).slice(0, 10) : cellFor(item, key))),
+    ),
   );
   return { csv, rows: page.items.length, columns: cols };
 }
@@ -983,6 +1015,7 @@ export async function importWorkOrders(
         const hit =
           matchClientRecord(cell, records) ??
           records.find((rec) => rec.is_active && looseKey(rec.name) === looseKey(cell))?.name ??
+          clickUpClientAlias(cell, records) ??
           null;
         if (hit) out[col] = hit;
         else {
@@ -995,28 +1028,9 @@ export async function importWorkOrders(
     });
   }
 
-  // A file never assigns a work order to a disabled account: refused whole,
-  // naming the rows, like an unknown client.
-  {
-    const cells = rows.map((r) => assigneeNames(r[ASSIGNEE_FIELD_KEY]));
-    const disabled = await disabledAssigneeKeys([...new Set(cells.flat())]);
-    if (disabled.size > 0) {
-      const badRows: string[] = [];
-      const badNames = new Set<string>();
-      cells.forEach((names, i) => {
-        const hit = names.filter((n) => disabled.has(n.toLowerCase()));
-        if (hit.length === 0) return;
-        hit.forEach((n) => badNames.add(n));
-        badRows.push(importRowName(rows[i], i));
-      });
-      const names = [...badNames];
-      throw new ApiError('BAD_REQUEST', `Some rows assign a disabled account (${names.slice(0, 5).join(', ')}${names.length > 5 ? ', …' : ''}) — pick an active dispatcher or leave the Assignee blank`, {
-        code: ASSIGNEE_DISABLED_CODE,
-        wo_numbers: [...new Set(badRows)],
-        assignees: names,
-      });
-    }
-  }
+  // A disabled account in the Assignee column is taken as written (Elise,
+  // 2026-11-30): an import carries history, and the people who handled those
+  // work orders may since have left. The person paths still refuse one.
 
   // New WO numbers continue the existing WO-#### series rather than restarting
   // it, so an imported batch sorts alongside what is already there.
@@ -1163,6 +1177,22 @@ export async function importWorkOrders(
     if (bad) {
       results.push({ row: rowNo, wo_number: woNumber, action: 'error', message: bad });
       return;
+    }
+
+    // 2026-12-01 (Elise, PPH-825-064): a field that is also a promoted column
+    // (21. Comp → billing_entity, Client, Trade, City, State, NTE, Received
+    // on, WO Description — woMirrors.ts) fills that column when the file did
+    // not name the column itself. An export carries "21. Comp" only, and an
+    // SFM work order imported with an empty billing_entity got no tax on its
+    // quote, no price card and a "Q-" quote number.
+    for (const [jsonKey, value] of Object.entries(fields)) {
+      const mirror = MIRROR_BY_JSON_KEY[jsonKey];
+      if (!mirror || mirror.column in cols) continue;
+      const v = (value ?? '').toString().trim();
+      if (v === '') continue;
+      const out =
+        mirror.cast === 'numeric' ? cleanNumber(v) : mirror.cast === 'date' ? cleanDate(v.slice(0, 10)) : v;
+      if (out !== null) cols[mirror.column] = out;
     }
 
     // A create needs something to call the work order. An update does not —

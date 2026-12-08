@@ -34,9 +34,9 @@ describe('Late Quote ticks itself (clock: Waiting for Quote + 48 working hours, 
     expect(shouldMarkLateQuote({ ...base, touchedSinceEntered: true }, now)).toBe(false);
     expect(shouldMarkLateQuote({ ...base, ticked: true }, now)).toBe(false);
   });
-  it('the description names the due time in Central time', () => {
+  it('the description names the due time in Eastern time', () => {
     expect(lateQuoteDescription('2026-11-19T10:31:00Z')).toContain('Nov 19, 2026');
-    expect(lateQuoteDescription('2026-11-19T10:31:00Z')).toContain('CT');
+    expect(lateQuoteDescription('2026-11-19T10:31:00Z')).toContain('ET');
     expect(lateQuoteDescription('2026-11-19T10:31:00Z')).toContain('48 working hours of Waiting for Quote');
   });
   it('the sweep uses the Quote due notices\' clock and test, and runs on the hourly cron', () => {
@@ -63,7 +63,7 @@ describe('#31 Approvals: a table per type, NTE and paid so far', () => {
   it('each type has its own default columns; payments and quotes show NTE and Paid so far', () => {
     const page = read('apps/web/src/pages/ApprovalsPage.tsx');
     expect(page).toContain("payments: ['requester', 'client', 'payee', 'amount', 'method', 'reason', 'nte', 'paid', 'cost', 'raised', 'status']");
-    expect(page).toContain("quotes: ['requester', 'client', 'amount', 'nte', 'paid', 'cost', 'due', 'raised', 'status']");
+    expect(page).toContain("quotes_unte: ['requester', 'client', 'amount', 'nte', 'paid', 'cost', 'due', 'raised', 'status']");
     expect(page).toContain("{ key: 'paid', label: 'Paid so far' }");
     expect(page).toContain('return SECTION_ORDER.map((s) => {');
   });

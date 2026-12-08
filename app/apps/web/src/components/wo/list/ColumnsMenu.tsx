@@ -31,6 +31,13 @@ interface ColumnsMenuProps {
  */
 export function ColumnsMenu({ fields, columns, onChange, defaults }: ColumnsMenuProps) {
   const [q, setQ] = useState('');
+  // The row being dragged, and the one it is over: dropped, it takes that place.
+  const [drag, setDrag] = useState<number | null>(null);
+  const [over, setOver] = useState<number | null>(null);
+  const endDrag = () => {
+    setDrag(null);
+    setOver(null);
+  };
   const byKey = useMemo(() => new Map(fields.map((f) => [f.key, f])), [fields]);
 
   const available = useMemo(() => {
@@ -81,7 +88,33 @@ export function ColumnsMenu({ fields, columns, onChange, defaults }: ColumnsMenu
             {columns.map((key, i) => {
               const f = byKey.get(key);
               return (
-                <div className="col-row" key={key}>
+                <div
+                  key={key}
+                  className={[
+                    'col-row',
+                    drag === i ? 'is-dragging' : '',
+                    drag !== null && over === i && drag !== i ? (drag > i ? 'is-drop-above' : 'is-drop-below') : '',
+                  ].filter(Boolean).join(' ')}
+                  draggable
+                  onDragStart={(e) => {
+                    e.dataTransfer.effectAllowed = 'move';
+                    e.dataTransfer.setData('text/plain', key);
+                    setDrag(i);
+                  }}
+                  onDragOver={(e) => {
+                    if (drag === null) return;
+                    e.preventDefault();
+                    e.dataTransfer.dropEffect = 'move';
+                    if (over !== i) setOver(i);
+                  }}
+                  onDrop={(e) => {
+                    if (drag === null) return;
+                    e.preventDefault();
+                    if (drag !== i) move(drag, i);
+                    endDrag();
+                  }}
+                  onDragEnd={endDrag}
+                >
                   <span className="col-grip" aria-hidden="true">
                     <Icon name="grip" size={12} />
                   </span>

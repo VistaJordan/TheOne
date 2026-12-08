@@ -12,6 +12,7 @@
  * returns the same payload.
  */
 
+import { easternInput, fromEasternInput } from '@theone/shared';
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { PERMIT_PRECAUTIONS, PERMIT_STATE_LABELS, PERMIT_TYPES, TIME_KINDS, TIME_KIND_LABELS, formatMinutes, permitRequestProblem } from '@theone/shared';
@@ -169,14 +170,9 @@ export function JobPlanServicesCard({ woId }: { woId: string }) {
 
 // ═══ Technician time (Timelog tab) ═══════════════════════════════════════════
 
-/** A datetime-local value in the browser's zone, from an ISO stamp. */
-const toLocalInput = (iso: string | null | undefined): string => {
-  if (!iso) return '';
-  const d = new Date(iso);
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-};
-const fromLocalInput = (v: string): string | null => (v ? new Date(v).toISOString() : null);
+/** A datetime-local value on an Eastern clock, from an ISO stamp. */
+const toLocalInput = (iso: string | null | undefined): string => easternInput(iso);
+const fromLocalInput = fromEasternInput;
 
 export function TimeEntryDialog({ woId, entry, technicians, onClose }: { woId: string; entry: TimeEntry | null; technicians: { vendor_id: string; name: string }[]; onClose: () => void }) {
   const [d, setD] = useState({
