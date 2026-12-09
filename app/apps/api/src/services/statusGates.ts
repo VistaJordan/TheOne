@@ -14,6 +14,8 @@
 
 import {
   BFI_KEY,
+  DISPATCHER_COMPLETED_STATUS_NAME,
+  isBfiJob,
   FINAL_COST_KEY,
   NO_COST_KEY,
   NOT_FULLY_PAID_KEY,
@@ -180,6 +182,8 @@ export async function opsPendingFor(q: Queryable, taskId: string): Promise<OpsPe
     cost: unknown;
     approved_kinds: string[] | null;
     done_before_ops: boolean;
+    current_status: string | null;
+    entered_dc_from: string | null;
   }>(
     `SELECT EXISTS (SELECT 1 FROM wo_visit v
                      WHERE v.task_id = t.id
@@ -205,13 +209,27 @@ export async function opsPendingFor(q: Queryable, taskId: string): Promise<OpsPe
                      AND a.review_status = 'approved'
                      AND a.kind IS NOT NULL
                      AND a.storage_key IS NOT NULL) AS approved_kinds,
-            t.done_before_ops
+            t.done_before_ops,
+            (SELECT s.name FROM status s WHERE s.id = t.status_id) AS current_status,
+            -- 2026-12-09 · where Dispatcher Completed was entered from (a BFI job
+            -- keeps its BFI rules there).
+            (SELECT a.before ->> 'status_name' FROM activity_log a
+              WHERE a.entity_type = 'task' AND a.entity_id = t.id::text
+                AND a.action = 'status_changed' AND a.after ->> 'status_name' = $6
+              ORDER BY a.id DESC LIMIT 1) AS entered_dc_from
        FROM task t
       WHERE t.id = $1
       LIMIT 1`,
-    [taskId, BFI_KEY, NOT_FULLY_PAID_KEY, FINAL_COST_KEY, NO_COST_KEY],
+    [taskId, BFI_KEY, NOT_FULLY_PAID_KEY, FINAL_COST_KEY, NO_COST_KEY, DISPATCHER_COMPLETED_STATUS_NAME],
   );
   const row = res.rows[0];
+  // 2026-12-09 (Elise) · the BFI status counts as much as the Bill For
+  // Incurred box: no payment and no after photo (a before photo + sign-off).
+  const bfi = isBfiJob({
+    bfiField: row?.bfi,
+    currentStatus: row?.current_status,
+    enteredDispatcherCompletedFrom: row?.entered_dc_from,
+  });
   const quoteFilled = (await quoteFilledTaskIds(q, [taskId])).has(taskId);
   const imported = (await importedClientQuoteTaskIds(q, [taskId])).has(taskId);
   return {
@@ -225,13 +243,13 @@ export async function opsPendingFor(q: Queryable, taskId: string): Promise<OpsPe
         jobPayment: row?.job_payment === true,
         anyPayment: row?.any_payment === true,
         anyRequest: row?.any_request === true,
-        bfi: row?.bfi,
+        bfi,
         notFullyPaid: row?.not_fully_paid,
         noCost: row?.no_cost,
         cost: row?.cost,
       }),
       // Only files that are really in storage count.
-      proof: { bfi: row?.bfi ?? null, approvedKinds: row?.approved_kinds ?? [] },
+      proof: { bfi, approvedKinds: row?.approved_kinds ?? [] },
     }),
     done_before_ops: row?.done_before_ops === true,
   };

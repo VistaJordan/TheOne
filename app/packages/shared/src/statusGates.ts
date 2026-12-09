@@ -95,6 +95,22 @@ export function isPreOpsStatus(name: string | null | undefined): boolean {
   return isDoneStatus(name) || isBfiStatus(name) || isDispatcherCompletedStatus(name);
 }
 
+/** A Bill For Incurred job, for what Ops Completed asks (Elise, 2026-12-09):
+    the Bill For Incurred box ticked, OR the work order sits in BFI, OR it sits
+    in Dispatcher Completed having come from BFI. The status alone counts: a
+    manager may pick BFI by hand without the box, and the job must still be
+    asked for no payment and no after photo. Pure. */
+export function isBfiJob(state: {
+  bfiField: unknown;
+  currentStatus: string | null | undefined;
+  enteredDispatcherCompletedFrom?: string | null;
+}): boolean {
+  const f = state.bfiField;
+  if (f === true || String(f ?? '').trim().toLowerCase() === 'true') return true;
+  if (isBfiStatus(state.currentStatus)) return true;
+  return isDispatcherCompletedStatus(state.currentStatus) && isBfiStatus(state.enteredDispatcherCompletedFrom);
+}
+
 /** Bag key of rule 11.3.2's Final_Vendor_Cost: the work order's Cost — the
     same field rules 1.5.1 / 1.5.2 hold against the NTE. */
 export const FINAL_COST_KEY = '34. Cost';

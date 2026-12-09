@@ -5483,6 +5483,11 @@ missing and the quote is pending correction / approval; Dispatcher Completed →
 Ops Completed on the correction, or back to Done / BFI (the status it entered
 from) when the quote is back in draft. A move a PERSON made out of a status is
 never undone by the mover (`personLeft`; automatic and quote moves don't count).
+**The BFI status is enough** (Elise, 2026-12-09, no migration; `isBfiJob` in
+shared `statusGates.ts`): `opsPendingFor` treats a work order as BFI when the
+Bill For Incurred box is ticked, OR it sits in BFI, OR it sits in Dispatcher
+Completed having entered it from BFI — a manager who picks BFI by hand leaves
+the box unticked, and the job was being asked for a J payment and an after photo.
 
 **On call: 11:55 PM to 3 PM, weekends Friday to Monday** (migration 0214, Elise
 2026-12-07; `onCallShiftSpan` / `start_minute` in shared `onCall.ts`,

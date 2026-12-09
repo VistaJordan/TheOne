@@ -20,6 +20,7 @@ import {
   dispatcherCompletedReady,
   invoiceAllowedForStatus,
   isOpsOrLaterStatus,
+  isBfiJob,
   isPreOpsStatus,
   opsGateMissing,
   statusHoldsQuote,
@@ -122,5 +123,36 @@ describe('Dispatcher Completed', () => {
     expect(q).toContain("const { autoFinishedStatus } = await import('./opsAuto.js');");
     // Automatic moves are not people's: they never block the next one.
     expect(read('apps/api/src/services/opsAuto.ts')).toContain("WHEN a.after ->> 'via' IN ('ops_auto', 'quote') THEN NULL");
+  });
+});
+
+describe('the BFI status counts without the Bill For Incurred box (Elise, 2026-12-09)', () => {
+  it('a work order in BFI is a BFI job even with the box unticked', () => {
+    expect(isBfiJob({ bfiField: null, currentStatus: 'BFI' })).toBe(true);
+    expect(isBfiJob({ bfiField: false, currentStatus: 'bfi' })).toBe(true);
+    expect(isBfiJob({ bfiField: true, currentStatus: 'Done' })).toBe(true);
+    expect(isBfiJob({ bfiField: null, currentStatus: 'Done' })).toBe(false);
+  });
+  it('Dispatcher Completed keeps the BFI rules when it came from BFI', () => {
+    expect(isBfiJob({ bfiField: null, currentStatus: 'Dispatcher Completed', enteredDispatcherCompletedFrom: 'BFI' })).toBe(true);
+    expect(isBfiJob({ bfiField: null, currentStatus: 'Dispatcher Completed', enteredDispatcherCompletedFrom: 'Done' })).toBe(false);
+  });
+  it('so a BFI job asks for no payment and no after photo', () => {
+    const bfi = isBfiJob({ bfiField: null, currentStatus: 'BFI' });
+    const missing = opsGateMissing({
+      visitComplete: true,
+      quoteFilled: true,
+      quoteSubmitted: true,
+      quoteCorrected: true,
+      clientApprovalOwed: false,
+      paid: technicianPaid({ jobPayment: false, anyPayment: false, anyRequest: false, bfi, notFullyPaid: null, noCost: null, cost: null }),
+      proof: { bfi, approvedKinds: ['before', 'signoff'] },
+    });
+    expect(missing).toEqual([]);
+  });
+  it('opsPendingFor reads the status, not only the box', () => {
+    const src = read('apps/api/src/services/statusGates.ts');
+    expect(src).toContain('const bfi = isBfiJob({');
+    expect(src).toContain('proof: { bfi, approvedKinds');
   });
 });
