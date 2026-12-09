@@ -357,6 +357,8 @@ export function quoteProblems(draft: DraftQuote): QuoteProblem[] {
       return;
     }
     if (section.kind === 'incurred') {
+      // 0229 · "No incurred charges": nothing on the Incurred part is asked.
+      if (draft.no_incurred_charges) return;
       if (section.narrative.trim() === '') {
         problems.push({ fieldId: 'inc-report', message: 'Tech report is required' });
       }

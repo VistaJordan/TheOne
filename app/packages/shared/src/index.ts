@@ -1151,6 +1151,8 @@ export interface Quote {
       false = the sales tax % and line taxes are ignored and not drawn. */
   tax_applies: boolean;
   is_cost_tbd: boolean;
+  /** 0229 · the Incurred part charges nothing (Elise, 2026-12-09). */
+  no_incurred_charges: boolean;
   /** Legacy, quote-wide (before 0146). 0146 moved them onto the Incurred
       section; non-null only on a quote that had no live Incurred section. */
   specs: string | null;

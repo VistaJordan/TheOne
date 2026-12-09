@@ -360,7 +360,13 @@ export interface SummaryContext {
   trade: string | null;
   title: string | null;
   note_to_customer: string | null;
+  /** 0229 · "No incurred charges" ticked: INCURRED reads "No Incurred Charges". */
+  no_incurred_charges?: boolean;
 }
+
+/** The line printed under INCURRED when the quote charges nothing for it
+    (0229, Elise 2026-12-09). The printed quote uses the same words. */
+export const NO_INCURRED_CHARGES_TEXT = 'No Incurred Charges';
 
 /** Line rows for one section, grouped "Day N" when the job spans several days
     (Yoda prints the prefix only when max Day > 1). Since 2026-11-10 (Elise)
@@ -467,6 +473,12 @@ export function buildAutoSummary(
       day += 1;
       out.push('', section.name ? `Day ${day} — ${section.name}` : `Day ${day} — approved work`);
     }
+    // 0229 · nothing charged for the incurred part: the title stays and the
+    // one line under it says so; its report, list and lines are not printed.
+    if (section.kind === 'incurred' && ctx.no_incurred_charges) {
+      out.push(NO_INCURRED_CHARGES_TEXT);
+      continue;
+    }
     if (section.narrative_reported) {
       out.push(
         ...wrap(
@@ -485,7 +497,8 @@ export function buildAutoSummary(
     pushSpecs(out, section.specs);
     pushNote(out, section.note_to_customer);
   }
-  if (incurredLike.length > 0) {
+  // 0229 · with only the uncharged incurred part there is no total to print.
+  if (incurredLike.length > 0 && !(ctx.no_incurred_charges && !dayed)) {
     const incurredTotal = dayed
       ? round2(incurredLike.reduce((sum, s) => sum + s.subtotal, 0))
       : totals.incurred_subtotal;
@@ -675,6 +688,7 @@ interface QuoteRow {
   total_rule: QuoteTotalRule;
   bill_to: string | null;
   is_cost_tbd: boolean;
+  no_incurred_charges: boolean;
   total_cost: number | null;
   specs: string | null;
   note_to_customer: string | null;
@@ -739,7 +753,7 @@ export const QUOTE_BASE_SQL = `
          q.task_id::text                  AS task_id,
          q.status, q.rev,
          q.sales_tax_pct::float8          AS sales_tax_pct,
-         q.total_rule, q.bill_to, q.is_cost_tbd,
+         q.total_rule, q.bill_to, q.is_cost_tbd, q.no_incurred_charges,
          q.total_cost::float8             AS total_cost,
          q.specs, q.note_to_customer, q.summary_pinned,
          q.approved_section_id::text      AS approved_section_id,
@@ -1144,6 +1158,7 @@ export async function getQuote(taskId: string, actor: ActingPrincipal): Promise<
         trade: q.trade,
         title: q.title,
         note_to_customer: q.note_to_customer,
+        no_incurred_charges: q.no_incurred_charges === true,
       },
       sections,
       totals,
@@ -1170,6 +1185,7 @@ export async function getQuote(taskId: string, actor: ActingPrincipal): Promise<
     tax_applies: taxApplies,
     bill_to: q.bill_to,
     is_cost_tbd: q.is_cost_tbd === true,
+    no_incurred_charges: q.no_incurred_charges === true,
     specs: q.specs,
     note_to_customer: q.note_to_customer,
     created_by: actorOf(q.created_by_id, q.created_by_name, q.created_by_kind),
@@ -1342,6 +1358,7 @@ export async function getQuoteHistory(taskId: string, actor: ActingPrincipal): P
         ship_to: (snap.ship_to as string | null | undefined) ?? null,
         specs: (snap.specs as string | null | undefined) ?? null,
         note_to_customer: (snap.note_to_customer as string | null | undefined) ?? null,
+        no_incurred_charges: snap.no_incurred_charges === true,
         sales_tax_pct: salesTax,
         total_rule: rule,
         status: (a.after?.status as QuoteStatus | undefined) ?? current.status,
@@ -1656,6 +1673,8 @@ export interface QuoteUpdateInput {
   total_rule?: QuoteTotalRule;
   total_cost?: number | null;
   is_cost_tbd?: boolean;
+  /** 0229 · ticked, the incurred section is saved with no lines. */
+  no_incurred_charges?: boolean;
   bill_to?: string | null;
   specs?: string | null;
   note_to_customer?: string | null;
@@ -1868,7 +1887,12 @@ export async function updateQuote(
     // a concurrent edit cannot slip between the snapshot and the write.
     // Re-read the status under the row lock: a Submit committed since the read
     // above locks the quote for this editor too (sections included).
-    const locked = await tx.query<{ status: QuoteStatus }>(`SELECT status FROM quote WHERE id = $1 FOR UPDATE`, [cur.id]);
+    const locked = await tx.query<{ status: QuoteStatus; no_incurred_charges: boolean }>(
+      `SELECT status, no_incurred_charges FROM quote WHERE id = $1 FOR UPDATE`,
+      [cur.id],
+    );
+    // 0229 · the flag as this save leaves it; ticked, Incurred keeps no lines.
+    const noIncurred = input.no_incurred_charges ?? locked.rows[0]?.no_incurred_charges === true;
     const nowStatus = locked.rows[0]?.status;
     if (nowStatus && QUOTE_SUBMITTED_STATUSES.includes(nowStatus) && !quoteEditableBy(nowStatus, canEditQuote(actor), canApproveQuote(actor))) {
       throw conflict(QUOTE_SUBMITTED_LOCKED_TEXT, { code: QUOTE_SUBMITTED_LOCKED_CODE, status: nowStatus });
@@ -1888,6 +1912,7 @@ export async function updateQuote(
     if (input.total_rule !== undefined) set('total_rule', input.total_rule);
     if (input.total_cost !== undefined) set('total_cost', input.total_cost);
     if (input.is_cost_tbd !== undefined) set('is_cost_tbd', input.is_cost_tbd);
+    if (input.no_incurred_charges !== undefined) set('no_incurred_charges', input.no_incurred_charges);
     if (input.bill_to !== undefined) set('bill_to', input.bill_to);
     if (input.specs !== undefined) set('specs', input.specs);
     if (input.note_to_customer !== undefined) set('note_to_customer', input.note_to_customer);
@@ -1944,7 +1969,7 @@ export async function updateQuote(
         const sectionId = secRes.rows[0].id;
         // Elise, 2026-12-08 · a section may hold any number of lines, so they
         // go in as ONE statement (unnest) rather than one round trip each.
-        const ls = section.lines ?? [];
+        const ls = section.kind === 'incurred' && noIncurred ? [] : section.lines ?? [];
         if (ls.length > 0) {
           await tx.query(
             `INSERT INTO quote_line
@@ -2020,6 +2045,7 @@ interface QuoteSnapshot extends Record<string, unknown> {
   total_cost: number | null;
   bill_to: string | null;
   is_cost_tbd: boolean;
+  no_incurred_charges: boolean;
   specs: string | null;
   note_to_customer: string | null;
   summary_pinned: string | null;
@@ -2040,7 +2066,7 @@ async function snapshotQuote(tx: Queryable, quoteId: string): Promise<QuoteSnaps
   const head = (
     await tx.query(
       `SELECT sales_tax_pct::float8 AS sales_tax_pct, total_rule, total_cost::float8 AS total_cost,
-              bill_to, is_cost_tbd, specs, note_to_customer, summary_pinned,
+              bill_to, is_cost_tbd, no_incurred_charges, specs, note_to_customer, summary_pinned,
               approved_section_id::text AS approved_section_id,
               number, document_type, currency, ship_to, ot_multiplier::float8 AS ot_multiplier,
               (SELECT t.billing_entity FROM task t WHERE t.id = quote.task_id) AS billing_entity
@@ -2053,6 +2079,7 @@ async function snapshotQuote(tx: Queryable, quoteId: string): Promise<QuoteSnaps
     total_cost: number | null;
     bill_to: string | null;
     is_cost_tbd: boolean | null;
+    no_incurred_charges: boolean | null;
     specs: string | null;
     note_to_customer: string | null;
     summary_pinned: string | null;
@@ -2185,6 +2212,7 @@ async function snapshotQuote(tx: Queryable, quoteId: string): Promise<QuoteSnaps
     total_cost,
     bill_to: head?.bill_to ?? null,
     is_cost_tbd: head?.is_cost_tbd === true,
+    no_incurred_charges: head?.no_incurred_charges === true,
     specs: head?.specs ?? null,
     note_to_customer: head?.note_to_customer ?? null,
     summary_pinned: head?.summary_pinned ?? null,

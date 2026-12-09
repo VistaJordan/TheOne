@@ -121,6 +121,9 @@ export interface DraftQuote {
   total_rule: QuoteTotalRule;
   bill_to: string;
   is_cost_tbd: boolean;
+  /** 0229 · "No incurred charges": the Incurred part is not required and is
+      saved with no lines (Elise, 2026-12-09). */
+  no_incurred_charges: boolean;
   /** Our cost as typed in the Money rail (Elise, 2026-12-01). Undefined = not
       touched here, so nothing is sent and the stored figure stands. */
   total_cost?: string;
@@ -351,6 +354,7 @@ export function resetDraft(draft: DraftQuote, tripRate?: number | null): DraftQu
       blankOption(draft.current_round),
     ],
     is_cost_tbd: false,
+    no_incurred_charges: false,
     summary_pinned: null,
   };
 }
@@ -431,6 +435,7 @@ export function fromQuote(quote: Quote): DraftQuote {
     total_rule: quote.total_rule,
     bill_to: quote.bill_to ?? '',
     is_cost_tbd: quote.is_cost_tbd,
+    no_incurred_charges: quote.no_incurred_charges === true,
     total_cost: quote.totals.total_cost == null ? '' : String(quote.totals.total_cost),
     summary_pinned: quote.summary.pinned,
     document_type: quote.document_type ?? 'quote',
@@ -551,6 +556,7 @@ export function toUpdateInput(draft: DraftQuote): QuoteUpdateInput {
     total_rule: draft.total_rule,
     bill_to: draft.bill_to.trim() === '' ? null : draft.bill_to.trim(),
     is_cost_tbd: draft.is_cost_tbd,
+    no_incurred_charges: draft.no_incurred_charges,
     ...costInput(draft),
     summary_pinned: draft.summary_pinned,
     sections: draft.sections
@@ -581,6 +587,7 @@ export function fromDraftBody(body: QuoteDraftBody): DraftQuote {
     total_rule: 'incurred_plus_option',
     bill_to: '',
     is_cost_tbd: false,
+    no_incurred_charges: false,
     summary_pinned: null,
     document_type: 'quote',
     ship_to: '',

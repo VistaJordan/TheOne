@@ -5313,6 +5313,20 @@ Ops Completed). 0228 gives the edit to ATL, TL, AM and Admin; every other role r
 covered: Add work order, the CSV import and the Pulse (Version 2). seed.ts carries the field — keep
 in step.
 
+
+**No incurred charges** (migration 0229, Elise 2026-12-09; `quote.no_incurred_charges`,
+`NoIncurredChargesToggle` in `components/quote/QuoteTaxBar.tsx`,
+`NO_INCURRED_CHARGES_TEXT` in `services/quotes.ts`, `tests/no-incurred-charges.test.ts`).
+A tick at the end of the quote builder's Sales tax bar (its own bar when the
+Comp carries no tax), editable while the Incurred part is (draft, round 1).
+Ticked: `quoteProblems` asks nothing of Incurred (no tech report, no scope
+line), the builder clears its lines (confirm first when it had some) and draws
+"No Incurred Charges" in the card, and `updateQuote` writes the incurred
+section with no lines whatever the body says. The client text keeps INCURRED
+(or Day 0) with "No Incurred Charges" under it and no Total incurred; the
+printed quote's Work performed reads the same. Carried on `Quote`, the PUT
+body and the snapshot (so History and the audit row see it). Not the
+work order's No Charge (0228), which waives the whole quote.
 **Updates of 2026-12-03, second batch** (Elise, no migration;
 `tests/updates-2026-12-03-b.test.ts`). **From client folder:** an attachment of
 kind `client` is copied into `SHAREPOINT_FROM_CLIENT_FOLDER` ("From client")

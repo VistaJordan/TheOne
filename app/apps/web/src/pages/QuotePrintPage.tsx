@@ -284,10 +284,17 @@ export function QuoteDocument({ quote, wo, tpl }: { quote: Quote; wo: WoDetail |
       </section>
       </>)}
 
-      {incurred && incurred.lines.length > 0 && (
+      {/* 0229 · "No incurred charges": the heading stays, the line says so. */}
+      {incurred && quote.no_incurred_charges && (
+        <section className="qdoc-note">
+          <h3>{dayed ? 'Work performed — Day 0' : 'Work performed'}</h3>
+          <p>No Incurred Charges</p>
+        </section>
+      )}
+      {incurred && !quote.no_incurred_charges && incurred.lines.length > 0 && (
         <LinesBlock num={nextNo()} section={incurred} heading={dayed ? 'Work performed — Day 0' : 'Work performed'} note="Billed with the work order" taxPct={sectionTaxPct} />
       )}
-      {incurred && incurred.lines.length === 0 && (incurred.note_to_customer?.trim() || incurred.specs?.trim()) && (
+      {incurred && !quote.no_incurred_charges && incurred.lines.length === 0 && (incurred.note_to_customer?.trim() || incurred.specs?.trim()) && (
         <section className="qdoc-note">
           <h3>Work performed</h3>
           {incurred.specs?.trim() && (

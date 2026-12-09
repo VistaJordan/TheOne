@@ -5,6 +5,7 @@
    column — the column now shows only on a section whose lines already carry
    one. Only SFM quotes carry tax: the bar is not drawn otherwise. */
 
+import type { ReactNode } from 'react';
 import type { SalesTaxLookup } from '../../api/client';
 import { TaxRatePicker } from '../../pages/admin/FinanceSetupCards';
 import { parsePct } from '../../lib/quoteTotals';
@@ -16,6 +17,8 @@ interface QuoteTaxBarProps {
   /** The derived rate for this work order, when the lookup has answered. */
   derived?: SalesTaxLookup | null;
   onChange: (v: string) => void;
+  /** Drawn at the end of the row: the "No incurred charges" tick (0229). */
+  extra?: ReactNode;
 }
 
 /** A section's sales tax in dollars: its lines' total × the quote's %. */
@@ -24,7 +27,7 @@ export function sectionTax(linesTotal: number, pct: number): number {
   return Math.round(linesTotal * pct) / 100;
 }
 
-export function QuoteTaxBar({ salesTaxPct, editable, derived, onChange }: QuoteTaxBarProps) {
+export function QuoteTaxBar({ salesTaxPct, editable, derived, onChange, extra }: QuoteTaxBarProps) {
   const pct = parsePct(salesTaxPct);
   const err = Number.isNaN(pct);
   const differs = derived && derived.required && !err && Math.abs(derived.pct - (pct || 0)) > 0.0005;
@@ -68,6 +71,7 @@ export function QuoteTaxBar({ salesTaxPct, editable, derived, onChange }: QuoteT
             <TaxRatePicker base={100} onPick={(rate) => onChange(String(rate))} />
           </span>
         )}
+        {extra}
       </div>
       {err && (
         <span className="err" role="alert">
@@ -76,5 +80,25 @@ export function QuoteTaxBar({ salesTaxPct, editable, derived, onChange }: QuoteT
         </span>
       )}
     </section>
+  );
+}
+
+/** 0229 (Elise, 2026-12-09) · "No incurred charges", beside the sales tax.
+    Ticked, the Incurred part is not required and charges nothing; the client
+    text and the printed quote read "No Incurred Charges" under INCURRED. */
+export function NoIncurredChargesToggle({
+  checked,
+  disabled,
+  onChange,
+}: {
+  checked: boolean;
+  disabled: boolean;
+  onChange: (on: boolean) => void;
+}) {
+  return (
+    <label className="qtax-noinc" title={disabled ? 'The Incurred part cannot be changed now' : undefined}>
+      <input type="checkbox" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
+      No incurred charges
+    </label>
   );
 }

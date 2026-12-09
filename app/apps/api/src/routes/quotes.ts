@@ -103,6 +103,7 @@ const updateSchema = z
     total_rule: z.enum(['incurred_plus_option', 'options_only']).optional(),
     total_cost: z.union([zMoney('Total cost', 0), z.null()]).optional(),
     is_cost_tbd: z.boolean().optional(),
+    no_incurred_charges: z.boolean().optional(),
 
     specs: z.string().max(8000).nullable().optional(),
     note_to_customer: z.string().max(8000).nullable().optional(),

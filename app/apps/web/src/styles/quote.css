@@ -912,6 +912,23 @@
 .qb .qtax-bar .tax-in { width: 110px; }
 .qb .qtax-note { font-size: 12px; color: var(--ink-3); }
 .qb .qtax-pick { margin-left: auto; }
+/* 0229 · the "No incurred charges" tick at the end of the bar. */
+.qb .qtax-noinc {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  color: var(--ink);
+  cursor: pointer;
+}
+.qb .q-noinc {
+  margin: 4px 0 2px;
+  padding: 10px 12px;
+  border: 1px dashed var(--border-strong);
+  border-radius: 8px;
+  color: var(--ink-2);
+  font-weight: 600;
+}
 
 /* 2026-11-16 (Elise, #50) · approved options drawn inside Incurred as Day 1,
    Day 2…; the original incurred work reads Day 0. */

@@ -71,7 +71,7 @@ import { WO_TABS_ASIDE_ID } from '../lib/woTabsAside';
 import { useWoTabActive } from '../lib/woTabActive';
 import { LineItemsTable, AddLineButton, linesCarryTax, linesSpanDays } from '../components/quote/LineItemsTable';
 import { MoneyRail } from '../components/quote/MoneyRail';
-import { QuoteTaxBar, sectionTax } from '../components/quote/QuoteTaxBar';
+import { NoIncurredChargesToggle, QuoteTaxBar, sectionTax } from '../components/quote/QuoteTaxBar';
 import { OptionCard } from '../components/quote/OptionCard';
 import { QuotePipeline } from '../components/quote/QuoteStatusPill';
 import { ScopeList } from '../components/quote/ScopeList';
@@ -757,6 +757,24 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
   const incurredNote = excludedNote(incurredTotals.excluded);
   const includedCount = options.filter((o) => o.s.include_in_summary).length;
   const incurredEditable = editable && !incurred.locked;
+  // 0229 (Elise, 2026-12-09) · "No incurred charges" beside the sales tax:
+  // ticked, the Incurred part is not required and its lines are cleared (the
+  // API saves it with none); the summary reads "No Incurred Charges".
+  const noIncurred = draft.no_incurred_charges === true;
+  const noIncurredToggle = (
+    <NoIncurredChargesToggle
+      checked={noIncurred}
+      disabled={!incurredEditable}
+      onChange={(on) => {
+        if (on && incurred.lines.length > 0 && !window.confirm('Remove the incurred lines? The Incurred part will read "No Incurred Charges".')) return;
+        update({
+          ...draft,
+          no_incurred_charges: on,
+          sections: on ? draft.sections.map((s, i) => (i === 0 ? { ...s, lines: [] } : s)) : draft.sections,
+        });
+      }}
+    />
+  );
 
   const blocked = problems.length > 0;
   const busy =
@@ -1460,13 +1478,19 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
         <div className="col-main">
           {/* ── SALES TAX (2026-11-16, UAT #27): one % for the quote, shown in
               dollars under each section. ── */}
-          {taxApplies && (
+          {taxApplies ? (
             <QuoteTaxBar
               salesTaxPct={draft.sales_tax_pct}
               editable={editable}
               derived={taxQuery.data ?? null}
               onChange={(sales_tax_pct) => update({ ...draft, sales_tax_pct })}
+              extra={noIncurredToggle}
             />
+          ) : (
+            // Not SFM: no sales tax, the tick still has its bar.
+            <section className="card qtax-bar" aria-label="Incurred charges">
+              <div className="qtax-row">{noIncurredToggle}</div>
+            </section>
           )}
 
           {/* ── INCURRED ── */}
@@ -1497,6 +1521,9 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
               </div>
             )}
 
+            {noIncurred && <p className="q-noinc">No Incurred Charges</p>}
+
+            {!noIncurred && (<>
             <div className="narr">
               <div className="field">
                 <label className="lbl" htmlFor="inc-report">
@@ -1570,6 +1597,7 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
                 </span>
               )}
             </div>
+            </>)}
 
             {approvedWork.map(({ s }, idx) => (
               <div className="inc-day" key={s.key}>
