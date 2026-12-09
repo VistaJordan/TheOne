@@ -264,15 +264,23 @@ export function WorkOrdersPage() {
         : new Set(),
     [activeView, editing],
   );
-  const onStatusTab = (key: StatusTab) => {
+  // Elise, 2026-12-09 · a click picks that group alone (a view's locked groups
+  // stay); Ctrl+click (⌘ on a Mac) adds it to the ones picked, or takes it off.
+  const onStatusTab = (key: StatusTab, addToPicked = false) => {
     if (key === 'all') {
       setView({ ...view, filters: withStatusGroups(view.filters, [], groupOrder) });
       return;
     }
     if (lockedGroups.has(key)) return;
-    const next = new Set(groups ?? lockedGroups);
-    if (next.has(key)) next.delete(key);
-    else next.add(key);
+    let next: Set<string>;
+    if (addToPicked) {
+      next = new Set(groups ?? lockedGroups);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+    } else {
+      next = new Set(lockedGroups);
+      next.add(key);
+    }
     setView({ ...view, filters: withStatusGroups(view.filters, next, groupOrder) });
   };
 
@@ -573,7 +581,9 @@ export function WorkOrdersPage() {
                 ? `Part of the “${activeView?.name}” view — change it under Filter`
                 : disabled
                   ? `“${activeView?.name}” is filtered by status — change that under Filter`
-                  : undefined;
+                  : f.key !== 'all'
+                    ? 'Ctrl+click to pick several'
+                    : undefined;
               return (
                 <button
                   type="button"
@@ -582,7 +592,7 @@ export function WorkOrdersPage() {
                   disabled={disabled}
                   title={title}
                   className={`seg-btn${on ? ' is-on' : ''}${locked ? ' is-locked' : ''}`}
-                  onClick={() => onStatusTab(f.key)}
+                  onClick={(e) => onStatusTab(f.key, e.ctrlKey || e.metaKey)}
                 >
                   {f.label}
                   {locked && <Icon name="lock" size={12} />}

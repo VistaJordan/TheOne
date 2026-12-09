@@ -8,7 +8,7 @@ Needs \`work_orders\` view. A person limited to their own work orders sees a "Yo
 
 - Open a work order: click its row or its WO number.
 - The tabs along the top are views: **All work orders**, **Due Today**, **Escalation Tracker**, then saved views.
-- Filter by status group: the segment buttons starting with **All**.
+- Filter by status group: the segment buttons starting with **All**. A click shows that group alone; Ctrl+click (⌘ on a Mac) adds a group to the ones picked, or takes it off.
 - Quick filters: the **Status**, **Assignee**, **FM**, **Comp** and **AM** chips; tick values, **Clear** to remove.
 - Filter on any field: click **Filter**, **Add filter**, pick a field, a test and a value; with two or more rules choose **Match all** or **Match any**. (Not shown on the Due Today tab.)
 - Group: click **Group** and pick a field; **No grouping** undoes it.
