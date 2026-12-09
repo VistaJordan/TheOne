@@ -2022,7 +2022,11 @@ chip reads "PH only · SFM". The Sales board is now four cards, all
 Work orders received, Received per day / per month by client (stacked, every
 client named), Received by client. 0224 rewrites the board already on file
 (shipped boards are inserted once) — keep it and `SALES_WIDGETS` in step; the
-test compares them.
+test compares them. **Sales opens the Sales board only** (migration 0225, Elise 2026-12-09):
+0206 had left the role the Main Dashboard alone, and with no work-order field in view every card
+read "not available" (`widgetFieldsVisible`). 0225 sets `dashboard/boards/sales` on, `main` off,
+and view on the three fields the board reads (`work_orders/fields/header/date_received|client|
+status_group`); `work_orders` view stays off, so no list or work order opens.
 
 **Save as PDF was removed** (Elise, 2026-11-02, no migration): the work-order
 PDF button, its route, renderer, permission row (`work_orders/pdf`) and the

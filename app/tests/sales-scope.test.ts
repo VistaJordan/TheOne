@@ -18,6 +18,8 @@ import {
   WO_SCOPE_CLIENTS_ONLY_PERM_KEY,
   WO_SCOPE_PERM_KEY,
   buildPermissionTree,
+  fieldPermKey,
+  widgetNamedFields,
   dashboardPermKey,
   withDashboardScope,
   woScopeEntityPermKey,
@@ -197,5 +199,32 @@ describe('the Sales board counts received work orders, cancelled left out (2026-
       expect(sql).toContain(`('${w.kind}', '${w.label}', '${JSON.stringify(w.config)}', '${w.width}', ${i})`);
     });
     expect(sql).toContain(board?.description ?? '?');
+  });
+});
+
+describe('the Sales role opens the Sales board only, and its cards answer (0225)', () => {
+  const sql = readFileSync('packages/db/migrations/0225_sales_board_only.sql', 'utf8');
+  const named = [...new Set(SALES_WIDGETS.flatMap((w) => widgetNamedFields(w.config)))];
+  const grants: PermissionSet = {
+    role: {
+      ...salesRole.role,
+      [dashboardPermKey('sales')]: { view: true },
+      [dashboardPermKey('main')]: { view: false },
+      ...Object.fromEntries(named.map((k) => [fieldPermKey(k), { view: true }])),
+    },
+    overrides: {},
+  };
+
+  it('grants view on exactly the fields the Sales board reads', () => {
+    for (const k of named) expect(sql).toContain(`'${fieldPermKey(k)}',`);
+    expect(sql).toContain(`'${dashboardPermKey('sales')}',`);
+    expect(sql).toContain(`'${dashboardPermKey('main')}',`);
+  });
+
+  it('every Sales card can be read, the Main Dashboard and the work orders cannot', () => {
+    for (const k of named) expect(permAllows(grants, fieldPermKey(k), 'view')).toBe(true);
+    expect(permAllows(grants, dashboardPermKey('sales'), 'view')).toBe(true);
+    expect(permAllows(grants, dashboardPermKey('main'), 'view')).toBe(false);
+    expect(permAllows(grants, 'work_orders', 'view')).toBe(false);
   });
 });
