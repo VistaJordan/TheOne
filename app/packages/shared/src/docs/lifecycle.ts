@@ -199,7 +199,7 @@ export const LIFECYCLE: LifecycleModel = {
     {
       status: 'BFI',
       meaning: 'The client declined the quote and pays for the incurred work only (bill for incurred).',
-      enteredBy: 'Automatically when the client’s decline is recorded as BFI: the proposed options come off the quote, Bill For Incurred is ticked and the quote goes back to the dispatcher as a draft. A manager may also pick it.',
+      enteredBy: 'Automatically when the client’s decline is recorded as BFI: the proposed options come off the quote, Bill For Incurred is ticked and the quote goes back to the dispatcher as a draft. A manager may also pick it, and a dispatcher may request it (since 2026-12-09).',
       who: 'The system, from the client’s decision; or a manager.',
       onEnter: [
         'The header reads "Pending…" and lists what Ops Completed still needs: no payment and no after photo are asked.',

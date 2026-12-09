@@ -5493,6 +5493,10 @@ the box unticked, and the job was being asked for a J payment and an after photo
 Done show the "Pending…" line, are moved to Dispatcher Completed / Ops Completed
 by the mover, and are billed from Ops Completed like the rest. The column, its
 trigger and the readers stay; nothing sets the mark again.
+**BFI can be requested** (migration 0227, Elise 2026-12-09): BFI left
+`REQUEST_HIDDEN_STATUS_NAMES` and 0227 unticks its Managers only flag, so the
+dispatchers see it in the status menu and request it like any status (a
+manager approves). Dispatcher Completed stays Managers only.
 
 **On call: 11:55 PM to 3 PM, weekends Friday to Monday** (migration 0214, Elise
 2026-12-07; `onCallShiftSpan` / `start_minute` in shared `onCall.ts`,

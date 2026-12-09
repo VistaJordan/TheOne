@@ -30,8 +30,7 @@ describe('REQUEST_HIDDEN_STATUS_NAMES — the five "!!" statuses', () => {
       'Ready to Invoice',
       'Cancelled / Postponed',
       'Cancelled',
-      // 0213: they move by themselves; a manager may pick them.
-      'BFI',
+      // 0213: it moves by itself; a manager may pick it (BFI left in 0227).
       'Dispatcher Completed',
     ]);
   });
@@ -117,5 +116,15 @@ describe('0091 is wired', () => {
     expect(svc).toContain('request_hidden = COALESCE($4, request_hidden)');
     // The admin audit row shows the flag flipping.
     expect(svc).toContain('request_hidden: s.request_hidden');
+  });
+});
+
+describe('0227 (Elise, 2026-12-09): the dispatchers request BFI', () => {
+  it('BFI is no longer Managers only; Dispatcher Completed still is', () => {
+    expect([...REQUEST_HIDDEN_STATUS_NAMES]).not.toContain('BFI');
+    expect([...REQUEST_HIDDEN_STATUS_NAMES]).toContain('Dispatcher Completed');
+    expect(read('packages/db/migrations/0227_bfi_requestable.sql')).toContain(
+      "UPDATE status SET request_hidden = false WHERE lower(name) = 'bfi';",
+    );
   });
 });

@@ -85,8 +85,8 @@ export const REQUEST_HIDDEN_STATUS_NAMES = [
   'Cancelled / Postponed',
   // 0201
   'Cancelled',
-  // 0213: they move by themselves; a manager may pick them.
-  'BFI',
+  // 0213: it moves by itself; a manager may pick it. (BFI was here too until
+  // 0227, 2026-12-09: the dispatchers now request it like any status.)
   'Dispatcher Completed',
 ] as const;
 
