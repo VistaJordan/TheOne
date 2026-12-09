@@ -5,6 +5,7 @@ import { Popover, ToolButton } from './Popover';
 import { defaultOp, isComplete, isMulti, isValueless, opLabel } from '../../../lib/woView';
 import { FieldPicker } from './FieldPicker';
 import { RELATIVE_DATE_OPTIONS, isRelativeDate, relativeDateLabel } from '@theone/shared';
+import { SearchSelect } from '../../ui/SearchSelect';
 
 interface FilterMenuProps {
   fields: WoFieldDescriptor[];
@@ -280,7 +281,7 @@ function RuleValue({
   // it is the difference between choosing a client and spelling one.
   if (field?.options?.length && (rule.op === 'eq' || rule.op === 'neq')) {
     return (
-      <select
+      <SearchSelect
         className="rule-value"
         value={String(rule.value ?? '')}
         onChange={(e) => onChange({ ...rule, value: e.target.value })}
@@ -292,7 +293,7 @@ function RuleValue({
             {o.label}
           </option>
         ))}
-      </select>
+      </SearchSelect>
     );
   }
 
@@ -302,7 +303,7 @@ function RuleValue({
     const moving = isRelativeDate(rule.value) ? String(rule.value) : null;
     return (
       <span className="rule-pair">
-        <select
+        <SearchSelect
           className="rule-value"
           value={moving ?? ''}
           onChange={(e) => onChange({ ...rule, value: e.target.value || null })}
@@ -315,7 +316,7 @@ function RuleValue({
           {RELATIVE_DATE_OPTIONS.map((o) => (
             <option key={o.value} value={o.value}>{o.label}</option>
           ))}
-        </select>
+        </SearchSelect>
         {!moving && (
           <input
             type="date"
@@ -370,7 +371,7 @@ function MultiSelect({
     >
       {() => (
         <>
-          {options.length > 8 && (
+          {options.length > 0 && (
             <input
               className="pop-search"
               type="search"

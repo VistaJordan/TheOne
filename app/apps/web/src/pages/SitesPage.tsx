@@ -20,6 +20,7 @@ import type { MapPoint } from '../components/map/VendorMap';
 import { SiteFormDialog, errText } from '../components/portfolio/PortfolioParts';
 import { SiteEventsList } from '../components/portfolio/SiteExtras';
 import { useTheme } from '../theme/ThemeProvider';
+import { SearchSelect } from '../components/ui/SearchSelect';
 
 const VendorMap = lazy(() => import('../components/map/VendorMap'));
 
@@ -156,34 +157,34 @@ export function SitesPage() {
               onBlur={() => set({ search: searchText.trim() || null })}
               aria-label="Search sites"
             />
-            <select className="fld" value={sp.get('client') ?? ''} onChange={(e) => set({ client: e.target.value || null })} aria-label="Client">
+            <SearchSelect className="fld" value={sp.get('client') ?? ''} onChange={(e) => set({ client: e.target.value || null })} aria-label="Client">
               <option value="">All clients</option>
               {(m?.clients ?? []).map((x) => <option key={x} value={x}>{x}</option>)}
-            </select>
-            <select className="fld" value={sp.get('state') ?? ''} onChange={(e) => set({ state: e.target.value || null })} aria-label="State">
+            </SearchSelect>
+            <SearchSelect className="fld" value={sp.get('state') ?? ''} onChange={(e) => set({ state: e.target.value || null })} aria-label="State">
               <option value="">All states</option>
               {(m?.states ?? []).map((x) => <option key={x} value={x}>{x}</option>)}
-            </select>
-            <select className="fld" value={sp.get('site_type') ?? ''} onChange={(e) => set({ site_type: e.target.value || null })} aria-label="Site type">
+            </SearchSelect>
+            <SearchSelect className="fld" value={sp.get('site_type') ?? ''} onChange={(e) => set({ site_type: e.target.value || null })} aria-label="Site type">
               <option value="">All types</option>
               {(m?.site_types ?? []).map((x) => <option key={x} value={x}>{x}</option>)}
-            </select>
-            <select className="fld" value={sp.get('managed_by') ?? ''} onChange={(e) => set({ managed_by: e.target.value || null })} aria-label="Managed by">
+            </SearchSelect>
+            <SearchSelect className="fld" value={sp.get('managed_by') ?? ''} onChange={(e) => set({ managed_by: e.target.value || null })} aria-label="Managed by">
               <option value="">Managed by anyone</option>
               <option value="none">Nobody</option>
               {(m?.people ?? []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-            </select>
-            <select className="fld" value={sp.get('flag') ?? ''} onChange={(e) => set({ flag: e.target.value || null })} aria-label="Flag">
+            </SearchSelect>
+            <SearchSelect className="fld" value={sp.get('flag') ?? ''} onChange={(e) => set({ flag: e.target.value || null })} aria-label="Flag">
               <option value="">Any</option>
               <option value="open_work">With open work orders</option>
               <option value="no_assets">No assets on file</option>
               <option value="not_on_map">Not on the map</option>
-            </select>
-            <select className="fld" value={sp.get('show') ?? ''} onChange={(e) => set({ show: e.target.value || null })} aria-label="Active or closed">
+            </SearchSelect>
+            <SearchSelect className="fld" value={sp.get('show') ?? ''} onChange={(e) => set({ show: e.target.value || null })} aria-label="Active or closed">
               <option value="">Active sites</option>
               <option value="inactive">Closed sites</option>
               <option value="all">Active and closed</option>
-            </select>
+            </SearchSelect>
             {anyFilter && (
               <button type="button" className="link-btn" onClick={() => { setSearchText(''); setSp(view === 'map' ? { view: 'map' } : {}, { replace: true }); }}>
                 Clear filters

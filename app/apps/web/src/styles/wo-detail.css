@@ -2689,7 +2689,8 @@ a.chip-folder:hover { border-color: var(--accent); color: var(--accent-text); }
 }
 
 .af input,
-.af select {
+.af select,
+.af .ssel-btn {
   height: 32px;
   padding: 0 10px;
   border: 1px solid var(--border);
@@ -2701,7 +2702,8 @@ a.chip-folder:hover { border-color: var(--accent); color: var(--accent-text); }
 }
 
 .af input:focus-visible,
-.af select:focus-visible {
+.af select:focus-visible,
+.af .ssel-btn:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }

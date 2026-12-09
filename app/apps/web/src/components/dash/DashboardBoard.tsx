@@ -64,6 +64,7 @@ import { useWoCatalogue } from '../wo/fieldEdit';
 import { Popover } from '../wo/list/Popover';
 import { CardDialog } from './CardDialog';
 import { WidgetCard } from './WidgetCard';
+import { SearchSelect } from '../ui/SearchSelect';
 
 type Asking = { kind: 'remove'; card: DashboardWidget } | { kind: 'reset' } | { kind: 'delete' };
 
@@ -661,12 +662,12 @@ function PageFilterBar({
           <label key={f.key} className="dash-filter">
             <span>{f.label}</span>
             {options.length > 0 ? (
-              <select id={id} className="fld" value={valueOf(f.key)} onChange={(e) => set(f.key, e.target.value)}>
+              <SearchSelect id={id} className="fld" value={valueOf(f.key)} onChange={(e) => set(f.key, e.target.value)}>
                 <option value="">Any</option>
                 {options.map((o) => (
                   <option key={o.value} value={o.value}>{o.label ?? o.value}</option>
                 ))}
-              </select>
+              </SearchSelect>
             ) : (
               <input
                 id={id}

@@ -125,7 +125,7 @@ export function QuickFilter({ field, label, value, onChange }: QuickFilterProps)
     >
       {() => (
         <>
-          {options.length > 8 && (
+          {options.length > 0 && (
             <input
               className="pop-search"
               type="search"

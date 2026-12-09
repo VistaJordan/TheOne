@@ -50,6 +50,7 @@ import {
   type SnapshotChange,
   statusRequesterName,
 } from '../../lib/auditFormat';
+import { SearchSelect } from '../../components/ui/SearchSelect';
 
 const PAGE = 100;
 
@@ -128,21 +129,21 @@ export function AdminAuditPage() {
         </label>
         <label className="af">
           <span>User</span>
-          <select value={actorId} onChange={(e) => setFilter(() => setActorId(e.target.value))}>
+          <SearchSelect value={actorId} onChange={(e) => setFilter(() => setActorId(e.target.value))}>
             <option value="">Everyone</option>
             {(page?.facets.actors ?? []).map((a) => (
               <option key={a.id} value={a.id}>{a.name}</option>
             ))}
-          </select>
+          </SearchSelect>
         </label>
         <label className="af">
           <span>Change</span>
-          <select value={action} onChange={(e) => setFilter(() => setAction(e.target.value))}>
+          <SearchSelect value={action} onChange={(e) => setFilter(() => setAction(e.target.value))}>
             <option value="">All kinds</option>
             {(page?.facets.actions ?? []).map((a) => (
               <option key={a} value={a}>{actionLabel(a)}</option>
             ))}
-          </select>
+          </SearchSelect>
         </label>
         <label className="af af-grow">
           <span>Search</span>

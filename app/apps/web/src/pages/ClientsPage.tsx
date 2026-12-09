@@ -31,6 +31,7 @@ import { ClientCicoCard } from '../components/portfolio/ClientCicoCard';
 import { ClientTeamCard } from '../components/portfolio/ClientTeamCard';
 import { ClientTeamCells, ClientTeamDatalists, SalesSelect, salespeopleOf, teamListId } from '../components/portfolio/ClientTeamCells';
 import { useEscape } from '../lib/useEscape';
+import { SearchSelect } from '../components/ui/SearchSelect';
 
 export function ClientsPage() {
   const navigate = useNavigate();
@@ -92,11 +93,11 @@ export function ClientsPage() {
               onBlur={() => set({ search: searchText.trim() || null })}
               aria-label="Search clients"
             />
-            <select className="fld" value={sp.get('show') ?? ''} onChange={(e) => set({ show: e.target.value || null })} aria-label="Active or inactive">
+            <SearchSelect className="fld" value={sp.get('show') ?? ''} onChange={(e) => set({ show: e.target.value || null })} aria-label="Active or inactive">
               <option value="">Active clients</option>
               <option value="inactive">Inactive clients</option>
               <option value="all">Active and inactive</option>
-            </select>
+            </SearchSelect>
           </form>
           {q.isError && <div className="empty-flat">{q.error instanceof ApiRequestError ? q.error.message : 'Could not load the clients.'}</div>}
           {!q.isError && (

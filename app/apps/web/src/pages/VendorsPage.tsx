@@ -61,6 +61,7 @@ import { useTheme } from '../theme/ThemeProvider';
 
 import { VendorPerformanceTab } from '../components/vendors/VendorExtras';
 import { QUIET_MUTATION } from '../lib/queryClient';
+import { SearchSelect } from '../components/ui/SearchSelect';
 
 const VendorMap = lazy(() => import('../components/map/VendorMap'));
 
@@ -294,36 +295,36 @@ export function VendorsPage() {
                   aria-label="Search vendors"
                 />
               )}
-              <select className="fld" value={sp.get('trade') ?? ''} onChange={(e) => set({ trade: e.target.value || null })} aria-label="Trade">
+              <SearchSelect className="fld" value={sp.get('trade') ?? ''} onChange={(e) => set({ trade: e.target.value || null })} aria-label="Trade">
                 <option value="">All trades</option>
                 {(m?.trades ?? []).map((t) => <option key={t} value={t}>{t}</option>)}
-              </select>
-              <select className="fld" value={sp.get('state') ?? ''} onChange={(e) => set({ state: e.target.value || null })} aria-label="State">
+              </SearchSelect>
+              <SearchSelect className="fld" value={sp.get('state') ?? ''} onChange={(e) => set({ state: e.target.value || null })} aria-label="State">
                 <option value="">All states</option>
                 {US_STATE_CODES.map((s) => <option key={s} value={s}>{s}</option>)}
-              </select>
-              <select className="fld" value={sp.get('status') ?? ''} onChange={(e) => set({ status: e.target.value || null })} aria-label="Status">
+              </SearchSelect>
+              <SearchSelect className="fld" value={sp.get('status') ?? ''} onChange={(e) => set({ status: e.target.value || null })} aria-label="Status">
                 <option value="">All statuses</option>
                 {statuses.filter((s) => s.is_active).map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
-              </select>
+              </SearchSelect>
               {rowsView && (
                 <>
-                  <select className="fld" value={sp.get('owner') ?? ''} onChange={(e) => set({ owner: e.target.value || null })} aria-label="Owner">
+                  <SearchSelect className="fld" value={sp.get('owner') ?? ''} onChange={(e) => set({ owner: e.target.value || null })} aria-label="Owner">
                     <option value="">All owners</option>
                     <option value="unassigned">No owner</option>
                     {(m?.owners ?? []).map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
-                  </select>
-                  <select className="fld" value={sp.get('compliance') ?? ''} onChange={(e) => set({ compliance: e.target.value || null })} aria-label="Paperwork">
+                  </SearchSelect>
+                  <SearchSelect className="fld" value={sp.get('compliance') ?? ''} onChange={(e) => set({ compliance: e.target.value || null })} aria-label="Paperwork">
                     <option value="">Any paperwork</option>
                     {Object.entries(COMPLIANCE_STATUS_LABELS).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
-                  </select>
-                  <select className="fld" value={flag ?? ''} onChange={(e) => set({ flag: e.target.value || null })} aria-label="Flag">
+                  </SearchSelect>
+                  <SearchSelect className="fld" value={flag ?? ''} onChange={(e) => set({ flag: e.target.value || null })} aria-label="Flag">
                     <option value="">Any flag</option>
                     <option value="duplicate">Possible duplicates</option>
                     <option value="missing">Missing information</option>
                     <option value="not_on_map">Not on the map</option>
                     <option value="blacklisted">Blacklisted</option>
-                  </select>
+                  </SearchSelect>
                 </>
               )}
               {anyFilter && (
@@ -342,14 +343,14 @@ export function VendorsPage() {
 
             {rowsView && (
               <div className="vend-tools">
-                <select className="fld" value={activeView?.id ?? ''} onChange={(e) => applyView(e.target.value)} aria-label="Saved lists">
+                <SearchSelect className="fld" value={activeView?.id ?? ''} onChange={(e) => applyView(e.target.value)} aria-label="Saved lists">
                   <option value="">Saved lists…</option>
                   {(views.data?.views ?? []).map((v) => (
                     <option key={v.id} value={v.id}>
                       {v.name}{v.mine ? '' : ` · ${v.owner.name}`}
                     </option>
                   ))}
-                </select>
+                </SearchSelect>
                 {can('vendors/lists', 'create') && (
                   <button type="button" className="btn btn-sm is-ghost" onClick={() => setSaving(true)}>
                     <Icon name="plus" size={12} />

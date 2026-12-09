@@ -16,6 +16,7 @@ import { Icon } from '../components/Icon';
 import { AssetRequestsTab } from '../components/portfolio/AssetRequests';
 import { AssetFormDialog, AssetStatusChip, ConditionChip, WarrantyChip } from '../components/portfolio/PortfolioParts';
 import { listAssetRequests } from '../api/client';
+import { SearchSelect } from '../components/ui/SearchSelect';
 
 const FILTER_KEYS = ['search', 'site', 'client', 'category', 'asset_type', 'status', 'condition', 'warranty', 'sort', 'dir'] as const;
 
@@ -111,34 +112,34 @@ export function AssetsPage() {
               onBlur={() => set({ search: searchText.trim() || null })}
               aria-label="Search assets"
             />
-            <select className="fld" value={sp.get('client') ?? ''} onChange={(e) => set({ client: e.target.value || null })} aria-label="Client">
+            <SearchSelect className="fld" value={sp.get('client') ?? ''} onChange={(e) => set({ client: e.target.value || null })} aria-label="Client">
               <option value="">All clients</option>
               {(m?.clients ?? []).map((x) => <option key={x} value={x}>{x}</option>)}
-            </select>
-            <select className="fld" value={sp.get('category') ?? ''} onChange={(e) => set({ category: e.target.value || null })} aria-label="Category">
+            </SearchSelect>
+            <SearchSelect className="fld" value={sp.get('category') ?? ''} onChange={(e) => set({ category: e.target.value || null })} aria-label="Category">
               <option value="">All categories</option>
               {(m?.asset_categories ?? []).map((x) => <option key={x} value={x}>{x}</option>)}
-            </select>
-            <select className="fld" value={sp.get('asset_type') ?? ''} onChange={(e) => set({ asset_type: e.target.value || null })} aria-label="Type">
+            </SearchSelect>
+            <SearchSelect className="fld" value={sp.get('asset_type') ?? ''} onChange={(e) => set({ asset_type: e.target.value || null })} aria-label="Type">
               <option value="">All types</option>
               {(m?.asset_types ?? []).map((x) => <option key={x} value={x}>{x}</option>)}
-            </select>
-            <select className="fld" value={sp.get('status') ?? ''} onChange={(e) => set({ status: e.target.value || null })} aria-label="Status">
+            </SearchSelect>
+            <SearchSelect className="fld" value={sp.get('status') ?? ''} onChange={(e) => set({ status: e.target.value || null })} aria-label="Status">
               <option value="">Any status</option>
               {ASSET_STATUSES.map((x) => <option key={x} value={x}>{ASSET_STATUS_LABELS[x]}</option>)}
-            </select>
-            <select className="fld" value={sp.get('condition') ?? ''} onChange={(e) => set({ condition: e.target.value || null })} aria-label="Condition">
+            </SearchSelect>
+            <SearchSelect className="fld" value={sp.get('condition') ?? ''} onChange={(e) => set({ condition: e.target.value || null })} aria-label="Condition">
               <option value="">Any condition</option>
               {ASSET_CONDITIONS.map((x) => <option key={x} value={x}>{ASSET_CONDITION_LABELS[x]}</option>)}
               <option value="none">Not recorded</option>
-            </select>
-            <select className="fld" value={sp.get('warranty') ?? ''} onChange={(e) => set({ warranty: e.target.value || null })} aria-label="Warranty">
+            </SearchSelect>
+            <SearchSelect className="fld" value={sp.get('warranty') ?? ''} onChange={(e) => set({ warranty: e.target.value || null })} aria-label="Warranty">
               <option value="">Any warranty</option>
               <option value="active">Under warranty</option>
               <option value="expiring">Ends within 60 days</option>
               <option value="expired">Expired</option>
               <option value="none">None on file</option>
-            </select>
+            </SearchSelect>
             {anyFilter && (
               <button type="button" className="link-btn" onClick={() => { setSearchText(''); setSp({}, { replace: true }); }}>Clear filters</button>
             )}

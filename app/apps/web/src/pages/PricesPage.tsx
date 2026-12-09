@@ -34,6 +34,7 @@ import { AppShell } from '../components/AppShell';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Icon } from '../components/Icon';
 import { F, PageTabs, Sheet, errText, numOrNull, usd } from '../components/ui/Sheet';
+import { SearchSelect } from '../components/ui/SearchSelect';
 
 const PRICES_KEY = ['prices'] as const;
 
@@ -83,10 +84,10 @@ export function PricesPage() {
             />
             <div className="vend-filters">
               <input className="fld vend-search" type="search" placeholder="Search client" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search client" />
-              <select className="fld" value={trade} onChange={(e) => setTrade(e.target.value)} aria-label="Trade">
+              <SearchSelect className="fld" value={trade} onChange={(e) => setTrade(e.target.value)} aria-label="Trade">
                 <option value="">Every trade</option>
                 {d.trades.map((t) => <option key={t} value={t}>{t}</option>)}
-              </select>
+              </SearchSelect>
             </div>
             {shown.length === 0 && (
               <section className="card"><div className="empty-flat">{needle ? 'No card matches.' : `${entity} has no price card yet.`}</div></section>

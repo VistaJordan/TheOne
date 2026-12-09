@@ -41,6 +41,7 @@ import { ApiRequestError, getVendorBoard, updateVendor } from '../../api/client'
 import type { VendorListParams } from '../../api/client';
 import { useEscape } from '../../lib/useEscape';
 import { Icon } from '../Icon';
+import { SearchSelect } from '../ui/SearchSelect';
 
 const errText = (e: unknown, fallback: string) => (e instanceof ApiRequestError ? e.message : fallback);
 
@@ -113,19 +114,19 @@ export function AdvancedFilterDialog({ initial, meta, onApply, onClose }: {
             return (
               <div className="vflt-rule" key={i}>
                 <span className="vflt-word">{i === 0 ? 'Where' : join === 'or' ? 'or' : 'and'}</span>
-                <select className="fld" value={r.field} onChange={(e) => setField(i, e.target.value)} aria-label="Field">
+                <SearchSelect className="fld" value={r.field} onChange={(e) => setField(i, e.target.value)} aria-label="Field">
                   {VENDOR_FILTER_FIELDS.map((f) => <option key={f.key} value={f.key}>{f.label}</option>)}
-                </select>
+                </SearchSelect>
                 <select className="fld" value={r.op} onChange={(e) => patch(i, { op: e.target.value as VendorFilterOp })} aria-label="Condition">
                   {VENDOR_FILTER_OPS[def.type].map((o) => <option key={o} value={o}>{VENDOR_FILTER_OP_LABELS[o]}</option>)}
                 </select>
                 {noValue ? (
                   <span />
                 ) : opts && (def.type === 'choice' || def.type === 'list') ? (
-                  <select className="fld" value={r.value} onChange={(e) => patch(i, { value: e.target.value })} aria-label="Value">
+                  <SearchSelect className="fld" value={r.value} onChange={(e) => patch(i, { value: e.target.value })} aria-label="Value">
                     <option value="">Choose…</option>
                     {opts.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-                  </select>
+                  </SearchSelect>
                 ) : (
                   <input
                     className="fld"

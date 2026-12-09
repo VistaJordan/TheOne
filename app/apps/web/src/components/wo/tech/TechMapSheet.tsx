@@ -57,6 +57,7 @@ export function TechMapSheet({ wo, onClose }: Props) {
   const [reach, setReach] = useState<{ local: boolean; statewide: boolean; nationwide: boolean }>({ local: true, statewide: true, nationwide: true });
   const [hideBlacklisted, setHideBlacklisted] = useState(false);
   const [top5, setTop5] = useState(false);
+  const [tradeSearch, setTradeSearch] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [banner, setBanner] = useState<{ tone: 'warn' | 'ok'; text: string } | null>(null);
@@ -203,12 +204,20 @@ export function TechMapSheet({ wo, onClose }: Props) {
                   <span className="overline">Trade</span>
                   <b>{tradeLabel}</b>
                 </summary>
+                <input
+                  className="fld tmap-search"
+                  type="search"
+                  placeholder="Search trades…"
+                  value={tradeSearch}
+                  onChange={(e) => setTradeSearch(e.target.value)}
+                  aria-label="Search trades"
+                />
                 <div className="tmap-checks">
                   <label className="tmap-check">
                     <input type="checkbox" checked={trades === null} onChange={() => setTrades(trades === null ? (wo.trade ? [wo.trade] : []) : null)} />
                     <span>All trades</span>
                   </label>
-                  {tradeList.map((t) => (
+                  {tradeList.filter((t) => t.toLowerCase().includes(tradeSearch.trim().toLowerCase())).map((t) => (
                     <label className="tmap-check" key={t}>
                       <input type="checkbox" checked={trades === null || trades.includes(t)} onChange={() => toggleTrade(t)} />
                       <span>{t}</span>

@@ -131,6 +131,7 @@ import { PAYMENT_STATUS_LABEL, payeeLabel } from '../components/payments/Payment
 import { useAuth } from '../auth/AuthProvider';
 import { usd } from '../lib/quoteTotals';
 import { isCostOverNte, numericDate } from '../lib/fields';
+import { SearchSelect } from '../components/ui/SearchSelect';
 
 // ── Vocabulary ───────────────────────────────────────────────────────────────
 
@@ -1500,7 +1501,7 @@ function FilterSelect({
   return (
     <label className="apq-filter">
       <span>{label}</span>
-      <select
+      <SearchSelect
         className="fld fld-sm"
         value={value}
         aria-label={`Filter by ${label.toLowerCase()}`}
@@ -1510,7 +1511,7 @@ function FilterSelect({
         {options.map((o) => (
           <option key={o} value={o}>{o}</option>
         ))}
-      </select>
+      </SearchSelect>
     </label>
   );
 }
