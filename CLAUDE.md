@@ -5488,6 +5488,11 @@ shared `statusGates.ts`): `opsPendingFor` treats a work order as BFI when the
 Bill For Incurred box is ticked, OR it sits in BFI, OR it sits in Dispatcher
 Completed having entered it from BFI — a manager who picks BFI by hand leaves
 the box unticked, and the job was being asked for a J payment and an after photo.
+**No work order keeps the Done exemption** (migration 0226, Elise 2026-12-09):
+0226 clears `task.done_before_ops` everywhere, so the work orders 0194 left in
+Done show the "Pending…" line, are moved to Dispatcher Completed / Ops Completed
+by the mover, and are billed from Ops Completed like the rest. The column, its
+trigger and the readers stay; nothing sets the mark again.
 
 **On call: 11:55 PM to 3 PM, weekends Friday to Monday** (migration 0214, Elise
 2026-12-07; `onCallShiftSpan` / `start_minute` in shared `onCall.ts`,

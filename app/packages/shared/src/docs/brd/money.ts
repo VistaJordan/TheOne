@@ -226,7 +226,7 @@ export const MONEY_PART: DocPart = {
           rules: [
             'Ready is derived, not stored (W2-1, 2026-10-14): a Done work order whose quote is approved, sent or client-approved and that has no invoice row yet (void included), read from the quotes list (its 200 most recently updated quotes; a Done work order with an older quote never reaches Ready, and the page says so).',
             'One live invoice per work order (UAT #26, 0083): a partial unique index (not void) backs the check made under the task lock, and a repeat Raise invoice returns the invoice already there; the number is <entity>-<year>-<n> (entity letters and digits only, else INV), claimed inside the issuing transaction and never reused.',
-            'An invoice is raised only from Ops Completed on: Ops Completed, Ready to Invoice or an invoiced status; a work order in Done since before 2026-12-03 keeps the old rule (409 INVOICE_NOT_DONE; UAT #2, money half).',
+            'An invoice is raised only from Ops Completed on: Ops Completed, Ready to Invoice or an invoiced status; since 2026-12-09 no work order keeps the old rule (409 INVOICE_NOT_DONE; UAT #2, money half).',
             'The person who raised the invoice does not send it (403 SELF_APPROVAL; a super admin may, logged self_approved).',
             'Mark paid asks for the Payment reference and the Date paid (UAT M7; 400 INVOICE_PAYMENT_DETAILS without them); needs invoicing edit.',
             'draft → sent | void, sent → paid | void, void → draft (reopen), paid is terminal; void and reopen exist in the API only (no button yet), and there is no line editor on screen yet (the lines are the prefill).',

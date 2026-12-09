@@ -156,3 +156,11 @@ describe('the BFI status counts without the Bill For Incurred box (Elise, 2026-1
     expect(src).toContain('proof: { bfi, approvedKinds');
   });
 });
+
+describe('0226 (Elise, 2026-12-09): no work order keeps the pre-Ops Completed exemption', () => {
+  it('clears the mark on every work order, so the Pending line and the mover reach them', () => {
+    const sql = read('packages/db/migrations/0226_done_before_ops_cleared.sql');
+    expect(sql).toContain('UPDATE task SET done_before_ops = false WHERE done_before_ops;');
+    expect(sql).not.toMatch(/SET done_before_ops = true/);
+  });
+});
