@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { ASSISTANT_PERM_KEY, INTAKE_PERM_KEY, adminPermKey, tourEligible } from '@theone/shared';
 import { getApprovalCounts, getNoticeCount, listIntakeDrafts } from '../api/client';
@@ -378,6 +378,9 @@ export function AppShell({ children, total, breadcrumb, active = 'Work Orders', 
           <Link to="/" className="topbar-brand" aria-label="OBI, Work Orders">
             <img className="topbar-brand-full" src={OBI_HEADER_LOGO} srcSet={OBI_HEADER_LOGO_SRCSET} width={190} height={41} alt="OBI" />
           </Link>
+          {/* 2026-12-09 · Back and Refresh, for OBI opened as an app window
+              (no browser bar there). Back follows the app's own history. */}
+          <PageNavButtons />
           {/* 0072 · the search looks up work orders, quotes and people; with
               none of the three there is nothing for it to find. */}
           {/* 0172 · the search and Take a tour sit together in the middle. */}
@@ -592,6 +595,39 @@ export function AppShell({ children, total, breadcrumb, active = 'Work Orders', 
       <GuidedTour />
       {/* 0209 · what's new in OBI, until the person clicks OK. */}
       <AppUpdatesPopup />
+    </div>
+  );
+}
+
+/** Back (the previous page in this tab) and Refresh (reload the page). */
+function PageNavButtons() {
+  const navigate = useNavigate();
+  useLocation(); // re-render on every move so Back's state is current
+  // React Router keeps the position in the tab's history in history.state.idx;
+  // 0 = the first page opened in this tab, nothing to go back to.
+  const idx = (window.history.state as { idx?: number } | null)?.idx ?? 0;
+  const canGoBack = idx > 0;
+  return (
+    <div className="topbar-pagenav">
+      <button
+        type="button"
+        className="topbar-pagenav-btn"
+        onClick={() => navigate(-1)}
+        disabled={!canGoBack}
+        aria-label="Back"
+        title={canGoBack ? 'Back' : 'No earlier page in this window'}
+      >
+        <Icon name="arrow-l" size={16} />
+      </button>
+      <button
+        type="button"
+        className="topbar-pagenav-btn"
+        onClick={() => window.location.reload()}
+        aria-label="Refresh"
+        title="Refresh"
+      >
+        <Icon name="refresh" size={16} />
+      </button>
     </div>
   );
 }

@@ -732,6 +732,7 @@ input {
 }
 
 .topbar-bell,
+.topbar-pagenav-btn,
 .theme-toggle {
   /* Never squeezed by a crowded bar (they used to shrink under the picker). */
   flex: none;
@@ -747,6 +748,7 @@ input {
 }
 
 .topbar-bell:hover,
+.topbar-pagenav-btn:hover:not(:disabled),
 .theme-toggle:hover {
   background: var(--topbar-hover);
   color: var(--topbar-ink);
@@ -2282,3 +2284,9 @@ button.cum-tile:hover { border-color: var(--ink-3); }
 .trash-gap { flex: 1; }
 .trash-check { width: 36px; }
 tr.is-picked td { background: var(--side-active-bg); }
+
+/* 2026-12-09 · Back and Refresh beside the logo (OBI as an app window has no browser bar). */
+.topbar-pagenav { flex: none; display: flex; align-items: center; gap: 6px; }
+.topbar-pagenav-btn { font: inherit; cursor: pointer; }
+.topbar-pagenav-btn:disabled { opacity: 0.4; cursor: default; }
+.topbar-pagenav-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
