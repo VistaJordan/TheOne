@@ -599,3 +599,17 @@ describe('what the email intake filled is logged field by field (2026-12-02)', (
     expect(src).toMatch(/logTaskChanges\(tx, actorId, taskId, intakeFilledChanges\(bag\), 'email'\)/);
   });
 });
+
+// 2026-12-09: a retried email stopped the whole run ("could not determine data
+// type of parameter $1"): the UPDATE was given twelve values and named nine.
+describe('a retried email is recorded without stopping the run', () => {
+  it('the UPDATE names every value it is given', () => {
+    const src = read('apps/api/src/services/emailIntake.ts').replace(/\r\n/g, '\n');
+    const at = src.indexOf('UPDATE email_intake_message SET thread_id');
+    const stmt = src.slice(at, src.indexOf(');', at));
+    expect(stmt).toContain('WHERE id = $9::uuid');
+    expect(stmt).toContain('[...values.slice(3), existingRowId]');
+    for (const n of [1, 2, 3, 4, 5, 6, 7, 8, 9]) expect(stmt).toContain('$' + String(n));
+    expect(stmt).not.toContain('$10');
+  });
+});

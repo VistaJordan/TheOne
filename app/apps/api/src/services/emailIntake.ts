@@ -368,12 +368,14 @@ async function handleMessage(source: EmailIntakeSource, mailbox: string, token: 
     res.note ? res.note.slice(0, 2000) : null,
   ];
   if (existingRowId) {
+    // 2026-12-09: only the values the UPDATE names. Postgres cannot type a
+    // parameter the statement never uses, and every retry stopped the run.
     await query(
-      `UPDATE email_intake_message SET thread_id = COALESCE($4, thread_id), subject = COALESCE($5, subject), from_addr = COALESCE($6, from_addr),
-              received_at = COALESCE($7::timestamptz, received_at), outcome = $8, wo_number = $9, task_id = $10::uuid, note = $11,
+      `UPDATE email_intake_message SET thread_id = COALESCE($1, thread_id), subject = COALESCE($2, subject), from_addr = COALESCE($3, from_addr),
+              received_at = COALESCE($4::timestamptz, received_at), outcome = $5, wo_number = $6, task_id = $7::uuid, note = $8,
               attempts = attempts + 1, processed_at = now()
-        WHERE id = $12::uuid`,
-      [...values, existingRowId],
+        WHERE id = $9::uuid`,
+      [...values.slice(3), existingRowId],
     );
   } else {
     await query(
