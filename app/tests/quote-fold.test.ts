@@ -99,6 +99,22 @@ describe('the API', () => {
   });
 });
 
+describe('ECO-8149738: a new round never loses the work already on the quote', () => {
+  const q = src('apps/api/src/services/quotes.ts');
+  const round = q.slice(q.indexOf('export async function startNewRound('));
+  it('locks every section on the quote before the new option opens', () => {
+    expect(round).toContain('UPDATE quote_section SET locked = true WHERE quote_id = $1 AND deleted_at IS NULL');
+  });
+  it('moves the option of a quote corrected before the fold existed', () => {
+    expect(round).toContain('if (legacyFold) await foldOptionIntoIncurred(tx, quoteId, legacyFold, actor.id, true);');
+  });
+  it('a save that would take the Incurred part away is refused and rolled back', () => {
+    const update = q.slice(q.indexOf('export async function updateQuote('), q.indexOf('async function snapshotQuote('));
+    expect(update).toContain("This save would remove the Incurred part of the quote");
+    expect(update).toContain('if (input.sections !== undefined && hadIncurred)');
+  });
+});
+
 describe('the builder', () => {
   const b = src('apps/web/src/pages/QuoteBuilderPage.tsx');
   it('draws Add proposed work and the option picker', () => {

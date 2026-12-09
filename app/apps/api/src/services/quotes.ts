@@ -2004,6 +2004,22 @@ export async function updateQuote(
       }
     }
 
+    // ECO-8149738 (Elise, 2026-12-09) · a save never takes the Incurred part
+    // away: the builder always sends it while it can be edited, so a rewrite
+    // that leaves none is a stale screen — refused, rolled back.
+    const hadIncurred = (before.sections as { kind?: string }[]).some((x) => x?.kind === 'incurred');
+    if (input.sections !== undefined && hadIncurred) {
+      const inc = await tx.query<{ n: number }>(
+        `SELECT count(*)::int AS n FROM quote_section WHERE quote_id = $1 AND kind = 'incurred' AND deleted_at IS NULL`,
+        [cur.id],
+      );
+      if ((inc.rows[0]?.n ?? 0) === 0) {
+        throw conflict('This save would remove the Incurred part of the quote — reload the quote and try again', {
+          code: 'QUOTE_MOVED',
+        });
+      }
+    }
+
     // M3 (Wave C): a work order in Quote Ready (or done or later) entered on
     // the strength of this quote's data; emptying it there is refused, on
     // this transaction so the rewrite above rolls back with the 409.
@@ -3339,6 +3355,23 @@ export async function startNewRound(taskId: string, actor: ActingPrincipal): Pro
     }
   }
   const round = await currentRoundOfQuote(cur.id);
+  // ECO-8149738 (Elise, 2026-12-09): a quote marked as correct before the fold
+  // existed still holds its option. It is moved into Incurred now, as Mark as
+  // correct would have done (several = refused: send it back and correct it
+  // again, picking the one being done).
+  let legacyFold: string | null = null;
+  if (cur.status === 'approved') {
+    const q = await getQuote(taskId, actor);
+    const filled = (q?.sections ?? []).filter(
+      (s) => s.kind === 'option' && s.round === round && s.approved_at === null && optionHasContent(s),
+    );
+    if (filled.length > 1) {
+      throw conflict('This quote still has several options — send it back to the dispatcher and mark it as correct again, picking the one being done', {
+        code: QUOTE_OPTION_REQUIRED_CODE,
+      });
+    }
+    legacyFold = filled[0]?.id ?? null;
+  }
 
   return transition(
     taskId,
@@ -3347,6 +3380,11 @@ export async function startNewRound(taskId: string, actor: ActingPrincipal): Pro
     'quote_round_opened',
     actor,
     async (tx, quoteId) => {
+      if (legacyFold) await foldOptionIntoIncurred(tx, quoteId, legacyFold, actor.id, true);
+      // Everything already on the quote is history from here on: locked, so
+      // no save of the new round can delete it (ECO-8149738: a save after the
+      // new round's option was removed fell back to round 1 and rewrote it).
+      await tx.query(`UPDATE quote_section SET locked = true WHERE quote_id = $1 AND deleted_at IS NULL`, [quoteId]);
       await tx.query(
         `INSERT INTO quote_section (quote_id, kind, name, include_in_summary, position, round)
          VALUES ($1, 'option', NULL, true, 0, $2)`,
