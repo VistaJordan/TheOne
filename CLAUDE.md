@@ -5296,6 +5296,23 @@ Ops Completed gate asks for no payment (`technicianPaid`); everything else is st
 gives the edit to the three dispatcher tiers, ATL, TL, AM and Admin only; 0199 adds OP Admin (who
 still only reads Not fully paid). seed.ts carries the field — keep in step.
 
+**No Charge** (migration 0228, Elise 2026-12-09; `NO_CHARGE_KEY` / `noChargeClientQuote` in shared
+`statusGates.ts`, `noChargeTaskIds` in `services/statusGates.ts`, `tests/no-charge.test.ts`). A
+checkbox on the Finances card under No cost: we do not charge the client. Ticked, **no status waits
+for a quote**: `quoteFilledTaskIds` / `quoteGateMissingFor` / `opsPendingFor` count the quote as
+there, submitted, corrected and not owed to the client (the imported Client Quote's path,
+`quoteWaivedTaskIds`), so Quote Ready asks only for the approved picture and Ops Completed nothing
+of the quote (the visit, payment, photos and sign-off are still asked); the quote hold (M3) lets the
+quote be emptied; the page's status-menu hints follow (`quoteWaived` in `WorkOrderDetailPage`).
+Quote-due notices and the Late Quote sweep skip it. **The Client Quote field reads "No Charge"**:
+ticking writes it in the same save (`updateWorkOrderFields` and bulk edit, logged `via:
+'no_charge'`, not a background via, so the ClickUp sync sends it to ClickUp's Client Quote);
+unticking empties it only while it still reads "No Charge"; a Client Quote set in the same save
+wins; while ticked `setClientQuoteFromSend` writes nothing (Send to client, the UNTE path, entering
+Ops Completed). 0228 gives the edit to ATL, TL, AM and Admin; every other role reads it. Not
+covered: Add work order, the CSV import and the Pulse (Version 2). seed.ts carries the field — keep
+in step.
+
 **Updates of 2026-12-03, second batch** (Elise, no migration;
 `tests/updates-2026-12-03-b.test.ts`). **From client folder:** an attachment of
 kind `client` is copied into `SHAREPOINT_FROM_CLIENT_FOLDER` ("From client")

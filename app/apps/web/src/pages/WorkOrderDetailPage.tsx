@@ -55,7 +55,7 @@ import { daysSince } from '../lib/fields';
 import { plainStatus } from '../lib/quo';
 import { phaseForStatus } from '../lib/phases';
 import { useAuth } from '../auth/AuthProvider';
-import { TECH_HUB_TAB, quoteSectionsHaveData, tabPermKey } from '@theone/shared';
+import { NO_CHARGE_KEY, TECH_HUB_TAB, noChargeTicked, quoteSectionsHaveData, tabPermKey } from '@theone/shared';
 
 const TAB_IDS = [
   'overview', 'fields', 'money', 'quotes', 'payables', 'technicians', 'site', 'cico', 'parts',
@@ -337,6 +337,8 @@ export function WorkOrderDetailPage() {
       </WoTabActiveContext.Provider>
     );
   };
+  // 0228 · No Charge waives the quote, as an imported Client Quote does.
+  const quoteWaived = Boolean(wo.imported_client_quote) || noChargeTicked(wo.fields?.[NO_CHARGE_KEY]);
   return shell(
     <>
       {liveNote && (
@@ -354,8 +356,8 @@ export function WorkOrderDetailPage() {
           inStatusDays={inStatusDays}
           obligations={obligations}
           onClockClick={revealObligations}
-          quoteFilled={wo.imported_client_quote ? true : quoteQuery.data ? quoteSectionsHaveData(quoteQuery.data.quote?.sections) : null}
-          quoteStatus={wo.imported_client_quote ? 'sent' : quoteQuery.data ? (quoteQuery.data.quote?.status ?? null) : undefined}
+          quoteFilled={quoteWaived ? true : quoteQuery.data ? quoteSectionsHaveData(quoteQuery.data.quote?.sections) : null}
+          quoteStatus={quoteWaived ? 'sent' : quoteQuery.data ? (quoteQuery.data.quote?.status ?? null) : undefined}
           actions={<ReopenButton woId={wo.id} woNumber={wo.wo_number} record={recordQuery.data} onNote={setRecordNote} />}
           folded={tab !== 'overview'}
         />

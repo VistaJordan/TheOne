@@ -17,7 +17,7 @@ import { Params, listCustomFields, resolveField } from './woFields.js';
 import { woScopeSql } from './woScope.js';
 import { changed, logTaskChanges, type TaskChange } from './woAudit.js';
 import { addressWritten, fillFromAddress } from './addressFill.js';
-import { CHECK_IN_REQUIRED_CODE, CHECK_OUT_REQUIRED_CODE, describeOnSiteMoveProblem, onSiteMoveProblem, ADDRESS_KEY, CLIENT_PORTAL_TYPE_KEY, EMERGENCY_KEY, ESCALATED_KEY, RECALL_KEY, STATUS_ORDER_CODE, checkStatusOrder, flagTicked, statusOrderRefused } from '@theone/shared';
+import { CHECK_IN_REQUIRED_CODE, CHECK_OUT_REQUIRED_CODE, describeOnSiteMoveProblem, onSiteMoveProblem, ADDRESS_KEY, CLIENT_QUOTE_KEY, NO_CHARGE_KEY, noChargeClientQuote, CLIENT_PORTAL_TYPE_KEY, EMERGENCY_KEY, ESCALATED_KEY, RECALL_KEY, STATUS_ORDER_CODE, checkStatusOrder, flagTicked, statusOrderRefused } from '@theone/shared';
 import { statusOrderError } from './statusOrder.js';
 import { dispatchAutomations } from './automations.js';
 import { raiseAcceptanceTasks } from './approvals.js';
@@ -410,6 +410,8 @@ export async function bulkUpdate(
       const log: TaskChange[] = [];
       // City / State / Zip Code read off an address this edit wrote (addressFill.ts).
       const addressLog: TaskChange[] = [];
+      // 0228: the Client Quote a No Charge tick writes (`via: 'no_charge'`).
+      const chargeLog: TaskChange[] = [];
 
       const push = (col: string, value: unknown) => {
         params.push(value);
@@ -475,6 +477,22 @@ export async function bulkUpdate(
               }
             }
           }
+          // 0228: No Charge ticked writes "No Charge" into the Client Quote;
+          // unticked empties it while it still reads so (woFieldValues.ts).
+          const charge = changed.find((c) => c.key === NO_CHARGE_KEY);
+          if (charge) {
+            const next = noChargeClientQuote({
+              before: rowFields[NO_CHARGE_KEY],
+              after: charge.value,
+              clientQuote: merged[CLIENT_QUOTE_KEY],
+              setInSave: customPatch.some((c) => c.key === CLIENT_QUOTE_KEY),
+            });
+            if (next !== undefined) {
+              chargeLog.push({ field: `fields.${CLIENT_QUOTE_KEY}`, before: merged[CLIENT_QUOTE_KEY] ?? null, after: next });
+              if (next === null) delete merged[CLIENT_QUOTE_KEY];
+              else merged[CLIENT_QUOTE_KEY] = next;
+            }
+          }
           // M2 (Wave D): Received on ≤ Due date on the row as the save leaves it.
           try {
             assertDateOrder(merged, changed.map((c) => c.key));
@@ -522,7 +540,8 @@ export async function bulkUpdate(
 
       await logTaskChanges(tx, actorId, row.id, log, 'bulk');
       if (addressLog.length > 0) await logTaskChanges(tx, actorId, row.id, addressLog, 'address');
-      firedRows.push({ id: row.id, log: [...log, ...addressLog] });
+      if (chargeLog.length > 0) await logTaskChanges(tx, actorId, row.id, chargeLog, 'no_charge');
+      firedRows.push({ id: row.id, log: [...log, ...addressLog, ...chargeLog] });
       updated += 1;
     }
   });

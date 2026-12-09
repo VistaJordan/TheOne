@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import {
   BFI_KEY,
+  NO_CHARGE_KEY,
   NO_COST_KEY,
   NOT_FULLY_PAID_KEY,
   ECOTRAK_STATUS_KEY,
@@ -168,6 +169,7 @@ export function WoHeader({ wo, phase, inStatusDays, obligations, onClockClick, q
     queryKey: [
       'wo-ops-pending', wo.id, quoteFilled ?? null, quoteStatus ?? null, (approvedKinds ?? []).join(), f[BFI_KEY] ?? null,
       f[VISIT_MIRROR_KEYS.checkedOutAt] ?? null, f[NO_COST_KEY] ?? null, f[NOT_FULLY_PAID_KEY] ?? null,
+      f[NO_CHARGE_KEY] ?? null,
     ],
     queryFn: () => getOpsPending(wo.id),
     enabled: inDone,

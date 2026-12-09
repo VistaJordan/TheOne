@@ -23,7 +23,9 @@ describe('imported Client Quote', () => {
 
   it('the work order says so and the status menu hints follow', () => {
     expect(detail).toContain('imported_client_quote: (await importedClientQuoteTaskIds(');
-    expect(page).toContain('quoteFilled={wo.imported_client_quote ? true');
-    expect(page).toContain("quoteStatus={wo.imported_client_quote ? 'sent'");
+    // 0228: the imported quote and No Charge share one flag (quoteWaived).
+    expect(page).toContain('const quoteWaived = Boolean(wo.imported_client_quote)');
+    expect(page).toContain('quoteFilled={quoteWaived ? true');
+    expect(page).toContain("quoteStatus={quoteWaived ? 'sent'");
   });
 });

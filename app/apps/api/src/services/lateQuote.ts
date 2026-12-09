@@ -14,6 +14,7 @@
 import {
   LATE_QUOTE_ACTOR_NAME,
   LATE_QUOTE_KEY,
+  NO_CHARGE_KEY,
   PENALTY_DESCRIPTION_KEY,
   QUOTE_DUE_AFTER_HOURS,
   QUOTE_DUE_STATUS_NAME,
@@ -53,6 +54,8 @@ export async function sweepLateQuotes(now: Date = new Date()): Promise<{ marked:
               AND s.name = $1
               AND COALESCE(t.fields->$2 = 'true'::jsonb, false) = false
               AND NOT EXISTS (SELECT 1 FROM quote q WHERE q.task_id = t.id AND q.status = ANY($4::text[]))
+              -- 0228: No Charge ticked owes no quote, so it is never late.
+              AND lower(COALESCE(t.fields ->> $5::text, '')) <> 'true'
          ) x
         WHERE NOT EXISTS (
                 SELECT 1 FROM activity_log a
@@ -60,7 +63,7 @@ export async function sweepLateQuotes(now: Date = new Date()): Promise<{ marked:
                    AND a.field = 'fields.' || $2
                    AND a.created_at >= x.entered_at)
         LIMIT 500`,
-      [QUOTE_DUE_STATUS_NAME, LATE_QUOTE_KEY, PENALTY_DESCRIPTION_KEY, [...QUOTE_ON_ITS_WAY_STATUSES]],
+      [QUOTE_DUE_STATUS_NAME, LATE_QUOTE_KEY, PENALTY_DESCRIPTION_KEY, [...QUOTE_ON_ITS_WAY_STATUSES], NO_CHARGE_KEY],
     );
     if (res.rows.length === 0) return { marked, errors };
     const holidays = await holidayDays();

@@ -27,7 +27,7 @@ import type { ActivityEntry } from '@theone/shared';
 import { COMPLETION_ASSIGNEE_KEY, SUPPORT_TRAINEE_KEY, OA_SEAT_KEY, EMERGENCY_KEY, ESCALATED_KEY, RECALL_KEY, MONEY_MAX, VALIDATION_CODE, addedAssignees, flagTicked, isRealCalendarDate, notARealDateMessage, parseTypedNumber, withinMoneyBound } from '@theone/shared';
 import { assertCompletionAssignees, assertSupportTrainees, assertOaSeat, assertDateOrder, assertDispatchers, assertMayClearEmergency, assertMayClearEscalation, assertMayClearRecall, assertNoDisabledAssignees, assertPenaltyDescription, assertNotHistoryField, checkFieldValue } from './dataRules.js';
 import { addressWritten, fillFromAddress } from './addressFill.js';
-import { ADDRESS_KEY } from '@theone/shared';
+import { ADDRESS_KEY, CLIENT_QUOTE_KEY, NO_CHARGE_KEY, noChargeClientQuote } from '@theone/shared';
 import {
   PARTS_REQUIRED_KEY,
   POP_REQUEST_LINES,
@@ -285,6 +285,8 @@ export async function updateWorkOrderFields(
   // AM / TL / ATL re-filled from the account team after a Client or Comp
   // change, logged `via: 'client_team'` (services/clientTeams.ts).
   const teamLog: TaskChange[] = [];
+  // 0228: the Client Quote a No Charge tick writes, logged `via: 'no_charge'`.
+  const chargeLog: TaskChange[] = [];
   await withTransaction(async (tx) => {
     // THE lock strength for a bag write — here and in every other writer of
     // task.fields (woBulk, visits, signoff, assigneeHistory, moneySync), which
@@ -400,6 +402,24 @@ export async function updateWorkOrderFields(
       if (portal) teamLog.push({ field: 'fields.Client Portal Type', before: portal.before, after: portal.after });
     }
 
+    // 0228 (Elise, 2026-12-09): No Charge ticked writes "No Charge" into the
+    // Client Quote, which the ClickUp sync carries to ClickUp; unticked empties
+    // it while it still reads so. A Client Quote this same save set wins.
+    const charge = log.find((c) => c.field === `fields.${NO_CHARGE_KEY}`);
+    if (charge) {
+      const next = noChargeClientQuote({
+        before: charge.before,
+        after: charge.after,
+        clientQuote: merged[CLIENT_QUOTE_KEY],
+        setInSave: patch.some((p) => p.jsonKey === CLIENT_QUOTE_KEY),
+      });
+      if (next !== undefined) {
+        chargeLog.push({ field: `fields.${CLIENT_QUOTE_KEY}`, before: merged[CLIENT_QUOTE_KEY] ?? null, after: next });
+        if (next === null) delete merged[CLIENT_QUOTE_KEY];
+        else merged[CLIENT_QUOTE_KEY] = next;
+      }
+    }
+
     // 2026-11-03 (0120): clearing an escalation is a TL / ATL / AM's call;
     // raising one is anyone's. A rule's or the system's own write is not asked.
     const esc = log.find((c) => c.field === `fields.${ESCALATED_KEY}`);
@@ -484,10 +504,14 @@ export async function updateWorkOrderFields(
     await logTaskChanges(tx, actorId, task.id, log, auto?.by);
     if (addressLog.length > 0) await logTaskChanges(tx, actorId, task.id, addressLog, 'address');
     if (teamLog.length > 0) await logTaskChanges(tx, actorId, task.id, teamLog, 'client_team');
+    if (chargeLog.length > 0) await logTaskChanges(tx, actorId, task.id, chargeLog, 'no_charge');
   });
   if (log.length > 0) {
     // Automations react after the commit, before the fresh detail is read.
-    await dispatchAutomations({ taskId: task.id, kind: 'changed', changes: [...log, ...addressLog, ...teamLog] }, auto);
+    await dispatchAutomations(
+      { taskId: task.id, kind: 'changed', changes: [...log, ...addressLog, ...teamLog, ...chargeLog] },
+      auto,
+    );
   }
 
   // The fresh detail, whether or not anything changed — saving the value a

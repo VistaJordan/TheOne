@@ -373,6 +373,7 @@ const CURATED_FIELDS: CuratedField[] = [
   { key: '✅ Client AFM',            label: 'Client AFM',           type: 'short_text' },
   { key: '1. Not Fully Paid',        label: 'Not Fully Paid',       type: 'checkbox' },
   { key: 'No Cost',                  label: 'No cost',              type: 'checkbox' }, // 0198 · Ops Completed asks for no payment
+  { key: 'No Charge',                label: 'No charge',            type: 'checkbox' }, // 0228 · no quote asked; Client Quote reads No Charge
   // Rule 2.5.1 (0034): the Emergency flag — red across every view. KEEP IN
   // STEP with migration 0034.
   { key: 'Emergency',                label: 'Emergency',            type: 'checkbox' },

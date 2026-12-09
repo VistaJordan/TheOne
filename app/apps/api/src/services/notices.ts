@@ -15,6 +15,7 @@ import {
   QUOTE_DUE_ROLE_CODES,
   QUOTE_DUE_SEAT_KEYS,
   DONE_STATUS_NAME,
+  NO_CHARGE_KEY,
   QUOTE_DUE_STATUS_NAME,
   QUOTE_ON_ITS_WAY_STATUSES,
   VENDOR_REVIEW_PERM_KEY,
@@ -208,8 +209,10 @@ export async function raiseQuoteDueNotifications(force = false, now = new Date()
           -- Still owed: no quote on its way. A draft, or one the client declined
           -- (re-quoted in a new round), still has to be submitted.
           -- The same test as Late Quote (QUOTE_ON_ITS_WAY_STATUSES, shared lateQuote.ts).
-          AND NOT EXISTS (SELECT 1 FROM quote q WHERE q.task_id = t.id AND q.status = ANY($3::text[]))`,
-      [QUOTE_DUE_STATUS_NAME, [...QUOTE_DUE_ROLE_CODES], [...QUOTE_ON_ITS_WAY_STATUSES], DONE_STATUS_NAME, 'Client Quote'],
+          AND NOT EXISTS (SELECT 1 FROM quote q WHERE q.task_id = t.id AND q.status = ANY($3::text[]))
+          -- 0228: No Charge ticked owes no quote.
+          AND lower(COALESCE(t.fields ->> $6::text, '')) <> 'true'`,
+      [QUOTE_DUE_STATUS_NAME, [...QUOTE_DUE_ROLE_CODES], [...QUOTE_ON_ITS_WAY_STATUSES], DONE_STATUS_NAME, 'Client Quote', NO_CHARGE_KEY],
     );
     out.checked = rows.rows.length;
     if (rows.rows.length === 0) return out;

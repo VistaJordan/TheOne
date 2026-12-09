@@ -2627,12 +2627,15 @@ export const CLIENT_QUOTE_FIELD_KEY = 'Client Quote';
  * as the sender's edit — so it is audited, and the ClickUp sync sends it to
  * ClickUp's Client Quote like any change made in OBI. Each send overwrites it
  * (a later round's send carries that round's text). After the commit; never
- * undoes the send.
+ * undoes the send. 0228: while No Charge is ticked the field keeps reading
+ * "No Charge" — no send, correction or Ops Completed writes over it.
  */
 async function setClientQuoteFromSend(taskId: string, text: string, actor: ActingPrincipal): Promise<void> {
   const value = text.trim();
   if (!value) return;
   try {
+    const { noChargeTaskIds } = await import('./statusGates.js');
+    if ((await noChargeTaskIds({ query }, [taskId])).has(taskId)) return;
     const { updateWorkOrderFields } = await import('./woFieldValues.js');
     await updateWorkOrderFields(taskId, { [`fields.${CLIENT_QUOTE_FIELD_KEY}`]: value }, actor.id);
   } catch (err) {

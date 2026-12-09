@@ -7,7 +7,7 @@ import { DASH, FIELD, field, isCostOverNte, money, num, numericDate, str } from 
 import { resolveMoney } from '../../lib/woDerive';
 import { Icon } from '../Icon';
 import { InlineField } from './fieldEdit';
-import { NO_COST_KEY, PROJECTED_COST_FIELD_KEY, markupPct } from '@theone/shared';
+import { NO_CHARGE_KEY, NO_COST_KEY, PROJECTED_COST_FIELD_KEY, markupPct } from '@theone/shared';
 
 interface MoneyCardProps {
   wo: WorkOrderDetailV2;
@@ -76,6 +76,12 @@ export function MoneyCard({ wo }: MoneyCardProps) {
           <dt>No cost</dt>
           <dd>
             <InlineField wo={wo} fieldKey={`fields.${NO_COST_KEY}`} label="No cost" />
+          </dd>
+        </div>
+        <div className="kvrow" title="Ticked: we do not charge the client. No status waits for a quote, and the Client Quote reads No Charge (sent to ClickUp)">
+          <dt>No charge</dt>
+          <dd>
+            <InlineField wo={wo} fieldKey={`fields.${NO_CHARGE_KEY}`} label="No charge" />
           </dd>
         </div>
         {/* 2026-11-16 (0152): the expected cost is typed here; Cost below

@@ -170,6 +170,7 @@ export const FIELD_SECTIONS: FieldSectionDef[] = [
     keys: [
       'fields.1. Not Fully Paid',
       'fields.No Cost', // 0198
+      'fields.No Charge', // 0228
       'fields.16. Client NTE 🔴',
       'fields.34. Cost',
       // 2026-11-16 (0152): the expected cost, typed — Cost comes from payments.

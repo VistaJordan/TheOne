@@ -312,6 +312,41 @@ export function quoteClientApprovalOwed(status: string | null | undefined, path:
     three pass. */
 export const NOT_FULLY_PAID_KEY = '1. Not Fully Paid';
 export const NO_COST_KEY = 'No Cost';
+
+/** 0228 (Elise, 2026-12-09) · "No Charge" on the Finances card: we do not
+    charge the client. Ticked, no status waits for a quote — every quote step
+    of the Quote Ready and Ops Completed gates passes (the photo, the visit, the
+    payment and the sign-off are still asked), nothing reminds anyone that a
+    quote is owed, and the Client Quote field reads "No Charge", which the
+    ClickUp sync carries to ClickUp's Client Quote. */
+export const NO_CHARGE_KEY = 'No Charge';
+export const NO_CHARGE_LABEL = 'No charge';
+/** What the Client Quote field reads while No Charge is ticked. */
+export const NO_CHARGE_CLIENT_QUOTE = 'No Charge';
+export const CLIENT_QUOTE_KEY = 'Client Quote';
+
+export function noChargeTicked(value: unknown): boolean {
+  return value === true || String(value ?? '').trim().toLowerCase() === 'true';
+}
+
+/** The Client Quote value a No Charge change brings, or undefined to leave it.
+    Ticking writes "No Charge" (over whatever was there); unticking empties the
+    field only while it still reads "No Charge", so a quote text written since
+    is kept. A Client Quote the same save sets wins (`setInSave`). Pure. */
+export function noChargeClientQuote(change: {
+  before: unknown;
+  after: unknown;
+  clientQuote: unknown;
+  setInSave: boolean;
+}): string | null | undefined {
+  if (change.setInSave) return undefined;
+  const was = noChargeTicked(change.before);
+  const is = noChargeTicked(change.after);
+  if (was === is) return undefined;
+  const current = String(change.clientQuote ?? '').trim();
+  if (is) return current === NO_CHARGE_CLIENT_QUOTE ? undefined : NO_CHARGE_CLIENT_QUOTE;
+  return current === NO_CHARGE_CLIENT_QUOTE ? null : undefined;
+}
 export function technicianPaid(f: {
   jobPayment: boolean;
   anyPayment: boolean;
