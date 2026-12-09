@@ -615,7 +615,7 @@ function PageNavButtons() {
         onClick={() => navigate(-1)}
         disabled={!canGoBack}
         aria-label="Back"
-        title={canGoBack ? 'Back' : 'No earlier page in this window'}
+        title="Back"
       >
         <Icon name="arrow-l" size={16} />
       </button>
