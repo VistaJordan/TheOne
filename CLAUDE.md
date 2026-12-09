@@ -2026,7 +2026,13 @@ test compares them. **Sales opens the Sales board only** (migration 0225, Elise 
 0206 had left the role the Main Dashboard alone, and with no work-order field in view every card
 read "not available" (`widgetFieldsVisible`). 0225 sets `dashboard/boards/sales` on, `main` off,
 and view on the three fields the board reads (`work_orders/fields/header/date_received|client|
-status_group`); `work_orders` view stays off, so no list or work order opens.
+status_group`); `work_orders` view stays off, so no list or work order opens. **Their clients include their Sales
+seat** (same day, no migration; `lib/personClients.ts`): a person's clients are those assigned in
+Admin › Users PLUS, for role `sales`, every client whose account team names them as Sales
+(`client_team.sales`, matched ignoring case, punctuation and doubled letters, against the display
+name or its first word; House and blank name nobody). The session's `clients`, `woScopeSql`,
+`clientInEntitySql` and the notices read `personClientIdsSql` / `personClientNamesSql`; the Admin ›
+Users Clients column still lists and edits the assigned ones only.
 
 **Save as PDF was removed** (Elise, 2026-11-02, no migration): the work-order
 PDF button, its route, renderer, permission row (`work_orders/pdf`) and the

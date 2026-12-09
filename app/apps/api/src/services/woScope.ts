@@ -24,6 +24,7 @@
 import { ASSIGNED_SEAT_KEYS, JOBS_ONLY_NOTICE_ROLES, resolveWoScope, type WoScope } from '@theone/shared';
 import { query } from '../db.js';
 import { ApiError } from '../errors.js';
+import { personClientIdsSql, personClientNamesSql } from '../lib/personClients.js';
 import { Params } from './woFields.js';
 import type { ActingPrincipal } from './activity.js';
 
@@ -87,7 +88,7 @@ export function clientInEntitySql(actor: ActingPrincipal, p: Params, alias = 'c'
   return `(upper(btrim(COALESCE(${alias}.billing_entity, ''))) IN (${list})
      OR EXISTS (SELECT 1 FROM client_team ct WHERE ct.client_id = ${alias}.id AND upper(btrim(ct.billing_entity)) IN (${list}))
      OR EXISTS (SELECT 1 FROM client_cico_method cm WHERE cm.client_id = ${alias}.id AND upper(btrim(cm.billing_entity)) IN (${list}))
-     ${actor.hasClients ? `OR EXISTS (SELECT 1 FROM principal_client pcl WHERE pcl.client_id = ${alias}.id AND pcl.principal_id = ${p.add(actor.id)})` : ''}
+     ${actor.hasClients ? `OR ${alias}.id IN (${personClientIdsSql(p.add(actor.id))})` : ''}
      OR (btrim(COALESCE(${alias}.billing_entity, '')) = ''
          AND NOT EXISTS (SELECT 1 FROM client_team ct WHERE ct.client_id = ${alias}.id)
          AND NOT EXISTS (SELECT 1 FROM client_cico_method cm WHERE cm.client_id = ${alias}.id)
@@ -215,11 +216,7 @@ function woScopeBaseSql(actor: ActingPrincipal, p: Params, alias: string): strin
   // Elise, 2026-12-01 · "By entity" (scope.own false): the ticked entities
   // alone; with none ticked, nothing.
   const theirClients = () =>
-    `lower(btrim(COALESCE(${alias}.client, ''))) IN (
-         SELECT lower(btrim(c.name))
-           FROM principal_client pc
-           JOIN client c ON c.id = pc.client_id AND c.deleted_at IS NULL
-          WHERE pc.principal_id = ${p.add(actor.id)})`;
+    `lower(btrim(COALESCE(${alias}.client, ''))) IN (${personClientNamesSql(p.add(actor.id))})`;
   const inEntities = () => `${alias}.billing_entity IN (${scope.entities.map((e) => p.add(e)).join(', ')})`;
   let mine: string;
   if (scope.clientsOnly) {

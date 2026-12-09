@@ -228,3 +228,29 @@ describe('the Sales role opens the Sales board only, and its cards answer (0225)
     expect(permAllows(grants, 'work_orders', 'view')).toBe(false);
   });
 });
+
+describe('their clients include the ones whose account team names them in Sales (2026-12-09)', () => {
+  it('matches the Sales seat loosely: case, punctuation, doubled letters', async () => {
+    const { looseName } = await import('../apps/api/src/lib/personClients');
+    expect(looseName('Rocio')).toBe(looseName('Roccio'));
+    expect(looseName(' teresa ')).toBe(looseName('Teresa'));
+    expect(looseName('House')).toBe('house');
+  });
+
+  it('is the assigned clients plus the Sales seat, for role sales only', async () => {
+    const { personClientIdsSql } = await import('../apps/api/src/lib/personClients');
+    const sql = personClientIdsSql('$1');
+    expect(sql).toContain('FROM principal_client pc');
+    expect(sql).toContain('FROM client_team cs');
+    expect(sql).toContain("sp.role = 'sales'");
+    expect(sql).toContain("NOT IN ('', 'house')");
+  });
+
+  it('the session, the scope and the notices all read it', () => {
+    const r = (f: string) => readFileSync(f, 'utf8');
+    expect(r('apps/api/src/services/auth.ts')).toContain("personClientIdsSql('p.id')");
+    expect(r('apps/api/src/services/woScope.ts')).toContain('personClientNamesSql(p.add(actor.id))');
+    expect(r('apps/api/src/services/woScope.ts')).toContain('personClientIdsSql(p.add(actor.id))');
+    expect(r('apps/api/src/services/notices.ts')).toContain("personClientNamesSql('$1')");
+  });
+});

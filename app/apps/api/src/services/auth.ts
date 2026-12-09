@@ -15,6 +15,7 @@ import { config } from '../config.js';
 import { ApiError } from '../errors.js';
 import type { EntraIdentity } from '../auth/entra.js';
 import { testSessionAllowed } from '../lib/testAccountAuth.js';
+import { personClientIdsSql } from '../lib/personClients.js';
 import { logAdminEvent } from './adminAudit.js';
 import { afterHoursWideFor } from './afterHours.js';
 import {
@@ -92,8 +93,8 @@ export const PRINCIPAL_COLUMNS = `
   COALESCE(p.permission_overrides, '{}'::jsonb) AS permission_overrides,
   p.site_restricted AS site_restricted,
   (SELECT COALESCE(array_agg(c.name ORDER BY lower(c.name)), '{}'::text[])
-     FROM principal_client pc JOIN client c ON c.id = pc.client_id AND c.deleted_at IS NULL
-    WHERE pc.principal_id = p.id) AS client_names`;
+     FROM client c
+    WHERE c.deleted_at IS NULL AND c.id IN (${personClientIdsSql('p.id')})) AS client_names`;
 
 export const PRINCIPAL_FROM = `FROM principal p LEFT JOIN role r ON r.code = p.role`;
 

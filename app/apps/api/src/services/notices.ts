@@ -41,6 +41,7 @@ import { STATUS_SINCE_SQL } from './obligations.js';
 import { assignedToSql } from './woScope.js';
 import { settleNotices } from './noticeSettle.js';
 import { HISTORY_START_SQL } from '../lib/historyStart.js';
+import { personClientNamesSql } from '../lib/personClients.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -320,8 +321,7 @@ const ON_THE_JOB = (alias: string) => `($3::boolean OR ${assignedToSql('$4::text
 // Elise 2026-12-04 · a By-entity person ($5, their entities; null = not
 // limited) gets nothing about another entity's work order, whatever its kind.
 const IN_ENTITY = `($5::text[] IS NULL OR t.id IS NULL OR upper(btrim(COALESCE(t.billing_entity, ''))) = ANY($5::text[])
-       OR EXISTS (SELECT 1 FROM principal_client pc JOIN client pcc ON pcc.id = pc.client_id AND pcc.deleted_at IS NULL
-                   WHERE pc.principal_id = $1 AND lower(btrim(pcc.name)) = lower(btrim(COALESCE(t.client, '')))))`;
+       OR lower(btrim(COALESCE(t.client, ''))) IN (${personClientNamesSql('$1')}))`;
 const ALWAYS_SHOWN = NOTICE_KINDS_ALWAYS_SHOWN.map((k) => `'${k}'`).join(', ');
 
 // Elise 2026-12-03 · a quote due shows only to the dispatcher who owes it, so
