@@ -96,7 +96,8 @@ export function NoIncurredChargesToggle({
   onChange: (on: boolean) => void;
 }) {
   return (
-    <label className="qtax-noinc" title={disabled ? 'The Incurred part cannot be changed now' : undefined}>
+    // No title: a locked control with a title draws the Copy chip (copyReason.ts).
+    <label className="qtax-noinc">
       <input type="checkbox" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
       No incurred charges
     </label>
