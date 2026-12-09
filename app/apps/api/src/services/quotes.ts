@@ -53,6 +53,10 @@ import {
   QUOTE_NOT_SENT_TEXT,
   QUOTE_OPTION_REQUIRED_CODE,
   QUOTE_OPTION_REQUIRED_TEXT,
+  QUOTE_CORRECT_OPTION_REQUIRED_TEXT,
+  optionHasContent,
+  mergeScopeLines,
+  joinSectionText,
   STATUS_APPROVAL_NOTE_CODE,
   quoteEditableBy,
   quoteDeclineEvent,
@@ -2298,6 +2302,7 @@ async function transition(
   extraSet = '',
   extraParams: unknown[] = [],
   selfApproved = false,
+  afterLog?: (tx: Queryable, quoteId: string) => Promise<void>,
 ): Promise<Quote> {
   const cur = await currentStatus(taskId);
   if (!cur) throw new ApiError('NOT_FOUND', 'No quote on this work order');
@@ -2331,6 +2336,9 @@ async function transition(
       ...(selfApproved ? { self_approved: true } : {}),
       ...(keep ? { quote: await snapshotQuote(tx, cur.id) } : {}),
     });
+    // Elise, 2026-12-09 · runs after the row above kept the quote as it was
+    // decided (the option still an option), in the same transaction.
+    if (afterLog) await afterLog(tx, cur.id);
   });
 
   // S5 · every quote transition moves a clock: submit STARTS quote_review_owed
@@ -2490,7 +2498,11 @@ export async function submitQuote(taskId: string, actor: ActingPrincipal): Promi
     is gone). pending_approval is still approved from, for a quote someone
     without the approve grant submitted. A quote approved from draft names
     the approver as its submitter; one corrected keeps the dispatcher's. */
-export async function approveQuote(taskId: string, actor: ActingPrincipal): Promise<Quote> {
+export async function approveQuote(
+  taskId: string,
+  actor: ActingPrincipal,
+  optionIndex: number | null = null,
+): Promise<Quote> {
   assertCanApprove(actor);
   await assertWoAllows(taskId, 'quote.approve');
   // 2026-11-16 (Elise): the NTE override (cost over NTE) holds the MONEY —
@@ -2501,6 +2513,9 @@ export async function approveQuote(taskId: string, actor: ActingPrincipal): Prom
   const cur = await currentStatus(taskId);
   if (cur) await assertTotalCost(taskId, cur.status);
   const path = await currentPath(taskId);
+  // Elise, 2026-12-09 · under the NTE the correction is the last word: the
+  // option being done moves into Incurred (several = the manager picks one).
+  const foldId = path === 'unte' ? await optionToFold(taskId, actor, optionIndex) : null;
   const quote = await transition(
     taskId,
     QUOTE_APPROVABLE_FROM,
@@ -2510,6 +2525,8 @@ export async function approveQuote(taskId: string, actor: ActingPrincipal): Prom
     undefined,
     'approved_by = $3, submitted_by = COALESCE(submitted_by, $3), submitted_at = COALESCE(submitted_at, now()), correction_path = $4',
     [actor.id, path],
+    false,
+    foldId ? (tx, quoteId) => foldOptionIntoIncurred(tx, quoteId, foldId, actor.id, true) : undefined,
   );
   // 2026-12-08 (Elise): the manager corrected it — Quote Check is ticked, and
   // the ClickUp sync ticks ClickUp's Quote Check box with it.
@@ -2917,6 +2934,9 @@ export async function clientApproveQuote(
     },
     'approved_section_id = $3, client_decided_at = now(), client_decided_by = $4, client_decision_note = $5, client_approved_on_site = $6, client_decision_attachment_id = $7',
     [option.id, actor.id, evidenceNote, input.on_site === true, evidenceFile?.id ?? null],
+    false,
+    // Elise, 2026-12-09 · the approved option becomes incurred work.
+    (tx, quoteId) => foldOptionIntoIncurred(tx, quoteId, option.id, actor.id, false),
   );
   await setNteFromApproval(taskId, amount, actor);
   return afterOpsCheck(taskId, await withStatusMove(taskId, approved, 'client_approved', actor), actor);
@@ -3178,6 +3198,125 @@ export async function restoreBfiOptions(taskId: string, actor: ActingPrincipal):
 }
 
 /**
+ * Elise, 2026-12-09 · which option Mark as correct (under the NTE) moves into
+ * Incurred: the current round's options that hold something; one = that one,
+ * several = the one the manager picked (400 QUOTE_OPTION_REQUIRED without),
+ * none = nothing to move. The pick is the option's place in the round (0 =
+ * the first), not its id: the builder's autosave rewrites the round's
+ * sections, so an id read before the save is gone after it.
+ */
+async function optionToFold(taskId: string, actor: ActingPrincipal, optionIndex: number | null): Promise<string | null> {
+  const q = await getQuote(taskId, actor);
+  if (!q) return null;
+  const round = q.sections.filter((s) => s.kind === 'option' && s.round === q.current_round && s.approved_at === null);
+  const filled = round.filter((s) => optionHasContent(s));
+  if (optionIndex !== null) {
+    const picked = round[optionIndex];
+    if (!picked || !optionHasContent(picked)) {
+      throw badRequest('Pick one of this round’s proposed options that has work in it', {
+        code: QUOTE_OPTION_REQUIRED_CODE,
+        option_index: optionIndex,
+      });
+    }
+    return picked.id;
+  }
+  if (filled.length === 0) return null;
+  if (filled.length === 1) return filled[0].id;
+  throw badRequest(QUOTE_CORRECT_OPTION_REQUIRED_TEXT, {
+    code: QUOTE_OPTION_REQUIRED_CODE,
+    options: filled.map((s) => ({ id: s.id, label: s.label, name: s.name })),
+  });
+}
+
+/**
+ * Elise, 2026-12-09 · proposed work becomes incurred work (shared
+ * quoteFold.ts). The option's lines move into the Incurred section (after its
+ * own, on Day 1), its scope lines, specs, note and "Tech reported that…" are
+ * added to Incurred's, and the option is removed (approved, then soft-deleted
+ * — its id stays as `approved_section_id` and in the history). The round's
+ * other proposed options go with it. Runs inside the decision's transaction.
+ */
+async function foldOptionIntoIncurred(
+  tx: Queryable,
+  quoteId: string,
+  optionId: string,
+  actorId: string,
+  dropOthers: boolean,
+): Promise<void> {
+  const opt = await tx.query<{
+    id: string; round: number; scope_lines: unknown; specs: string | null;
+    note_to_customer: string | null; narrative_reported: string | null;
+  }>(
+    `SELECT id::text AS id, round, scope_lines, specs, note_to_customer, narrative_reported
+       FROM quote_section
+      WHERE id = $1 AND quote_id = $2 AND kind = 'option' AND deleted_at IS NULL
+      FOR UPDATE`,
+    [optionId, quoteId],
+  );
+  const o = opt.rows[0];
+  if (!o) return;
+  let inc = await tx.query<{
+    id: string; scope_lines: unknown; specs: string | null;
+    note_to_customer: string | null; narrative_reported: string | null;
+  }>(
+    `SELECT id::text AS id, scope_lines, specs, note_to_customer, narrative_reported
+       FROM quote_section
+      WHERE quote_id = $1 AND kind = 'incurred' AND deleted_at IS NULL
+      ORDER BY round, position
+      LIMIT 1
+      FOR UPDATE`,
+    [quoteId],
+  );
+  if (!inc.rows[0]) {
+    inc = await tx.query(
+      `INSERT INTO quote_section (quote_id, kind, include_in_summary, position, round)
+       VALUES ($1, 'incurred', true, 0, 1)
+       RETURNING id::text AS id, scope_lines, specs, note_to_customer, narrative_reported`,
+      [quoteId],
+    );
+  }
+  const i = inc.rows[0];
+  // "No incurred charges" no longer holds once work is moved in.
+  await tx.query(`UPDATE quote SET no_incurred_charges = false WHERE id = $1`, [quoteId]);
+  await tx.query(
+    `UPDATE quote_line l
+        SET section_id = $1::uuid,
+            position = l.position + 1 + COALESCE((SELECT max(position) FROM quote_line WHERE section_id = $1::uuid), -1),
+            day = CASE WHEN l.day IS NULL THEN NULL ELSE 1 END,
+            day_value = CASE WHEN l.day IS NULL THEN l.day_value ELSE 'Day 1' END
+      WHERE l.section_id = $2::uuid`,
+    [i.id, o.id],
+  );
+  await tx.query(
+    `UPDATE quote_section
+        SET scope_lines = $2::jsonb, specs = $3, note_to_customer = $4, narrative_reported = $5
+      WHERE id = $1`,
+    [
+      i.id,
+      JSON.stringify(mergeScopeLines(toStringArray(i.scope_lines), toStringArray(o.scope_lines))),
+      joinSectionText(i.specs, o.specs),
+      joinSectionText(i.note_to_customer, o.note_to_customer),
+      joinSectionText(i.narrative_reported, o.narrative_reported),
+    ],
+  );
+  await tx.query(
+    `UPDATE quote_section
+        SET approved_at = COALESCE(approved_at, now()), approved_by = COALESCE(approved_by, $2),
+            locked = true, deleted_at = now()
+      WHERE id = $1`,
+    [o.id, actorId],
+  );
+  if (dropOthers) {
+    await tx.query(
+      `UPDATE quote_section SET deleted_at = now()
+        WHERE quote_id = $1 AND round = $2 AND kind = 'option' AND id <> $3
+          AND approved_at IS NULL AND deleted_at IS NULL`,
+      [quoteId, o.round, o.id],
+    );
+  }
+}
+
+/**
  * client_approved | client_declined → draft, round + 1 (senior_om+) — Yoda's
  * "additional quote": the next section may open only once the last one was
  * decided. The approved work of earlier rounds prices as incurred from here on.
@@ -3187,11 +3326,23 @@ export async function startNewRound(taskId: string, actor: ActingPrincipal): Pro
   await assertWoAllows(taskId, 'quote.new_round');
   const cur = await currentStatus(taskId);
   if (!cur) throw new ApiError('NOT_FOUND', 'No quote on this work order');
+  // Elise, 2026-12-09 · a quote marked as correct under the NTE is decided
+  // too (it never goes to the client): more proposed work may follow it. One
+  // above the NTE waits for Send to client and the client's answer.
+  if (cur.status === 'approved') {
+    const p = await query<{ correction_path: string | null }>(`SELECT correction_path FROM quote WHERE id = $1`, [cur.id]);
+    if (p.rows[0]?.correction_path !== 'unte') {
+      throw conflict('This quote is waiting to be sent to the client — record their answer before adding proposed work', {
+        code: 'QUOTE_NOT_DECIDED',
+        status: cur.status,
+      });
+    }
+  }
   const round = await currentRoundOfQuote(cur.id);
 
   return transition(
     taskId,
-    ['client_approved', 'client_declined'],
+    ['client_approved', 'client_declined', 'approved'],
     'draft',
     'quote_round_opened',
     actor,

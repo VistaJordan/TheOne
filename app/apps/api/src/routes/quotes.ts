@@ -297,7 +297,14 @@ export default async function quoteRoutes(app: FastifyInstance): Promise<void> {
     });
 
   lifecycle('submit', submitQuote);
-  lifecycle('approve', approveQuote);
+  // Elise, 2026-12-09 · Mark as correct may name the option being done (a
+  // quote under the NTE with several: that one moves into Incurred).
+  app.post('/work-orders/:id/quote/approve', async (req) => {
+    const taskId = await taskIdOf(req);
+    const body = parse(z.object({ option_index: z.number().int().min(0).max(100).nullish() }).passthrough(), req.body ?? {});
+    const actor = actingPrincipalFromRequest(req);
+    return { quote: await approveQuote(taskId, actor, body.option_index ?? null) };
+  });
   lifecycle('send', sendQuote);
   lifecycle('cancel-submission', cancelSubmission);
   // 2026-11-10 · the submitter takes a quote back to draft before it is approved.

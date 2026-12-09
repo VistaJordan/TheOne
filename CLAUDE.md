@@ -5327,6 +5327,28 @@ section with no lines whatever the body says. The client text keeps INCURRED
 printed quote's Work performed reads the same. Carried on `Quote`, the PUT
 body and the snapshot (so History and the audit row see it). Not the
 work order's No Charge (0228), which waives the whole quote.
+
+**Proposed work becomes incurred work** (Elise, 2026-12-09, no migration; shared
+`quoteFold.ts` pure, `foldOptionIntoIncurred` / `optionToFold` in `services/quotes.ts`,
+`tests/quote-fold.test.ts`). When a quote under the NTE (`unte`) is marked as correct, or the
+client approves one, the option being done is MOVED into the Incurred section in the
+decision's transaction, after the activity row kept the quote as decided (`transition`'s
+`afterLog`): its lines (after Incurred's, on Day 1), its scope lines (`mergeScopeLines`:
+before the closing "Clean the working area", no repeats), specs, note to customer and tech
+report (`joinSectionText`); the option is then approved and soft-deleted (still
+`approved_section_id`, still in History), the round's other options removed, and No incurred
+charges unticked. The quote KEEPS its status (`approved` / `client_approved`), so the Ops
+Completed gate is not held up. Under the NTE with several options holding work
+(`optionHasContent`), Mark as correct needs `option_index` — the option's place in the round,
+not its id, because the autosave rewrites the round's sections (400 `QUOTE_OPTION_REQUIRED`,
+`QUOTE_CORRECT_OPTION_REQUIRED_TEXT`); the builder asks "Which option is being done?", the
+Quotes list and Approvals answer with that sentence. **Add proposed work** (was Add additional
+quote; `ADD_PROPOSED_WORK_LABEL`) is `startNewRound`, now also from `approved` on the `unte`
+path (409 `QUOTE_NOT_DECIDED` for one waiting to be sent): a new empty option in the next
+round, the quote back in draft to be submitted for correction again; the builder draws it in
+the header and in the empty Proposed card. `quote.new_round` now follows `quoting` (open in
+Done, BFI and Dispatcher Completed, closed from Ops Completed on). Quotes decided before
+keep the old drawing (approved options as Day N inside Incurred).
 **Updates of 2026-12-03, second batch** (Elise, no migration;
 `tests/updates-2026-12-03-b.test.ts`). **From client folder:** an attachment of
 kind `client` is copied into `SHAREPOINT_FROM_CLIENT_FOLDER` ("From client")

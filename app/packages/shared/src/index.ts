@@ -842,7 +842,10 @@ export function allowedWoActions(statusName: string, phase: Phase | null): WoAct
       ? `The work order is ${label}`
       : `The client decision cannot be recorded on an ${label} work order`,
   );
-  set('quote.new_round', live, `Additional quotes are closed once a work order reaches ${label}`);
+  // Elise, 2026-12-09 · proposed work may be added until Ops Completed (it
+  // is moved into Incurred once corrected or approved), so the next round
+  // opens wherever quoting is open.
+  set('quote.new_round', quoting, `Proposed work is closed once a work order reaches ${label}`);
   set(
     'payment.request',
     live || done,
@@ -2486,6 +2489,7 @@ export * from './dataQuality';
 export * from './testAccounts';
 export * from './passwordAccounts';
 export * from './quoteDefaults';
+export * from './quoteFold';
 // 0145 (2026-11-16): quote templates — saved quote content to start a quote from.
 export * from './quoteTemplates';
 export * from './quoteTax';

@@ -82,6 +82,7 @@ const FROM_SHARED: Record<string, { file: string; literal?: string }> = {
   'Admin console': { file: 'packages/shared/src/permissions.ts' },
   'Entity · <Comp>': { file: 'packages/shared/src/permissions.ts', literal: 'Entity · ' },
   'Main Dashboard': { file: 'packages/shared/src/mainDashboard.ts' },
+  'Add proposed work': { file: 'packages/shared/src/quoteFold.ts' },
   'Which dashboards': { file: 'packages/shared/src/permissions.ts' },
   'Only their clients': { file: 'packages/shared/src/permissions.ts' },
   'Which work orders it counts': { file: 'packages/shared/src/permissions.ts' },

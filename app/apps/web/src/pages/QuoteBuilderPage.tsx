@@ -57,6 +57,9 @@ import {
   quoteTemplateHasContent,
   quoteTotalForNte,
   type QuoteDeclineKind,
+  ADD_PROPOSED_WORK_LABEL,
+  PROPOSED_MOVED_TO_INCURRED_TEXT,
+  optionHasContent,
 } from '@theone/shared';
 import { AppShell } from '../components/AppShell';
 import { QuoteHistoryButton } from '../components/quote/QuoteHistoryButton';
@@ -227,6 +230,10 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
   const [rejectOpen, setRejectOpen] = useState(false);
   const [rejectNote, setRejectNote] = useState('');
   const [decision, setDecision] = useState<DecisionSheet>(null);
+  // Elise, 2026-12-09 · Mark as correct under the NTE with several options:
+  // the manager picks the one being done (its place in the round).
+  const [pickOpen, setPickOpen] = useState(false);
+  const [pickIndex, setPickIndex] = useState<number | null>(null);
   const [decisionNote, setDecisionNote] = useState('');
   const [decisionOnSite, setDecisionOnSite] = useState(false);
   // 0109 · a decline is Challenged (re-quote) or Bill for incurred only.
@@ -522,7 +529,13 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
   const approveMutation = useMutation({
     // Mark as correct: the manager's internal yes and nothing more. Sending is
     // its own click, Send to client (2026-12-03).
-    mutationFn: () => flushThen(() => approveQuote(woNumber)),
+    // Under the NTE the option being done then moves into Incurred
+    // (Elise, 2026-12-09); with several, `optionIndex` names it.
+    mutationFn: (optionIndex: number | null) => flushThen(() => approveQuote(woNumber, optionIndex)),
+    onSuccess: () => {
+      setPickOpen(false);
+      setPickIndex(null);
+    },
   });
   const sendMutation = useMutation({ mutationFn: () => flushThen(() => sendQuote(woNumber)) });
   const cancelMutation = useMutation({ mutationFn: () => runAction(() => cancelQuoteSubmission(woNumber)) });
@@ -741,6 +754,10 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
   // the sections and the totals are as they were.
   const approvedWork = allOptions.filter((x) => x.s.approved).sort((a, b) => a.s.round - b.s.round);
   const options = allOptions.filter((x) => x.s.round === currentRound && !x.s.approved);
+  // Elise, 2026-12-09 · the options holding work (with their place in the
+  // round), and whether the decided quote may take more proposed work.
+  const filledOptions = options.map((x, idx) => ({ ...x, idx })).filter((x) => optionHasContent(x.s));
+  const canAddProposed = status === 'client_approved' || (status === 'approved' && path === 'unte');
   const priorRounds = Array.from(
     allOptions.filter((x) => x.s.round < currentRound && !x.s.approved).reduce((m, x) => {
       const list = m.get(x.s.round) ?? [];
@@ -882,7 +899,18 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
     gated('Send to client', 'send', canSend, sendLockTip, 'quote.send', () => sendMutation.mutate(), 'lockTipSend', false);
 
   const markCorrect = () =>
-    gated('Mark as correct', 'check', canApprove, QUOTE_CORRECTION_PENDING_TEXT, 'quote.approve', () => approveMutation.mutate(), 'lockTipCorrect');
+    gated('Mark as correct', 'check', canApprove, QUOTE_CORRECTION_PENDING_TEXT, 'quote.approve', () => {
+      if (path === 'unte' && filledOptions.length > 1) {
+        setPickIndex(null);
+        setPickOpen(true);
+      } else {
+        approveMutation.mutate(null);
+      }
+    }, 'lockTipCorrect');
+
+  /** Elise, 2026-12-09 · opens the next proposed part (back to draft). */
+  const addProposed = (tipId: string) =>
+    gated(ADD_PROPOSED_WORK_LABEL, 'plus', canEdit, 'Needs the quote-edit permission', 'quote.new_round', () => newRoundMutation.mutate(), tipId, false);
 
   const sendBack = () =>
     canApprove && allows('quote.approve') ? (
@@ -1175,6 +1203,7 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
               <>
                 {sendBack()}
                 {path !== 'unte' && sendToClient()}
+                {path === 'unte' && addProposed('lockTipRound')}
               </>
             )}
 
@@ -1250,7 +1279,7 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
                   false,
                 )}
                 {!(status === 'client_declined' && quote.client_decline_kind === 'bfi') && gated(
-                  status === 'client_approved' ? 'Add additional quote' : 'Re-quote',
+                  status === 'client_approved' ? ADD_PROPOSED_WORK_LABEL : 'Re-quote',
                   'plus',
                   canEdit,
                   'Needs the quote-edit permission',
@@ -1274,6 +1303,43 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
           <div className="callout" style={{ marginTop: 12 }} role="status">
             <Icon name="info" size={14} />
             <span><MessageLines text={statusNote} /></span>
+          </div>
+        )}
+
+        {pickOpen && (
+          <div className="callout" style={{ marginTop: 12, flexDirection: 'column', alignItems: 'stretch' }}>
+            <div className="field">
+              <span className="lbl">
+                Which option is being done? <span className="req" aria-hidden="true">*</span>
+              </span>
+              {filledOptions.map(({ s, idx }) => (
+                <label key={s.key} className="check-row">
+                  <input
+                    type="radio"
+                    name="correct-option"
+                    checked={pickIndex === idx}
+                    onChange={() => setPickIndex(idx)}
+                  />
+                  {`Option ${String.fromCharCode(65 + idx)}${s.name.trim() ? ` — ${s.name.trim()}` : ''}`}
+                </label>
+              ))}
+              <span className="hint">
+                Its work moves into Incurred; the other options are removed. More work can be added afterwards
+                with {ADD_PROPOSED_WORK_LABEL}.
+              </span>
+            </div>
+            <div className="sheet-f">
+              <button type="button" className="btn" onClick={() => setPickOpen(false)}>Cancel</button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={busy}
+                aria-disabled={pickIndex === null ? true : undefined}
+                onClick={() => pickIndex !== null && approveMutation.mutate(pickIndex)}
+              >
+                Mark as correct
+              </button>
+            </div>
           </div>
         )}
 
@@ -1684,7 +1750,10 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
               <div className="empty-flat">
                 {approvedWork.some((x) => x.s.round === currentRound)
                   ? `The client approved this round — the approved work is in Incurred as Day ${approvedWork.length}.`
-                  : 'No proposed options yet — the client sees nothing to approve until one is added.'}
+                  : canAddProposed
+                    ? `${PROPOSED_MOVED_TO_INCURRED_TEXT}. To quote more work, click ${ADD_PROPOSED_WORK_LABEL} — the quote goes back to draft and is submitted for correction again.`
+                    : 'No proposed options yet — the client sees nothing to approve until one is added.'}
+                {canAddProposed && <div style={{ marginTop: 10 }}>{addProposed('lockTipRoundEmpty')}</div>}
               </div>
             )}
 
