@@ -71,6 +71,49 @@ export function ClientsPage() {
   for (const t of teamsQ.data?.teams ?? []) teamsBy.set(t.client_id, [...(teamsBy.get(t.client_id) ?? []), t]);
   const showTeams = teamsQ.data?.ready === true;
 
+  // 2026-12-09 (Elise) · filter the list by anything it shows: Comp, AM, TL,
+  // ATL, Sales (all on the SAME account team), Portal, open work orders and
+  // what is missing. The API returns every client (2000 max), so the filters
+  // run here, on the rows and teams already loaded; they ride in the URL.
+  const f = (k: ClientFilterKey) => sp.get(k) ?? '';
+  const activeFilters = CLIENT_FILTER_KEYS.filter((k) => f(k) !== '');
+  const allTeams = teamsQ.data?.teams ?? [];
+  const seatValues = (k: 'billing_entity' | 'am' | 'tl' | 'atl' | 'sales') => distinctValues(allTeams.map((t) => t[k]));
+  const teamMatches = (t: (typeof allTeams)[number]) =>
+    (['comp', 'am', 'tl', 'atl', 'sales'] as const).every((k) => {
+      const want = f(k);
+      if (want === '') return true;
+      const have = t[k === 'comp' ? 'billing_entity' : k];
+      return want === NOT_SET ? !have?.trim() : sameText(have, want);
+    });
+  const teamFilterOn = (['comp', 'am', 'tl', 'atl', 'sales'] as const).some((k) => f(k) !== '');
+  const shown = rows.filter((c) => {
+    if (teamFilterOn) {
+      const teams = teamsBy.get(c.id) ?? [];
+      // No team at all: only "Not set" picks can match it.
+      const probe = teams.length > 0 ? teams : [{ billing_entity: '', am: null, tl: null, atl: null, sales: null } as unknown as (typeof allTeams)[number]];
+      if (!probe.some(teamMatches)) return false;
+    }
+    const portal = f('portal');
+    if (portal && (portal === NOT_SET ? Boolean(c.portal_type?.trim()) : !sameText(c.portal_type, portal))) return false;
+    const open = f('open');
+    if (open === 'yes' && c.open_work_orders === 0) return false;
+    if (open === 'no' && c.open_work_orders > 0) return false;
+    const missing = f('missing');
+    if (missing === 'sharepoint' && c.sharepoint_folder?.trim()) return false;
+    if (missing === 'clickup' && c.clickup_name?.trim()) return false;
+    if (missing === 'contact' && (c.contact_name?.trim() || c.contact_email?.trim() || c.contact_phone?.trim())) return false;
+    if (missing === 'team' && (teamsBy.get(c.id) ?? []).length > 0) return false;
+    return true;
+  });
+  const seatFilter = (k: 'comp' | 'am' | 'tl' | 'atl' | 'sales', label: string, values: string[]) => (
+    <SearchSelect className="fld" value={f(k)} onChange={(e) => set({ [k]: e.target.value || null })} aria-label={`Filter by ${label}`}>
+      <option value="">{k === 'comp' ? 'Every Comp' : `Any ${label}`}</option>
+      {k !== 'comp' && <option value={NOT_SET}>No {label}</option>}
+      {values.map((v) => <option key={v} value={v}>{v}</option>)}
+    </SearchSelect>
+  );
+
   return (
     <AppShell active="Clients">
       <div className="canvas-inner">
@@ -98,6 +141,37 @@ export function ClientsPage() {
               <option value="inactive">Inactive clients</option>
               <option value="all">Active and inactive</option>
             </SearchSelect>
+            {showTeams && (
+              <>
+                {seatFilter('comp', 'Comp', seatValues('billing_entity'))}
+                {seatFilter('am', 'AM', seatValues('am'))}
+                {seatFilter('tl', 'TL', seatValues('tl'))}
+                {seatFilter('atl', 'ATL', seatValues('atl'))}
+                {seatFilter('sales', 'Sales', seatValues('sales'))}
+              </>
+            )}
+            <SearchSelect className="fld" value={f('portal')} onChange={(e) => set({ portal: e.target.value || null })} aria-label="Filter by portal">
+              <option value="">Any portal</option>
+              <option value={NOT_SET}>No portal</option>
+              {distinctValues(rows.map((c) => c.portal_type)).map((v) => <option key={v} value={v}>{v}</option>)}
+            </SearchSelect>
+            <SearchSelect className="fld" value={f('open')} onChange={(e) => set({ open: e.target.value || null })} aria-label="Filter by open work orders">
+              <option value="">Open or not</option>
+              <option value="yes">With open work orders</option>
+              <option value="no">No open work orders</option>
+            </SearchSelect>
+            <SearchSelect className="fld" value={f('missing')} onChange={(e) => set({ missing: e.target.value || null })} aria-label="Filter by what is missing">
+              <option value="">Missing anything</option>
+              {showTeams && <option value="team">No account team</option>}
+              <option value="contact">No contact</option>
+              <option value="sharepoint">No SharePoint folder</option>
+              <option value="clickup">No ClickUp FM name</option>
+            </SearchSelect>
+            {activeFilters.length > 0 && (
+              <button type="button" className="btn btn-sm is-ghost" onClick={() => set(Object.fromEntries(CLIENT_FILTER_KEYS.map((k) => [k, null])))}>
+                Clear filters
+              </button>
+            )}
           </form>
           {q.isError && <div className="empty-flat">{q.error instanceof ApiRequestError ? q.error.message : 'Could not load the clients.'}</div>}
           {!q.isError && (
@@ -127,7 +201,7 @@ export function ClientsPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {rows.map((c) => (
+                  {shown.map((c) => (
                     <tr key={c.id}>
                       <td className="vend-name">
                         <Link to={`/clients/${c.id}`}>{c.name}</Link>
@@ -153,16 +227,37 @@ export function ClientsPage() {
                   ))}
                 </tbody>
               </table>
-              {q.data && rows.length === 0 && <div className="empty-flat">{sp.get('search') || sp.get('show') ? 'Nothing matches.' : 'No clients yet. They appear here as work orders name them, or add one.'}</div>}
+              {q.data && shown.length === 0 && <div className="empty-flat">{sp.get('search') || sp.get('show') || activeFilters.length > 0 ? 'Nothing matches.' : 'No clients yet. They appear here as work orders name them, or add one.'}</div>}
             </div>
           )}
-          <div className="vend-foot"><span>{q.isFetching ? 'Loading…' : `${rows.length} ${rows.length === 1 ? 'client' : 'clients'}`}</span></div>
+          <div className="vend-foot"><span>{q.isFetching ? 'Loading…' : activeFilters.length > 0 ? `${shown.length} of ${rows.length} clients` : `${rows.length} ${rows.length === 1 ? 'client' : 'clients'}`}</span></div>
         </section>
         <ClientTeamDatalists vocab={teamsQ.data} />
       </div>
       {adding && <ClientFormDialog client={null} meta={q.data} onClose={() => setAdding(false)} onSaved={(c) => navigate(`/clients/${c.id}`)} />}
     </AppShell>
   );
+}
+
+// ── The list's filters ─────────────────────────────────────────────────────
+
+const CLIENT_FILTER_KEYS = ['comp', 'am', 'tl', 'atl', 'sales', 'portal', 'open', 'missing'] as const;
+type ClientFilterKey = (typeof CLIENT_FILTER_KEYS)[number];
+/** The "No AM" / "No portal" pick: a seat or field left empty. */
+const NOT_SET = '__none';
+
+function sameText(a: string | null | undefined, b: string): boolean {
+  return (a ?? '').trim().toLowerCase() === b.trim().toLowerCase();
+}
+
+/** Every value once (case ignored, first spelling kept), sorted. */
+function distinctValues(values: (string | null | undefined)[]): string[] {
+  const seen = new Map<string, string>();
+  for (const v of values) {
+    const t = v?.trim();
+    if (t && !seen.has(t.toLowerCase())) seen.set(t.toLowerCase(), t);
+  }
+  return [...seen.values()].sort((a, b) => a.localeCompare(b));
 }
 
 // ── The form ─────────────────────────────────────────────────────────────────
