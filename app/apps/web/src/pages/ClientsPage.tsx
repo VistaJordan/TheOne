@@ -215,7 +215,8 @@ export function ClientsPage() {
                       {/* 2026-10-27 · click a name (or "+ Comp") to change it here. */}
                       {showTeams && <ClientTeamCells clientId={c.id} teams={teamsBy.get(c.id) ?? []} vocab={teamsQ.data} />}
                       <td>{[c.contact_name, c.contact_email ?? c.contact_phone].filter(Boolean).join(' · ') || '—'}</td>
-                      <td>{c.portal_type ?? '—'}</td>
+                      {/* 2026-12-09 · the portal is changed right here, like the team cells. */}
+                      <ClientPortalCell clientId={c.id} value={c.portal_type} canEdit={q.data?.can.edit === true} />
                       {/* 2026-12-08 · how SharePoint and ClickUp name this client. */}
                       <td>{c.sharepoint_folder ?? '—'}</td>
                       <td>{c.clickup_name ?? '—'}</td>
@@ -236,6 +237,68 @@ export function ClientsPage() {
       </div>
       {adding && <ClientFormDialog client={null} meta={q.data} onClose={() => setAdding(false)} onSaved={(c) => navigate(`/clients/${c.id}`)} />}
     </AppShell>
+  );
+}
+
+// ── The Portal cell ────────────────────────────────────────────────────────
+
+/** The Portal column, changed from the list (Elise, 2026-12-09): a click opens
+    the Client portal dropdown, a pick saves it at once (PATCH with that field
+    only, so nothing else on the record moves; logged as any client edit). */
+function ClientPortalCell({ clientId, value, canEdit }: { clientId: string; value: string | null; canEdit: boolean }) {
+  const qc = useQueryClient();
+  const [editing, setEditing] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const save = useMutation({
+    mutationFn: (portal: string) => updateClient(clientId, { portal_type: portal || null }),
+    onMutate: () => setProblem(null),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['clients'] });
+      void qc.invalidateQueries({ queryKey: ['client', clientId] });
+      void qc.invalidateQueries({ queryKey: ['client-history', clientId] });
+      void qc.invalidateQueries({ queryKey: ['wo-create-form'] });
+    },
+    onError: (e) => setProblem(errText(e, 'Could not save the portal.')),
+  });
+  const current = value?.trim() ?? '';
+  const shown = save.isPending ? (save.variables || null) : (value || null);
+  if (editing) {
+    return (
+      <td>
+        <select
+          className="fld fld-sm client-team-input"
+          autoFocus
+          value={current}
+          aria-label="Client portal"
+          onChange={(e) => {
+            setEditing(false);
+            if (e.target.value !== current) save.mutate(e.target.value);
+          }}
+          onBlur={() => setEditing(false)}
+          onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setEditing(false); } }}
+        >
+          <option value="">No portal</option>
+          {current && !(CLIENT_PORTAL_TYPES as readonly string[]).includes(current) && <option value={current}>{current}</option>}
+          {CLIENT_PORTAL_TYPES.map((x) => <option key={x} value={x}>{x}</option>)}
+        </select>
+      </td>
+    );
+  }
+  return (
+    <td>
+      {canEdit ? (
+        <button
+          type="button"
+          className="client-team-cell-btn"
+          disabled={save.isPending}
+          title="Change the client portal"
+          onClick={() => { setProblem(null); setEditing(true); }}
+        >
+          {shown ?? <span className="pf-muted">—</span>}
+        </button>
+      ) : (shown ?? '—')}
+      {problem && <span className="client-team-err" role="alert">{problem}</span>}
+    </td>
   );
 }
 
