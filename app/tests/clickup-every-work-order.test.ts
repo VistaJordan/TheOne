@@ -58,7 +58,7 @@ describe('a work order already in ClickUp is never created again (2026-11-30)', 
     // 2026-12-01: any link with a baseline, legacy or not.
     // 2026-12-07: unless OBI itself changed the field since the baseline.
     expect(sync).toContain('if (link.baseline && !createdNow) {');
-    expect(sync).toContain('for (const w of live) if (!(w.key in pushed) && !(w.source && fresh.has(w.source))) pushed[w.key] = wantSig(w);');
+    expect(sync).toContain('for (const w of live) if (!(w.key in pushed) && !(w.source && fresh.has(w.source)) && !(linkedNow && sentOnLink(w))) pushed[w.key] = wantSig(w);');
     // A newly mapped field is not swept onto every older work order.
     expect(sync).toContain('WHERE clickup_task_id IS NOT NULL AND NOT dirty AND NOT legacy');
   });

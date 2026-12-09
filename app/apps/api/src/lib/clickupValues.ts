@@ -172,6 +172,12 @@ export const CLICKUP_NEVER_CLEARED_TARGETS: ReadonlySet<string> = new Set(['due_
 /** OBI fields that are never emptied in ClickUp, whatever they are mapped to. */
 export const CLICKUP_NEVER_CLEARED_SOURCES: ReadonlySet<string> = new Set(['fields.Due Date', 'fields.28. Sharepoint Link']);
 
+/** 2026-12-08 (Elise): what OBI sends when it links to a task that was already in
+    ClickUp (rule 4 takes everything else as already there). The Ecotrak → ClickUp
+    integration writes its own received time, with seconds; the ClickUp dashboard
+    then leaves the task out of its day. OBI's time (the Teams / assigned one) goes. */
+export const CLICKUP_SENT_ON_LINK_SOURCES: ReadonlySet<string> = new Set(['fields.Date-Time Received']);
+
 /** `via` stamps of writes no person made: never forwarded to ClickUp. */
 export const CLICKUP_BACKGROUND_VIAS: ReadonlySet<string> = new Set(['ecotrak', 'clickup', 'migration']);
 

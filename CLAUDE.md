@@ -2401,6 +2401,17 @@ A task born assigned never fired ClickUp's "assignee added" automations
 (move to the dispatcher's List, Previous Assignees, the follower): OBI's
 tasks of 1–2 December sat in Incoming WOs, and were re-assigned by hand on
 2026-12-02.
+**The received time goes on link** (Elise, 2026-12-08, no migration;
+`CLICKUP_SENT_ON_LINK_SOURCES` in `lib/clickupValues.ts`, `sentOnLink` in
+`services/clickup.ts`, `tests/clickup-sync-rules.test.ts`). The one exception to
+rule 4's "a task that already existed is taken as holding everything": when OBI
+links to such a task, `Date-Time Received` (when it holds a value) is sent in the
+same run, past the baseline rule and `leaveAsItIs`. The Ecotrak → ClickUp
+integration writes its own received time, with seconds, and the ClickUp dashboard's
+day cards leave such a task out; OBI's time (the Teams / assigned one) replaces it.
+Links made before this were put right by hand for 30 Nov to 8 Dec (the field re-saved,
+its `pushed` entry dropped).
+
 **Rule 3's three extra layers** (migration 0182, same day, found by a dry run
 against production): (a) **the copy of the space was incomplete** — ClickUp
 answers pages short of 100 mid-listing, `tasks.length < 100` was read as the

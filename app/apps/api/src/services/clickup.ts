@@ -91,6 +91,7 @@ import {
   toCuDate,
   toCuFieldValue,
   CLICKUP_NEVER_CLEARED_SOURCES,
+  CLICKUP_SENT_ON_LINK_SOURCES,
   backgroundSources,
   emptiedByPeople,
   sourcesOfAuditField,
@@ -1113,6 +1114,10 @@ async function pushOne(
   // ClickUp itself first (exact, needs no copy of the space), then the copy.
   const existing = !id ? ((await findLive(t, cfg)) ?? (await findExisting(t))) : null;
   let createdNow = false;
+  // 2026-12-08: the values that still go when OBI links to an existing task.
+  const sentOnLink = (w: Want): boolean =>
+    Boolean(w.source && CLICKUP_SENT_ON_LINK_SOURCES.has(w.source)) && w.value !== null && w.value !== undefined;
+  let linkedNow = false;
   if (existing) {
     id = existing.id;
     url = existing.url;
@@ -1126,10 +1131,13 @@ async function pushOne(
     // it holds stands. A work order from before the switch keeps its baseline
     // (only what changed in OBI since goes, below); any other starts from
     // "everything is already in ClickUp" — nothing is written to the task now.
+    // 2026-12-08 (Elise): except the received time, which goes now
+    // (CLICKUP_SENT_ON_LINK_SOURCES) — the update pass below sends only it.
     if (!(link.legacy && link.baseline)) {
-      for (const w of all) if (w.value !== undefined) pushed[w.key] = wantSig(w);
+      for (const w of all) if (w.value !== undefined && !sentOnLink(w)) pushed[w.key] = wantSig(w);
       pushed.__errors = {};
-      return { errors: [], pushed, id, url };
+      if (!live.some(sentOnLink)) return { errors: [], pushed, id, url };
+      linkedNow = true;
     }
   } else if (!id) {
     // Rule 3: a task deleted in ClickUp, one another work order holds, a
@@ -1200,14 +1208,14 @@ async function pushOne(
   // without ever being sent. Such a value goes like any other change.
   if (link.baseline && !createdNow) {
     const fresh = live.some((w) => !(w.key in pushed)) ? await changedInObiSince(t.id, link.baseline_at) : new Set<string>();
-    for (const w of live) if (!(w.key in pushed) && !(w.source && fresh.has(w.source))) pushed[w.key] = wantSig(w);
+    for (const w of live) if (!(w.key in pushed) && !(w.source && fresh.has(w.source)) && !(linkedNow && sentOnLink(w))) pushed[w.key] = wantSig(w);
   }
 
   // Rules 4 and 5: what a background sync wrote, an empty field nobody emptied
   // in OBI, a stale value back from the Trash — taken as already in ClickUp.
   if (!createdNow) {
     const changes = await recentChanges(t.id, link.since);
-    for (const w of live) if (leaveAsItIs(w, changes)) pushed[w.key] = wantSig(w);
+    for (const w of live) if (!(linkedNow && sentOnLink(w)) && leaveAsItIs(w, changes)) pushed[w.key] = wantSig(w);
   }
 
   // ── Update: only what differs from the last push ──

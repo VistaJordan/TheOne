@@ -23,6 +23,7 @@ import { leaveAsItIs, wants, type ConfigRow, type Resolved, type TaskRow } from 
 const ROOT = join(__dirname, '..');
 const read = (p: string) => readFileSync(join(ROOT, p), 'utf8').replace(/\r\n/g, '\n');
 const svc = read('apps/api/src/services/clickup.ts');
+const values = read('apps/api/src/lib/clickupValues.ts');
 
 const dueField = { id: 'cf-due', name: 'Due Date', type: 'date' } as unknown as ClickUpFieldDef;
 const cfg = { cu_fields: [dueField], cu_statuses: [{ status: 'Open' }], cu_members: [] } as unknown as ConfigRow;
@@ -145,14 +146,22 @@ describe('rule 3 · the three layers found missing on 2026-12-01', () => {
 });
 
 describe('rule 4 · only what people do in OBI after the switch went on', () => {
-  it('a task that already existed is linked with everything counted as there: nothing is written to it', () => {
+  it('a task that already existed is linked with everything counted as there but the received time', () => {
     const link = svc.slice(svc.indexOf('const existing = !id ? ((await findLive(t, cfg))'), svc.indexOf('} else if (!id) {'));
     expect(link).toContain('if (!(link.legacy && link.baseline)) {');
     // …and a value the baseline could not hold never rides out with an unrelated edit.
     expect(svc).toContain('if (link.baseline && !createdNow) {');
-    expect(link).toContain('for (const w of all) if (w.value !== undefined) pushed[w.key] = wantSig(w);');
-    expect(link).toContain('return { errors: [], pushed, id, url };');
+    expect(link).toContain('for (const w of all) if (w.value !== undefined && !sentOnLink(w)) pushed[w.key] = wantSig(w);');
+    expect(link).toContain('if (!live.some(sentOnLink)) return { errors: [], pushed, id, url };');
     expect(svc).not.toContain('every mapped value then goes to that task');
+  });
+  it('2026-12-08 · the received time goes when OBI links to an existing task, nothing else', () => {
+    expect(values).toContain("export const CLICKUP_SENT_ON_LINK_SOURCES: ReadonlySet<string> = new Set(['fields.Date-Time Received']);");
+    // Sent in that same run: neither the baseline rule nor rule 4 takes it as already there.
+    expect(svc).toContain('!(linkedNow && sentOnLink(w))) pushed[w.key] = wantSig(w);');
+    expect(svc).toContain('if (!(linkedNow && sentOnLink(w)) && leaveAsItIs(w, changes)) pushed[w.key] = wantSig(w);');
+    // An empty received time is never sent on link.
+    expect(svc).toContain('&& w.value !== null && w.value !== undefined;');
   });
   it('a change written by Ecotrak, the ClickUp read-back or a migration is never forwarded', () => {
     expect([...CLICKUP_BACKGROUND_VIAS].sort()).toEqual(['clickup', 'ecotrak', 'migration']);
@@ -180,7 +189,7 @@ describe('rule 4 · only what people do in OBI after the switch went on', () => 
     expect([...fresh].sort()).toEqual(['fields.28. Sharepoint Link', 'fields.Store']);
     expect(foregroundSources([{ field: 'fields.28. Sharepoint Link', via: 'clickup' }]).size).toBe(0);
     expect(svc).toContain('await changedInObiSince(t.id, link.baseline_at)');
-    expect(svc).toContain('if (!(w.key in pushed) && !(w.source && fresh.has(w.source))) pushed[w.key] = wantSig(w);');
+    expect(svc).toContain('if (!(w.key in pushed) && !(w.source && fresh.has(w.source)) && !(linkedNow && sentOnLink(w))) pushed[w.key] = wantSig(w);');
     expect(svc).toContain('AS baseline_at');
   });
   it('reads the audit field the way the sync names its sources', () => {
