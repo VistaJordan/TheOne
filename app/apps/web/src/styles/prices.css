@@ -1,6 +1,9 @@
 /* /prices — the price list (0101). Every colour is a token. */
 
 .price-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 520px), 1fr)); gap: 14px; align-items: start; }
+/* The grid's gap is the only spacing: the app-wide `.card + .card` margin
+   pushed every card after the first 14px below the Standard one. */
+.price-grid > .card + .card { margin-top: 0; }
 .price-card .card-title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .price-terms { display: flex; flex-wrap: wrap; gap: 6px 28px; margin: 4px 0 10px; }
 .price-terms div { display: grid; gap: 2px; }
