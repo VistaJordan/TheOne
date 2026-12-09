@@ -1468,10 +1468,12 @@
   min-width: 0;
 }
 .cedit-acts { display: inline-flex; flex: none; }
-/* A number reads right-aligned under its heading: its pencil / copy go on the
-   left, so the hidden buttons (two beside NTE, one beside Cost) never push the
-   figure away from the column's right edge. */
-.ct td.num .cedit { flex-direction: row-reverse; }
+/* Elise, 2026-12-09 · on the Work Orders list a number column (NTE, Cost…)
+   starts at the left like Trade and the rest, heading and figure alike; the
+   pencil / copy follow the figure. Elsewhere a number stays right-aligned, its
+   buttons before it so they never push the figure off the column's edge. */
+.ct.wo-table .num { text-align: left; }
+.ct:not(.wo-table) td.num .cedit { flex-direction: row-reverse; }
 .cedit .cedit-pencil { flex: none; opacity: 0; }
 .ct tbody tr:hover .cedit .cedit-pencil,
 .cedit.is-open .cedit-pencil,
