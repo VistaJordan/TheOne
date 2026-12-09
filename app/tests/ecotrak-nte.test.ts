@@ -35,7 +35,7 @@ describe('0119 · the NTE follows Ecotrak', () => {
 
   it("puts Ecotrak's figure in whenever ours differs (2026-11-16: the NTE is the sync's alone)", () => {
     expect(ingest).not.toMatch(/nteSeen/);
-    expect(ingest).toMatch(/if \(ecoNte !== null\) \{\s*const ours = bagBefore\[K_NTE\] \?\? before\.nte \?\? null;\s*if \(!same\(ours, ecoNte, true\)\)/);
+    expect(ingest).toMatch(/if \(writeNte\) \{\s*const ours = bagBefore\[K_NTE\] \?\? before\.nte \?\? null;\s*if \(!same\(ours, ecoNte, true\)\)/);
     // an unchanged payload is still re-read while our NTE drifted from Ecotrak's
     expect(ingest).toMatch(/prior\?\.last_payload_hash === hash && nteAligned/);
     // a blank on Ecotrak never forgets the last figure

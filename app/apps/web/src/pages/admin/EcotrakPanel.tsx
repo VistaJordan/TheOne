@@ -11,8 +11,14 @@ import { OBI_TIME_ZONE, easternDate } from '@theone/shared';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { EcotrakOverview } from '@theone/shared';
-import { getEcotrak, registerEcotrakWebhooks, syncEcotrakNow } from '../../api/client';
+import {
+  ECOTRAK_FIELD_GROUP_LABEL,
+  ECOTRAK_FIELD_MODE_LABEL,
+  type EcotrakFieldGroup,
+  type EcotrakFieldSwitchRow,
+  type EcotrakOverview,
+} from '@theone/shared';
+import { getEcotrak, registerEcotrakWebhooks, setEcotrakField, syncEcotrakNow } from '../../api/client';
 import { useAuth } from '../../auth/AuthProvider';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { Icon } from '../../components/Icon';
@@ -57,6 +63,24 @@ export function EcotrakPanel({ canEdit, enabled }: { canEdit: boolean; enabled: 
     onError: (e) => {
       setConfirmHooks(false);
       setError(errText(e, 'The webhooks were not registered.'));
+    },
+  });
+
+  // 0223 · a switch per field the sync writes.
+  const flipField = useMutation({
+    mutationFn: (v: { key: string; enabled: boolean }) => setEcotrakField(v.key, v.enabled),
+    onMutate: (v) => {
+      setError(null);
+      // Draw the switch where it is going before the server answers.
+      qc.setQueryData<EcotrakOverview>([...KEY, enabled], (old) =>
+        old ? { ...old, fields: old.fields?.map((f) => (f.key === v.key ? { ...f, on: v.enabled } : f)) } : old,
+      );
+    },
+    onSuccess: (res) =>
+      qc.setQueryData<EcotrakOverview>([...KEY, enabled], (old) => (old ? { ...old, fields: res.fields } : old)),
+    onError: (e) => {
+      setError(errText(e, 'Could not change the switch.'));
+      void qc.invalidateQueries({ queryKey: [...KEY, enabled] });
     },
   });
 
@@ -160,6 +184,14 @@ export function EcotrakPanel({ canEdit, enabled }: { canEdit: boolean; enabled: 
           onConfirm={() => hooks.mutate()}
         />
       )}
+      {d.fields && d.fields.length > 0 && (
+        <EcotrakFieldList
+          rows={d.fields}
+          canEdit={canEdit}
+          busyKey={flipField.isPending ? flipField.variables?.key ?? null : null}
+          onFlip={(key, on) => flipField.mutate({ key, enabled: on })}
+        />
+      )}
       {run && run.errors.length > 0 && (
         <ul className="intg-note is-warn">
           {run.errors.slice(0, 5).map((e, i) => (
@@ -168,5 +200,101 @@ export function EcotrakPanel({ canEdit, enabled }: { canEdit: boolean; enabled: 
         </ul>
       )}
     </div>
+  );
+}
+
+/** 0223 · everything the sync brings in — new work orders, comments, files,
+ *  site / asset records, acceptance — and every field it writes, each with its
+ *  own switch. Off = the sync leaves it as it stands. */
+function EcotrakFieldList({
+  rows,
+  canEdit,
+  busyKey,
+  onFlip,
+}: {
+  rows: EcotrakFieldSwitchRow[];
+  canEdit: boolean;
+  busyKey: string | null;
+  onFlip: (key: string, on: boolean) => void;
+}) {
+  const onCount = rows.filter((r) => r.on).length;
+  const groups: EcotrakFieldGroup[] = ['records', 'fields'];
+  return (
+    <div className="eco-fields">
+      <div className="eco-fields-head">
+        <b>What comes in from Ecotrak</b>
+        <span className="intg-note">
+          {onCount} of {rows.length} on. Anything switched off is left as it stands in OBI; a change applies from the next time Ecotrak sends or changes a work order.
+        </span>
+      </div>
+      {groups.map((g) => (
+        <EcotrakFieldTable
+          key={g}
+          title={ECOTRAK_FIELD_GROUP_LABEL[g]}
+          rows={rows.filter((r) => r.group === g)}
+          canEdit={canEdit}
+          busyKey={busyKey}
+          onFlip={onFlip}
+        />
+      ))}
+    </div>
+  );
+}
+
+function EcotrakFieldTable({
+  title,
+  rows,
+  canEdit,
+  busyKey,
+  onFlip,
+}: {
+  title: string;
+  rows: EcotrakFieldSwitchRow[];
+  canEdit: boolean;
+  busyKey: string | null;
+  onFlip: (key: string, on: boolean) => void;
+}) {
+  if (rows.length === 0) return null;
+  return (
+    <>
+      <table className="eco-fields-table">
+        <caption>{title}</caption>
+        <thead>
+          <tr>
+            <th>In OBI</th>
+            <th>From Ecotrak</th>
+            <th>How</th>
+            <th aria-label="Switch" />
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((f) => (
+            <tr key={f.key} className={f.on ? '' : 'is-off'}>
+              <td>
+                <span className="eco-fields-label">{f.label}</span>
+                {f.note && <span className="eco-fields-note">{f.note}</span>}
+              </td>
+              <td>{f.from}</td>
+              <td>{ECOTRAK_FIELD_MODE_LABEL[f.mode]}</td>
+              <td>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={f.on}
+                  aria-label={`${f.label}: ${f.on ? 'on' : 'off'}`}
+                  className={`intg-switch${f.on ? ' is-on' : ''}`}
+                  disabled={!canEdit || Boolean(f.locked) || busyKey === f.key}
+                  title={f.locked ? 'Always on: the sync needs it' : canEdit ? (f.on ? 'Turn off' : 'Turn on') : 'Only Admin › Integrations editors can change this'}
+                  onClick={() => onFlip(f.key, !f.on)}
+                >
+                  <span className="intg-track"><span className="intg-knob" /></span>
+                  <span className="intg-switch-label">{f.locked ? 'Always on' : f.on ? 'On' : 'Off'}</span>
+                </button>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </>
   );
 }

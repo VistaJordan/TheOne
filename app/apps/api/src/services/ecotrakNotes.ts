@@ -24,8 +24,12 @@ export async function syncEcotrakNotes(
   taskId: string,
   externalId: string,
 ): Promise<NotesSyncResult> {
-  const notes = await client.fetchNotes(externalId);
   const out: NotesSyncResult = { added: 0, updated: 0 };
+  // 0223 · the Comments switch on the Ecotrak panel: off = Ecotrak is not
+  // even asked (the work order stays unread, so turning it on catches up).
+  const { ecotrakFieldSwitchesNow } = await import('./ecotrakFieldSwitches.js');
+  if (!(await ecotrakFieldSwitchesNow()).comments) return out;
+  const notes = await client.fetchNotes(externalId);
   // Oldest first, so the thread's order follows Ecotrak's when two land at once.
   notes.sort((a, b) => String(a.created_date ?? '').localeCompare(String(b.created_date ?? '')));
   for (const n of notes) {

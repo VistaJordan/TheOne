@@ -2724,6 +2724,17 @@ export function syncEcotrakNow(): Promise<{ overview: EcotrakOverview }> {
   return request('/admin/integrations/ecotrak/sync', { method: 'POST', body: '{}' });
 }
 
+/** 0223 · one switch on the Ecotrak panel (a field, comments, files…). */
+export function setEcotrakField(
+  key: string,
+  enabled: boolean,
+): Promise<{ fields: import('@theone/shared').EcotrakFieldSwitchRow[] }> {
+  return request(`/admin/integrations/ecotrak/fields/${encodeURIComponent(key)}`, {
+    method: 'PUT',
+    body: JSON.stringify({ enabled }),
+  });
+}
+
 /** 0114 · the one write to Ecotrak: adds our two webhooks to our own
     integration settings there. Super admins only. */
 export function getClickUpInbound(): Promise<import('@theone/shared').ClickUpInboundState> {

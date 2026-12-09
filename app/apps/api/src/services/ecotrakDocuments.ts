@@ -29,7 +29,7 @@ const DOWNLOAD_TIMEOUT_MS = 25_000;
 
 const CONTENT_TYPE = { jpg: 'image/jpeg', png: 'image/png', pdf: 'application/pdf' } as const;
 
-export type EcotrakFilesOutcome = 'filed' | 'already' | 'no_storage';
+export type EcotrakFilesOutcome = 'filed' | 'already' | 'no_storage' | 'switched_off';
 
 /** Has the sync filed this work order's Ecotrak files already? */
 export async function ecotrakFilesFiled(taskId: string, actorId: string): Promise<boolean> {
@@ -52,6 +52,10 @@ export async function fileEcotrakDocuments(
 ): Promise<{ outcome: EcotrakFilesOutcome; files: number }> {
   const { addSystemAttachment, storageReady } = await import('./attachments.js');
   if (!storageReady()) return { outcome: 'no_storage', files: 0 };
+  // 0223 · the sheet and the files each have a switch on the Ecotrak panel.
+  const { ecotrakFieldSwitchesNow } = await import('./ecotrakFieldSwitches.js');
+  const sw = await ecotrakFieldSwitchesNow();
+  if (!sw.sheet && !sw.files) return { outcome: 'switched_off', files: 0 };
   if (await ecotrakFilesFiled(taskId, actorId)) return { outcome: 'already', files: 0 };
 
   const externalId = String(wo.id);
@@ -97,20 +101,23 @@ export async function fileEcotrakDocuments(
   const ownOnSheet = own.filter((f) => f.type !== 'pdf' && f.bytes.byteLength <= ECOTRAK_SHEET_PHOTO_MAX_BYTES).length;
   const otherDocCount = unread + (images.length - drawn.length) + (own.length - ownOnSheet);
 
-  const sheet = await buildEcotrakWoPdf(wo, drawn, { otherDocCount });
-  await addSystemAttachment(taskId, woNumber, {
-    bytes: Buffer.from(sheet),
-    fileName: `Ecotrak WO ${externalId}.pdf`,
-    contentType: 'application/pdf',
-    kind: 'client',
-    actorId,
-    via: 'ecotrak',
-    approved: true,
-    maxBytes: ECOTRAK_FILE_MAX_BYTES,
-  });
-  let files = 1;
+  let files = 0;
+  if (sw.sheet) {
+    const sheet = await buildEcotrakWoPdf(wo, drawn, { otherDocCount });
+    await addSystemAttachment(taskId, woNumber, {
+      bytes: Buffer.from(sheet),
+      fileName: `Ecotrak WO ${externalId}.pdf`,
+      contentType: 'application/pdf',
+      kind: 'client',
+      actorId,
+      via: 'ecotrak',
+      approved: true,
+      maxBytes: ECOTRAK_FILE_MAX_BYTES,
+    });
+    files = 1;
+  }
   let n = 0;
-  for (const f of own) {
+  for (const f of sw.files ? own : []) {
     n++;
     try {
       await addSystemAttachment(taskId, woNumber, {

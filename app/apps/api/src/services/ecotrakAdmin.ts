@@ -12,6 +12,7 @@ import { logAdminEvent } from './adminAudit.js';
 import { integrationOnNow } from './integrations.js';
 import { ecotrakPollDue, ecotrakWebhookState, registerEcotrakWebhooks, type RegisterOutcome } from './ecotrakWebhooks.js';
 import { allowFor, requirePerm, type PermissionBearer } from './permissions.js';
+import { ecotrakFieldRows } from './ecotrakFieldSwitches.js';
 
 type Admin = PermissionBearer & { id: string };
 
@@ -50,6 +51,7 @@ export async function ecotrakOverview(user: Admin): Promise<EcotrakOverview> {
     last_run: lastRun,
     linked,
     webhooks: await ecotrakWebhookState(),
+    fields: await ecotrakFieldRows(),
     can: { edit: allowFor(user)(INTEGRATIONS_PERM_KEY, 'edit') },
   };
 }

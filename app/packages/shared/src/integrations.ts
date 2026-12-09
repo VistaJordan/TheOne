@@ -534,5 +534,7 @@ export interface EcotrakOverview {
     last_delivery_at: string | null;
     deliveries_24h: number;
   };
+  /** 0223 · every field the sync writes, with its switch. */
+  fields?: import('./ecotrakFieldSwitches').EcotrakFieldSwitchRow[];
   can: { edit: boolean };
 }

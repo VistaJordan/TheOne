@@ -25,6 +25,7 @@ import { INTEGRATIONS_PERM_KEY, easternDay, isRealCalendarDate } from '@theone/s
 import { exportClickUpChangesCsv, listClickUpChanges } from '../services/clickupChanges.js';
 import { logExport } from '../services/adminAudit.js';
 import { ecotrakOverview, registerEcotrakWebhooksNow, syncEcotrakNow } from '../services/ecotrakAdmin.js';
+import { setEcotrakFieldSwitch } from '../services/ecotrakFieldSwitches.js';
 import {
   clickUpOverview,
   refreshClickUp,
@@ -77,6 +78,8 @@ const monitorSettingsBody = z
   .strict();
 const reopenBody = z.object({ filter: z.enum(['fm', 'comp']), off: z.array(z.string().min(1).max(80)).max(500) }).strict();
 const clickUpDedupeBody = z.object({ days: z.number().int().min(0).max(90) }).strict();
+// 0223 · Ecotrak → OBI, one field's switch.
+const ecotrakFieldBody = z.object({ enabled: z.boolean() }).strict();
 
 // 0078 · ClickUp's own panel under its row.
 const clickUpListBody = z.object({ list: z.string().min(1).max(500) }).strict();
@@ -112,6 +115,11 @@ export default async function adminIntegrationRoutes(app: FastifyInstance): Prom
   //   POST /admin/integrations/ecotrak/sync         read Ecotrak now
   app.get('/admin/integrations/ecotrak', async (req) => ecotrakOverview(realUser(req)));
   app.post('/admin/integrations/ecotrak/sync', async (req) => syncEcotrakNow(realUser(req)));
+  // 0223 · a switch per field the sync writes.
+  //   PUT  /admin/integrations/ecotrak/fields/:key  { enabled: boolean }
+  app.put<{ Params: { key: string } }>('/admin/integrations/ecotrak/fields/:key', async (req) => ({
+    fields: await setEcotrakFieldSwitch(realUser(req), req.params.key, parse(ecotrakFieldBody, req.body).enabled),
+  }));
   // 0114 · Register webhooks — the one write to Ecotrak (our own integration
   // settings there). The person signed in, a super admin, never while
   // viewing as someone else.

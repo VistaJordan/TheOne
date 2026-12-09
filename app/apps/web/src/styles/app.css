@@ -2000,6 +2000,18 @@ a.dash-widget-total:hover strong { color: var(--accent-text); }
 .intg-knob { position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--surface); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3); }
 .intg-switch.is-on .intg-knob { left: 23px; }
 .intg-switch-label { min-width: 62px; }
+/* 0223 · Ecotrak → OBI, a switch per thing it brings in. */
+.eco-fields { display: grid; gap: 8px; margin-top: 6px; }
+.eco-fields-head { display: grid; gap: 2px; font-size: 13px; color: var(--ink); }
+.eco-fields-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.eco-fields-table caption { text-align: left; font-weight: 600; font-size: 12.5px; color: var(--ink); padding: 8px 0 2px; }
+.eco-fields-table th { text-align: left; font-weight: 600; color: var(--ink-3); padding: 4px 8px; border-bottom: 1px solid var(--border); }
+.eco-fields-table td { padding: 2px 8px; border-bottom: 1px solid var(--border); color: var(--ink-2); vertical-align: middle; }
+.eco-fields-table td:last-child { width: 1%; white-space: nowrap; }
+.eco-fields-table tr.is-off td:not(:last-child) { color: var(--ink-3); }
+.eco-fields-label { display: block; font-weight: 600; color: var(--ink); }
+.eco-fields-table tr.is-off .eco-fields-label { color: var(--ink-3); }
+.eco-fields-note { display: block; font-size: 11.5px; color: var(--ink-3); }
 /* 0078 · ClickUp's panel under its row. */
 .intg-extra { grid-column: 2 / -1; min-width: 0; }
 .cu-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; min-width: 0; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); }

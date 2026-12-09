@@ -24,6 +24,7 @@ import { query } from '../db.js';
 import type { Queryable } from '../db.js';
 import { NTE_SYNCED_CODE, NTE_SYNCED_MESSAGE, nteFollowsPortal } from '@theone/shared';
 import { integrationOnNow } from './integrations.js';
+import { ecotrakFieldSwitchesNow } from './ecotrakFieldSwitches.js';
 import { K_NTE } from './money.js';
 
 /** The ids among `taskIds` whose NTE is Ecotrak's alone right now. */
@@ -32,6 +33,9 @@ export async function nteSyncedTaskIds(taskIds: string[], q: Queryable = { query
   if (taskIds.length === 0) return out;
   const on = await integrationOnNow('ecotrak');
   if (!nteFollowsPortal(true, on)) return out;
+  // 0223 · the NTE switch on the Ecotrak panel off = Ecotrak does not write the
+  // NTE, so it is ours again.
+  if (!(await ecotrakFieldSwitchesNow()).nte) return out;
   const r = await q.query<{ task_id: string }>(
     `SELECT DISTINCT l.task_id::text AS task_id
        FROM cmms_wo_link l
