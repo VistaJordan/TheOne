@@ -2006,6 +2006,24 @@ clients. Nothing new in mechanism:
   every board. Inserted by `ensureSystemDashboards` on the first read; the
   migration grants it to the role ahead of time.
 
+**Sales: their clients, by entity; received only** (migration 0224, Elise
+2026-12-09; `WO_SCOPE_CLIENTS_ONLY_PERM_KEY` in shared `permissions.ts`,
+`SALES_WIDGETS` / `SALES_RECEIVED` in shared `dashboards.ts`,
+`tests/sales-scope.test.ts`). Which work orders has a new tick, **Only their
+clients** (`work_orders/scope/clients_only` view, first child, before the
+entities; Roles and Adjust): the work orders of the person's assigned clients
+AND, when any entity is ticked beside it, of those entities — not the jobs
+they are on, not a whole entity; no clients = nothing (`WoScope.clientsOnly`,
+the `clientsOnly` branch of `woScopeBaseSql`). So for a salesperson: tick the
+entity, then Only their clients, or By entity for every client of it. A
+dashboard set to Everything does not lift it (`withDashboardScope`); the list
+chip reads "PH only · SFM". The Sales board is now four cards, all
+`status_group not_in closed` (Cancelled / Postponed is the one closed status):
+Work orders received, Received per day / per month by client (stacked, every
+client named), Received by client. 0224 rewrites the board already on file
+(shipped boards are inserted once) — keep it and `SALES_WIDGETS` in step; the
+test compares them.
+
 **Save as PDF was removed** (Elise, 2026-11-02, no migration): the work-order
 PDF button, its route, renderer, permission row (`work_orders/pdf`) and the
 Admin › Settings › Work-order PDFs card are gone. Migration 0073 stays applied,

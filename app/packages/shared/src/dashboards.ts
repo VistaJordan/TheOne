@@ -569,6 +569,23 @@ const OPEN_WORK: WoFilterSet = {
   rules: [{ field: 'status_group', op: 'in', value: ['open', 'active'] }],
 };
 
+/** Elise, 2026-12-09 · the Sales board counts work orders received, never
+    the cancelled ones (Cancelled / Postponed is the one status in the closed
+    group). */
+export const SALES_RECEIVED: WoFilterSet = {
+  match: 'all',
+  rules: [{ field: 'status_group', op: 'not_in', value: ['closed'] }],
+};
+
+/** The Sales board's cards; migration 0224 writes the same list. Per day and
+    per month, each column split by client (every client named, `stack_all`). */
+export const SALES_WIDGETS: PrebuiltWidget[] = [
+  { kind: 'number', label: 'Work orders received', width: 'quarter', config: { metric: 'count', filters: SALES_RECEIVED } },
+  { kind: 'stacked', label: 'Received per day, by client', width: 'full', config: { metric: 'count', time_field: 'date_received', bucket: 'day', stack_field: 'client', stack_all: true, average_line: true, filters: SALES_RECEIVED, limit: 31 } },
+  { kind: 'stacked', label: 'Received per month, by client', width: 'full', config: { metric: 'count', time_field: 'date_received', bucket: 'month', stack_field: 'client', stack_all: true, average_line: true, filters: SALES_RECEIVED, limit: 12 } },
+  { kind: 'bar', label: 'Received by client', width: 'full', config: { metric: 'count', group_field: 'client', filters: SALES_RECEIVED, limit: 30 } },
+];
+
 export const PREBUILT_DASHBOARDS: readonly PrebuiltDashboard[] = [
   MAIN_DASHBOARD,
   {
@@ -1296,38 +1313,22 @@ export const PREBUILT_DASHBOARDS: readonly PrebuiltDashboard[] = [
   },
   {
     // 0072 · the sales team's one page: how much work came in for their
-    // clients. Nothing on it is special — every card is a plain work-order
-    // count, and what it counts is the viewer's own scope (0032), which for
-    // a salesperson is the clients assigned to them in Admin › Users
-    // (principal_client). A manager opening the same board sees it over
-    // their own book. Period = date received, like every board.
+    // clients. Every card is a plain work-order count, and what it counts is
+    // the viewer's own scope (0032): for a salesperson, the clients assigned
+    // to them in Admin › Users — with "Only their clients" (2026-12-09) just
+    // those, inside the entities ticked on their role or Adjust; with By
+    // entity, every client of the entity. Period = date received.
+    // Elise, 2026-12-09 · only work orders received, per day and per month,
+    // per client — and never the cancelled ones (SALES_RECEIVED). A change to
+    // these cards needs a migration too (0224): a shipped board is inserted
+    // once and not rewritten.
     key: 'sales',
     name: 'Sales',
-    description: 'Work orders received for your clients: how many, when, where, and where they stand.',
+    description: 'Work orders received for your clients, per day and per month, cancelled ones left out.',
     folder: 'Sales',
     shared_all: false,
     shared_roles: ['sales', 'admin', 'am', 'tl'],
-    widgets: [
-      { kind: 'number', label: 'Work orders received', width: 'quarter', config: { metric: 'count' } },
-      { kind: 'number', label: 'Open right now', width: 'quarter', config: { metric: 'count', filters: OPEN_WORK } },
-      {
-        kind: 'number',
-        label: 'Emergencies',
-        width: 'quarter',
-        config: { metric: 'count', filters: { match: 'all', rules: [{ field: 'fields.Emergency', op: 'is_true' }, { field: 'status_group', op: 'in', value: ['open', 'active'], join: 'and' }] } },
-      },
-      {
-        kind: 'number',
-        label: 'Completed',
-        width: 'quarter',
-        config: { metric: 'count', filters: { match: 'all', rules: [{ field: 'status_group', op: 'in', value: ['done', 'closed'] }] } },
-      },
-      { kind: 'bar', label: 'Received by client', width: 'half', config: { metric: 'count', group_field: 'client', limit: 15 } },
-      { kind: 'line', label: 'Received per month', width: 'half', config: { metric: 'count', time_field: 'date_received', bucket: 'month', limit: 18 } },
-      { kind: 'donut', label: 'Where the work stands', width: 'half', config: { metric: 'count', group_field: 'status', limit: 8 } },
-      { kind: 'bar', label: 'Received by trade', width: 'half', config: { metric: 'count', group_field: 'trade', limit: 10 } },
-      { kind: 'table', label: 'Received by city', width: 'full', config: { metric: 'count', group_field: 'city', limit: 15 } },
-    ],
+    widgets: SALES_WIDGETS,
   },
 ];
 

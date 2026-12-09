@@ -14,12 +14,18 @@ import {
   DASH_BOARDS_PERM_ROOT,
   PREBUILT_DASHBOARDS,
   QUERY_WIDGET_KINDS,
+  SALES_WIDGETS,
+  WO_SCOPE_CLIENTS_ONLY_PERM_KEY,
   WO_SCOPE_PERM_KEY,
+  buildPermissionTree,
   dashboardPermKey,
+  withDashboardScope,
+  woScopeEntityPermKey,
   permAllows,
   resolveWoScope,
   type PermissionSet,
 } from '@theone/shared';
+import { readFileSync } from 'node:fs';
 import { woScopeSql } from '../apps/api/src/services/woScope';
 import { Params } from '../apps/api/src/services/woFields';
 import type { ActingPrincipal } from '../apps/api/src/services/activity';
@@ -119,10 +125,77 @@ describe('the Sales board', () => {
       expect(QUERY_WIDGET_KINDS).toContain(w.kind);
       expect(w.config.source ?? 'work_orders').toBe('work_orders');
       expect(w.config.metric).toBe('count');
-      if (w.kind === 'line') expect(w.config.time_field).toBe('date_received');
+      if (w.kind === 'line' || (w.kind === 'stacked' && w.config.time_field)) expect(w.config.time_field).toBe('date_received');
       if (w.kind === 'bar' || w.kind === 'donut' || w.kind === 'table') expect(w.config.group_field).toBeTruthy();
     }
     // The headline card: every work order received, period applied by the board.
     expect(board?.widgets[0]).toMatchObject({ kind: 'number', config: { metric: 'count' } });
+  });
+});
+
+describe('Only their clients, by entity (Elise, 2026-12-09)', () => {
+  const perms = (extra: Record<string, Record<string, boolean>> = {}): PermissionSet => ({
+    role: { ...salesRole.role, [WO_SCOPE_CLIENTS_ONLY_PERM_KEY]: { view: true }, ...extra },
+    overrides: {},
+  });
+
+  it('is a tick under Which work orders, before the entities', () => {
+    const tree = buildPermissionTree([], { entities: ['SFM', 'BKR'] });
+    const wo = tree.find((n) => n.key === 'work_orders');
+    const scope = wo?.children?.find((n) => n.key === WO_SCOPE_PERM_KEY);
+    expect(scope?.children?.map((n) => n.key)).toEqual([
+      WO_SCOPE_CLIENTS_ONLY_PERM_KEY,
+      woScopeEntityPermKey('SFM'),
+      woScopeEntityPermKey('BKR'),
+    ]);
+  });
+
+  it('resolves only when ticked, and never for Everything', () => {
+    expect(resolveWoScope(perms()).clientsOnly).toBe(true);
+    expect(resolveWoScope(salesRole).clientsOnly).toBeUndefined();
+    expect(resolveWoScope(perms({ [WO_SCOPE_PERM_KEY]: { view: true } })).all).toBe(true);
+  });
+
+  it('counts their clients AND the ticked entities, not the jobs they are on', () => {
+    const p = new Params();
+    const sql = woScopeSql(actor({ hasClients: true, perms: perms({ [woScopeEntityPermKey('SFM')]: { view: true } }) }), p) ?? '';
+    expect(sql).toContain('principal_client');
+    expect(sql).toMatch(/\) AND t\.billing_entity IN/);
+    expect(sql).not.toContain("'Assignee'");
+    expect(p.values).toContain('SFM');
+  });
+
+  it('with no entity ticked, their clients alone; with no client, nothing', () => {
+    const sql = woScopeSql(actor({ hasClients: true, perms: perms() }), new Params()) ?? '';
+    expect(sql).toContain('principal_client');
+    expect(sql).not.toContain('billing_entity');
+    expect(woScopeSql(actor({ perms: perms() }), new Params())).toBe('FALSE');
+  });
+
+  it('a dashboard set to Everything does not lift it', () => {
+    const set = perms({ [`${dashboardPermKey('sales')}/scope`]: { view: true } });
+    expect(resolveWoScope(withDashboardScope(set, 'sales')).all).toBe(false);
+  });
+});
+
+describe('the Sales board counts received work orders, cancelled left out (2026-12-09)', () => {
+  const board = PREBUILT_DASHBOARDS.find((d) => d.key === 'sales');
+
+  it('is the received count, per day and per month by client, and by client', () => {
+    expect(board?.widgets).toBe(SALES_WIDGETS);
+    expect(SALES_WIDGETS.map((w) => w.label)).toEqual([
+      'Work orders received', 'Received per day, by client', 'Received per month, by client', 'Received by client',
+    ]);
+    for (const w of SALES_WIDGETS) {
+      expect(w.config.filters?.rules).toContainEqual({ field: 'status_group', op: 'not_in', value: ['closed'] });
+    }
+  });
+
+  it('migration 0224 writes the same cards', () => {
+    const sql = readFileSync('packages/db/migrations/0224_sales_board_received.sql', 'utf8');
+    SALES_WIDGETS.forEach((w, i) => {
+      expect(sql).toContain(`('${w.kind}', '${w.label}', '${JSON.stringify(w.config)}', '${w.width}', ${i})`);
+    });
+    expect(sql).toContain(board?.description ?? '?');
   });
 });

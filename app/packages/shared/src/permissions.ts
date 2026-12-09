@@ -466,6 +466,15 @@ export const PAYMENTS_PAGE_PERM_KEY = 'payments/page';
 export const QUOTES_PAGE_PERM_KEY = 'quotes/page';
 export const WO_SCOPE_ENTITY_ROOT = `${WO_SCOPE_PERM_KEY}/entity`;
 
+/** Elise, 2026-12-09 · "Only their clients", a tick under Which work orders
+    beside the entities: the work orders of the clients assigned to the person
+    in Admin › Users and nothing else (not the ones they are on, not a whole
+    entity), held to the entities ticked beside it when any is. Made for the
+    sales team: pick the entity, then whether they see only their clients or
+    every client of it (By entity without this tick). Unset inherits the row
+    above, which is off on Only theirs and By entity. */
+export const WO_SCOPE_CLIENTS_ONLY_PERM_KEY = `${WO_SCOPE_PERM_KEY}/clients_only`;
+
 /** Path segments cannot hold '/', so the entity code is URI-encoded. */
 export function woScopeEntityPermKey(entity: string): string {
   return `${WO_SCOPE_ENTITY_ROOT}/${encodeURIComponent(entity)}`;
@@ -499,6 +508,9 @@ export interface WoScope {
   entities: string[];
   /** The work orders they are on count too ("Only theirs"); false = "By entity". */
   own: boolean;
+  /** "Only their clients": their assigned clients alone, inside `entities`
+      when any is ticked. Set only when true. */
+  clientsOnly?: boolean;
 }
 
 /** The row scope a permission set resolves to — the API filters by it and
@@ -514,7 +526,9 @@ export function resolveWoScope(set: PermissionSet | null | undefined, superAdmin
   for (const k of keys) {
     if (permAllows(set, k, 'view')) entities.push(decodeURIComponent(k.slice(prefix.length)));
   }
-  return { all: false, entities: entities.sort(), own: !permAllows(set, WO_SCOPE_PERM_KEY, 'approve') };
+  const out: WoScope = { all: false, entities: entities.sort(), own: !permAllows(set, WO_SCOPE_PERM_KEY, 'approve') };
+  if (permAllows(set, WO_SCOPE_CLIENTS_ONLY_PERM_KEY, 'view')) out.clientsOnly = true;
+  return out;
 }
 
 // ── Which dashboards a role opens, and what each one counts (0050) ───────────
@@ -589,7 +603,8 @@ export function withDashboardScope(set: PermissionSet, ref: string): PermissionS
   // Elise, 2026-12-04 · a By-entity person stays inside their entities on
   // every dashboard, whatever the dashboard's own choice says.
   const scope = resolveWoScope(set);
-  if (!scope.all && !scope.own) return set;
+  // 2026-12-09 · …and so does someone on "Only their clients".
+  if (!scope.all && (!scope.own || scope.clientsOnly)) return set;
   return {
     role: set.role,
     overrides: { ...set.overrides, [WO_SCOPE_PERM_KEY]: { ...set.overrides[WO_SCOPE_PERM_KEY], view: all } },
@@ -710,13 +725,21 @@ export function buildPermissionTree(
           key: WO_SCOPE_PERM_KEY,
           label: 'Which work orders',
           actions: ['view', 'approve'],
-          note: 'Everything; only the ones they are on; or by entity — only the billing entities ticked below. With Only theirs, a ticked entity is added to theirs. The clients assigned to a person in Admin › Users count as theirs as well.',
+          note: 'Everything; only the ones they are on; or by entity — only the billing entities ticked below. With Only theirs, a ticked entity is added to theirs. The clients assigned to a person in Admin › Users count as theirs as well. Only their clients: just those clients, inside the entities ticked below when any is.',
           choices: WO_SCOPE_CHOICES,
-          children: (opts.entities ?? []).map((e) => ({
-            key: woScopeEntityPermKey(e),
-            label: `Entity · ${e}`,
-            actions: ['view'],
-          })),
+          children: [
+            {
+              key: WO_SCOPE_CLIENTS_ONLY_PERM_KEY,
+              label: 'Only their clients',
+              actions: ['view'],
+              note: 'Only the work orders of the clients assigned to them in Admin › Users (not the ones they are on, not a whole entity), inside the entities ticked below when any is.',
+            },
+            ...(opts.entities ?? []).map((e): PermNode => ({
+              key: woScopeEntityPermKey(e),
+              label: `Entity · ${e}`,
+              actions: ['view'],
+            })),
+          ],
         },
         {
           key: 'work_orders/status',

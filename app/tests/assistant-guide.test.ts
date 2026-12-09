@@ -83,6 +83,7 @@ const FROM_SHARED: Record<string, { file: string; literal?: string }> = {
   'Entity · <Comp>': { file: 'packages/shared/src/permissions.ts', literal: 'Entity · ' },
   'Main Dashboard': { file: 'packages/shared/src/mainDashboard.ts' },
   'Which dashboards': { file: 'packages/shared/src/permissions.ts' },
+  'Only their clients': { file: 'packages/shared/src/permissions.ts' },
   'Which work orders it counts': { file: 'packages/shared/src/permissions.ts' },
   'Not on the form': { file: 'packages/shared/src/woCreate.ts' },
   'On the form': { file: 'packages/shared/src/woCreate.ts' },

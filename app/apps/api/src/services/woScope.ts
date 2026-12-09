@@ -214,20 +214,28 @@ function woScopeBaseSql(actor: ActingPrincipal, p: Params, alias: string): strin
   // left a Team Lead on Only theirs with an empty list.
   // Elise, 2026-12-01 · "By entity" (scope.own false): the ticked entities
   // alone; with none ticked, nothing.
-  const parts = scope.own ? [assignedToSql(p.add(actor.name), alias)] : [];
-  if (scope.entities.length > 0) {
-    parts.push(`${alias}.billing_entity IN (${scope.entities.map((e) => p.add(e)).join(', ')})`);
-  }
-  if (actor.hasClients) {
-    parts.push(
-      `lower(btrim(COALESCE(${alias}.client, ''))) IN (
+  const theirClients = () =>
+    `lower(btrim(COALESCE(${alias}.client, ''))) IN (
          SELECT lower(btrim(c.name))
            FROM principal_client pc
            JOIN client c ON c.id = pc.client_id AND c.deleted_at IS NULL
-          WHERE pc.principal_id = ${p.add(actor.id)})`,
-    );
+          WHERE pc.principal_id = ${p.add(actor.id)})`;
+  const inEntities = () => `${alias}.billing_entity IN (${scope.entities.map((e) => p.add(e)).join(', ')})`;
+  let mine: string;
+  if (scope.clientsOnly) {
+    // Elise, 2026-12-09 · "Only their clients": their assigned clients AND
+    // (when any is ticked) the ticked entities. No clients = nothing.
+    mine = !actor.hasClients
+      ? 'FALSE'
+      : scope.entities.length > 0
+        ? `(${theirClients()} AND ${inEntities()})`
+        : `(${theirClients()})`;
+  } else {
+    const parts = scope.own ? [assignedToSql(p.add(actor.name), alias)] : [];
+    if (scope.entities.length > 0) parts.push(inEntities());
+    if (actor.hasClients) parts.push(theirClients());
+    mine = parts.length ? `(${parts.join(' OR ')})` : 'FALSE';
   }
-  const mine = parts.length ? `(${parts.join(' OR ')})` : 'FALSE';
   return sites ? `(${mine} AND ${sites})` : mine;
 }
 

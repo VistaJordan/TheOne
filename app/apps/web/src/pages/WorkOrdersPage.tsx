@@ -158,7 +158,7 @@ export function WorkOrdersPage() {
   // empty list or a missing number is not read as a bug.
   // 2026-11-17 · on call with After hours on, the API returns every work order.
   const afterHours = useAfterHours();
-  const scope = useMemo(
+  const scope = useMemo<ReturnType<typeof resolveWoScope>>(
     () => (afterHours ? { all: true, entities: [] as string[], own: true } : resolveWoScope(actingAs?.perms, actingAs?.is_super_admin)),
     [actingAs, afterHours],
   );
@@ -476,13 +476,19 @@ export function WorkOrdersPage() {
                 <span
                   className="chip chip-outline"
                   title={
-                    scopeExtras.length > 0
+                    scope.clientsOnly
+                      ? `You see only the work orders of your clients${scope.entities.length ? ` under ${scope.entities.join(', ')}` : ''}`
+                      : scopeExtras.length > 0
                       ? `You see the work orders assigned to you and every ${scopeExtras.join(', ')} work order`
                       : 'You see the work orders assigned to you'
                   }
                 >
                   <Icon name="user" size={12} />
-                  {!scope.own
+                  {scope.clientsOnly
+                    ? (actingAs?.clients ?? []).length > 0
+                      ? `${(actingAs?.clients ?? []).join(', ')} only${scope.entities.length ? ` · ${scope.entities.join(', ')}` : ''}`
+                      : 'No client assigned'
+                    : !scope.own
                     ? scopeExtras.length > 0 ? `${scopeExtras.join(', ')} only` : 'No entity ticked'
                     : scopeExtras.length > 0 ? `Yours + ${scopeExtras.join(', ')}` : 'Yours only'}
                 </span>
