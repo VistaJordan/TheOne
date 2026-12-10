@@ -5,6 +5,7 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   QUOTE_UNLOCKABLE_STATUSES,
+  maySendQuote,
   maySendQuoteByRole,
   mayUnlockQuote,
 } from '../packages/shared/src/quoteSubmit';
@@ -16,16 +17,21 @@ describe('OP Admin sends quotes', () => {
     expect(maySendQuoteByRole('oa')).toBe(true);
     for (const r of ['om', 'senior_om', 'om_probation', 'ar', null]) expect(maySendQuoteByRole(r)).toBe(false);
   });
+  it('only OA (and super admins) send: managers do not', () => {
+    expect(maySendQuote('oa')).toBe(true);
+    for (const r of ['atl', 'tl', 'am', 'admin', 'om']) expect(maySendQuote(r)).toBe(false);
+    expect(maySendQuote('tl', true)).toBe(true);
+  });
   it('sendQuote asks canSendQuote, not the approve grant alone', () => {
     const src = read('apps/api/src/services/quotes.ts');
     const send = src.slice(src.indexOf('export async function sendQuote'));
     expect(send.slice(0, 400)).toContain('assertCanSend(actor)');
-    expect(src).toMatch(/canApproveQuote\(actor\) \|\| maySendQuoteByRole\(actor\.role\)/);
+    expect(src).toContain('return maySendQuote(actor.role, actor.isSuperAdmin);');
     // A manager still marks it as correct: Send refuses a quote not yet corrected.
     expect(send.slice(0, 1200)).toContain('QUOTE_NOT_CORRECTED_CODE');
   });
   it('the builder reads can_send', () => {
-    expect(read('apps/web/src/pages/QuoteBuilderPage.tsx')).toContain('permissions?.can_send ?? canApprove');
+    expect(read('apps/web/src/pages/QuoteBuilderPage.tsx')).toContain('(permissions?.can_send ?? false) && !overSendLimit');
   });
 });
 

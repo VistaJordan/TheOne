@@ -47,6 +47,7 @@ import {
   QUOTE_NOT_CORRECTED_TEXT,
   QUOTE_UNDER_NTE_TEXT,
   QUOTE_UNLOCK_LABEL,
+  QUOTE_SEND_ONLY_OA_TEXT,
   effectiveQuotePath,
   quotePathFor,
   quoteSubmitLabelFor,
@@ -348,11 +349,11 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
   // approval hands the quote to a Team Lead. Live figures, as the API compares.
   const sendLimit = permissions?.send_limit ?? null;
   const overSendLimit = nteTotal !== null ? quoteOverSendLimit(nteTotal, sendLimit) : (permissions?.over_send_limit ?? false);
-  // 2026-12-10 (Elise) · OP Admin sends too (`can_send`).
-  const canSend = (permissions?.can_send ?? canApprove) && !overSendLimit;
+  // 2026-12-10 (Elise) · only the OP Admin sends (`can_send`).
+  const canSend = (permissions?.can_send ?? false) && !overSendLimit;
   const sendLockTip = overSendLimit && sendLimit !== null && nteTotal !== null
     ? quoteSendLimitSentence(nteTotal, sendLimit)
-    : 'Needs the quote-approve permission';
+    : QUOTE_SEND_ONLY_OA_TEXT;
 
   // ── Autosave ───────────────────────────────────────────────────────────────
   const saveMutation = useMutation({

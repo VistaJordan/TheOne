@@ -7,6 +7,8 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { QuoteStatus } from '@theone/shared';
 import { ApiRequestError, approveQuote, rejectQuote, sendQuote } from '../../api/client';
 import { Icon } from '../Icon';
+import { useAuth } from '../../auth/AuthProvider';
+import { maySendQuote } from '@theone/shared';
 
 interface QuoteDecisionProps {
   woNumber: string;
@@ -55,7 +57,10 @@ export function QuoteDecision({ woNumber, status, readyToSend, canApprove, size 
     onError: fail,
   });
 
+  const { actingAs } = useAuth();
   const pending = status === 'pending_correction' || status === 'pending_approval';
+  // 2026-12-10 (Elise) · only the OP Admin sends to the client.
+  if (readyToSend && !maySendQuote(actingAs?.role, actingAs?.is_super_admin === true)) return null;
   if (!canApprove || (!pending && !readyToSend)) return null;
   const busy = approve.isPending || decline.isPending;
   const primary = size === 'row' ? 'rcv-btn is-primary' : 'btn btn-sm btn-primary';

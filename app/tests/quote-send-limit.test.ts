@@ -74,7 +74,7 @@ describe('where it is enforced', () => {
 
   it('the builder locks Send above the limit', () => {
     const builder = read('apps', 'web', 'src', 'pages', 'QuoteBuilderPage.tsx');
-    expect(builder).toContain('const canSend = (permissions?.can_send ?? canApprove) && !overSendLimit;');
+    expect(builder).toContain('const canSend = (permissions?.can_send ?? false) && !overSendLimit;');
     expect(builder).toContain("gated('Send to client', 'send', canSend, sendLockTip, 'quote.send'");
   });
 

@@ -30,7 +30,8 @@ import {
   quoteEventStatusName,
   QUOTE_MOVE_WHILE_ON_SITE_REASON,
   quoteSubmitTarget,
-  maySendQuoteByRole,
+  maySendQuote,
+  QUOTE_SEND_ONLY_OA_TEXT,
   mayUnlockQuote,
   QUOTE_UNLOCKABLE_STATUSES,
   QUOTE_UNLOCK_FORBIDDEN_TEXT,
@@ -664,18 +665,18 @@ export function assertCanCreate(actor: ActingPrincipal): void {
   }
 }
 
-/** 2026-12-10 (Elise) · Send to client: whoever may approve quotes, and OP
-    Admin, who sends a quote a manager already marked as correct. */
+/** 2026-12-10 (Elise) · Send to client is the OP Admin's alone (a super
+    admin always): managers mark the quote as correct, OA sends it. */
 export function canSendQuote(actor: ActingPrincipal): boolean {
-  return canApproveQuote(actor) || maySendQuoteByRole(actor.role);
+  return maySendQuote(actor.role, actor.isSuperAdmin);
 }
 
 export function assertCanSend(actor: ActingPrincipal): void {
   if (!canSendQuote(actor)) {
-    throw forbidden('You cannot send quotes to the client', {
+    throw forbidden(QUOTE_SEND_ONLY_OA_TEXT, {
+      code: 'QUOTE_SEND_ONLY_OA',
       actor: actor.name,
       role: actor.roleLabel ?? actor.role,
-      required_permission: 'quotes:approve',
     });
   }
 }
