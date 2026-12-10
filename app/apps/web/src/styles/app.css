@@ -226,6 +226,12 @@ input {
   outline-offset: -2px;
 }
 .tnav-item.is-v2:not(.is-active) { opacity: 0.6; }
+/* 2026-12-10 · a tab being dragged, and where it will land. */
+.tnav-item.is-dragging { opacity: 0.45; }
+.tnav-item.is-drop-before { box-shadow: inset 3px 0 0 var(--accent); }
+.tnav-item.is-drop-after { box-shadow: inset -3px 0 0 var(--accent); }
+.tnav-menu-item.is-drop-before { box-shadow: inset 0 3px 0 var(--accent); }
+.tnav-menu-item.is-drop-after { box-shadow: inset 0 -3px 0 var(--accent); }
 
 .tnav-badge {
   min-width: 18px;

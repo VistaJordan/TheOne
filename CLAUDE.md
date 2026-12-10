@@ -5657,6 +5657,12 @@ curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:5174/api/work-orders   #
   `OKnobScrollbar`): scrollbars are the browser's own, thin, in
   `--border-strong` (the `data-oknob-own` attributes left in the tree do
   nothing).
+  **Each person orders the tabs** (Elise, 2026-12-10, no migration;
+  `lib/navOrder.ts`, `tests/nav-order.test.ts`): a row tab, or a page under
+  More, is dragged to another place; the labels in order are the user_pref
+  `nav.order` of the person signed in (any machine, nobody else's bar). A page
+  the order does not name keeps its place after its usual neighbour; **Reset
+  tab order** in the initials menu clears it.
 - **The logo is OBI** (the rebrand from "The One"): `components/ObiLogo.tsx`, an
   `<svg>` whose viewBox frames the hologram art in `public/brand/OBI-hologram-*-transparent.svg`
   (light by day, dark at night; paths in `lib/brand.ts`), sized by CSS — `.signin-logo`

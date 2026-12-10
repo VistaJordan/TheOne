@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { DragEvent, ReactNode } from 'react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -23,6 +23,7 @@ import { navAllows, navTourId } from '../lib/navPerm';
 import { GuidedTour } from './GuidedTour';
 import { AppUpdatesPopup } from './AppUpdates';
 import { startTour } from '../lib/tourStore';
+import { applyNavOrder, moveNavTab, useNavOrder } from '../lib/navOrder';
 
 /** The pages of the top bar, in the order the sidebar had them (kept on
     purpose, Elise 2026-11-30). */
@@ -262,12 +263,52 @@ export function AppShell({ children, total, breadcrumb, active = 'Work Orders', 
   );
   // Elise, 2026-11-30 · super admins get the pages they use most first; the
   // rest follow in the usual order.
-  const rowItems = superAdminView
+  const defaultRow = superAdminView
     ? [
         ...SUPER_ADMIN_FIRST.flatMap((label) => rowPages.filter((i) => i.label === label)),
         ...rowPages.filter((i) => !SUPER_ADMIN_FIRST.includes(i.label)),
       ]
     : rowPages;
+  // Elise, 2026-12-10 · each person drags the tabs into their own order
+  // (lib/navOrder.ts, user_pref `nav.order` of the person signed in).
+  const navOrder = useNavOrder(!!user);
+  const rowItems = applyNavOrder(defaultRow, navOrder.order, (i) => i.label);
+  const [dragFrom, setDragFrom] = useState<number | null>(null);
+  const [dragOver, setDragOver] = useState<number | null>(null);
+  const endDrag = () => {
+    setDragFrom(null);
+    setDragOver(null);
+  };
+  /** Drag handlers for the tab at `index` of rowItems (row or More menu). */
+  const dragProps = (index: number, label: string) => ({
+    draggable: true,
+    onDragStart: (e: DragEvent) => {
+      setDragFrom(index);
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', label);
+    },
+    onDragOver: (e: DragEvent) => {
+      if (dragFrom === null) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+      if (dragOver !== index) setDragOver(index);
+    },
+    onDragLeave: () => setDragOver((d) => (d === index ? null : d)),
+    onDrop: (e: DragEvent) => {
+      e.preventDefault();
+      if (dragFrom !== null && dragFrom !== index) {
+        navOrder.setOrder(moveNavTab(rowItems.map((i) => i.label), dragFrom, index));
+      }
+      endDrag();
+    },
+    onDragEnd: endDrag,
+  });
+  const dropClass = (index: number) =>
+    dragFrom !== null && dragOver === index && dragFrom !== index
+      ? dragFrom < index
+        ? ' is-drop-after'
+        : ' is-drop-before'
+      : '';
   const moreOnly = visibleNav.filter((i) => MORE_ONLY.includes(i.label));
   const adminItem = visibleNav.find((i) => i.children);
 
@@ -345,7 +386,7 @@ export function AppShell({ children, total, breadcrumb, active = 'Work Orders', 
   useEffect(() => setMenu(null), [pathname]);
   const toggle = (m: Exclude<MenuKey, null>) => setMenu((cur) => (cur === m ? null : m));
 
-  const tab = (item: NavItem, extraClass = '') => {
+  const tab = (item: NavItem, index: number) => {
     const isActive = item.label === active;
     const count = countFor(item);
     const v2 = isVersionTwo(item.label, superAdminView);
@@ -354,10 +395,11 @@ export function AppShell({ children, total, breadcrumb, active = 'Work Orders', 
       <Link
         key={item.label}
         to={item.to!}
-        className={`tnav-item${isActive ? ' is-active' : ''}${v2 ? ' is-v2' : ''}${extraClass}`}
+        className={`tnav-item${isActive ? ' is-active' : ''}${v2 ? ' is-v2' : ''}${dragFrom === index ? ' is-dragging' : ''}${dropClass(index)}`}
         data-tour={navTourId(item.label)}
         aria-current={isActive ? 'page' : undefined}
-        title={v2 ? `${item.label} — coming in Version 2` : undefined}
+        title={v2 ? `${item.label} — coming in Version 2` : 'Drag to change the order of the tabs'}
+        {...dragProps(index, item.label)}
       >
         <span className="tnav-label">{item.label}</span>
         {/* lib/versionTwo.ts · parked until the next version. */}
@@ -472,6 +514,21 @@ export function AppShell({ children, total, breadcrumb, active = 'Work Orders', 
                       Change password
                     </button>
                   )}
+                  {/* 2026-12-10 · back to the usual order after dragging tabs. */}
+                  {navOrder.order.length > 0 && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="tnav-menu-item"
+                      onClick={() => {
+                        setMenu(null);
+                        navOrder.reset();
+                      }}
+                    >
+                      <Icon name="refresh" size={14} />
+                      Reset tab order
+                    </button>
+                  )}
                   <button
                     type="button"
                     role="menuitem"
@@ -490,7 +547,7 @@ export function AppShell({ children, total, breadcrumb, active = 'Work Orders', 
 
         <div className="tnav" ref={rowRef}>
           <nav className="tnav-row" id="primary-nav" aria-label="Primary">
-            {shown.map((i) => tab(i))}
+            {shown.map((i, n) => tab(i, n))}
             {moreItems.length > 0 && (
               <div className="tnav-menu-wrap" data-tnav-menu="">
                 <button
@@ -510,13 +567,17 @@ export function AppShell({ children, total, breadcrumb, active = 'Work Orders', 
                       const count = countFor(i);
                       const v2 = isVersionTwo(i.label, superAdminView);
                       const isActive = i.label === active;
+                      // A page in the row's order (not a Version 2 page) can be
+                      // dragged from here onto a tab, or within the menu.
+                      const index = rowItems.indexOf(i);
                       return (
                         <Link
                           key={i.label}
                           role="menuitem"
                           to={i.to!}
-                          className={`tnav-menu-item${isActive ? ' is-active' : ''}${v2 ? ' is-v2' : ''}`}
+                          className={`tnav-menu-item${isActive ? ' is-active' : ''}${v2 ? ' is-v2' : ''}${index >= 0 ? dropClass(index) : ''}`}
                           aria-current={isActive ? 'page' : undefined}
+                          {...(index >= 0 ? dragProps(index, i.label) : {})}
                         >
                           <span className="tnav-label">{i.label}</span>
                           {v2 && <span className="tnav-v2">V2</span>}
