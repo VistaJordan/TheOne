@@ -43,6 +43,8 @@ export interface DashboardView {
   show_cancelled: boolean;
 }
 
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
 export const PERSONAL_CARD_PREFIX = 'mine-';
 /** Own cards on one board: the whole layer has to fit one preference. */
 export const PERSONAL_CARDS_MAX = 40;
@@ -97,10 +99,18 @@ export function normalizeDashboardView(raw: unknown, configOk: (c: unknown) => b
     added,
     order: strings(raw.order),
     filters: (Array.isArray(raw.filters) ? raw.filters : []).filter(
-      (f): f is PageFilter => isObject(f) && typeof f.field === 'string' && typeof f.value === 'string',
+      (f): f is PageFilter =>
+        isObject(f) &&
+        typeof f.field === 'string' &&
+        (typeof f.value === 'string' || (Array.isArray(f.value) && f.value.every((v) => typeof v === 'string'))),
     ),
     period: (PERIOD_PRESETS as readonly unknown[]).includes(period.preset)
-      ? { preset: period.preset as DashboardPeriod['preset'], offset: typeof period.offset === 'number' ? Math.min(0, Math.trunc(period.offset)) : 0 }
+      ? {
+          preset: period.preset as DashboardPeriod['preset'],
+          offset: typeof period.offset === 'number' ? Math.min(0, Math.trunc(period.offset)) : 0,
+          ...(period.preset === 'custom' && typeof period.from === 'string' && DAY_RE.test(period.from) ? { from: period.from } : {}),
+          ...(period.preset === 'custom' && typeof period.to === 'string' && DAY_RE.test(period.to) ? { to: period.to } : {}),
+        }
       : DEFAULT_PERIOD,
     show_cancelled: raw.show_cancelled === true,
   };

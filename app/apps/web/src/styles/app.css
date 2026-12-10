@@ -1880,6 +1880,8 @@ a.dash-widget-total:hover strong { color: var(--accent-text); }
   color: var(--ink-3);
 }
 .dash-filters > svg { margin-bottom: 8px; }
+/* 2026-12-10 · the chips of the Work Orders list sit level with the boxes. */
+.dash-filters .pop-root { align-self: flex-end; }
 .dash-filter { display: flex; flex-direction: column; gap: 3px; min-width: 140px; }
 .dash-filter > span { font-size: 11px; font-weight: 600; color: var(--ink-2); }
 .dash-filter .fld { min-height: 30px; font-size: 12px; }
@@ -2296,3 +2298,91 @@ tr.is-picked td { background: var(--side-active-bg); }
 .topbar-pagenav-btn { font: inherit; cursor: pointer; }
 .topbar-pagenav-btn:disabled { opacity: 0.4; cursor: default; }
 .topbar-pagenav-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* ── Dashboards, the Power BI batch (Elise, 2026-12-10) ─────────────────────
+   A long card keeps the normal size and scrolls inside unless it is told to
+   grow; a click on a chart filters the board; the figure wears its change on
+   the period before; tables and the matrix carry a heat scale. */
+.dash-widget { display: flex; flex-direction: column; }
+.dash-widget-body { min-height: 0; }
+.dash-widget.is-h-normal .dash-widget-body { max-height: 340px; overflow: auto; }
+.dash-widget.is-h-tall .dash-widget-body { max-height: 620px; overflow: auto; }
+.dash-widget.is-h-fit .dash-widget-body { overflow-x: auto; }
+.dash-widget .dash-widget-body { scrollbar-gutter: stable; }
+
+.dash-card-more { width: 24px; height: 24px; }
+.dash-card-menu { min-width: 220px; padding: 4px; display: flex; flex-direction: column; gap: 2px; }
+.dash-card-menu.opt-list { max-height: none; }
+.dash-card-menu .opt { display: flex; align-items: center; gap: 8px; width: 100%; border: 0; background: none; text-align: left; cursor: pointer; }
+.dash-card-menu .opt:disabled { opacity: .45; cursor: default; }
+.dash-card-menu .opt:disabled:hover { background: none; }
+.dash-card-menu-h { margin: 6px 8px 2px; font-size: 10.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--ink-3); }
+.dash-card-menu-seg { margin: 0 6px 4px; }
+.dash-card-menu-seg .seg-btn { flex: 1; font-size: 11.5px; }
+
+.dash-selection {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 0 0 12px;
+  padding: 7px 12px;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+  color: var(--ink);
+  font-size: 12.5px;
+}
+.dash-selection > svg { color: var(--accent-text); }
+.dash-selection .linkbtn { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; }
+
+.dash-dates { display: inline-flex; align-items: center; gap: 8px; }
+.dash-dates label { display: inline-flex; align-items: center; gap: 4px; }
+
+.dash-figure-n.is-good { color: var(--ok); }
+.dash-figure-n.is-bad { color: var(--danger); }
+.dash-change { display: block; margin-top: 4px; font-size: 11.5px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.dash-change.is-good { color: var(--ok); }
+.dash-change.is-bad { color: var(--danger); }
+
+.dash-pick {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  cursor: pointer;
+}
+.dash-pick:hover, .dash-pick:focus-visible { color: var(--accent-text); text-decoration: underline; }
+.dash-table tr.is-dim, .dash-pick.is-dim, .dash-mx-cell.is-dim { opacity: .35; }
+
+/* Heat scale: five steps of the accent over the card, darker = more. */
+.dash-heat-0 { background: color-mix(in srgb, var(--accent) 4%, transparent); }
+.dash-heat-1 { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.dash-heat-2 { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.dash-heat-3 { background: color-mix(in srgb, var(--accent) 34%, transparent); }
+.dash-heat-4 { background: color-mix(in srgb, var(--accent) 48%, transparent); color: var(--ink); font-weight: 600; }
+
+.dash-matrix { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 12px; }
+.dash-matrix th, .dash-matrix td { padding: 5px 8px; white-space: nowrap; border-bottom: 1px solid var(--row-border); }
+.dash-matrix thead th { position: sticky; top: 0; z-index: 1; background: var(--surface); font-weight: 600; color: var(--ink-2); }
+.dash-matrix tbody th, .dash-matrix tfoot th { position: sticky; left: 0; background: var(--surface); text-align: left; font-weight: 500; color: var(--ink); }
+.dash-matrix td.num, .dash-matrix th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.dash-matrix td.dash-mx-cell { cursor: pointer; }
+.dash-matrix .is-total { font-weight: 600; color: var(--ink); background: var(--thead-bg); }
+.dash-matrix tfoot th, .dash-matrix tfoot td { border-top: 1px solid var(--border-strong); }
+.dash-matrix .is-grand { font-weight: 700; }
+.dash-matrix-more { margin: 6px 0 0; }
+
+.chart-legend-line { width: 14px; border-top: 2px solid var(--chart-3); }
+.dash-second { padding: 10px; border: 1px dashed var(--border-strong); border-radius: var(--radius-sm); }
+
+.dash-email { width: min(640px, 96vw); }
+.dash-email-list { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.dash-email-list li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.dash-email-tools { display: inline-flex; gap: 10px; align-items: flex-start; white-space: nowrap; }
+.dash-email-form { display: flex; flex-direction: column; gap: 6px; }
+.dash-email-when, .dash-email-days { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.dash-email-when label { display: inline-flex; align-items: center; gap: 4px; }
+.dash-email-form .modal-foot { padding: 10px 0 0; }

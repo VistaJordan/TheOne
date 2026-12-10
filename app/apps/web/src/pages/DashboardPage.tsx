@@ -42,7 +42,8 @@ export function DashboardPage() {
   // 0050 · which pages this person opens is a tick under Admin › Roles ›
   // Dashboard › Which dashboards.
   const canAttention = can(dashboardPermKey('attention'), 'view');
-  const [picked, setPicked] = useState<DashTab | null>(params.get('tab') === 'ai' ? 'ai' : null);
+  // 2026-12-10 · ?board=<id> opens one board (the emailed link, a shared one).
+  const [picked, setPicked] = useState<DashTab | null>(params.get('tab') === 'ai' ? 'ai' : params.get('board'));
   const [naming, setNaming] = useState(false);
 
   // 0042 · the shared dashboards. Failing to load them must not take the

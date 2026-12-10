@@ -101,7 +101,11 @@ export default async function webhookRoutes(app: FastifyInstance): Promise<void>
     // never throws — a failed read is kept for Admin › Settings › On call).
     const { syncOnCall } = await import('../services/afterHours.js');
     const on_call = await syncOnCall(null).then((r) => ({ ok: r.ok, shifts: r.shifts })).catch(() => ({ ok: false, shifts: 0 }));
-    return { ok: true, ...(await runDueClientUpdates()), dispatch_advanced: dispatch.advanced, quotes_due, late_quotes, on_call };
+    // 0230 � dashboards emailed on a schedule; a failure is kept on its row.
+    const dashboard_emails = await import('../services/dashboardEmails.js')
+      .then((m) => m.runDueDashboardEmails())
+      .catch(() => ({ sent: 0, failed: 0 }));
+    return { ok: true, ...(await runDueClientUpdates()), dashboard_emails, dispatch_advanced: dispatch.advanced, quotes_due, late_quotes, on_call };
   };
   app.get('/webhooks/client-updates-run', async (req) => clientUpdatesRun(req));
   app.post('/webhooks/client-updates-run', async (req) => clientUpdatesRun(req));

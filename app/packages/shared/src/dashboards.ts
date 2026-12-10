@@ -16,7 +16,7 @@
  */
 
 import { easternDay } from './easternTime';
-import type { WoFilterSet } from './index';
+import type { WoFilterRule, WoFilterSet } from './index';
 import type { WidgetStack } from './dashboardStack';
 import { MAIN_DASHBOARD } from './mainDashboard';
 
@@ -29,6 +29,8 @@ export const WIDGET_KINDS = [
   'donut',
   'table',
   'line',
+  'matrix',
+  'combo',
   'gauge',
   'live',
   'narrative',
@@ -44,6 +46,8 @@ export const WIDGET_KIND_LABELS: Record<WidgetKind, string> = {
   donut: 'A donut',
   table: 'A table',
   line: 'A line over time',
+  matrix: 'A matrix (rows × columns, with totals)',
+  combo: 'Bars with a line (two measures)',
   gauge: 'A gauge against a target',
   live: 'A live number (re-reads itself)',
   narrative: 'A block of text',
@@ -53,7 +57,7 @@ export const WIDGET_KIND_LABELS: Record<WidgetKind, string> = {
 
 /** 0049 · the kinds that ASK something of the records. The other three are
     furniture — text, a picture, a button — and never run a query. */
-export const QUERY_WIDGET_KINDS: readonly WidgetKind[] = ['number', 'bar', 'stacked', 'donut', 'table', 'line', 'gauge', 'live'];
+export const QUERY_WIDGET_KINDS: readonly WidgetKind[] = ['number', 'bar', 'stacked', 'donut', 'table', 'line', 'matrix', 'combo', 'gauge', 'live'];
 export function widgetAsksQuestion(kind: WidgetKind): boolean {
   return QUERY_WIDGET_KINDS.includes(kind);
 }
@@ -261,11 +265,27 @@ export const PAGE_FILTER_FIELDS: readonly PageFilterField[] = [
   { key: 'fields.Assignee', label: 'Dispatcher' },
   { key: 'fields.TL', label: 'Team Lead' },
   { key: 'fields.ATL', label: 'ATL' },
+  // Elise, 2026-12-10: more ways to narrow the whole board.
+  { key: 'fields.AM', label: 'AM' },
+  { key: 'status', label: 'Status' },
+  { key: 'priority', label: 'Priority' },
+  { key: 'state', label: 'State' },
+  { key: 'city', label: 'City' },
 ];
 
 export interface PageFilter {
   field: string;
-  value: string;
+  /** One value, or several (Elise, 2026-12-10: "is any of", like the Work
+      Orders chips). A view saved before then holds a plain string. */
+  value: string | string[];
+}
+
+/** A page filter's values, trimmed, blanks dropped. */
+export function pageFilterValues(f: PageFilter): string[] {
+  return (Array.isArray(f.value) ? f.value : [f.value])
+    .filter((v): v is string => typeof v === 'string')
+    .map((v) => v.trim())
+    .filter((v) => v !== '');
 }
 
 /** The filters that apply to the person looking (Elise, 2026-12-04): a saved
@@ -277,10 +297,17 @@ export function offeredPageFilters(
   filters: PageFilter[],
   optionsOf: (field: string) => readonly { value: string }[] | null | undefined,
 ): PageFilter[] {
-  return filters.filter((f) => {
+  const out: PageFilter[] = [];
+  for (const f of filters) {
     const options = optionsOf(f.field) ?? [];
-    return options.length === 0 || options.some((o) => o.value === f.value);
-  });
+    if (options.length === 0) {
+      out.push(f);
+      continue;
+    }
+    const kept = pageFilterValues(f).filter((v) => options.some((o) => o.value === v));
+    if (kept.length > 0) out.push({ field: f.field, value: Array.isArray(f.value) ? kept : kept[0] });
+  }
+  return out;
 }
 
 /** The statuses that mean cancelled, when the status list has not loaded yet. */
@@ -290,9 +317,11 @@ export const CANCELLED_STATUS_FALLBACK: readonly string[] = ['Cancelled / Postpo
     `withoutStatuses` (Elise, 2026-12-08: the cancelled ones, on by default)
     the cards also leave out the work orders in those statuses. */
 export function pageFiltersToSet(filters: PageFilter[], withoutStatuses: readonly string[] = []): WoFilterSet | null {
-  const rules: WoFilterSet['rules'] = filters
-    .filter((f) => f.field && f.value.trim() !== '')
-    .map((f) => ({ field: f.field, op: 'eq' as const, value: f.value.trim() }));
+  const rules: WoFilterSet['rules'] = filters.flatMap((f): WoFilterRule[] => {
+    const values = pageFilterValues(f);
+    if (!f.field || values.length === 0) return [];
+    return [values.length === 1 ? { field: f.field, op: 'eq', value: values[0] } : { field: f.field, op: 'in', value: values }];
+  });
   if (withoutStatuses.length > 0) rules.push({ field: 'status', op: 'not_in', value: [...withoutStatuses] });
   return rules.length === 0 ? null : { match: 'all', rules };
 }
@@ -313,14 +342,58 @@ export const TIME_BUCKET_LABELS: Record<TimeBucket, string> = {
 export const LINE_DEFAULT_LIMIT = 24;
 
 /** How the rows are reduced to a number. */
-export const WIDGET_METRICS = ['count', 'sum', 'avg', 'duration'] as const;
+export const WIDGET_METRICS = ['count', 'sum', 'avg', 'percent', 'ratio', 'duration'] as const;
 export type WidgetMetric = (typeof WIDGET_METRICS)[number];
 
 export const WIDGET_METRIC_LABELS: Record<WidgetMetric, string> = {
   count: 'How many work orders',
   sum: 'Total of',
   avg: 'Average of',
+  percent: 'Percent of work orders that match',
+  ratio: 'One total divided by another',
   duration: 'Time between two moments',
+};
+
+/** Elise, 2026-12-10 · the measures that are not a plain sum of rows: their
+    buckets cannot be added up, so no "everything else" and no column totals
+    by addition. */
+export function metricIsAdditive(metric: WidgetMetric | undefined): boolean {
+  return (metric ?? 'count') === 'count' || metric === 'sum';
+}
+
+/** The measures that only work orders can answer (they need filters or two
+    fields of the catalogue). */
+export const WO_ONLY_METRICS: readonly WidgetMetric[] = ['percent', 'ratio'];
+
+/** A combo card's line: a second measure over the same rows. */
+export interface SecondMeasure {
+  metric: Exclude<WidgetMetric, 'duration'>;
+  value_field?: string;
+  per_field?: string;
+  as_percent?: boolean;
+  part_filters?: WoFilterSet;
+  /** What the line is called in the legend. */
+  label?: string;
+}
+
+/** How tall a card stands: a long card scrolls inside its frame unless it is
+    told to grow (Elise, 2026-12-10). */
+export const WIDGET_HEIGHTS = ['normal', 'tall', 'fit'] as const;
+export type WidgetHeight = (typeof WIDGET_HEIGHTS)[number];
+export const WIDGET_HEIGHT_LABELS: Record<WidgetHeight, string> = {
+  normal: 'Normal (scrolls inside)',
+  tall: 'Tall (scrolls inside)',
+  fit: 'Show everything',
+};
+
+/** Which way is good for a figure: it colours the change against the period
+    before and the alert lines. */
+export const WIDGET_GOOD = ['up', 'down', 'neutral'] as const;
+export type WidgetGood = (typeof WIDGET_GOOD)[number];
+export const WIDGET_GOOD_LABELS: Record<WidgetGood, string> = {
+  up: 'Higher is better',
+  down: 'Lower is better',
+  neutral: 'Neither (no colour)',
 };
 
 // ── 0073 · "time between": one span per record, reduced ──────────────────────
@@ -392,6 +465,31 @@ export interface WidgetConfig {
   /** Which work orders are in scope for this widget at all. */
   filters?: WoFilterSet;
   limit?: number;
+  // ── Elise, 2026-12-10 · Power BI / Excel batch ─────────────────────────────
+  /** metric = 'percent': the rows that count towards the share. */
+  part_filters?: WoFilterSet;
+  /** metric = 'ratio': SUM(value_field) / SUM(per_field). */
+  per_field?: string;
+  /** metric = 'ratio': times 100 and read as a percent. */
+  as_percent?: boolean;
+  /** kind = 'matrix': the field its columns are (rows are group_field, or
+      time_field's buckets). */
+  column_field?: string;
+  /** kind = 'combo': the line drawn over the bars. */
+  second?: SecondMeasure;
+  /** kind = 'stacked': side by side instead of on top of each other. */
+  stack_mode?: 'stacked' | 'grouped';
+  /** Bars, donut, table: biggest first (default) or by name. */
+  sort?: 'value' | 'name';
+  /** Figures: show the change against the period before. */
+  compare?: boolean;
+  /** Which way is good, for the colours. */
+  good?: WidgetGood;
+  /** Figures: red past these lines (with good = up, under `alert_below`). */
+  alert_above?: number;
+  alert_below?: number;
+  /** How tall the card stands. */
+  height?: WidgetHeight;
   /** 0049 · which records the question is asked of. Absent = work orders. */
   source?: WidgetSource;
   /** 0049 · for a non-work-order source: only these statuses. */
@@ -507,6 +605,23 @@ export interface WidgetBucket {
   n: number;
 }
 
+/** kind = 'matrix' (Elise, 2026-12-10): rows × columns with true totals. */
+export interface WidgetMatrix {
+  rows: (string | null)[];
+  cols: (string | null)[];
+  /** cells[row][col]; null = no rows there. */
+  cells: (number | null)[][];
+  /** Every row's and column's own total (its own query: right for averages
+      and percents too, and counting rows and columns not drawn). */
+  row_totals: number[];
+  col_totals: number[];
+  /** Rows and columns left off the drawing. */
+  more_rows: number;
+  more_cols: number;
+  /** The rows are dates (time_field), read in date order. */
+  row_time: boolean;
+}
+
 export interface WidgetResult {
   widget_id: string;
   /** A single number for 'number'; one per bucket otherwise. */
@@ -521,16 +636,32 @@ export interface WidgetResult {
   error?: string;
   /** 0073 · metric = 'duration': how many records had a complete span. */
   count?: number;
+  /** compare: the same figure over the period before (null = none). */
+  previous?: number | null;
+  /** kind = 'matrix'. */
+  matrix?: WidgetMatrix;
+  /** kind = 'combo': the line, one figure per bucket, and its total. */
+  buckets2?: WidgetBucket[];
+  total2?: number;
 }
 
 /** How a widget's numbers are worded, for the drill-through link's title. */
+/** A field key as words: "fields.34. Cost" reads "cost", "nte" reads "nte". */
+function fieldWords(key: string | undefined): string | undefined {
+  if (!key) return undefined;
+  return key.replace(/^fields\./, '').replace(/^\d+\.\s*/, '').replace(/[_🔴]/gu, ' ').trim().toLowerCase() || undefined;
+}
+
 export function widgetSubtitle(config: WidgetConfig, fieldLabel?: string): string {
   if (config.metric === 'count') return WIDGET_SOURCE_NOUNS[config.source ?? 'work_orders'];
   if (config.metric === 'duration') return config.stat === 'median' ? 'Median time between' : 'Average time between';
+  // 2026-12-10 · a share and a ratio name what they are.
+  if (config.metric === 'percent') return 'Share of work orders';
   // A card over another source names its field by the source's own label.
   const src = config.source && config.source !== 'work_orders' ? SOURCE_FIELDS[config.source] : undefined;
   const own = src?.find((f) => f.key === config.value_field)?.label.toLowerCase();
   const what = fieldLabel ?? own ?? config.value_field ?? 'value';
+  if (config.metric === 'ratio') return `${fieldLabel ?? own ?? fieldWords(config.value_field) ?? 'value'} per ${fieldWords(config.per_field) ?? 'value'}`;
   return config.metric === 'sum' ? `Total ${what}` : `Average ${what}`;
 }
 
@@ -1345,7 +1476,7 @@ export const DASHBOARD_PERM_KEY = 'dashboard';
 // order has, whatever became of it afterwards. "All time" is the default, so
 // a board means what it meant before anybody touched the control.
 
-export const PERIOD_PRESETS = ['all', 'month', 'quarter', 'year', 'last_30'] as const;
+export const PERIOD_PRESETS = ['all', 'month', 'quarter', 'year', 'last_7', 'last_30', 'custom'] as const;
 export type PeriodPreset = (typeof PERIOD_PRESETS)[number];
 
 export const PERIOD_LABELS: Record<PeriodPreset, string> = {
@@ -1353,7 +1484,9 @@ export const PERIOD_LABELS: Record<PeriodPreset, string> = {
   month: 'By month',
   quarter: 'By quarter',
   year: 'By year',
+  last_7: 'Last 7 days',
   last_30: 'Last 30 days',
+  custom: 'Pick dates',
 };
 
 /** The field the period filters on. */
@@ -1364,6 +1497,9 @@ export interface DashboardPeriod {
   /** 0 = the current one, -1 = the one before it. Only month/quarter/year
       step; 'all' and 'last_30' ignore it. */
   offset: number;
+  /** 'custom' only: the first and last day, both included (YYYY-MM-DD). */
+  from?: string;
+  to?: string;
 }
 
 export const DEFAULT_PERIOD: DashboardPeriod = { preset: 'all', offset: 0 };
@@ -1390,11 +1526,23 @@ export function resolvePeriod(
   now = new Date(`${easternDay(now)}T00:00:00Z`);
   if (preset === 'all') return { from: null, to: null, label: 'All time' };
 
-  if (preset === 'last_30') {
+  if (preset === 'last_30' || preset === 'last_7') {
+    const days = preset === 'last_7' ? 7 : 30;
     const to = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
     const from = new Date(to);
-    from.setUTCDate(from.getUTCDate() - 29);
-    return { from: ymd(from), to: ymd(to), label: 'Last 30 days' };
+    from.setUTCDate(from.getUTCDate() - (days - 1));
+    return { from: ymd(from), to: ymd(to), label: `Last ${days} days` };
+  }
+
+  // Elise, 2026-12-10 · a range of the person's own. Either end may be open.
+  if (preset === 'custom') {
+    const ok = (d: string | undefined) => (d && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : null);
+    let from = ok(period.from);
+    let to = ok(period.to);
+    if (from && to && from > to) [from, to] = [to, from];
+    const word = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+    const label = from && to ? `${word(from)} – ${word(to)}` : from ? `From ${word(from)}` : to ? `Until ${word(to)}` : 'Pick dates';
+    return { from, to, label };
   }
 
   if (preset === 'month') {
@@ -1418,6 +1566,32 @@ export function resolvePeriod(
   const start = new Date(Date.UTC(now.getUTCFullYear() + offset, 0, 1));
   const end = new Date(Date.UTC(start.getUTCFullYear(), 11, 31));
   return { from: ymd(start), to: ymd(end), label: String(start.getUTCFullYear()) };
+}
+
+/**
+ * The window just before the board's period, for "vs the period before"
+ * (Elise, 2026-12-10). A month, quarter or year steps back one; any other
+ * closed range moves back by its own length. All time, or an open-ended
+ * range, has no "before": null.
+ */
+export function previousPeriod(
+  period: DashboardPeriod,
+  now: Date = new Date(),
+): { from: string; to: string; label: string } | null {
+  if (periodSteps(period.preset)) {
+    const prev = resolvePeriod({ ...period, offset: period.offset - 1 }, now);
+    return prev.from && prev.to ? { from: prev.from, to: prev.to, label: prev.label } : null;
+  }
+  const cur = resolvePeriod(period, now);
+  if (!cur.from || !cur.to) return null;
+  const a = new Date(`${cur.from}T00:00:00Z`);
+  const b = new Date(`${cur.to}T00:00:00Z`);
+  const days = Math.round((b.getTime() - a.getTime()) / 86_400_000) + 1;
+  const to = new Date(a);
+  to.setUTCDate(to.getUTCDate() - 1);
+  const from = new Date(to);
+  from.setUTCDate(from.getUTCDate() - (days - 1));
+  return { from: ymd(from), to: ymd(to), label: `the ${days} days before` };
 }
 
 /** A bucket key ('2026-09-01') as the axis should read it. */

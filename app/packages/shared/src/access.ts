@@ -218,14 +218,18 @@ export function widgetNamedFields(config: {
   group_field?: string;
   time_field?: string;
   stack_field?: string;
+  column_field?: string;
+  per_field?: string;
   filters?: { rules?: { field: string }[] } | null;
+  part_filters?: { rules?: { field: string }[] } | null;
+  second?: { value_field?: string; per_field?: string; part_filters?: { rules?: { field: string }[] } | null } | null;
   from?: { kind: string; field: string } | null;
   to?: { kind: string; field: string } | null;
 }): string[] {
   if (config.source && config.source !== 'work_orders') return [];
   const out = new Set<string>();
-  for (const k of [config.value_field, config.group_field, config.time_field, config.stack_field]) if (k) out.add(k);
-  for (const r of config.filters?.rules ?? []) if (r?.field) out.add(r.field);
+  for (const k of [config.value_field, config.group_field, config.time_field, config.stack_field, config.column_field, config.per_field, config.second?.value_field, config.second?.per_field]) if (k) out.add(k);
+  for (const set of [config.filters, config.part_filters, config.second?.part_filters]) for (const r of set?.rules ?? []) if (r?.field) out.add(r.field);
   for (const leg of [config.from, config.to]) if (leg?.field) out.add(leg.field);
   // The span's own end is not a field (SPAN_END_FIELD in dashboards.ts).
   out.delete(SPAN_END_FIELD);

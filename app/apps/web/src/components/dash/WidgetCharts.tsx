@@ -109,7 +109,7 @@ export function WidgetBars({
           }}
         >
           {data.map((d) => (
-            <Cell key={d.name} fill={d.color} cursor={onPick ? 'pointer' : 'default'} />
+            <Cell key={d.name} fill={d.color} fillOpacity={d.dim ? 0.28 : 1} cursor={onPick ? 'pointer' : 'default'} />
           ))}
         </Bar>
       </BarChart>
@@ -147,7 +147,7 @@ export function WidgetDonut({
             onMouseUp={(d: unknown, _i: number, e?: PickEvent) => e?.button === 1 && onPick?.(datumOf(d), e)}
           >
             {data.map((d) => (
-              <Cell key={d.name} fill={d.color} cursor={onPick ? 'pointer' : 'default'} />
+              <Cell key={d.name} fill={d.color} fillOpacity={d.dim ? 0.28 : 1} cursor={onPick ? 'pointer' : 'default'} />
             ))}
           </Pie>
         </PieChart>
@@ -245,8 +245,8 @@ export function WidgetStacked({
               key={p.name}
               dataKey={(d: Row) => d.values[i]}
               name={p.name}
-              stackId="all"
-              maxBarSize={46}
+              stackId={chart.grouped ? undefined : 'all'}
+              maxBarSize={chart.grouped ? 18 : 46}
               fill={p.color}
               stroke="var(--chart-gap)"
               strokeWidth={1}
@@ -255,19 +255,25 @@ export function WidgetStacked({
               onClick={(d: unknown, _i: number, e?: PickEvent) => onPick?.(columnOf(d), p, e)}
               // A middle-click opens the drill-down in a new tab (it fires no click).
               onMouseUp={(d: unknown, _i: number, e?: PickEvent) => e?.button === 1 && onPick?.(columnOf(d), p, e)}
-            />
+            >
+              {chart.dim &&
+                chart.columns.map((c) => <Cell key={c.name} fillOpacity={chart.dim!(c.raw, i) ? 0.28 : 1} />)}
+            </Bar>
           ))}
-          {/* Drawn as nothing: it only carries each column's total. */}
-          <Line dataKey="total" stroke="none" dot={false} activeDot={false} isAnimationActive={false}>
-            <LabelList
-              dataKey="total"
-              position="top"
-              fill="var(--ink)"
-              fontSize={11}
-              fontWeight={600}
-              formatter={(v: unknown) => fmt(Number(v ?? 0))}
-            />
-          </Line>
+          {/* Drawn as nothing: it only carries each column's total. Side by
+              side, each bar shows its own height, so no total sits on top. */}
+          {!chart.grouped && (
+            <Line dataKey="total" stroke="none" dot={false} activeDot={false} isAnimationActive={false}>
+              <LabelList
+                dataKey="total"
+                position="top"
+                fill="var(--ink)"
+                fontSize={11}
+                fontWeight={600}
+                formatter={(v: unknown) => fmt(Number(v ?? 0))}
+              />
+            </Line>
+          )}
           {chart.average !== null && (
             <ReferenceLine y={chart.average} stroke="var(--ink-2)" strokeDasharray="5 4" />
           )}
@@ -310,7 +316,15 @@ export function WidgetLine({
 }) {
   return (
     <ResponsiveContainer width="100%" height={200}>
-      <AreaChart data={data} margin={{ top: 8, right: 12, bottom: 4, left: 4 }}>
+      <AreaChart
+        data={data}
+        margin={{ top: 8, right: 12, bottom: 4, left: 4 }}
+        style={onPick ? { cursor: 'pointer' } : undefined}
+        onClick={(state: unknown, e?: unknown) => {
+          const d = (state as { activePayload?: { payload: ChartDatum }[] } | null)?.activePayload?.[0]?.payload;
+          if (d) onPick?.(d, e as PickEvent | undefined);
+        }}
+      >
         <defs>
           <linearGradient id="widget-line-wash" x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor="var(--chart-1)" stopOpacity={0.28} />
@@ -342,11 +356,103 @@ export function WidgetLine({
           isAnimationActive={false}
           activeDot={{ r: 5, cursor: onPick ? 'pointer' : 'default' }}
           dot={{ r: 3, fill: 'var(--chart-1)', strokeWidth: 0 }}
-          onClick={(d: unknown, e?: PickEvent) => onPick?.(datumOf(d), e)}
-          // A middle-click opens the drill-down in a new tab (it fires no click).
-          onMouseUp={(d: unknown, e?: PickEvent) => e?.button === 1 && onPick?.(datumOf(d), e)}
         />
       </AreaChart>
     </ResponsiveContainer>
+  );
+}
+
+/** Bars with a line (2026-12-10): one measure as bars on the left axis, a
+ *  second as a line on the right axis, over the same buckets — work orders
+ *  received each month and their average cost, say. Two series, so a legend. */
+export function WidgetCombo({
+  data,
+  fmt,
+  fmt2,
+  barLabel,
+  lineLabel,
+  onPick,
+}: {
+  data: ChartDatum[];
+  fmt: (n: number) => string;
+  fmt2: (n: number) => string;
+  barLabel: string;
+  lineLabel: string;
+  onPick?: (d: ChartDatum, e?: PickEvent) => void;
+}) {
+  return (
+    <>
+      <ResponsiveContainer width="100%" height={240}>
+        <ComposedChart data={data} margin={{ top: 10, right: 4, bottom: 4, left: 0 }} barCategoryGap="22%">
+          <CartesianGrid stroke="var(--chart-grid)" vertical={false} />
+          <XAxis
+            dataKey="name"
+            tickLine={false}
+            axisLine={{ stroke: 'var(--chart-grid)' }}
+            tick={{ fill: 'var(--ink-2)', fontSize: 10.5 }}
+            minTickGap={6}
+            tickFormatter={(v: unknown) => (String(v).length > 14 ? `${String(v).slice(0, 13)}…` : String(v))}
+          />
+          <YAxis yAxisId="bars" width={44} tickLine={false} axisLine={false} tick={{ fill: 'var(--ink-3)', fontSize: 10.5 }} tickFormatter={(v: unknown) => fmt(Number(v ?? 0))} />
+          <YAxis yAxisId="line" orientation="right" width={48} tickLine={false} axisLine={false} tick={{ fill: 'var(--ink-3)', fontSize: 10.5 }} tickFormatter={(v: unknown) => fmt2(Number(v ?? 0))} />
+          <Tooltip
+            cursor={{ fill: 'var(--chart-grid)' }}
+            content={(props) => {
+              const { active, payload } = props as unknown as TooltipProps;
+              const d = payload?.[0]?.payload;
+              if (!active || !d) return null;
+              return (
+                <div className="chart-tip is-stack">
+                  <b>{d.name}</b>
+                  <span className="chart-tip-row">
+                    <span className="chart-tip-dot" style={{ background: 'var(--chart-1)' }} aria-hidden="true" />
+                    <span className="chart-tip-name">{barLabel}</span>
+                    <span className="chart-tip-val">{fmt(d.value)}</span>
+                  </span>
+                  <span className="chart-tip-row">
+                    <span className="chart-tip-dot" style={{ background: 'var(--chart-3)' }} aria-hidden="true" />
+                    <span className="chart-tip-name">{lineLabel}</span>
+                    <span className="chart-tip-val">{d.value2 === undefined ? '—' : fmt2(d.value2)}</span>
+                  </span>
+                </div>
+              );
+            }}
+          />
+          <Bar
+            yAxisId="bars"
+            dataKey="value"
+            maxBarSize={46}
+            fill="var(--chart-1)"
+            isAnimationActive={false}
+            onClick={(d: unknown, _i: number, e?: PickEvent) => onPick?.(datumOf(d), e)}
+            onMouseUp={(d: unknown, _i: number, e?: PickEvent) => e?.button === 1 && onPick?.(datumOf(d), e)}
+          >
+            {data.map((d) => (
+              <Cell key={d.name} fillOpacity={d.dim ? 0.28 : 1} cursor={onPick ? 'pointer' : 'default'} />
+            ))}
+          </Bar>
+          <Line
+            yAxisId="line"
+            type="monotone"
+            dataKey="value2"
+            stroke="var(--chart-3)"
+            strokeWidth={2}
+            dot={{ r: 3, fill: 'var(--chart-3)', strokeWidth: 0 }}
+            isAnimationActive={false}
+            connectNulls
+          />
+        </ComposedChart>
+      </ResponsiveContainer>
+      <ul className="chart-legend is-inline">
+        <li>
+          <span className="chart-tip-dot" style={{ background: 'var(--chart-1)' }} aria-hidden="true" />
+          <span className="chart-legend-name">{barLabel}</span>
+        </li>
+        <li>
+          <span className="chart-legend-line" aria-hidden="true" />
+          <span className="chart-legend-name">{lineLabel}</span>
+        </li>
+      </ul>
+    </>
   );
 }

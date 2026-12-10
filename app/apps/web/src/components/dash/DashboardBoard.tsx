@@ -11,7 +11,8 @@
  * board of your own there is one layer: what you change is the board.
  */
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   CANCELLED_STATUS_FALLBACK,
@@ -25,6 +26,11 @@ import {
   PERSONAL_CARDS_MAX,
   PERSONAL_CARD_PREFIX,
   applyDashboardView,
+  describeSchedule,
+  DEFAULT_SCHEDULE,
+  DASHBOARD_EMAIL_MAX_RECIPIENTS,
+  parseRecipients,
+  SCHEDULE_FREQUENCIES,
   dashboardRef,
   dashboardTabs,
   dashboardViewChanged,
@@ -33,20 +39,37 @@ import {
   normalizeDashboardView,
   offeredPageFilters,
   pageFiltersToSet,
+  pageFilterValues,
   periodSteps,
+  previousPeriod,
   resolvePeriod,
+  selectionFilterSet,
+  selectionRules,
+  toggleSelection,
+  widgetIsFigure,
   widgetsByGroup,
+  type BoardSelection,
+  type ClientUpdateSchedule,
   type Dashboard,
+  type DashboardEmail,
+  type DashboardPeriod,
   type DashboardView,
   type DashboardWidget,
   type PageFilter,
   type PersonalCard,
   type WoFilterRule,
+  type WoFilterSet,
 } from '@theone/shared';
 import {
   ApiRequestError,
   addDashboardWidget,
+  createDashboardEmail,
   deleteDashboard,
+  deleteDashboardEmail,
+  listDashboardEmails,
+  logDashboardCardExport,
+  sendDashboardEmailNow,
+  updateDashboardEmail,
   deleteDashboardWidget,
   getDashboardData,
   getDashboardShareOptions,
@@ -64,7 +87,7 @@ import { useWoCatalogue } from '../wo/fieldEdit';
 import { Popover } from '../wo/list/Popover';
 import { CardDialog } from './CardDialog';
 import { WidgetCard } from './WidgetCard';
-import { SearchSelect } from '../ui/SearchSelect';
+import { QuickFilter } from '../wo/list/QuickFilter';
 
 type Asking = { kind: 'remove'; card: DashboardWidget } | { kind: 'reset' } | { kind: 'delete' };
 
@@ -100,6 +123,31 @@ export function DashboardBoard({ dashboard, onDeleted }: { dashboard: Dashboard;
       void qc.invalidateQueries({ queryKey: viewKey });
     },
   });
+
+  // 2026-12-10 · a link with ?f= (filters) and ?p= (period) puts them on
+  // this person's view once, then drops them from the address.
+  const [params, setParams] = useSearchParams();
+  useEffect(() => {
+    if (viewQuery.isLoading) return;
+    const f = params.get('f');
+    const pp = params.get('p');
+    if (!f && !pp) return;
+    try {
+      const next = normalizeDashboardView({
+        ...view,
+        ...(f ? { filters: JSON.parse(f) } : {}),
+        ...(pp ? { period: JSON.parse(pp) } : {}),
+      });
+      saveView.mutate({ ...view, filters: next.filters, period: next.period });
+    } catch {
+      /* a mangled link changes nothing */
+    }
+    const rest = new URLSearchParams(params);
+    rest.delete('f');
+    rest.delete('p');
+    setParams(rest, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewQuery.isLoading]);
 
   const cards = useMemo(
     () => (bare ? dashboard.widgets : applyDashboardView(dashboard.id, dashboard.widgets, view)),
@@ -142,9 +190,22 @@ export function DashboardBoard({ dashboard, onDeleted }: { dashboard: Dashboard;
     return secs.length > 0 ? Math.max(5, Math.min(...secs)) * 1000 : false;
   }, [cards]);
 
+  // 2026-12-10 · a click on a chart filters every OTHER card to it.
+  const [selection, setSelection] = useState<BoardSelection | null>(null);
+  const crossSet = useMemo(() => selectionFilterSet(selection), [selection]);
+  const cross = selection && crossSet ? { widget_id: selection.widget_id, filters: crossSet } : null;
+  const crossRules = useMemo(() => selectionRules(selection) ?? [], [selection]);
+  const selectedCard = selection ? cards.find((w) => w.id === selection.widget_id) : undefined;
+  // The period before, asked only when a figure compares with it.
+  const compares = cards.some((w) => widgetIsFigure(w.kind) && w.config.compare);
+  const before = useMemo(() => (compares ? previousPeriod(period) : null), [compares, period]);
+
   const dataQuery = useQuery({
-    queryKey: ['dashboard-data', dashboard.id, bare, span.from, span.to, filterSet],
-    queryFn: () => getDashboardData(dashboard.id, { from: span.from, to: span.to }, filterSet, bare),
+    queryKey: ['dashboard-data', dashboard.id, bare, span.from, span.to, filterSet, cross, before?.from, before?.to],
+    queryFn: () =>
+      getDashboardData(dashboard.id, { from: span.from, to: span.to }, filterSet, bare, cross,
+        before ? { from: before.from, to: before.to } : null),
+    placeholderData: (prev) => prev,
     enabled: !viewQuery.isLoading,
     staleTime: liveEvery ? 0 : 30_000,
     refetchInterval: liveEvery,
@@ -189,8 +250,8 @@ export function DashboardBoard({ dashboard, onDeleted }: { dashboard: Dashboard;
   const isMine = (id: string) => id.startsWith(PERSONAL_CARD_PREFIX);
   const full = !direct && view.added.length >= PERSONAL_CARDS_MAX;
 
-  const saveCard = async (card: PersonalCard) => {
-    const id = editing && editing !== 'new' ? editing.id : null;
+  const saveCard = (card: PersonalCard) => saveCardAs(editing && editing !== 'new' ? editing.id : null, card);
+  const saveCardAs = async (id: string | null, card: PersonalCard) => {
     if (direct) {
       await (id ? updateDashboardWidget(id, card) : addDashboardWidget(dashboard.id, card));
       await reread();
@@ -203,6 +264,33 @@ export function DashboardBoard({ dashboard, onDeleted }: { dashboard: Dashboard;
       await saveView.mutateAsync({ ...view, added: [...view.added, { id: mine, ...card }] });
     }
     setEditing(null);
+  };
+  const asCard = (w: DashboardWidget): PersonalCard => ({ kind: w.kind, label: w.label, config: w.config, width: w.width });
+  const duplicate = (w: DashboardWidget) => {
+    if (full) return setError(`You can add up to ${PERSONAL_CARDS_MAX} cards of your own here`);
+    saveCardAs(null, { ...asCard(w), label: `${w.label} (copy)`.slice(0, 120) }).catch(fail);
+  };
+  const resize = (w: DashboardWidget, size: { width?: DashboardWidget['width']; height?: NonNullable<DashboardWidget['config']['height']> }) => {
+    const card = asCard(w);
+    saveCardAs(w.id, {
+      ...card,
+      width: size.width ?? card.width,
+      config: size.height ? { ...card.config, height: size.height === 'normal' ? undefined : size.height } : card.config,
+    }).catch(fail);
+  };
+  const [emailing, setEmailing] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const copyLink = () => {
+    const u = new URL(window.location.href);
+    u.pathname = '/dashboard';
+    u.search = '';
+    u.searchParams.set('board', dashboard.id);
+    if (view.filters.length > 0) u.searchParams.set('f', JSON.stringify(view.filters));
+    if (period.preset !== 'all') u.searchParams.set('p', JSON.stringify(period));
+    void navigator.clipboard?.writeText(u.toString()).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1600);
+    });
   };
 
   const takeOff = (card: DashboardWidget) => {
@@ -254,7 +342,7 @@ export function DashboardBoard({ dashboard, onDeleted }: { dashboard: Dashboard;
           {own ? `${sharedWith}. ` : ''}
           Each card counts the work orders you can see
           {span.from ? ', received in this period' : ''}
-          {filters.some((f) => f.value.trim() !== '') ? ', narrowed by the filters' : ''}
+          {filters.some((f) => pageFilterValues(f).length > 0) ? ', narrowed by the filters' : ''}
           {view.show_cancelled ? '' : ', cancelled left out'}.
           {liveEvery ? ` Re-reads every ${liveEvery / 1000}s.` : ''}
         </span>
@@ -303,6 +391,14 @@ export function DashboardBoard({ dashboard, onDeleted }: { dashboard: Dashboard;
               <button type="button" className="btn-sm is-ghost" onClick={() => setAsking({ kind: 'delete' })}>Delete</button>
             </>
           )}
+          <button type="button" className="btn-sm is-ghost" onClick={copyLink} title="A link that opens this dashboard with your filters and period">
+            <Icon name={copied ? 'check' : 'copy'} size={14} /> {copied ? 'Link copied' : 'Copy link'}
+          </button>
+          {can('dashboard', 'create') && (
+            <button type="button" className="btn-sm is-ghost" onClick={() => setEmailing(true)}>
+              <Icon name="send" size={14} /> Email…
+            </button>
+          )}
           {direct && can('dashboard', 'create') && (
             <button type="button" className="btn-sm is-ghost" onClick={() => setSharing(true)}>
               <Icon name="user-plus" size={14} /> Share…
@@ -328,12 +424,23 @@ export function DashboardBoard({ dashboard, onDeleted }: { dashboard: Dashboard;
               type="button"
               className={`seg-btn${period.preset === preset ? ' is-on' : ''}`}
               aria-pressed={period.preset === preset}
-              onClick={() => saveView.mutate({ ...view, period: { preset, offset: 0 } })}
+              onClick={() =>
+                saveView.mutate({
+                  ...view,
+                  period:
+                    preset === 'custom'
+                      ? { preset, offset: 0, from: span.from ?? daysAgo(29), to: span.to ?? daysAgo(0) }
+                      : { preset, offset: 0 },
+                })
+              }
             >
               {PERIOD_LABELS[preset]}
             </button>
           ))}
         </div>
+        {period.preset === 'custom' && (
+          <CustomDates period={period} onChange={(next) => saveView.mutate({ ...view, period: next })} />
+        )}
         {steps && (
           <span className="dash-stepper">
             <button
@@ -364,6 +471,19 @@ export function DashboardBoard({ dashboard, onDeleted }: { dashboard: Dashboard;
         hideCancelled={!view.show_cancelled}
         onHideCancelled={(hide) => saveView.mutate({ ...view, show_cancelled: !hide })}
       />
+
+      {selection && (
+        <div className="dash-selection" role="status">
+          <Icon name="filter" size={14} />
+          <span>
+            Filtered by <b>{selectedCard?.label ?? 'a card'}</b>: {selection.labels.join(', ')}
+          </span>
+          <span className="card-meta">Ctrl-click adds another · double-click opens the list</span>
+          <button type="button" className="linkbtn" onClick={() => setSelection(null)}>
+            <Icon name="x" size={12} /> Clear
+          </button>
+        </div>
+      )}
 
       {error && (
         <div className="callout" role="alert">
@@ -397,10 +517,21 @@ export function DashboardBoard({ dashboard, onDeleted }: { dashboard: Dashboard;
                     result={byWidget.get(w.id)}
                     loading={!byWidget.has(w.id) && !dataQuery.isError}
                     boardMax={boardMax}
-                    narrowing={narrowing}
+                    narrowing={selection && selection.widget_id !== w.id ? [...narrowing, ...crossRules] : narrowing}
                     stacks={w.config.stack_field ? stacks.get(w.config.stack_field) : undefined}
+                    selection={selection}
+                    onSelect={
+                      !w.config.source || w.config.source === 'work_orders'
+                        ? (label, rules, add) => setSelection((s) => toggleSelection(s, w.id, label, rules, add))
+                        : undefined
+                    }
                     onEdit={() => setEditing(w)}
                     onRemove={() => takeOff(w)}
+                    onDuplicate={() => duplicate(w)}
+                    onResize={(size) => resize(w, size)}
+                    onExported={(format) =>
+                      void logDashboardCardExport(dashboard.id, { widget_id: w.id, label: w.label, format }).catch(() => undefined)
+                    }
                     removeLabel={direct || isMine(w.id) ? 'Remove' : 'Hide'}
                     onPutBack={!direct && view.changed[w.id] ? () => putBack(w.id) : undefined}
                     moving={{
@@ -443,6 +574,8 @@ export function DashboardBoard({ dashboard, onDeleted }: { dashboard: Dashboard;
           }}
         />
       )}
+
+      {emailing && <EmailDialog dashboard={dashboard} onClose={() => setEmailing(false)} />}
 
       {sharing && (
         <ShareDialog
@@ -633,6 +766,33 @@ function ShareDialog({
   );
 }
 
+/** A day so many days back, YYYY-MM-DD in the browser's own calendar. */
+function daysAgo(n: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() - n);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/** "Pick dates": two days, both included. */
+function CustomDates({ period, onChange }: { period: DashboardPeriod; onChange: (next: DashboardPeriod) => void }) {
+  const set = (k: 'from' | 'to', v: string) => v && onChange({ ...period, [k]: v });
+  return (
+    <span className="dash-dates">
+      <label>
+        <span className="card-meta">From</span>
+        <input type="date" className="fld sm" value={period.from ?? ''} onChange={(e) => set('from', e.target.value)} />
+      </label>
+      <label>
+        <span className="card-meta">to</span>
+        <input type="date" className="fld sm" value={period.to ?? ''} onChange={(e) => set('to', e.target.value)} />
+      </label>
+    </span>
+  );
+}
+
+/** The board's filter bar (2026-12-10): the Work Orders chips, so one value is
+    "is" and several are "is any of"; a field with no list of values is a box
+    to type in. */
 function PageFilterBar({
   filters,
   onChange,
@@ -645,41 +805,61 @@ function PageFilterBar({
   onHideCancelled: (hide: boolean) => void;
 }) {
   const catalogue = useWoCatalogue();
-  const valueOf = (key: string) => filters.find((f) => f.field === key)?.value ?? '';
-  const set = (key: string, value: string) => {
-    const rest = filters.filter((f) => f.field !== key);
-    onChange(value.trim() === '' ? rest : [...rest, { field: key, value }]);
+  // The chips speak filter sets; the view keeps a value (or values) per field.
+  const asSet: WoFilterSet = useMemo(
+    () => ({
+      match: 'all',
+      rules: filters.flatMap((f) => {
+        const values = pageFilterValues(f);
+        if (values.length === 0) return [];
+        const rule: WoFilterRule = values.length === 1 ? { field: f.field, op: 'eq', value: values[0] } : { field: f.field, op: 'in', value: values };
+        return [rule];
+      }),
+    }),
+    [filters],
+  );
+  const fromSet = (next: WoFilterSet) => {
+    const out: PageFilter[] = [];
+    for (const r of next.rules) {
+      const values = Array.isArray(r.value) ? r.value.map(String) : r.value == null || r.value === '' ? [] : [String(r.value)];
+      if (values.length > 0) out.push({ field: r.field, value: values.length === 1 ? values[0] : values });
+    }
+    // Typed boxes are not chips: keep them.
+    for (const f of filters) if (!next.rules.some((r) => r.field === f.field) && !(catalogue.get(f.field)?.options?.length)) out.push(f);
+    onChange(out);
   };
-  const active = filters.filter((f) => f.value.trim() !== '').length;
+  const typed = (key: string) => {
+    const f = filters.find((x) => x.field === key);
+    return f ? pageFilterValues(f).join(', ') : '';
+  };
+  const setTyped = (key: string, value: string) => {
+    const rest = filters.filter((f) => f.field !== key);
+    onChange(value.trim() === '' ? rest : [...rest, { field: key, value: value.trim() }]);
+  };
+  const active = filters.filter((f) => pageFilterValues(f).length > 0).length;
 
   return (
     <div className="dash-filters" role="group" aria-label="Narrow every card">
       <Icon name="filter" size={14} />
       {PAGE_FILTER_FIELDS.map((f) => {
-        const options = catalogue.get(f.key)?.options ?? [];
+        const field = catalogue.get(f.key);
+        if (field && (field.options?.length ?? 0) > 0) {
+          return <QuickFilter key={f.key} field={field} label={f.label} value={asSet} onChange={fromSet} />;
+        }
         const id = `pf-${f.key.replace(/[^a-z0-9]/gi, '-')}`;
         return (
           <label key={f.key} className="dash-filter">
             <span>{f.label}</span>
-            {options.length > 0 ? (
-              <SearchSelect id={id} className="fld" value={valueOf(f.key)} onChange={(e) => set(f.key, e.target.value)}>
-                <option value="">Any</option>
-                {options.map((o) => (
-                  <option key={o.value} value={o.value}>{o.label ?? o.value}</option>
-                ))}
-              </SearchSelect>
-            ) : (
-              <input
-                id={id}
-                className="fld"
-                placeholder="Any"
-                // Asked once the box is left, not on every letter.
-                key={valueOf(f.key)}
-                defaultValue={valueOf(f.key)}
-                onBlur={(e) => e.target.value !== valueOf(f.key) && set(f.key, e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
-              />
-            )}
+            <input
+              id={id}
+              className="fld"
+              placeholder="Any"
+              // Asked once the box is left, not on every letter.
+              key={typed(f.key)}
+              defaultValue={typed(f.key)}
+              onBlur={(e) => e.target.value !== typed(f.key) && setTyped(f.key, e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+            />
           </label>
         );
       })}
@@ -693,5 +873,197 @@ function PageFilterBar({
         </button>
       )}
     </div>
+  );
+}
+
+const WEEKDAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const FREQUENCY_LABELS: Record<ClientUpdateSchedule['frequency'], string> = {
+  daily: 'Every day',
+  weekdays: 'Weekdays',
+  weekly: 'Weekly',
+  monthly: 'Monthly',
+};
+
+/** 0230 · email this dashboard on a schedule. The email is the board as the
+    person who set it up sees it (their cards, filters and period, their
+    scope). */
+function EmailDialog({ dashboard, onClose }: { dashboard: Dashboard; onClose: () => void }) {
+  const qc = useQueryClient();
+  const key = ['dashboard-emails', dashboard.id];
+  const list = useQuery({ queryKey: key, queryFn: () => listDashboardEmails(dashboard.id) });
+  const [editing, setEditing] = useState<DashboardEmail | 'new' | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const fail = (err: unknown) => setError(err instanceof ApiRequestError ? err.message : 'That did not work');
+  const refresh = () => void qc.invalidateQueries({ queryKey: key });
+  const act = useMutation({
+    mutationFn: (f: () => Promise<unknown>) => f(),
+    onMutate: () => setError(null),
+    onSuccess: refresh,
+    onError: fail,
+  });
+  const emails = list.data?.emails ?? [];
+
+  return (
+    <div className="modal-scrim" onClick={onClose} role="presentation">
+      <div className="modal dash-email" role="dialog" aria-modal="true" aria-label="Email this dashboard" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-head">
+          <h2>Email “{dashboard.name}”</h2>
+          <button type="button" className="icon-btn" onClick={onClose} aria-label="Close">
+            <Icon name="x" size={16} />
+          </button>
+        </div>
+        <div className="modal-body">
+          <p className="dash-leg-note">
+            The email shows this dashboard as you see it now: your cards, your filters and period, and only the work
+            orders you can see. It links back here.
+          </p>
+          {editing ? (
+            <EmailForm
+              email={editing === 'new' ? null : editing}
+              onCancel={() => setEditing(null)}
+              onSave={(input) =>
+                act.mutate(async () => {
+                  if (editing === 'new') await createDashboardEmail(dashboard.id, input);
+                  else await updateDashboardEmail(editing.id, input);
+                  setEditing(null);
+                })
+              }
+              busy={act.isPending}
+            />
+          ) : list.isLoading ? (
+            <p className="hint">Loading…</p>
+          ) : emails.length === 0 ? (
+            <p className="hint">Nothing is sent yet.</p>
+          ) : (
+            <ul className="dash-email-list">
+              {emails.map((e) => (
+                <li key={e.id}>
+                  <div>
+                    <b>{e.schedule.enabled ? describeSchedule(e.schedule) : 'Paused'}</b>
+                    <span className="card-meta"> to {e.recipients.join(', ')}</span>
+                    <div className="card-meta">
+                      {e.last_status === 'failed'
+                        ? `Last try failed: ${e.last_error ?? 'unknown reason'}`
+                        : e.last_sent_at
+                          ? `Last sent ${new Date(e.last_sent_at).toLocaleString()}`
+                          : 'Not sent yet'}
+                      {e.created_by.name ? ` · set up by ${e.created_by.name}` : ''}
+                    </div>
+                  </div>
+                  {e.can_edit && (
+                    <span className="dash-email-tools">
+                      <button type="button" className="linkbtn" disabled={act.isPending} onClick={() => act.mutate(() => sendDashboardEmailNow(e.id))}>
+                        Send now
+                      </button>
+                      <button type="button" className="linkbtn" onClick={() => setEditing(e)}>Edit</button>
+                      <button type="button" className="linkbtn" disabled={act.isPending} onClick={() => act.mutate(() => deleteDashboardEmail(e.id))}>
+                        Remove
+                      </button>
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+          {error && <p className="modal-error">{error}</p>}
+        </div>
+        {!editing && (
+          <div className="modal-foot">
+            <button type="button" className="btn-sm is-ghost" onClick={onClose}>Close</button>
+            <button type="button" className="btn-sm is-primary" onClick={() => setEditing('new')}>
+              <Icon name="plus" size={14} /> New schedule
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function EmailForm({
+  email,
+  onCancel,
+  onSave,
+  busy,
+}: {
+  email: DashboardEmail | null;
+  onCancel: () => void;
+  onSave: (input: { recipients: string[]; subject: string | null; schedule: ClientUpdateSchedule }) => void;
+  busy: boolean;
+}) {
+  const [to, setTo] = useState(email ? email.recipients.join(', ') : '');
+  const [subject, setSubject] = useState(email?.subject ?? '');
+  const [schedule, setSchedule] = useState<ClientUpdateSchedule>(email?.schedule ?? { ...DEFAULT_SCHEDULE, enabled: true });
+  const parsedRaw = parseRecipients(to);
+  const parsed = { valid: parsedRaw.recipients.map((r) => r.email), invalid: parsedRaw.invalid };
+  const problem =
+    parsed.invalid.length > 0
+      ? `Not an email address: ${parsed.invalid.join(', ')}`
+      : parsed.valid.length === 0
+        ? 'Add at least one address'
+        : parsed.valid.length > DASHBOARD_EMAIL_MAX_RECIPIENTS
+          ? `Up to ${DASHBOARD_EMAIL_MAX_RECIPIENTS} addresses`
+          : schedule.frequency === 'weekly' && schedule.weekdays.length === 0
+            ? 'Pick at least one day of the week'
+            : null;
+  const set = (patch: Partial<ClientUpdateSchedule>) => setSchedule((s) => ({ ...s, ...patch }));
+
+  return (
+    <form
+      className="dash-email-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!problem) onSave({ recipients: parsed.valid, subject: subject.trim() || null, schedule });
+      }}
+    >
+      <label className="lbl" htmlFor="de-to">Send to</label>
+      <textarea id="de-to" className="fld" rows={2} placeholder="name@company.com, another@company.com" value={to} onChange={(e) => setTo(e.target.value)} />
+      <label className="lbl" htmlFor="de-subject">Subject</label>
+      <input id="de-subject" className="fld" maxLength={200} placeholder="The dashboard’s name and the date" value={subject} onChange={(e) => setSubject(e.target.value)} />
+      <span className="lbl">When</span>
+      <div className="dash-email-when">
+        <select className="fld sm" value={schedule.frequency} onChange={(e) => set({ frequency: e.target.value as ClientUpdateSchedule['frequency'] })} aria-label="How often">
+          {SCHEDULE_FREQUENCIES.map((f) => (
+            <option key={f} value={f}>{FREQUENCY_LABELS[f] ?? f}</option>
+          ))}
+        </select>
+        {schedule.frequency === 'monthly' && (
+          <label>
+            <span className="card-meta">on day</span>
+            <input type="number" className="fld sm" min={1} max={28} value={schedule.day_of_month} onChange={(e) => set({ day_of_month: Math.min(28, Math.max(1, Number(e.target.value) || 1)) })} />
+          </label>
+        )}
+        <label>
+          <span className="card-meta">at</span>
+          <input type="time" className="fld sm" value={schedule.time} onChange={(e) => e.target.value && set({ time: e.target.value })} />
+        </label>
+        <span className="card-meta">Eastern time</span>
+      </div>
+      {schedule.frequency === 'weekly' && (
+        <div className="dash-email-days" role="group" aria-label="Days of the week">
+          {WEEKDAY_NAMES.map((d, i) => (
+            <label key={d} className="ck">
+              <input
+                type="checkbox"
+                checked={schedule.weekdays.includes(i)}
+                onChange={(e) => set({ weekdays: e.target.checked ? [...schedule.weekdays, i].sort() : schedule.weekdays.filter((x) => x !== i) })}
+              />
+              <span>{d}</span>
+            </label>
+          ))}
+        </div>
+      )}
+      <label className="ck">
+        <input type="checkbox" checked={schedule.enabled} onChange={(e) => set({ enabled: e.target.checked })} />
+        <span>Send on this schedule</span>
+      </label>
+      {problem && to.trim() !== '' && <p className="modal-error">{problem}</p>}
+      <div className="modal-foot">
+        <button type="button" className="btn-sm is-ghost" onClick={onCancel}>Cancel</button>
+        <button type="submit" className="btn-sm is-primary" disabled={Boolean(problem) || busy}>
+          {busy ? 'Saving…' : 'Save schedule'}
+        </button>
+      </div>
+    </form>
   );
 }

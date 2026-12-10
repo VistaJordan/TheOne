@@ -43,6 +43,8 @@ import {
   WIDGET_SOURCES,
   WIDGET_WIDTHS,
   widgetAsksQuestion,
+  widgetIsFigure,
+  WO_ONLY_METRICS,
   type WoFilterSet,
   type Dashboard,
   type DashboardFolder,
@@ -96,7 +98,7 @@ export function requireDashboardCreate(p: ActingPrincipal): void {
 
 // ── Reading ──────────────────────────────────────────────────────────────────
 
-interface DashRow {
+export interface DashRow {
   id: string;
   folder_id: string | null;
   folder_name: string | null;
@@ -120,11 +122,11 @@ interface WidgetRow {
   position: number;
 }
 
-const refOf = (row: { id: string; system_key: string | null }) => dashboardRef(row);
+export const refOf = (row: { id: string; system_key: string | null }) => dashboardRef(row);
 
 /** A super admin, its builder, or anyone ticked for it in the permission
     tree (0050 — their role, or their own Adjust override). */
-function canSee(row: DashRow, viewer: ActingPrincipal): boolean {
+export function canSee(row: DashRow, viewer: ActingPrincipal): boolean {
   if (viewer.isSuperAdmin) return true;
   if (row.owner_id && row.owner_id === viewer.id) return true;
   return permAllows(viewer.perms, dashboardPermKey(refOf(row)), 'view');
@@ -365,7 +367,7 @@ export async function listDashboards(viewer: ActingPrincipal, everything = false
   };
 }
 
-async function rowById(id: string): Promise<DashRow> {
+export async function rowById(id: string): Promise<DashRow> {
   const res = await query<DashRow>(
     `SELECT d.id::text AS id, d.folder_id::text AS folder_id, f.name AS folder_name,
             d.name, d.description, d.system_key, d.owner_id::text AS owner_id,
@@ -390,6 +392,23 @@ export function widgetFieldsVisible(config: WidgetConfig, viewer: ActingPrincipa
   return widgetNamedFields(config).every((k) => canViewField(allow, k));
 }
 
+/** A person's own view of a board (their filters, period, cards), read the
+    way the API reads it: each card checked by the route's schema. */
+export async function boardViewOf(row: DashRow, personId: string) {
+  return normalizeDashboardView(await getPref(personId, dashboardViewPref(refOf(row))), (c) => configSchema.safeParse(c).success);
+}
+
+/** The cards of a board: the shared ones, or as one person has them. */
+export async function boardCards(row: DashRow, viewOf: string | null): Promise<DashboardWidget[]> {
+  const widgets = await query<WidgetRow>(
+    `SELECT id::text AS id, dashboard_id::text AS dashboard_id, kind, label, config, width, position
+       FROM dashboard_widget WHERE dashboard_id = $1 ORDER BY position, created_at`,
+    [row.id],
+  );
+  const shared = widgets.rows.map(widgetOf);
+  return viewOf ? applyDashboardView(row.id, shared, await boardViewOf(row, viewOf)) : shared;
+}
+
 /** Every widget's answer for one dashboard, each evaluated for THIS viewer. */
 export async function readDashboardData(
   id: string,
@@ -400,6 +419,12 @@ export async function readDashboardData(
   page?: WoFilterSet | null,
   /** Whose own view of the cards to answer; null = the shared cards. */
   viewOf?: string | null,
+  /** 2026-12-10 · a click on one card's chart narrows every OTHER work-order
+      card; and the period before, for the figures that compare with it. */
+  extra?: {
+    cross?: { widget_id: string; filters: WoFilterSet } | null;
+    previous?: { from: string; to: string } | null;
+  },
 ): Promise<{ results: WidgetResult[] }> {
   requireDashboardView(viewer);
   const row = await rowById(id);
@@ -407,19 +432,7 @@ export async function readDashboardData(
   // 0050 · the cards count what this dashboard's scope choice says.
   const counted = boardViewer(viewer, refOf(row));
 
-  const widgets = await query<WidgetRow>(
-    `SELECT id::text AS id, dashboard_id::text AS dashboard_id, kind, label, config, width, position
-       FROM dashboard_widget WHERE dashboard_id = $1 ORDER BY position, created_at`,
-    [id],
-  );
-  const shared = widgets.rows.map(widgetOf);
-  const cards = viewOf
-    ? applyDashboardView(
-        id,
-        shared,
-        normalizeDashboardView(await getPref(viewOf, dashboardViewPref(refOf(row))), (c) => configSchema.safeParse(c).success),
-      )
-    : shared;
+  const cards = await boardCards(row, viewOf ?? null);
 
   // One bad widget must not take the page down: a card whose field was since
   // deleted reports its own error and the rest still draw.
@@ -434,8 +447,15 @@ export async function readDashboardData(
         return { widget_id: widget.id, total: 0, buckets: [], other: 0, error: WIDGET_NOT_AVAILABLE };
       }
       try {
-        const out = await metricWidget(widget.config, counted, period, page, stackSeriesMax(widget.config));
-        return { widget_id: widget.id, ...out };
+        const cross = extra?.cross && extra.cross.widget_id !== widget.id ? extra.cross.filters : null;
+        const pages = [page ?? null, cross];
+        const out = await metricWidget(widget.config, counted, period, pages, stackSeriesMax(widget.config));
+        // The same figure over the period before, for a card that compares.
+        let previous: number | null | undefined;
+        if (widget.config.compare && widgetIsFigure(widget.kind)) {
+          previous = extra?.previous ? (await metricWidget(widget.config, counted, extra.previous, pages)).total : null;
+        }
+        return { widget_id: widget.id, ...out, ...(previous !== undefined ? { previous } : {}) };
       } catch (err) {
         return {
           widget_id: widget.id,
@@ -472,6 +492,26 @@ export async function previewWidget(
   }
   const out = await metricWidget(config, counted, period, page, stackSeriesMax(config));
   return { widget_id: 'preview', ...out };
+}
+
+/** 2026-12-10 · a card's numbers downloaded (CSV or a picture). Super admins
+    only (Elise); logged like every other export (rule 1.2.1): entity
+    'export', keyed by the person who downloaded it. */
+export async function logCardExport(
+  dashboardId: string,
+  input: { widget_id: string; label: string; format: 'csv' | 'png' },
+  viewer: ActingPrincipal,
+): Promise<void> {
+  if (!viewer.isSuperAdmin) throw new ApiError('FORBIDDEN', 'Only a super admin can download a card');
+  const row = await rowById(dashboardId);
+  if (!canSee(row, viewer)) throw notFound('No such dashboard');
+  await logAdminEvent({
+    actorId: viewer.id,
+    entity: 'export',
+    entityId: viewer.id,
+    action: 'dashboard_card_exported',
+    after: { name: input.label, dashboard: row.name, dashboard_id: dashboardId, widget_id: input.widget_id, format: input.format },
+  });
 }
 
 // ── Writing ──────────────────────────────────────────────────────────────────
@@ -648,6 +688,16 @@ function assertWidget(input: WidgetInput): void {
   if (cfg && (cfg.metric === 'sum' || cfg.metric === 'avg') && !cfg.value_field) {
     throw badRequest('Totalling and averaging both need a field to work on');
   }
+  // 2026-12-10 · the two calculated measures.
+  if (cfg && cfg.metric === 'percent' && !(cfg.part_filters?.rules?.length)) {
+    throw badRequest('A percent card needs the filters of the work orders it counts');
+  }
+  if (cfg && cfg.metric === 'ratio' && (!cfg.value_field || !cfg.per_field)) {
+    throw badRequest('A ratio card needs a field to total and a field to divide by');
+  }
+  if (cfg && cfg.source && cfg.source !== 'work_orders' && WO_ONLY_METRICS.includes(cfg.metric)) {
+    throw badRequest('Percents and ratios are asked of work orders');
+  }
   // A card over the money records may only name the columns the source has.
   if (cfg && cfg.source && cfg.source !== 'work_orders') {
     const allowed = SOURCE_FIELDS[cfg.source];
@@ -666,11 +716,29 @@ function assertWidget(input: WidgetInput): void {
   if (cfg && kind === 'line' && !cfg.time_field) {
     throw badRequest('A line needs a date field to run along');
   }
+  if (cfg && kind === 'matrix') {
+    if (!cfg.column_field) throw badRequest('A matrix needs a field for its columns');
+    if (!cfg.time_field && !cfg.group_field) throw badRequest('A matrix needs a field (or a date) for its rows');
+    if (cfg.source && cfg.source !== 'work_orders') throw badRequest('A matrix counts work orders');
+    if (cfg.metric === 'duration') throw badRequest('A matrix measures a count, a total, an average, a percent or a ratio');
+    return;
+  }
+  if (cfg && kind === 'combo') {
+    if (!cfg.second) throw badRequest('Bars with a line need the line’s measure');
+    if (!cfg.time_field && !cfg.group_field) throw badRequest('Bars with a line need a date or a field to run along');
+    if (cfg.source && cfg.source !== 'work_orders') throw badRequest('Bars with a line count work orders');
+    if (cfg.metric === 'duration') throw badRequest('Bars with a line measure a count, a total, an average, a percent or a ratio');
+    if ((cfg.second.metric === 'sum' || cfg.second.metric === 'avg') && !cfg.second.value_field) throw badRequest('The line needs a field to total');
+    if (cfg.second.metric === 'ratio' && (!cfg.second.value_field || !cfg.second.per_field)) throw badRequest('The line’s ratio needs two fields');
+    if (cfg.second.metric === 'percent' && !(cfg.second.part_filters?.rules?.length)) throw badRequest('The line’s percent needs its filters');
+    return;
+  }
   if (cfg && kind === 'stacked') {
     if (!cfg.stack_field) throw badRequest('Stacked columns need a field to split them by');
     if (!cfg.time_field && !cfg.group_field) throw badRequest('Stacked columns need a date or a field to run along');
     if (cfg.source && cfg.source !== 'work_orders') throw badRequest('Stacked columns count work orders');
     if (cfg.metric !== 'count' && cfg.metric !== 'sum') throw badRequest('Stacked columns need a count or a total');
+    if (cfg.column_field) throw badRequest('Stacked columns have no column field; that is a matrix');
     return;
   }
   const figure = kind === 'number' || kind === 'gauge' || kind === 'live';

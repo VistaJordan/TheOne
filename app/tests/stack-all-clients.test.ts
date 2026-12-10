@@ -81,7 +81,8 @@ describe('the card and its colours', () => {
 
   it('the API asks for as many parts as the card says, the preview too', () => {
     const dash = src('apps/api/src/services/dashboards.ts');
-    expect(dash).toContain('metricWidget(widget.config, counted, period, page, stackSeriesMax(widget.config))');
+    // 2026-12-10 · the board hands every card its page filters plus a chart click (`pages`).
+    expect(dash).toContain('metricWidget(widget.config, counted, period, pages, stackSeriesMax(widget.config))');
     expect(dash).toContain('metricWidget(config, counted, period, page, stackSeriesMax(config))');
     expect(src('apps/api/src/services/woMetrics.ts')).toContain('{ limit, overTime, maxSeries }');
   });

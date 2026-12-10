@@ -38,7 +38,9 @@ import {
   type WidgetBucket,
   type WidgetConfig,
   type WidgetMetric,
+  type WidgetMatrix,
   type WidgetSource,
+  metricIsAdditive,
   type WoFieldTime,
   type WoFilterSet,
 } from '@theone/shared';
@@ -294,6 +296,25 @@ export interface WidgetAnswer {
   stack?: WidgetStack;
   /** 0073 · duration only: how many records had a complete span. */
   count?: number;
+  /** 2026-12-10 · kind = 'matrix'. */
+  matrix?: WidgetMatrix;
+  /** 2026-12-10 · kind = 'combo': the line's figures, per bucket. */
+  buckets2?: WidgetBucket[];
+  total2?: number;
+}
+
+/** A matrix draws at most this many columns; the rest are counted, not drawn. */
+export const MATRIX_MAX_COLS = 20;
+/** And this many rows when the card does not say. */
+export const MATRIX_DEFAULT_ROWS = 15;
+
+/** What a measure is made of: the card's own, or a combo's line. */
+interface AggSpec {
+  metric?: WidgetMetric;
+  value_field?: string;
+  per_field?: string;
+  as_percent?: boolean;
+  part_filters?: WoFilterSet;
 }
 
 // ── 0073 · "time between": one span per record, reduced ──────────────────────
@@ -522,8 +543,9 @@ export async function metricWidget(
   /** 0044 · the board's period, ANDed into every card on it. */
   period?: { from?: string | null; to?: string | null },
   /** 0049 · the board's filter bar (client, store, …), ANDed into every
-      work-order card. Other sources ignore it: an invoice has no trade. */
-  page?: WoFilterSet | null,
+      work-order card. Other sources ignore it: an invoice has no trade.
+      2026-12-10: several sets (the bar, a chart click), each ANDed whole. */
+  page?: WoFilterSet | (WoFilterSet | null)[] | null,
   /** 2026-12-08 · how many named parts a stacked card draws
       (stackSeriesMax: 24 with `stack_all`, else 8); the rest fold into Other. */
   maxSeries?: number,
@@ -549,8 +571,9 @@ export async function metricWidget(
       const w = await compileFilters(config.filters as FilterSet, p);
       if (w) where.push(w);
     }
-    if (page && page.rules.length > 0) {
-      const w = await compileFilters(page as FilterSet, p);
+    for (const set of Array.isArray(page) ? page : [page]) {
+      if (!set || set.rules.length === 0) continue;
+      const w = await compileFilters(set as FilterSet, p);
       if (w) where.push(w);
     }
     // The board's period, on the one date every work order has. It ANDs with
@@ -578,30 +601,68 @@ export async function metricWidget(
     });
   }
 
-  /** COUNT(*), SUM(x) or AVG(x) — the reduction itself. */
-  const aggFor = async (p: Params) => {
-    if (metric === 'count') return 'COUNT(*)::float8';
-    if (!config.value_field) {
+  /** The reduction itself: COUNT(*), SUM(x), AVG(x), or (2026-12-10) the
+      percent of rows a filter matches, or one total over another. */
+  const aggOf = async (spec: AggSpec, p: Params) => {
+    const m = spec.metric ?? 'count';
+    if (m === 'count') return 'COUNT(*)::float8';
+    if (m === 'percent') {
+      const part = spec.part_filters && spec.part_filters.rules.length > 0 ? await compileFilters(spec.part_filters as FilterSet, p) : null;
+      if (!part) throw new ApiError('BAD_REQUEST', 'A percent card needs the filters of the work orders it counts');
+      return `(100.0 * COUNT(*) FILTER (WHERE ${part}) / NULLIF(COUNT(*), 0))::float8`;
+    }
+    if (!spec.value_field) {
       throw new ApiError('BAD_REQUEST', 'This card needs a field to total');
     }
-    const expr = await compileNumericExpr(config.value_field, p);
-    return metric === 'sum' ? `COALESCE(SUM(${expr}), 0)::float8` : `AVG(${expr})::float8`;
+    const expr = await compileNumericExpr(spec.value_field, p);
+    if (m === 'sum') return `COALESCE(SUM(${expr}), 0)::float8`;
+    if (m === 'avg') return `AVG(${expr})::float8`;
+    if (m === 'ratio') {
+      if (!spec.per_field) throw new ApiError('BAD_REQUEST', 'A ratio card needs the field to divide by');
+      const den = await compileNumericExpr(spec.per_field, p);
+      return `(SUM(${expr}) / NULLIF(SUM(${den}), 0) * ${spec.as_percent ? 100 : 1})::float8`;
+    }
+    throw new ApiError('BAD_REQUEST', 'This card measures something work orders cannot answer');
   };
+  const aggFor = (p: Params) => aggOf(config, p);
+  const additive = metricIsAdditive(metric);
 
   // The headline number, over everything that matched.
-  const tp = new Params();
-  const tAgg = await aggFor(tp);
-  const tWhere = await whereFor(tp);
-  const totalRes = await query<{ n: number | string | null }>(
-    `SELECT ${tAgg} AS n ${WO_FROM} WHERE ${tWhere}`,
-    tp.values,
-  );
-  const total = Number(totalRes.rows[0]?.n ?? 0);
+  const totalOf = async (spec: AggSpec) => {
+    const tp = new Params();
+    const tAgg = await aggOf(spec, tp);
+    const tWhere = await whereFor(tp);
+    const res = await query<{ n: number | string | null }>(`SELECT ${tAgg} AS n ${WO_FROM} WHERE ${tWhere}`, tp.values);
+    return Number(res.rows[0]?.n ?? 0);
+  };
+  const total = await totalOf(config);
+
+  // 2026-12-10 · a matrix: rows by one field (or a date), columns by
+  // another, every row's, column's and the whole's own figure from ONE
+  // query (GROUPING SETS), so an average or a percent totals correctly.
+  if (config.column_field) {
+    const p = new Params();
+    const agg = await aggFor(p);
+    const rowTime = overTime;
+    const r = rowTime
+      ? await compileDateTruncExpr(config.time_field as string, config.bucket ?? 'month', p)
+      : `NULLIF(${await compileGroupExpr(config.group_field ?? 'status', p)}, '')`;
+    const c = `NULLIF(${await compileGroupExpr(config.column_field, p)}, '')`;
+    const where = await whereFor(p);
+    const res = await query<{ r: string | null; c: string | null; g: number | string; n: number | string | null }>(
+      `SELECT ${r} AS r, ${c} AS c, GROUPING(${r}, ${c}) AS g, ${agg} AS n
+         ${WO_FROM}
+        WHERE ${where}${rowTime ? ` AND ${r} IS NOT NULL` : ''}
+        GROUP BY GROUPING SETS ((${r}, ${c}), (${r}), (${c}), ())`,
+      p.values,
+    );
+    return { total, buckets: [], other: 0, matrix: foldMatrix(res.rows, { rowTime, rows: config.limit ?? MATRIX_DEFAULT_ROWS, byName: config.sort === 'name' }) };
+  }
 
   // Columns split by a second field: one row per (column, part), folded in
   // shared so a column always adds up whatever is not drawn.
   if (config.stack_field) {
-    if (metric === 'avg') throw new ApiError('BAD_REQUEST', 'Stacked columns need a count or a total');
+    if (!additive) throw new ApiError('BAD_REQUEST', 'Stacked columns need a count or a total');
     const p = new Params();
     const agg = await aggFor(p);
     const x = overTime
@@ -617,66 +678,116 @@ export async function metricWidget(
     return { total, buckets: [], other, stack };
   }
 
-  // A line cuts by WHEN, and reads in date order — a trend sorted biggest
-  // first is not a trend.
-  if (overTime) {
+  /** One figure per bucket for a measure: a date's buckets (newest `limit`,
+      oldest first) or every value of the group field ('' and NULL as one). */
+  const bucketRows = async (spec: AggSpec): Promise<WidgetBucket[]> => {
     const p = new Params();
-    const agg = await aggFor(p);
-    const expr = await compileDateTruncExpr(config.time_field as string, config.bucket ?? 'month', p);
+    const agg = await aggOf(spec, p);
+    if (overTime) {
+      const expr = await compileDateTruncExpr(config.time_field as string, config.bucket ?? 'month', p);
+      const where = await whereFor(p);
+      const res = await query<{ v: string | null; n: number | string | null }>(
+        `SELECT ${expr} AS v, ${agg} AS n
+           ${WO_FROM}
+          WHERE ${where} AND ${expr} IS NOT NULL
+          GROUP BY 1
+          ORDER BY 1 DESC
+          LIMIT ${limit}`,
+        p.values,
+      );
+      // Newest first out of SQL (so the limit keeps the RECENT points, not the
+      // oldest), oldest first on the way out (so the line reads left to right).
+      return res.rows.map((r) => ({ value: r.v, n: Number(r.n ?? 0) })).reverse();
+    }
+    const expr = await compileGroupExpr(config.group_field as string, p);
     const where = await whereFor(p);
     const res = await query<{ v: string | null; n: number | string | null }>(
       `SELECT ${expr} AS v, ${agg} AS n
          ${WO_FROM}
-        WHERE ${where} AND ${expr} IS NOT NULL
-        GROUP BY 1
-        ORDER BY 1 DESC
-        LIMIT ${limit}`,
+        WHERE ${where}
+        GROUP BY 1`,
       p.values,
     );
-    // Newest first out of SQL (so the limit keeps the RECENT points, not the
-    // oldest), oldest first on the way out (so the line reads left to right).
-    const buckets = res.rows
-      .map((r) => ({ value: r.v, n: Number(r.n ?? 0) }))
-      .reverse();
-    return { total, buckets, other: 0 };
+    // '' and NULL read as one bucket ("not set"), as in metricBreakdown.
+    // Averages, percents and ratios cannot be merged by adding; the blank and
+    // empty-string buckets are the only pair that ever merges, so taking the
+    // larger side is honest and never double-counts.
+    const sums = metricIsAdditive(spec.metric);
+    const byValue = new Map<string | null, number>();
+    for (const r of res.rows) {
+      const v = r.v === '' ? null : r.v;
+      const n = Number(r.n ?? 0);
+      byValue.set(v, sums ? (byValue.get(v) ?? 0) + n : Math.max(byValue.get(v) ?? 0, n));
+    }
+    return [...byValue.entries()].map(([value, n]) => ({ value, n }));
+  };
+
+  let buckets: WidgetBucket[];
+  let other = 0;
+  if (overTime) {
+    // A line cuts by WHEN, and reads in date order — a trend sorted biggest
+    // first is not a trend.
+    buckets = await bucketRows(config);
+  } else {
+    if (!config.group_field) return { total, buckets: [], other: 0 };
+    const all = (await bucketRows(config)).sort((a, b) =>
+      config.sort === 'name'
+        ? (a.value === null ? 1 : 0) - (b.value === null ? 1 : 0) || String(a.value ?? '').localeCompare(String(b.value ?? ''), undefined, { numeric: true })
+        : b.n - a.n || String(a.value ?? '').localeCompare(String(b.value ?? '')),
+    );
+    buckets = all.slice(0, limit);
+    // What the chart is not drawing. Meaningless for an average, so it is only
+    // reported where adding up is the right thing to do.
+    other = additive ? all.slice(limit).reduce((n, b) => n + b.n, 0) : 0;
   }
 
-  if (!config.group_field) return { total, buckets: [], other: 0 };
-
-  const p = new Params();
-  const agg = await aggFor(p);
-  const expr = await compileGroupExpr(config.group_field, p);
-  const where = await whereFor(p);
-  const res = await query<{ v: string | null; n: number | string | null }>(
-    `SELECT ${expr} AS v, ${agg} AS n
-       ${WO_FROM}
-      WHERE ${where}
-      GROUP BY 1`,
-    p.values,
-  );
-
-  // '' and NULL read as one bucket ("not set"), as in metricBreakdown.
-  const byValue = new Map<string | null, number>();
-  for (const r of res.rows) {
-    const v = r.v === '' ? null : r.v;
-    const n = Number(r.n ?? 0);
-    // Averages cannot be merged by adding. The blank and empty-string buckets
-    // are the only pair that ever merges, so taking the larger side is honest
-    // and never double-counts.
-    if (metric === 'avg') byValue.set(v, Math.max(byValue.get(v) ?? 0, n));
-    else byValue.set(v, (byValue.get(v) ?? 0) + n);
+  // 2026-12-10 · a combo's line: the second measure over the same buckets.
+  if (config.second) {
+    const [total2, rows2] = await Promise.all([totalOf(config.second), bucketRows(config.second)]);
+    const at = new Map(rows2.map((b) => [b.value, b.n]));
+    return { total, buckets, other, total2, buckets2: buckets.map((b) => ({ value: b.value, n: at.get(b.value) ?? 0 })) };
   }
-
-  const all = [...byValue.entries()]
-    .map(([value, n]) => ({ value, n }))
-    .sort((a, b) => b.n - a.n || String(a.value ?? '').localeCompare(String(b.value ?? '')));
-
-  const buckets = all.slice(0, limit);
-  // What the chart is not drawing. Meaningless for an average, so it is only
-  // reported where adding up is the right thing to do.
-  const other = metric === 'avg' ? 0 : all.slice(limit).reduce((n, b) => n + b.n, 0);
 
   return { total, buckets, other };
+}
+
+/** GROUPING SETS rows into a matrix. g = GROUPING(r, c): 0 a cell, 1 a row's
+    total, 2 a column's total, 3 the whole. Rows biggest first (or newest
+    `rows` dates, oldest first; or by name), columns biggest first. */
+export function foldMatrix(
+  raw: { r: string | null; c: string | null; g: number | string; n: number | string | null }[],
+  opts: { rowTime: boolean; rows: number; byName?: boolean; cols?: number },
+): WidgetMatrix {
+  const cell = new Map<string, number>();
+  const rowTotal = new Map<string | null, number>();
+  const colTotal = new Map<string | null, number>();
+  const k = (r: string | null, c: string | null) => JSON.stringify([r, c]);
+  for (const x of raw) {
+    const g = Number(x.g);
+    const n = Number(x.n ?? 0);
+    if (g === 0) cell.set(k(x.r, x.c), n);
+    else if (g === 1) rowTotal.set(x.r, n);
+    else if (g === 2) colTotal.set(x.c, n);
+  }
+  const byName = (a: string | null, b: string | null) =>
+    (a === null ? 1 : 0) - (b === null ? 1 : 0) || String(a ?? '').localeCompare(String(b ?? ''), undefined, { numeric: true });
+  let rows = [...rowTotal.keys()];
+  if (opts.rowTime) rows = rows.sort((a, b) => String(b).localeCompare(String(a))).slice(0, opts.rows).reverse();
+  else rows = rows.sort((a, b) => (opts.byName ? byName(a, b) : (rowTotal.get(b) ?? 0) - (rowTotal.get(a) ?? 0) || byName(a, b))).slice(0, opts.rows);
+  const maxCols = opts.cols ?? MATRIX_MAX_COLS;
+  const cols = [...colTotal.keys()]
+    .sort((a, b) => (opts.byName ? byName(a, b) : (colTotal.get(b) ?? 0) - (colTotal.get(a) ?? 0) || byName(a, b)))
+    .slice(0, maxCols);
+  return {
+    rows,
+    cols,
+    cells: rows.map((r) => cols.map((c) => cell.get(k(r, c)) ?? null)),
+    row_totals: rows.map((r) => rowTotal.get(r) ?? 0),
+    col_totals: cols.map((c) => colTotal.get(c) ?? 0),
+    more_rows: Math.max(0, rowTotal.size - rows.length),
+    more_cols: Math.max(0, colTotal.size - cols.length),
+    row_time: opts.rowTime,
+  };
 }
 
 // ── Duration between two events ──────────────────────────────────────────────

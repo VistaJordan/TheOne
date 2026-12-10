@@ -7,6 +7,7 @@ import type { SignoffFormSubmit, SignoffFormView, SignoffShareInput, SignoffShar
 // 0073: a work order saved as a PDF.
 import type { WoNotificationsResponse } from '@theone/shared';
 import type { QuoteDeclineKind } from '@theone/shared';
+import type { ClientUpdateSchedule as DashEmailSchedule, DashboardEmail } from '@theone/shared';
 import type { QuoteHistoryResponse } from '@theone/shared';
 // UAT #48: reminders to managers.
 import type { OpsPending, ApprovalReminderResult, PendingApprovalKind, PendingApprovalsResponse } from '@theone/shared';
@@ -2285,12 +2286,21 @@ export function getDashboardData(
   filters?: WoFilterSet | null,
   /** The shared cards as they are, without this person's own view. */
   shared = false,
+  /** 2026-12-10 · a click on one card's chart narrows every other card. */
+  cross?: { widget_id: string; filters: WoFilterSet } | null,
+  /** 2026-12-10 · the period before, for the cards that compare. */
+  previous?: { from: string; to: string } | null,
 ): Promise<{ results: WidgetResult[] }> {
   const q = new URLSearchParams();
   if (period?.from) q.set('from', period.from);
   if (period?.to) q.set('to', period.to);
   if (filters && filters.rules.length > 0) q.set('filters', JSON.stringify(filters));
   if (shared) q.set('shared', '1');
+  if (cross && cross.filters.rules.length > 0) q.set('cross', JSON.stringify(cross));
+  if (previous) {
+    q.set('prev_from', previous.from);
+    q.set('prev_to', previous.to);
+  }
   const qs = q.toString();
   return request(`/dashboards/${id}/data${qs ? `?${qs}` : ''}`);
 }
@@ -2373,6 +2383,38 @@ export function reorderDashboardWidgets(dashboardId: string, ids: string[]): Pro
 
 export function deleteDashboardWidget(widgetId: string): Promise<void> {
   return request(`/dashboards/widgets/${widgetId}`, { method: 'DELETE' });
+}
+
+/** 2026-12-10 · a card downloaded (super admins only), for the audit log. */
+export function logDashboardCardExport(
+  dashboardId: string,
+  body: { widget_id: string; label: string; format: 'csv' | 'png' },
+): Promise<void> {
+  return request(`/dashboards/${dashboardId}/exported`, { method: 'POST', body: JSON.stringify(body) });
+}
+
+// ── 0230 · a dashboard emailed on a schedule ─────────────────────────────────
+
+export interface DashboardEmailInput {
+  recipients?: string[];
+  subject?: string | null;
+  schedule?: DashEmailSchedule;
+}
+
+export function listDashboardEmails(dashboardId: string): Promise<{ emails: DashboardEmail[] }> {
+  return request(`/dashboards/${dashboardId}/emails`);
+}
+export function createDashboardEmail(dashboardId: string, input: DashboardEmailInput): Promise<{ email: DashboardEmail }> {
+  return request(`/dashboards/${dashboardId}/emails`, { method: 'POST', body: JSON.stringify(input) });
+}
+export function updateDashboardEmail(id: string, input: DashboardEmailInput): Promise<{ email: DashboardEmail }> {
+  return request(`/dashboard-emails/${id}`, { method: 'PATCH', body: JSON.stringify(input) });
+}
+export function deleteDashboardEmail(id: string): Promise<void> {
+  return request(`/dashboard-emails/${id}`, { method: 'DELETE' });
+}
+export function sendDashboardEmailNow(id: string): Promise<{ email: DashboardEmail }> {
+  return request(`/dashboard-emails/${id}/send`, { method: 'POST', body: '{}' });
 }
 
 // ── 0045 · invoices ──────────────────────────────────────────────────────────

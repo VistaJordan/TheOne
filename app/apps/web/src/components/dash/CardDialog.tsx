@@ -16,6 +16,10 @@ import {
   TIME_BUCKETS,
   TIME_BUCKET_LABELS,
   WIDGET_DEFAULT_LIMIT,
+  WIDGET_GOOD,
+  WIDGET_GOOD_LABELS,
+  WIDGET_HEIGHTS,
+  WIDGET_HEIGHT_LABELS,
   WIDGET_KINDS,
   WIDGET_KIND_LABELS,
   WIDGET_MAX_LIMIT,
@@ -24,6 +28,7 @@ import {
   WIDGET_SOURCES,
   WIDGET_SOURCE_LABELS,
   WIDGET_WIDTHS,
+  WO_ONLY_METRICS,
   dashboardTabs,
   widgetAsksQuestion,
   widgetIsFigure,
@@ -31,9 +36,13 @@ import {
   type DurationLeg,
   type DurationStat,
   type PersonalCard,
+  type SecondMeasure,
   type TimeBucket,
   type WidgetConfig,
+  type WidgetGood,
+  type WidgetHeight,
   type WidgetKind,
+  type WidgetMetric,
   type WidgetSource,
   type WidgetWidth,
   type WoFilterSet,
@@ -43,6 +52,49 @@ import { sendableFilters } from '../../lib/woView';
 import { Icon } from '../Icon';
 import { useWoCatalogue } from '../wo/fieldEdit';
 import { FilterMenu } from '../wo/list/FilterMenu';
+import { SearchSelect } from '../ui/SearchSelect';
+
+type FieldChoice = { key: string; label: string; group?: string };
+
+/** 2026-12-10 · a field picker you can search, the fields under their
+    section headings (Client, Dates, Money…): every field can cut a card. */
+function FieldPick({
+  id,
+  value,
+  onChange,
+  options,
+  placeholder = 'Pick a field',
+}: {
+  id: string;
+  value: string;
+  onChange: (v: string) => void;
+  options: FieldChoice[];
+  placeholder?: string;
+}) {
+  const groups: [string, FieldChoice[]][] = [];
+  for (const o of options) {
+    const g = o.group ?? '';
+    const at = groups.find(([name]) => name === g);
+    if (at) at[1].push(o);
+    else groups.push([g, [o]]);
+  }
+  return (
+    <SearchSelect id={id} className="fld" value={value} onChange={(e) => onChange(e.target.value)}>
+      <option value="">{placeholder}</option>
+      {groups.map(([g, list]) =>
+        g ? (
+          <optgroup key={g} label={g}>
+            {list.map((f) => <option key={f.key} value={f.key}>{f.label}</option>)}
+          </optgroup>
+        ) : (
+          list.map((f) => <option key={f.key} value={f.key}>{f.label}</option>)
+        ),
+      )}
+    </SearchSelect>
+  );
+}
+
+const EMPTY_SET: WoFilterSet = { match: 'all', rules: [] };
 
 /** 0073 · one end of a span: a moment a field changed (work orders, with an
     optional "to this value"), or a date field's own value. */
@@ -138,10 +190,8 @@ export function CardDialog({
     () => fields.filter((f) => f.type === 'money' || f.type === 'number'),
     [fields],
   );
-  const groupFields = useMemo(
-    () => fields.filter((f) => f.type !== 'number' && f.type !== 'money'),
-    [fields],
-  );
+  // 2026-12-10 (Elise): every field can cut a card — city, state, a number.
+  const groupFields = fields;
   // Only a date can be a timeline.
   const dateFields = useMemo(
     () => fields.filter((f) => f.type === 'date' || f.type === 'datetime'),
@@ -178,6 +228,20 @@ export function CardDialog({
   // 0068 · where the card sits: a new card starts on the tab being looked at.
   const [tab, setTab] = useState(widget ? (widget.config.tab ?? '') : defaultTab && defaultTab !== DASH_DEFAULT_TAB ? defaultTab : '');
   const [section, setSection] = useState(widget?.config.section ?? '');
+  // 2026-12-10 · the Power BI batch.
+  const c0 = widget?.config;
+  const [columnField, setColumnField] = useState(c0?.column_field ?? '');
+  const [stackMode, setStackMode] = useState<'stacked' | 'grouped'>(c0?.stack_mode ?? 'stacked');
+  const [sort, setSort] = useState<'value' | 'name'>(c0?.sort ?? 'value');
+  const [partFilters, setPartFilters] = useState<WoFilterSet>(c0?.part_filters ?? EMPTY_SET);
+  const [perField, setPerField] = useState(c0?.per_field ?? '');
+  const [asPercent, setAsPercent] = useState(Boolean(c0?.as_percent));
+  const [second, setSecond] = useState<SecondMeasure>(c0?.second ?? { metric: 'count' });
+  const [compare, setCompare] = useState(Boolean(c0?.compare));
+  const [good, setGood] = useState<WidgetGood>(c0?.good ?? 'up');
+  const [alertAbove, setAlertAbove] = useState(c0?.alert_above !== undefined ? String(c0.alert_above) : '');
+  const [alertBelow, setAlertBelow] = useState(c0?.alert_below !== undefined ? String(c0.alert_below) : '');
+  const [height, setHeight] = useState<WidgetHeight>(c0?.height ?? 'normal');
   const [error, setError] = useState<string | null>(null);
 
   const asks = widgetAsksQuestion(kind);
@@ -186,7 +250,27 @@ export function CardDialog({
   const sourceFields = otherSource ? SOURCE_FIELDS[source] : [];
 
   const stacked = kind === 'stacked';
-  const overTime = kind === 'line' || (stacked && along === 'date');
+  const matrix = kind === 'matrix';
+  const combo = kind === 'combo';
+  // Kinds whose rows (columns) run along a date or a field's values.
+  const alongKinds = stacked || matrix || combo;
+  const overTime = kind === 'line' || (alongKinds && along === 'date');
+  const sortable = asks && !figure && !overTime && !stacked && !matrix;
+  const metricsFor = (k: WidgetKind): WidgetMetric[] =>
+    WIDGET_METRICS.filter(
+      (m) =>
+        (k !== 'stacked' || m === 'count' || m === 'sum') &&
+        (k !== 'matrix' && k !== 'combo' ? true : m !== 'duration') &&
+        (source === 'work_orders' || !WO_ONLY_METRICS.includes(m)),
+    );
+  const num = (v: string) => (v.trim() !== '' && Number.isFinite(Number(v)) ? Number(v) : undefined);
+  const secondClean: SecondMeasure = {
+    metric: second.metric,
+    ...(second.metric === 'sum' || second.metric === 'avg' || second.metric === 'ratio' ? { value_field: second.value_field } : {}),
+    ...(second.metric === 'ratio' ? { per_field: second.per_field, ...(second.as_percent ? { as_percent: true } : {}) } : {}),
+    ...(second.metric === 'percent' && sendableFilters(second.part_filters ?? EMPTY_SET) ? { part_filters: sendableFilters(second.part_filters ?? EMPTY_SET) } : {}),
+    ...(second.label?.trim() ? { label: second.label.trim() } : {}),
+  };
   const spanning = metric === 'duration';
   const legReady = (l: DurationLeg) => l.field.trim() !== '';
   const cleanLeg = (l: DurationLeg): DurationLeg =>
@@ -195,7 +279,18 @@ export function CardDialog({
   const config: WidgetConfig = asks
     ? {
         metric,
-        ...(metric === 'sum' || metric === 'avg' ? { value_field: valueField } : {}),
+        ...(metric === 'sum' || metric === 'avg' || metric === 'ratio' ? { value_field: valueField } : {}),
+        ...(metric === 'ratio' ? { per_field: perField, ...(asPercent ? { as_percent: true } : {}) } : {}),
+        ...(metric === 'percent' && sendableFilters(partFilters) ? { part_filters: sendableFilters(partFilters) } : {}),
+        ...(matrix ? { column_field: columnField } : {}),
+        ...(stacked && stackMode === 'grouped' ? { stack_mode: 'grouped' as const } : {}),
+        ...(sortable && sort === 'name' ? { sort: 'name' as const } : {}),
+        ...(combo ? { second: secondClean } : {}),
+        ...(figure && compare ? { compare: true } : {}),
+        ...(figure && (compare || alertAbove || alertBelow) && good !== 'up' ? { good } : {}),
+        ...(figure && num(alertAbove) !== undefined ? { alert_above: num(alertAbove) } : {}),
+        ...(figure && num(alertBelow) !== undefined ? { alert_below: num(alertBelow) } : {}),
+        ...(!figure && height !== 'normal' ? { height } : {}),
         ...(spanning ? { from: cleanLeg(fromLeg), to: cleanLeg(toLeg), stat } : {}),
         // A span's line runs along when the span ended; there is no date to pick.
         ...(overTime ? { time_field: spanning ? SPAN_END_FIELD : timeField, bucket } : {}),
@@ -230,8 +325,20 @@ export function CardDialog({
         ? 'some text'
         : (kind === 'image' || kind === 'link') && url.trim() === ''
           ? 'a URL'
-          : asks && (metric === 'sum' || metric === 'avg') && !valueField
+          : asks && (metric === 'sum' || metric === 'avg' || metric === 'ratio') && !valueField
             ? 'a field to total'
+          : asks && metric === 'ratio' && !perField
+            ? 'a field to divide by'
+          : asks && metric === 'percent' && partFilters.rules.length === 0
+            ? 'which work orders make the part'
+          : matrix && !columnField
+            ? 'a field for the columns'
+          : combo && (second.metric === 'sum' || second.metric === 'avg' || second.metric === 'ratio') && !second.value_field
+            ? 'a field for the line'
+          : combo && second.metric === 'ratio' && !second.per_field
+            ? 'a field for the line to divide by'
+          : combo && second.metric === 'percent' && (second.part_filters?.rules.length ?? 0) === 0
+            ? 'which work orders make the line’s part'
             : asks && spanning && (!legReady(fromLeg) || !legReady(toLeg))
               ? 'both ends of the span'
             : asks && overTime && !spanning && !timeField
@@ -268,6 +375,7 @@ export function CardDialog({
       : (type === 'number' ? numericFields : type === 'date' ? dateFields : groupFields).map((f) => ({
           key: f.key,
           label: f.label,
+          group: f.group,
         }));
 
   return (
@@ -309,9 +417,11 @@ export function CardDialog({
               <label className="lbl" htmlFor="w-kind">How should it look?</label>
               <select id="w-kind" className="fld" value={kind} onChange={(e) => {
                 const next = e.target.value as WidgetKind;
-                // Stacked columns count or total work orders, nothing else.
-                if (next === 'stacked' && otherSource) pickSource('work_orders');
-                if (next === 'stacked' && metric !== 'count' && metric !== 'sum') setMetric('count');
+                // Stacked columns, a matrix and bars with a line are work-order
+                // cards; each takes only the measures it can draw.
+                const woOnly = next === 'stacked' || next === 'matrix' || next === 'combo';
+                if (woOnly && otherSource) pickSource('work_orders');
+                if (!metricsFor(next).includes(metric)) setMetric('count');
                 setKind(next);
               }}>
                 {WIDGET_KINDS.map((k) => (
@@ -320,7 +430,7 @@ export function CardDialog({
               </select>
             </div>
 
-            {asks && !stacked && (
+            {asks && !alongKinds && (
               <div className="field">
                 <label className="lbl" htmlFor="w-source">Asked of</label>
                 <select id="w-source" className="fld" value={source} onChange={(e) => pickSource(e.target.value as WidgetSource)}>
@@ -340,7 +450,7 @@ export function CardDialog({
                   value={metric}
                   onChange={(e) => setMetric(e.target.value as typeof metric)}
                 >
-                  {WIDGET_METRICS.filter((m) => !stacked || m === 'count' || m === 'sum').map((m) => (
+                  {metricsFor(kind).map((m) => (
                     <option key={m} value={m}>
                       {m === 'count' ? `How many ${WIDGET_SOURCE_LABELS[source].toLowerCase()}` : WIDGET_METRIC_LABELS[m]}
                     </option>
@@ -377,21 +487,43 @@ export function CardDialog({
               </div>
             )}
 
-            {asks && (metric === 'sum' || metric === 'avg') && (
+            {asks && (metric === 'sum' || metric === 'avg' || metric === 'ratio') && (
               <div className="field">
-                <label className="lbl" htmlFor="w-value">Which number?</label>
-                <select id="w-value" className="fld" value={valueField} onChange={(e) => setValueField(e.target.value)}>
-                  <option value="">Pick a field</option>
-                  {fieldOptions('number').map((f) => (
-                    <option key={f.key} value={f.key}>{f.label}</option>
-                  ))}
-                </select>
+                <label className="lbl" htmlFor="w-value">{metric === 'ratio' ? 'The total of' : 'Which number?'}</label>
+                <FieldPick id="w-value" value={valueField} onChange={setValueField} options={fieldOptions('number')} />
               </div>
             )}
 
-            {stacked && (
+            {asks && metric === 'ratio' && (
+              <>
+                <div className="field">
+                  <label className="lbl" htmlFor="w-per">Divided by the total of</label>
+                  <FieldPick id="w-per" value={perField} onChange={setPerField} options={fieldOptions('number')} />
+                </div>
+                <label className="ck">
+                  <input type="checkbox" checked={asPercent} onChange={(e) => setAsPercent(e.target.checked)} />
+                  <span>Show it as a percent (× 100)</span>
+                </label>
+              </>
+            )}
+
+            {asks && metric === 'percent' && (
+              <div className="field intake-wide">
+                <span className="lbl">Which work orders make the part?</span>
+                <div className="dash-card-filter">
+                  {fieldsQuery.data && (
+                    <FilterMenu fields={fieldsQuery.data.fields} opsByType={fieldsQuery.data.ops_by_type} value={partFilters} onChange={setPartFilters} />
+                  )}
+                  <span className="card-meta">
+                    {partFilters.rules.length === 0 ? 'Add a filter: the share of work orders that match it' : 'The share of the card’s work orders that match these'}
+                  </span>
+                </div>
+              </div>
+            )}
+
+            {alongKinds && (
               <div className="field">
-                <label className="lbl" htmlFor="w-along">One column for each</label>
+                <label className="lbl" htmlFor="w-along">{matrix ? 'One row for each' : stacked ? 'One column for each' : 'One bar for each'}</label>
                 <select id="w-along" className="fld" value={along} onChange={(e) => setAlong(e.target.value as 'date' | 'field')}>
                   <option value="date">Day, week or month</option>
                   <option value="field">Value of a field</option>
@@ -404,12 +536,7 @@ export function CardDialog({
                 {!spanning && (
                   <div className="field">
                     <label className="lbl" htmlFor="w-time">Along which date?</label>
-                    <select id="w-time" className="fld" value={timeField} onChange={(e) => setTimeField(e.target.value)}>
-                      <option value="">Pick a date field</option>
-                      {fieldOptions('date').map((f) => (
-                        <option key={f.key} value={f.key}>{f.label}</option>
-                      ))}
-                    </select>
+                    <FieldPick id="w-time" value={timeField} onChange={setTimeField} options={fieldOptions('date')} placeholder="Pick a date field" />
                   </div>
                 )}
                 <div className="field">
@@ -430,24 +557,94 @@ export function CardDialog({
 
             {asks && !figure && !overTime && (
               <div className="field">
-                <label className="lbl" htmlFor="w-group">Cut it by</label>
-                <select id="w-group" className="fld" value={groupField} onChange={(e) => setGroupField(e.target.value)}>
-                  <option value="">Pick a field</option>
-                  {fieldOptions('text').map((f) => (
-                    <option key={f.key} value={f.key}>{f.label}</option>
-                  ))}
+                <label className="lbl" htmlFor="w-group">{matrix ? 'Rows by' : 'Cut it by'}</label>
+                <FieldPick id="w-group" value={groupField} onChange={setGroupField} options={fieldOptions('text')} />
+              </div>
+            )}
+
+            {matrix && (
+              <div className="field">
+                <label className="lbl" htmlFor="w-col">Columns by</label>
+                <FieldPick id="w-col" value={columnField} onChange={setColumnField} options={fieldOptions('text')} />
+              </div>
+            )}
+
+            {sortable && (
+              <div className="field">
+                <label className="lbl" htmlFor="w-sort">In what order?</label>
+                <select id="w-sort" className="fld" value={sort} onChange={(e) => setSort(e.target.value as 'value' | 'name')}>
+                  <option value="value">Biggest first</option>
+                  <option value="name">A to Z</option>
                 </select>
+              </div>
+            )}
+
+            {combo && (
+              <div className="field intake-wide dash-second">
+                <span className="lbl">The line (a second measure, on its own scale)</span>
+                <div className="intake-grid">
+                  <div className="field">
+                    <label className="lbl" htmlFor="w2-metric">It measures</label>
+                    <select id="w2-metric" className="fld" value={second.metric} onChange={(e) => setSecond({ ...second, metric: e.target.value as SecondMeasure['metric'] })}>
+                      {WIDGET_METRICS.filter((m): m is SecondMeasure['metric'] => m !== 'duration').map((m) => (
+                        <option key={m} value={m}>{m === 'count' ? 'How many work orders' : WIDGET_METRIC_LABELS[m]}</option>
+                      ))}
+                    </select>
+                  </div>
+                  {(second.metric === 'sum' || second.metric === 'avg' || second.metric === 'ratio') && (
+                    <div className="field">
+                      <label className="lbl" htmlFor="w2-value">{second.metric === 'ratio' ? 'The total of' : 'Which number?'}</label>
+                      <FieldPick id="w2-value" value={second.value_field ?? ''} onChange={(v) => setSecond({ ...second, value_field: v })} options={fieldOptions('number')} />
+                    </div>
+                  )}
+                  {second.metric === 'ratio' && (
+                    <>
+                      <div className="field">
+                        <label className="lbl" htmlFor="w2-per">Divided by the total of</label>
+                        <FieldPick id="w2-per" value={second.per_field ?? ''} onChange={(v) => setSecond({ ...second, per_field: v })} options={fieldOptions('number')} />
+                      </div>
+                      <label className="ck">
+                        <input type="checkbox" checked={Boolean(second.as_percent)} onChange={(e) => setSecond({ ...second, as_percent: e.target.checked })} />
+                        <span>As a percent</span>
+                      </label>
+                    </>
+                  )}
+                  {second.metric === 'percent' && (
+                    <div className="field intake-wide">
+                      <span className="lbl">Which work orders make the part?</span>
+                      <div className="dash-card-filter">
+                        {fieldsQuery.data && (
+                          <FilterMenu
+                            fields={fieldsQuery.data.fields}
+                            opsByType={fieldsQuery.data.ops_by_type}
+                            value={second.part_filters ?? EMPTY_SET}
+                            onChange={(v) => setSecond({ ...second, part_filters: v })}
+                          />
+                        )}
+                      </div>
+                    </div>
+                  )}
+                  <div className="field">
+                    <label className="lbl" htmlFor="w2-label">Called</label>
+                    <input id="w2-label" className="fld" maxLength={60} placeholder="Named after what it measures" value={second.label ?? ''} onChange={(e) => setSecond({ ...second, label: e.target.value })} />
+                  </div>
+                </div>
               </div>
             )}
 
             {stacked && (
               <div className="field">
                 <label className="lbl" htmlFor="w-stack">Split each column by</label>
-                <select id="w-stack" className="fld" value={stackField} onChange={(e) => setStackField(e.target.value)}>
-                  <option value="">Pick a field</option>
-                  {fieldOptions('text').map((f) => (
-                    <option key={f.key} value={f.key}>{f.label}</option>
-                  ))}
+                <FieldPick id="w-stack" value={stackField} onChange={setStackField} options={fieldOptions('text')} />
+              </div>
+            )}
+
+            {stacked && (
+              <div className="field">
+                <label className="lbl" htmlFor="w-stackmode">The parts</label>
+                <select id="w-stackmode" className="fld" value={stackMode} onChange={(e) => setStackMode(e.target.value as 'stacked' | 'grouped')}>
+                  <option value="stacked">On top of each other</option>
+                  <option value="grouped">Side by side</option>
                 </select>
               </div>
             )}
@@ -515,6 +712,29 @@ export function CardDialog({
               </div>
             )}
 
+            {asks && figure && (
+              <>
+                <label className="ck intake-wide">
+                  <input type="checkbox" checked={compare} onChange={(e) => setCompare(e.target.checked)} />
+                  <span>Compare with the period before (needs a period on the board)</span>
+                </label>
+                <div className="field">
+                  <label className="lbl" htmlFor="w-good">Which way is good?</label>
+                  <select id="w-good" className="fld" value={good} onChange={(e) => setGood(e.target.value as WidgetGood)}>
+                    {WIDGET_GOOD.map((g) => <option key={g} value={g}>{WIDGET_GOOD_LABELS[g]}</option>)}
+                  </select>
+                </div>
+                <div className="field">
+                  <label className="lbl" htmlFor="w-above">Red above</label>
+                  <input id="w-above" className="fld" inputMode="decimal" placeholder="No alert" value={alertAbove} onChange={(e) => setAlertAbove(e.target.value)} />
+                </div>
+                <div className="field">
+                  <label className="lbl" htmlFor="w-below">Red below</label>
+                  <input id="w-below" className="fld" inputMode="decimal" placeholder="No alert" value={alertBelow} onChange={(e) => setAlertBelow(e.target.value)} />
+                </div>
+              </>
+            )}
+
             {kind === 'gauge' && (
               <div className="field">
                 <label className="lbl" htmlFor="w-target">Read against (target)</label>
@@ -577,6 +797,15 @@ export function CardDialog({
                 ))}
               </select>
             </div>
+
+            {!figure && asks && (
+              <div className="field">
+                <label className="lbl" htmlFor="w-height">How tall?</label>
+                <select id="w-height" className="fld" value={height} onChange={(e) => setHeight(e.target.value as WidgetHeight)}>
+                  {WIDGET_HEIGHTS.map((h) => <option key={h} value={h}>{WIDGET_HEIGHT_LABELS[h]}</option>)}
+                </select>
+              </div>
+            )}
           </div>
 
           {error && <p className="modal-error">{error}</p>}

@@ -40,6 +40,11 @@ export interface StackedChart {
   /** Short labels (days): drawn flat rather than at an angle. */
   flat: boolean;
   average: number | null;
+  /** 2026-12-10 · the parts side by side instead of on top of each other. */
+  grouped?: boolean;
+  /** A column (by its raw value) and part (by index) left faint while the
+      board is filtered by another part of this card. */
+  dim?: (column: string | null, part: number) => boolean;
 }
 
 /** One drawn mark: its label, its number, the raw value behind it (for the
@@ -49,6 +54,10 @@ export interface ChartDatum {
   value: number;
   raw: string | null;
   color: string;
+  /** 2026-12-10 · drawn faint: the board is filtered by another part. */
+  dim?: boolean;
+  /** 2026-12-10 · the line's figure on a bars-and-line card. */
+  value2?: number;
 }
 
 /** The label the tail bucket carries, in one place — the card tests for it to

@@ -3,7 +3,7 @@
 // preference and are checked each time they are read (dashboardView.ts).
 
 import { z } from 'zod';
-import { DURATION_STATS, TIME_BUCKETS, WIDGET_METRICS, WIDGET_SOURCES } from '@theone/shared';
+import { DURATION_STATS, TIME_BUCKETS, WIDGET_GOOD, WIDGET_HEIGHTS, WIDGET_METRICS, WIDGET_SOURCES } from '@theone/shared';
 import { filterSetSchema } from '../routes/views.js';
 
 // 0073 · one end of a "time between" span.
@@ -12,6 +12,20 @@ const legSchema = z
     kind: z.enum(['event', 'date']),
     field: z.string().min(1).max(200),
     value: z.string().max(200).nullable().optional(),
+  })
+  .strict();
+
+const fieldKey = z.string().min(1).max(200);
+
+// Elise, 2026-12-10 · a combo card's line: a second measure over the same rows.
+const secondSchema = z
+  .object({
+    metric: z.enum(['count', 'sum', 'avg', 'percent', 'ratio']),
+    value_field: fieldKey.optional(),
+    per_field: fieldKey.optional(),
+    as_percent: z.boolean().optional(),
+    part_filters: filterSetSchema.optional(),
+    label: z.string().trim().max(60).optional(),
   })
   .strict();
 
@@ -30,6 +44,19 @@ export const configSchema = z
     stat: z.enum(DURATION_STATS).optional(),
     filters: filterSetSchema.optional(),
     limit: z.number().int().min(1).max(50).optional(),
+    // Elise, 2026-12-10 · the Power BI / Excel batch.
+    part_filters: filterSetSchema.optional(),
+    per_field: fieldKey.optional(),
+    as_percent: z.boolean().optional(),
+    column_field: fieldKey.optional(),
+    second: secondSchema.optional(),
+    stack_mode: z.enum(['stacked', 'grouped']).optional(),
+    sort: z.enum(['value', 'name']).optional(),
+    compare: z.boolean().optional(),
+    good: z.enum(WIDGET_GOOD).optional(),
+    alert_above: z.number().min(-1_000_000_000).max(1_000_000_000).optional(),
+    alert_below: z.number().min(-1_000_000_000).max(1_000_000_000).optional(),
+    height: z.enum(WIDGET_HEIGHTS).optional(),
     // 0049
     source: z.enum(WIDGET_SOURCES).optional(),
     source_status: z.array(z.string().min(1).max(40)).max(20).optional(),

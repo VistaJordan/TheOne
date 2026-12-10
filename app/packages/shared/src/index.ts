@@ -2407,6 +2407,7 @@ export * from './attachments';
 export * from './dashboards';
 export * from './dashboardStack';
 export * from './dashboardView';
+export * from './dashboardInsight';
 export * from './mainDashboard';
 export * from './relativeDates';
 // 0046: contracts and labor rates — what a client has agreed the work costs.

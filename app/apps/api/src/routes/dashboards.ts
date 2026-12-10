@@ -17,7 +17,7 @@
 
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { WIDGET_KINDS, WIDGET_WIDTHS } from '@theone/shared';
+import { SCHEDULE_FREQUENCIES, WIDGET_KINDS, WIDGET_WIDTHS } from '@theone/shared';
 import { parse } from '../errors.js';
 import { actingPrincipalFromRequest } from '../services/activity.js';
 import {
@@ -26,6 +26,7 @@ import {
   deleteDashboard,
   deleteWidget,
   listDashboards,
+  logCardExport,
   previewWidget,
   reorderWidgets,
   readDashboardData,
@@ -34,6 +35,13 @@ import {
   updateWidget,
 } from '../services/dashboards.js';
 import { configSchema } from '../services/dashboardConfig.js';
+import {
+  createDashboardEmail,
+  deleteDashboardEmail,
+  listDashboardEmails,
+  sendDashboardEmailNow,
+  updateDashboardEmail,
+} from '../services/dashboardEmails.js';
 import { filterSetSchema } from './views.js';
 
 const idParams = z.object({ id: z.string().uuid() });
@@ -43,8 +51,15 @@ const idParams = z.object({ id: z.string().uuid() });
 const periodQuery = z.object({
   from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-  // 0049 · the board's filter bar, as the JSON of a filter set.
-  filters: z.string().max(4000).optional(),
+  // 0049 · the board's filter bar, as the JSON of a filter set. Several values
+  // per field (2026-12-10) make it longer than one pick did.
+  filters: z.string().max(12000).optional(),
+  // 2026-12-10 · a chart click on one card: {widget_id, filters}, ANDed into
+  // every other work-order card.
+  cross: z.string().max(12000).optional(),
+  // 2026-12-10 · the period before, for the figures that compare with it.
+  prev_from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  prev_to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   // The shared cards as they are, without the reader's own view of them.
   shared: z.literal('1').optional(),
 });
@@ -55,6 +70,18 @@ function pageFiltersOf(raw: string | undefined) {
   if (!raw) return null;
   try {
     return filterSetSchema.parse(JSON.parse(raw));
+  } catch {
+    return null;
+  }
+}
+
+const crossSchema = z.object({ widget_id: z.string().min(1).max(80), filters: filterSetSchema }).strict();
+
+/** A chart click, read the same forgiving way as the filter bar. */
+function crossOf(raw: string | undefined) {
+  if (!raw) return null;
+  try {
+    return crossSchema.parse(JSON.parse(raw));
   } catch {
     return null;
   }
@@ -102,10 +129,22 @@ export default async function dashboardRoutes(app: FastifyInstance): Promise<voi
 
   app.get('/dashboards/:id/data', async (req) => {
     const { id } = parse(idParams, req.params);
-    const { from, to, filters, shared } = parse(periodQuery, req.query);
+    const { from, to, filters, shared, cross, prev_from, prev_to } = parse(periodQuery, req.query);
     return readDashboardData(id, actingPrincipalFromRequest(req), { from, to }, pageFiltersOf(filters),
       // A view is a preference, so it is the signed-in person's (services/prefs.ts).
-      shared ? null : (req.auth?.user.id ?? null));
+      shared ? null : (req.auth?.user.id ?? null),
+      { cross: crossOf(cross), previous: prev_from && prev_to ? { from: prev_from, to: prev_to } : null });
+  });
+
+  // 2026-12-10 · a card downloaded (super admins only), for the audit log.
+  app.post('/dashboards/:id/exported', async (req, reply) => {
+    const { id } = parse(idParams, req.params);
+    const body = parse(
+      z.object({ widget_id: z.string().min(1).max(80), label: z.string().trim().min(1).max(120), format: z.enum(['csv', 'png']) }).strict(),
+      req.body,
+    );
+    await logCardExport(id, body, actingPrincipalFromRequest(req));
+    return reply.status(204).send();
   });
 
   app.put('/dashboards/:id/order', async (req) => {
@@ -167,5 +206,43 @@ export default async function dashboardRoutes(app: FastifyInstance): Promise<voi
     const { id } = parse(idParams, req.params);
     await deleteWidget(id, actingPrincipalFromRequest(req));
     return reply.status(204).send();
+  });
+
+  // 0230 � a dashboard emailed on a schedule (services/dashboardEmails.ts).
+  const scheduleSchema = z.object({
+    enabled: z.boolean(),
+    frequency: z.enum(SCHEDULE_FREQUENCIES),
+    weekdays: z.array(z.number().int().min(0).max(6)).max(7),
+    day_of_month: z.number().int().min(1).max(28),
+    time: z.string().regex(/^\d{2}:\d{2}$/),
+  });
+  const emailBody = z
+    .object({
+      recipients: z.array(z.string().trim().max(254)).max(50).optional(),
+      subject: z.string().trim().max(200).nullable().optional(),
+      schedule: scheduleSchema.optional(),
+    })
+    .strict();
+  app.get('/dashboards/:id/emails', async (req) => {
+    const { id } = parse(idParams, req.params);
+    return { emails: await listDashboardEmails(id, actingPrincipalFromRequest(req)) };
+  });
+  app.post('/dashboards/:id/emails', async (req, reply) => {
+    const { id } = parse(idParams, req.params);
+    const body = parse(emailBody, req.body);
+    return reply.status(201).send({ email: await createDashboardEmail(id, body, actingPrincipalFromRequest(req)) });
+  });
+  app.patch('/dashboard-emails/:id', async (req) => {
+    const { id } = parse(idParams, req.params);
+    return { email: await updateDashboardEmail(id, parse(emailBody, req.body), actingPrincipalFromRequest(req)) };
+  });
+  app.delete('/dashboard-emails/:id', async (req, reply) => {
+    const { id } = parse(idParams, req.params);
+    await deleteDashboardEmail(id, actingPrincipalFromRequest(req));
+    return reply.status(204).send();
+  });
+  app.post('/dashboard-emails/:id/send', async (req) => {
+    const { id } = parse(idParams, req.params);
+    return { email: await sendDashboardEmailNow(id, actingPrincipalFromRequest(req)) };
   });
 }

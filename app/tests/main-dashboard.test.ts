@@ -88,7 +88,9 @@ describe('the Main Dashboard', () => {
   it('0206 opens it to every role, names every shipped board, and allows every card kind', () => {
     const sql = read('packages/db/migrations/0206_main_dashboard.sql');
     for (const d of PREBUILT_DASHBOARDS) expect(sql, d.key).toContain(`'${d.key}'`);
-    for (const k of WIDGET_KINDS) expect(sql, k).toContain(`'${k}'`);
+    // The card kinds' CHECK was last rewritten by 0230 (matrix, combo).
+    const kinds = read('packages/db/migrations/0230_dashboard_email.sql');
+    for (const k of WIDGET_KINDS) expect(kinds, k).toContain(`'${k}'`);
     expect(sql).toContain("b.key = 'dashboard/boards/main' OR (r.code = 'admin' AND b.shipped)");
   });
 
