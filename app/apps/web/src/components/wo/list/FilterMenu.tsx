@@ -191,7 +191,7 @@ function RuleRow({ rule, field, fields, opsByType, joiner, onChange, onRemove }:
         ))}
       </select>
 
-      <RuleValue rule={rule} field={field} onChange={onChange} />
+      <RuleValue rule={rule} field={field} ops={ops} onChange={onChange} />
 
       <button type="button" className="rule-x" onClick={onRemove} aria-label="Remove this filter">
         <Icon name="x" size={14} />
@@ -203,10 +203,12 @@ function RuleRow({ rule, field, fields, opsByType, joiner, onChange, onRemove }:
 function RuleValue({
   rule,
   field,
+  ops,
   onChange,
 }: {
   rule: WoFilterRule;
   field: WoFieldDescriptor | undefined;
+  ops: WoFilterOp[];
   onChange: (next: WoFilterRule) => void;
 }) {
   if (isValueless(rule.op)) return <span className="rule-value-none" aria-hidden="true" />;
@@ -249,17 +251,37 @@ function RuleValue({
     );
   }
 
+  // 2026-12-10 (Elise): a field with a list of values is ticked, never
+  // picked one at a time. "is" with one value ticked stays "is"; a second tick
+  // makes it "is any of" (and "is not" becomes "is none of"), and back.
+  const negative = rule.op === 'neq' || rule.op === 'not_in';
+  if (field?.options?.length && (rule.op === 'eq' || rule.op === 'neq' || isMulti(rule.op))) {
+    const selected = Array.isArray(rule.value)
+      ? rule.value.map(String)
+      : rule.value === null || rule.value === undefined || rule.value === ''
+        ? []
+        : [String(rule.value)];
+    const many: WoFilterOp = negative ? 'not_in' : 'in';
+    const one: WoFilterOp = negative ? 'neq' : 'eq';
+    return (
+      <MultiSelect
+        options={field.options.map((o) => ({ value: o.value, label: o.label ?? o.value }))}
+        selected={selected}
+        onChange={(vals) =>
+          onChange(
+            vals.length > 1 && ops.includes(many)
+              ? { ...rule, op: many, value: vals }
+              : vals.length <= 1 && ops.includes(one)
+                ? { ...rule, op: one, value: vals[0] ?? null }
+                : { ...rule, value: vals },
+          )
+        }
+      />
+    );
+  }
+
   if (isMulti(rule.op)) {
     const selected = Array.isArray(rule.value) ? rule.value.map(String) : [];
-    if (field?.options?.length) {
-      return (
-        <MultiSelect
-          options={field.options.map((o) => o.value)}
-          selected={selected}
-          onChange={(vals) => onChange({ ...rule, value: vals })}
-        />
-      );
-    }
     return (
       <input
         type="text"
@@ -274,26 +296,6 @@ function RuleValue({
         }
         aria-label="Values"
       />
-    );
-  }
-
-  // A field whose vocabulary is known becomes a picker rather than free text —
-  // it is the difference between choosing a client and spelling one.
-  if (field?.options?.length && (rule.op === 'eq' || rule.op === 'neq')) {
-    return (
-      <SearchSelect
-        className="rule-value"
-        value={String(rule.value ?? '')}
-        onChange={(e) => onChange({ ...rule, value: e.target.value })}
-        aria-label="Value"
-      >
-        <option value="">Choose…</option>
-        {field.options.map((o) => (
-          <option key={o.value} value={o.value}>
-            {o.label}
-          </option>
-        ))}
-      </SearchSelect>
     );
   }
 
@@ -349,12 +351,13 @@ function MultiSelect({
   selected,
   onChange,
 }: {
-  options: string[];
+  options: { value: string; label: string }[];
   selected: string[];
   onChange: (next: string[]) => void;
 }) {
   const [q, setQ] = useState('');
-  const shown = options.filter((o) => o.toLowerCase().includes(q.toLowerCase())).slice(0, 200);
+  const shown = options.filter((o) => o.label.toLowerCase().includes(q.toLowerCase())).slice(0, 200);
+  const labelOf = (v: string) => options.find((o) => o.value === v)?.label ?? v;
   const toggle = (v: string) =>
     onChange(selected.includes(v) ? selected.filter((s) => s !== v) : [...selected, v]);
 
@@ -364,7 +367,9 @@ function MultiSelect({
       panelClassName="pop-options"
       trigger={({ open, toggle: t }) => (
         <button type="button" className={`rule-value as-button${open ? ' is-open' : ''}`} onClick={t}>
-          {selected.length === 0 ? 'Choose…' : `${selected.length} selected`}
+          <span className="rule-multi-text">
+            {selected.length === 0 ? 'Choose…' : selected.length === 1 ? labelOf(selected[0]) : `${selected.length} selected`}
+          </span>
           <Icon name="chev-d" size={12} />
         </button>
       )}
@@ -376,15 +381,16 @@ function MultiSelect({
               className="pop-search"
               type="search"
               placeholder="Search…"
+              autoFocus
               value={q}
               onChange={(e) => setQ(e.target.value)}
             />
           )}
           <div className="opt-list">
             {shown.map((o) => (
-              <label key={o} className="opt">
-                <input type="checkbox" checked={selected.includes(o)} onChange={() => toggle(o)} />
-                <span>{o}</span>
+              <label key={o.value} className="opt">
+                <input type="checkbox" checked={selected.includes(o.value)} onChange={() => toggle(o.value)} />
+                <span>{o.label}</span>
               </label>
             ))}
             {shown.length === 0 && <p className="pop-empty">No matches.</p>}

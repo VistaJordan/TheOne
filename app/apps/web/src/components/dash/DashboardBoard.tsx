@@ -844,7 +844,12 @@ function PageFilterBar({
       {PAGE_FILTER_FIELDS.map((f) => {
         const field = catalogue.get(f.key);
         if (field && (field.options?.length ?? 0) > 0) {
-          return <QuickFilter key={f.key} field={field} label={f.label} value={asSet} onChange={fromSet} />;
+          return (
+            <div key={f.key} className="dash-filter is-chip">
+              <span>{f.label}</span>
+              <QuickFilter field={field} label={f.label} value={asSet} onChange={fromSet} nameAbove />
+            </div>
+          );
         }
         const id = `pf-${f.key.replace(/[^a-z0-9]/gi, '-')}`;
         return (

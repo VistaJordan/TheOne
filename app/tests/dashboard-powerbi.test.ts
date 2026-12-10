@@ -169,7 +169,13 @@ describe('the screens', () => {
     expect(read('apps/web/src/styles/app.css')).toContain('.dash-widget.is-h-normal .dash-widget-body { max-height: 340px; overflow: auto; }');
   });
   it('the filter bar is the Work Orders chips', () => {
-    expect(read('apps/web/src/components/dash/DashboardBoard.tsx')).toMatch(/<QuickFilter key=\{f\.key\} field=\{field\}/);
+    // Each chip has its field's name above it, like a typed box.
+    expect(read('apps/web/src/components/dash/DashboardBoard.tsx')).toMatch(/<span>\{f\.label\}<\/span>\s*<QuickFilter field=\{field\}[^>]*nameAbove/);
+  });
+  it('a filter rule on a field with a list of values takes several (is → is any of)', () => {
+    const menu = read('apps/web/src/components/wo/list/FilterMenu.tsx');
+    expect(menu).toContain("vals.length > 1 && ops.includes(many)");
+    expect(menu).toContain("rule.op === 'eq' || rule.op === 'neq' || isMulti(rule.op)");
   });
   it('every field can cut a card', () => {
     expect(read('apps/web/src/components/dash/CardDialog.tsx')).toContain('const groupFields = fields;');

@@ -51,6 +51,9 @@ interface QuickFilterProps {
   label: string;
   value: WoFilterSet;
   onChange: (next: WoFilterSet) => void;
+  /** The name is drawn above the chip (the dashboard's filter bar): the chip
+      reads only what is picked, or "Any". */
+  nameAbove?: boolean;
 }
 
 /**
@@ -61,7 +64,7 @@ interface QuickFilterProps {
  * value. The chip reads the field's vocabulary (its options) and offers it as
  * a checklist; picking one name writes `is`, picking several writes `is any of`.
  */
-export function QuickFilter({ field, label, value, onChange }: QuickFilterProps) {
+export function QuickFilter({ field, label, value, onChange, nameAbove = false }: QuickFilterProps) {
   const [q, setQ] = useState('');
   const key = field?.key ?? '';
   const selected = useMemo(() => (field ? quickValuesOf(value, key) : []), [field, key, value]);
@@ -117,8 +120,8 @@ export function QuickFilter({ field, label, value, onChange }: QuickFilterProps)
               : `“${label}” is not a field on these work orders yet`
           }
         >
-          {label}
-          {summary && <span className="qf-value">{summary}</span>}
+          {nameAbove ? (summary ?? 'Any') : label}
+          {!nameAbove && summary && <span className="qf-value">{summary}</span>}
           <Icon name="chev-d" size={12} />
         </ToolButton>
       )}

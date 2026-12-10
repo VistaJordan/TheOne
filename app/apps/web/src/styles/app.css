@@ -1880,8 +1880,10 @@ a.dash-widget-total:hover strong { color: var(--accent-text); }
   color: var(--ink-3);
 }
 .dash-filters > svg { margin-bottom: 8px; }
-/* 2026-12-10 · the chips of the Work Orders list sit level with the boxes. */
-.dash-filters .pop-root { align-self: flex-end; }
+/* 2026-12-10 · a chip with its field's name above it, like the typed boxes. */
+.dash-filter.is-chip { min-width: 96px; }
+.dash-filter .pop-root { width: 100%; }
+.dash-filter .pop-root > button { width: 100%; min-height: 30px; justify-content: space-between; }
 .dash-filter { display: flex; flex-direction: column; gap: 3px; min-width: 140px; }
 .dash-filter > span { font-size: 11px; font-weight: 600; color: var(--ink-2); }
 .dash-filter .fld { min-height: 30px; font-size: 12px; }
@@ -2386,3 +2388,11 @@ tr.is-picked td { background: var(--side-active-bg); }
 .dash-email-when, .dash-email-days { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .dash-email-when label { display: inline-flex; align-items: center; gap: 4px; }
 .dash-email-form .modal-foot { padding: 10px 0 0; }
+
+/* 2026-12-10 · a filter rule's tick list (is / is any of): wide enough to
+   read, names left-aligned, also inside a dialog. */
+.rule-multi .pop-panel { min-width: 260px; }
+.rule-multi .opt { justify-content: flex-start; text-align: left; }
+.rule-multi .opt > span { flex: 1; text-align: left; }
+.rule-multi-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rule-multi .opt input[type='checkbox'] { width: auto; min-width: 0; flex: none; margin: 0; }
