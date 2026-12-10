@@ -12,7 +12,12 @@ import {
   CLICKUP_NEVER_CLEARED_SOURCES,
   CLICKUP_NEVER_CLEARED_TARGETS,
   CLICKUP_NEVER_SENT_TARGETS,
+  CLICKUP_TRASH_CANCEL_SINCE,
+  CLICKUP_TRASH_COMMENT,
+  CLICKUP_TRASH_STATUS_NAME,
   backgroundSources,
+  toCuStatus,
+  trashCancelDue,
   emptiedByPeople,
   foregroundSources,
   sourcesOfAuditField,
@@ -246,5 +251,29 @@ describe('the ClickUp panel', () => {
     const fn = svc.slice(svc.indexOf('export async function clickUpOverview'), svc.indexOf('function needToken'));
     expect(fn).toContain('WHERE l.last_error IS NOT NULL AND t.deleted_at IS NULL');
     expect(fn).toContain('t.id = clickup_link.task_id AND t.deleted_at IS NULL)) AS failing');
+  });
+});
+
+describe('a work order moved to the Trash cancels its ClickUp task (2026-12-10)', () => {
+  const after = '2026-12-10T15:00:00.000Z';
+  it('is due once per trashing, only for work orders trashed from the start date on', () => {
+    expect(trashCancelDue(new Date(after), undefined)).toBe(true);
+    expect(trashCancelDue(new Date(after), after)).toBe(false);
+    expect(trashCancelDue(new Date('2026-12-11T09:00:00Z'), after)).toBe(true);
+    expect(trashCancelDue(new Date('2026-12-09T20:29:27Z'), undefined)).toBe(false);
+    expect(trashCancelDue(null, undefined)).toBe(false);
+    expect(Date.parse(CLICKUP_TRASH_CANCEL_SINCE)).toBe(Date.parse('2026-12-10T12:00:00Z'));
+  });
+  it("uses ClickUp's cancelled status and the agreed comment", () => {
+    expect(toCuStatus(CLICKUP_TRASH_STATUS_NAME, ['open', '!! canceled/postponed', 'canceled'])).toBe('!! canceled/postponed');
+    expect(CLICKUP_TRASH_COMMENT).toBe('Moved to trash in OBI');
+  });
+  it('the run cancels, comments and remembers the trashing; a restore sends the status back', () => {
+    const fn = svc.slice(svc.indexOf('async function cancelTrashedTask'), svc.indexOf('const CUSTOM_ID_READS_PER_RUN'));
+    expect(fn).toContain('await updateTask(taskId, { status })');
+    expect(fn).toContain('next.status = sig(status)');
+    expect(fn).toContain('await postTaskComment(taskId, CLICKUP_TRASH_COMMENT)');
+    expect(fn).toContain('__trashed');
+    expect(svc).toContain('trashCancelDue(t.deleted_at, link.pushed?.__trashed)');
   });
 });

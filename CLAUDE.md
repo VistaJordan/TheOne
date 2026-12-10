@@ -2431,6 +2431,18 @@ A task born assigned never fired ClickUp's "assignee added" automations
 (move to the dispatcher's List, Previous Assignees, the follower): OBI's
 tasks of 1–2 December sat in Incoming WOs, and were re-assigned by hand on
 2026-12-02.
+**The Trash cancels the ClickUp task** (Elise, 2026-12-10, no migration;
+`trashCancelDue` / `CLICKUP_TRASH_*` in `lib/clickupValues.ts`, `cancelTrashedTask`
+in `services/clickup.ts`, `tests/clickup-sync-rules.test.ts`). A work order moved
+to the Trash in OBI (its `deleted` audit row marks the link dirty) has its ClickUp
+task set to the List's spelling of Cancelled / Postponed ("!! canceled/postponed")
+and a comment "Moved to trash in OBI", once per trashing (`pushed.__trashed` = the
+`deleted_at`; `pushed.status` = the cancelled status, so a restore sends OBI's
+status back as an ordinary change). Only work orders trashed from
+`CLICKUP_TRASH_CANCEL_SINCE` (2026-12-10 12:00 UTC) on; one trashed before is left
+alone. A task already gone in ClickUp counts as done; any other failure backs off
+like a push. Emptying the Trash (purge) removes the link and does nothing in ClickUp.
+
 **The received time goes on link** (Elise, 2026-12-08, no migration;
 `CLICKUP_SENT_ON_LINK_SOURCES` in `lib/clickupValues.ts`, `sentOnLink` in
 `services/clickup.ts`, `tests/clickup-sync-rules.test.ts`). The one exception to

@@ -67,6 +67,7 @@ import {
   getTaskByCustomId,
   getTasksCreatedPage,
   parseListId,
+  postTaskComment,
   setField,
   updateTask,
   type CuMember,
@@ -92,6 +93,9 @@ import {
   toCuFieldValue,
   CLICKUP_NEVER_CLEARED_SOURCES,
   CLICKUP_SENT_ON_LINK_SOURCES,
+  CLICKUP_TRASH_COMMENT,
+  CLICKUP_TRASH_STATUS_NAME,
+  trashCancelDue,
   backgroundSources,
   emptiedByPeople,
   sourcesOfAuditField,
@@ -1546,7 +1550,35 @@ async function runOnce(reason: string): Promise<{ pushed: number; note: string }
         );
         const t = tr.rows[0];
         if (!t || t.deleted_at) {
-          // In the Trash: leave the ClickUp task alone; a restore marks it again.
+          // In the Trash (2026-12-10, Elise): the ClickUp task is cancelled once,
+          // with a comment; a restore marks the link again and sends the status.
+          if (t && link.clickup_task_id && trashCancelDue(t.deleted_at, link.pushed?.__trashed)) {
+            try {
+              const pushed = await cancelTrashedTask(link.clickup_task_id, link.pushed ?? {}, t.deleted_at!, fresh);
+              await query(
+                `UPDATE clickup_link SET pushed = $2::jsonb, dirty = false, attempts = 0, next_try_at = NULL, synced_at = now(),
+                        last_error = NULL, last_error_at = NULL WHERE task_id = $1`,
+                [t.id, JSON.stringify(pushed)],
+              );
+              done++;
+            } catch (e) {
+              // Over ClickUp's rate: stop the run, the next one goes on.
+              const limited = e instanceof ClickUpRateLimited;
+              if (limited) {
+                note = (e as Error).message;
+                break;
+              }
+              failed++;
+              const attempts = link.attempts + 1;
+              const wait = BACKOFF_MIN[Math.min(attempts - 1, BACKOFF_MIN.length - 1)];
+              await query(
+                `UPDATE clickup_link SET attempts = $2, next_try_at = now() + ($3 || ' minutes')::interval,
+                        last_error = $4, last_error_at = now() WHERE task_id = $1`,
+                [t.id, attempts, String(wait), `Cancelling the trashed work order: ${(e as Error).message}`.slice(0, 500)],
+              );
+            }
+            continue;
+          }
           await query(`UPDATE clickup_link SET dirty = false WHERE task_id = $1`, [link.task_id]);
           continue;
         }
@@ -1634,6 +1666,29 @@ async function runOnce(reason: string): Promise<{ pushed: number; note: string }
     note = summary;
   }
   return { pushed: done, note };
+}
+
+/** 2026-12-10 · a trashed work order's task: cancelled, then the comment. A task
+    already gone in ClickUp is taken as done. Returns the link's new `pushed`. */
+async function cancelTrashedTask(
+  taskId: string,
+  pushed: Record<string, unknown>,
+  deletedAt: Date,
+  cfg: ConfigRow,
+): Promise<Record<string, unknown>> {
+  const status = toCuStatus(CLICKUP_TRASH_STATUS_NAME, cfg.cu_statuses.map((s) => s.status));
+  const next: Record<string, unknown> = { ...pushed, __trashed: new Date(deletedAt).toISOString() };
+  try {
+    if (status) {
+      await updateTask(taskId, { status });
+      next.status = sig(status);
+    }
+    await postTaskComment(taskId, CLICKUP_TRASH_COMMENT);
+  } catch (e) {
+    if (e instanceof ClickUpError && e.status === 404) return next;
+    throw e;
+  }
+  return next;
 }
 
 const CUSTOM_ID_READS_PER_RUN = 30;

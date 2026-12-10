@@ -178,6 +178,22 @@ export const CLICKUP_NEVER_CLEARED_SOURCES: ReadonlySet<string> = new Set(['fiel
     then leaves the task out of its day. OBI's time (the Teams / assigned one) goes. */
 export const CLICKUP_SENT_ON_LINK_SOURCES: ReadonlySet<string> = new Set(['fields.Date-Time Received']);
 
+/** 2026-12-10 (Elise) · a work order moved to the Trash in OBI cancels its ClickUp
+    task (`toCuStatus` of the cancel status) and leaves a comment saying so. Only
+    work orders trashed from `CLICKUP_TRASH_CANCEL_SINCE` on: the ones trashed
+    before were left as they were. Done once per trashing (`pushed.__trashed`
+    holds when); a restore sends OBI's status back as an ordinary change. */
+export const CLICKUP_TRASH_CANCEL_SINCE = '2026-12-10T12:00:00Z';
+export const CLICKUP_TRASH_COMMENT = 'Moved to trash in OBI';
+export const CLICKUP_TRASH_STATUS_NAME = 'Cancelled / Postponed';
+
+export function trashCancelDue(deletedAt: Date | string | null, pushedTrashed: unknown): boolean {
+  if (!deletedAt) return false;
+  const at = new Date(deletedAt);
+  if (Number.isNaN(at.getTime()) || at.getTime() < Date.parse(CLICKUP_TRASH_CANCEL_SINCE)) return false;
+  return pushedTrashed !== at.toISOString();
+}
+
 /** `via` stamps of writes no person made: never forwarded to ClickUp. */
 export const CLICKUP_BACKGROUND_VIAS: ReadonlySet<string> = new Set(['ecotrak', 'clickup', 'migration']);
 
