@@ -54,7 +54,7 @@ export const INSIGHT_PART: DocPart = {
         },
         {
           name: 'Sharing',
-          what: 'Share…: Everyone who can open dashboards, Roles (only roles with the Dashboard section; written as role grants dashboard/boards/<ref>), or People, one by one (Find a person…; super admins excluded; a per-person override) — "A person ticked here sees this dashboard whatever their role says. What its cards count is still scoped to them — sharing spreads the question, never the rows."; Save sharing. The board header says "Only you can see this dashboard" / "Everyone can see this dashboard" / "Shared with <roles> and <people>" · built by X. The shared cards are changed by the owner or a super admin.',
+          what: 'Share…: Everyone who can open dashboards, Roles (only roles with the Dashboard section; written as role grants dashboard/boards/<ref>), or People, one by one (Find a person…; super admins excluded; a per-person override) — "A person ticked here sees this dashboard whatever their role says. What its cards count is still scoped to them — sharing spreads the question, never the rows."; Save sharing. The board header says "Only you can see this dashboard" / "Everyone can see this dashboard" / "Shared with <roles> and <people>" · built by X. The shared cards are changed by the owner.',
           value: 'A board reaches exactly who should see it.',
           audit: ['role_updated', 'user_permissions_set'],
           since: '0050',

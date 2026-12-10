@@ -95,9 +95,10 @@ export function DashboardBoard({ dashboard, onDeleted }: { dashboard: Dashboard;
   const qc = useQueryClient();
   const { can, actingAs } = useAuth();
   const own = Boolean(dashboard.owner) && dashboard.owner?.id === actingAs?.id;
-  const [layer, setLayer] = useState<'mine' | 'everyone'>('mine');
   // Whether a change goes to the shared cards, and whether they are drawn bare.
-  const bare = !own && dashboard.can_edit && layer === 'everyone';
+  // The My view / Everyone's view switch was removed (Elise, 2026-12-10): on a
+  // board that is not theirs, a person's changes are always their own view.
+  const bare = false;
   const direct = own || bare;
 
   // ── This person's view ────────────────────────────────────────────────────
@@ -342,16 +343,6 @@ export function DashboardBoard({ dashboard, onDeleted }: { dashboard: Dashboard;
             owner still sees who the board is shared with. */}
         <span className="card-meta">{own ? `${sharedWith}.` : ''}</span>
         <span className="dash-bar-tools">
-          {dashboard.can_edit && !own && (
-            <div className="seg" role="group" aria-label="Whose cards a change is for">
-              <button type="button" className={`seg-btn${bare ? '' : ' is-on'}`} aria-pressed={!bare} onClick={() => setLayer('mine')} title="Changes you make (cards hidden, added or edited, filters, period) are for you only">
-                My view
-              </button>
-              <button type="button" className={`seg-btn${bare ? ' is-on' : ''}`} aria-pressed={bare} onClick={() => setLayer('everyone')} title="Change the cards everyone who opens this dashboard sees">
-                Everyone’s view
-              </button>
-            </div>
-          )}
           {!direct && hidden.length > 0 && (
             <Popover
               align="right"
