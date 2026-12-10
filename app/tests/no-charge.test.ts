@@ -67,11 +67,11 @@ describe('No Charge waives the quote in every gate', () => {
     const gates = r('apps/api/src/services/statusGates.ts');
     expect(gates).toContain('export async function noChargeTaskIds');
     // quoteFilledTaskIds (data, the M3 hold) and the Quote Ready gate's "submitted".
-    expect(gates).toMatch(/quoteFilledTaskIds[\s\S]*?const imported = await quoteWaivedTaskIds\(q, ids\);/);
-    expect(gates).toMatch(/quoteGateMissingFor[\s\S]*?const imported = await quoteWaivedTaskIds\(q, ids\);/);
+    expect(gates).toMatch(/quoteFilledTaskIds[\s\S]*?const waived = await quoteWaivedTaskIds\(q, ids\);/);
+    expect(gates).toMatch(/quoteGateMissingFor[\s\S]*?const waived = await quoteWaivedTaskIds\(q, ids\);/);
     // Ops Completed: submitted, corrected, and the client's approval not owed.
-    expect(gates).toContain('quoteSubmitted: quoteSubmitted(row?.quote_status) || imported || noCharge');
-    expect(gates).toContain('quoteCorrected: quoteCorrected(row?.quote_status) || imported || noCharge');
+    expect(gates).toContain('quoteSubmitted: quoteSubmitted(row?.quote_status) || noCharge');
+    expect(gates).toContain('quoteCorrected: quoteCorrected(row?.quote_status) || noCharge');
     expect(gates).toContain('clientApprovalOwed: !noCharge && quoteClientApprovalOwed(');
   });
 

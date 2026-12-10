@@ -50,31 +50,10 @@ import {
 import type { Queryable } from '../db.js';
 import { ApiError } from '../errors.js';
 
-/**
- * Elise, 2026-12-01 · the quote the ClickUp import brought: work orders the
- * CSV import created (`created` row, source 'import') whose `Client Quote`
- * field holds the text sent to the client and that have NO quote on the Quote
- * tab. For them that text counts as a quote with data, already submitted, so
- * the quote steps of the status gates pass. Once a quote is started on the
- * Quote tab, that quote decides again. Nothing is copied or rewritten.
- */
-export const IMPORTED_CLIENT_QUOTE_KEY = 'Client Quote';
-
-export async function importedClientQuoteTaskIds(q: Queryable, ids: readonly string[]): Promise<Set<string>> {
-  if (ids.length === 0) return new Set();
-  const res = await q.query<{ task_id: string }>(
-    `SELECT t.id::text AS task_id
-       FROM task t
-      WHERE t.id = ANY($1::uuid[])
-        AND btrim(COALESCE(t.fields ->> $2, '')) <> ''
-        AND NOT EXISTS (SELECT 1 FROM quote q WHERE q.task_id = t.id)
-        AND EXISTS (SELECT 1 FROM activity_log a
-                     WHERE a.entity_type = 'task' AND a.entity_id = t.id::text
-                       AND a.action = 'created' AND a.after ->> 'source' = 'import')`,
-    [ids, IMPORTED_CLIENT_QUOTE_KEY],
-  );
-  return new Set(res.rows.map((r) => r.task_id));
-}
+/* 2026-12-10 (Elise) · the imported-Client-Quote exemption is gone: a work
+   order imported from ClickUp with its Client Quote text and no quote on the
+   Quote tab no longer passes the quote steps (WO-44576 reached Ops Completed
+   on it with the client's approval still owed). Only No Charge waives them. */
 
 /**
  * 0228 (Elise, 2026-12-09) · the work orders with No Charge ticked: we do not
@@ -95,19 +74,17 @@ export async function noChargeTaskIds(q: Queryable, ids: readonly string[]): Pro
   return new Set(res.rows.map((r) => r.task_id));
 }
 
-/** The quote steps pass without a quote: an imported Client Quote, or No Charge. */
+/** The quote steps pass without a quote: No Charge (the only waiver since 2026-12-10). */
 async function quoteWaivedTaskIds(q: Queryable, ids: readonly string[]): Promise<Set<string>> {
-  const [imported, noCharge] = await Promise.all([importedClientQuoteTaskIds(q, ids), noChargeTaskIds(q, ids)]);
-  return new Set([...imported, ...noCharge]);
+  return noChargeTaskIds(q, ids);
 }
 
 /** The ids in `ids` whose quote contains data — a line item or a non-blank
-    scope line in any section. An empty draft does not count (11.2.1). An
-    imported Client Quote counts too (importedClientQuoteTaskIds), and so does
-    No Charge (0228: there is no quote to wait for). */
+    scope line in any section. An empty draft does not count (11.2.1). No
+    Charge counts (0228: there is no quote to wait for). */
 export async function quoteFilledTaskIds(q: Queryable, ids: readonly string[]): Promise<Set<string>> {
   if (ids.length === 0) return new Set();
-  const imported = await quoteWaivedTaskIds(q, ids);
+  const waived = await quoteWaivedTaskIds(q, ids);
   const res = await q.query<{ task_id: string }>(
     `SELECT DISTINCT q.task_id::text AS task_id
        FROM quote q
@@ -119,7 +96,7 @@ export async function quoteFilledTaskIds(q: Queryable, ids: readonly string[]): 
                          WHERE btrim(sl.v) <> ''))`,
     [ids],
   );
-  return new Set([...imported, ...res.rows.map((r) => r.task_id)]);
+  return new Set([...waived, ...res.rows.map((r) => r.task_id)]);
 }
 
 /** The types of the visits checked in and not yet checked out. */
@@ -163,7 +140,7 @@ export async function quoteGateMissingFor(q: Queryable, ids: readonly string[]):
   const out = new Map<string, QuoteGateCheck[]>();
   if (ids.length === 0) return out;
   const filled = await quoteFilledTaskIds(q, ids);
-  const imported = await quoteWaivedTaskIds(q, ids);
+  const waived = await quoteWaivedTaskIds(q, ids);
   const res = await q.query<{ task_id: string; quote_status: string | null; approved_photos: number | string }>(
     `SELECT t.id::text AS task_id,
             (SELECT q.status FROM quote q WHERE q.task_id = t.id LIMIT 1) AS quote_status,
@@ -181,7 +158,7 @@ export async function quoteGateMissingFor(q: Queryable, ids: readonly string[]):
       r.task_id,
       quoteGateMissing({
         quoteFilled: filled.has(r.task_id),
-        quoteSubmitted: quoteSubmitted(r.quote_status) || imported.has(r.task_id),
+        quoteSubmitted: quoteSubmitted(r.quote_status) || waived.has(r.task_id),
         approvedPhotos: Number(r.approved_photos ?? 0),
       }),
     );
@@ -193,7 +170,7 @@ export async function quoteGateMissingFor(q: Queryable, ids: readonly string[]):
  * What one work order still lacks for Ops Completed (2026-12-03), and whether
  * it sat in Done before that status existed (0194). The check-out is any visit
  * with both stamps, since a planned return trip after a finished job must not
- * undo the job; a quote imported with the work order counts as corrected.
+ * undo the job; No Charge waives the quote steps.
  */
 export async function opsPendingFor(q: Queryable, taskId: string): Promise<OpsPending> {
   const res = await q.query<{
@@ -258,15 +235,14 @@ export async function opsPendingFor(q: Queryable, taskId: string): Promise<OpsPe
     enteredDispatcherCompletedFrom: row?.entered_dc_from,
   });
   const quoteFilled = (await quoteFilledTaskIds(q, [taskId])).has(taskId);
-  const imported = (await importedClientQuoteTaskIds(q, [taskId])).has(taskId);
   // 0228 · No Charge: no quote step is asked, the client's approval included.
   const noCharge = (await noChargeTaskIds(q, [taskId])).has(taskId);
   return {
     missing: opsGateMissing({
       visitComplete: Boolean(row?.visit_complete),
       quoteFilled,
-      quoteSubmitted: quoteSubmitted(row?.quote_status) || imported || noCharge,
-      quoteCorrected: quoteCorrected(row?.quote_status) || imported || noCharge,
+      quoteSubmitted: quoteSubmitted(row?.quote_status) || noCharge,
+      quoteCorrected: quoteCorrected(row?.quote_status) || noCharge,
       clientApprovalOwed: !noCharge && quoteClientApprovalOwed(row?.quote_status, row?.quote_path),
       paid: technicianPaid({
         jobPayment: row?.job_payment === true,

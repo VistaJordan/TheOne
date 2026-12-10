@@ -464,10 +464,6 @@ export interface WorkOrderDetail {
       task (`/payment?customTaskId=WO-…`); null until the work order has a
       ClickUp task (or an imported `26. PPR Link`). */
   ppr_link?: string | null;
-  /** 2026-12-01 · imported from ClickUp with its Client Quote text and no
-      quote on the Quote tab: the status gates take that text as the quote,
-      submitted. */
-  imported_client_quote?: boolean;
 }
 
 // ── Money (S2) ───────────────────────────────────────────────────────────────

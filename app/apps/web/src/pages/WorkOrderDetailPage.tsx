@@ -337,8 +337,8 @@ export function WorkOrderDetailPage() {
       </WoTabActiveContext.Provider>
     );
   };
-  // 0228 · No Charge waives the quote, as an imported Client Quote does.
-  const quoteWaived = Boolean(wo.imported_client_quote) || noChargeTicked(wo.fields?.[NO_CHARGE_KEY]);
+  // 0228 · No Charge waives the quote (the only waiver since 2026-12-10).
+  const quoteWaived = noChargeTicked(wo.fields?.[NO_CHARGE_KEY]);
   return shell(
     <>
       {liveNote && (

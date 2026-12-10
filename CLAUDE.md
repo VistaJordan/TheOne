@@ -531,15 +531,14 @@ ahead with no parts request. While in either the request and the tick stand in
 for each other (`gateHoldingField` takes the bag after the save), so neither
 is emptied with the other missing. The refusal now says where: "Fill the parts
 request on the Parts tab". seed.ts carries the field — keep in step.
-**The imported Client Quote counts** (Elise,
-2026-12-01, no migration; `importedClientQuoteTaskIds` in
-`services/statusGates.ts`, `tests/imported-client-quote.test.ts`): a work
-order the CSV import created (`created` row, source `import`) whose `Client
-Quote` field is filled and that has NO quote on the Quote tab passes the quote
-steps — data (Quote Ready, Done) and submitted (Quote Ready); the photo and
-the other steps are still asked. Starting a quote on the Quote tab hands the
-question back to that quote. `WorkOrderDetail.imported_client_quote` feeds
-the status menu's hints. Nothing is copied or rewritten.
+**The imported Client Quote no longer counts** (Elise, 2026-12-10, no
+migration; `tests/imported-client-quote.test.ts`). From 2026-12-01 a work order
+the CSV import created with `Client Quote` filled and no quote on the Quote tab
+passed every quote step (data, submitted, corrected, the client's approval);
+WO-44576 reached Ops Completed on it with the client's approval still owed. The
+exemption (`importedClientQuoteTaskIds`, `WorkOrderDetail.imported_client_quote`)
+is gone: such a work order needs a quote on the Quote tab like any other. Only
+No Charge waives the quote steps.
 
 **Job is Done gate** (rules 11.3.1–11.3.3, no migration) is the third gate
 in the same two files: **Done / Incurred** needs a visit that checked in AND
@@ -5312,8 +5311,8 @@ still only reads Not fully paid). seed.ts carries the field — keep in step.
 `statusGates.ts`, `noChargeTaskIds` in `services/statusGates.ts`, `tests/no-charge.test.ts`). A
 checkbox on the Finances card under No cost: we do not charge the client. Ticked, **no status waits
 for a quote**: `quoteFilledTaskIds` / `quoteGateMissingFor` / `opsPendingFor` count the quote as
-there, submitted, corrected and not owed to the client (the imported Client Quote's path,
-`quoteWaivedTaskIds`), so Quote Ready asks only for the approved picture and Ops Completed nothing
+there, submitted, corrected and not owed to the client (`quoteWaivedTaskIds`, the only
+waiver since 2026-12-10), so Quote Ready asks only for the approved picture and Ops Completed nothing
 of the quote (the visit, payment, photos and sign-off are still asked); the quote hold (M3) lets the
 quote be emptied; the page's status-menu hints follow (`quoteWaived` in `WorkOrderDetailPage`).
 Quote-due notices and the Late Quote sweep skip it. **The Client Quote field reads "No Charge"**:
