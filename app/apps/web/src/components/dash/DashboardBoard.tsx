@@ -338,21 +338,16 @@ export function DashboardBoard({ dashboard, onDeleted }: { dashboard: Dashboard;
   return (
     <>
       <div className="dash-bar">
-        <span className="card-meta">
-          {own ? `${sharedWith}. ` : ''}
-          Each card counts the work orders you can see
-          {span.from ? ', received in this period' : ''}
-          {filters.some((f) => pageFilterValues(f).length > 0) ? ', narrowed by the filters' : ''}
-          {view.show_cancelled ? '' : ', cancelled left out'}.
-          {liveEvery ? ` Re-reads every ${liveEvery / 1000}s.` : ''}
-        </span>
+        {/* Elise, 2026-12-10: no sentence about what the cards count; the
+            owner still sees who the board is shared with. */}
+        <span className="card-meta">{own ? `${sharedWith}.` : ''}</span>
         <span className="dash-bar-tools">
           {dashboard.can_edit && !own && (
             <div className="seg" role="group" aria-label="Whose cards a change is for">
-              <button type="button" className={`seg-btn${bare ? '' : ' is-on'}`} aria-pressed={!bare} onClick={() => setLayer('mine')}>
+              <button type="button" className={`seg-btn${bare ? '' : ' is-on'}`} aria-pressed={!bare} onClick={() => setLayer('mine')} title="Changes you make (cards hidden, added or edited, filters, period) are for you only">
                 My view
               </button>
-              <button type="button" className={`seg-btn${bare ? ' is-on' : ''}`} aria-pressed={bare} onClick={() => setLayer('everyone')}>
+              <button type="button" className={`seg-btn${bare ? ' is-on' : ''}`} aria-pressed={bare} onClick={() => setLayer('everyone')} title="Change the cards everyone who opens this dashboard sees">
                 Everyone’s view
               </button>
             </div>
