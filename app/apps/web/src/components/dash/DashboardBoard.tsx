@@ -341,7 +341,58 @@ export function DashboardBoard({ dashboard, onDeleted }: { dashboard: Dashboard;
       <div className="dash-bar">
         {/* Elise, 2026-12-10: no sentence about what the cards count; the
             owner still sees who the board is shared with. */}
-        <span className="card-meta">{own ? `${sharedWith}.` : ''}</span>
+        {/* Elise, 2026-12-10: the period sits on the same line as Copy link, Email and Add card. */}
+        <div className="dash-bar-left">
+          <div className="dash-period">
+            <div className="seg" role="group" aria-label="Period">
+              {PERIOD_PRESETS.map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  className={`seg-btn${period.preset === preset ? ' is-on' : ''}`}
+                  aria-pressed={period.preset === preset}
+                  onClick={() =>
+                    saveView.mutate({
+                      ...view,
+                      period:
+                        preset === 'custom'
+                          ? { preset, offset: 0, from: span.from ?? daysAgo(29), to: span.to ?? daysAgo(0) }
+                          : { preset, offset: 0 },
+                    })
+                  }
+                >
+                  {PERIOD_LABELS[preset]}
+                </button>
+              ))}
+            </div>
+            {period.preset === 'custom' && (
+              <CustomDates period={period} onChange={(next) => saveView.mutate({ ...view, period: next })} />
+            )}
+            {steps && (
+              <span className="dash-stepper">
+                <button
+                  type="button"
+                  className="icon-btn"
+                  aria-label="Earlier"
+                  onClick={() => saveView.mutate({ ...view, period: { ...period, offset: period.offset - 1 } })}
+                >
+                  <Icon name="chev-l" size={14} />
+                </button>
+                <strong>{span.label}</strong>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  aria-label="Later"
+                  disabled={period.offset >= 0}
+                  onClick={() => saveView.mutate({ ...view, period: { ...period, offset: Math.min(0, period.offset + 1) } })}
+                >
+                  <Icon name="chev-r" size={14} />
+                </button>
+              </span>
+            )}
+          </div>
+          {own && <span className="card-meta">{sharedWith}.</span>}
+        </div>
         <span className="dash-bar-tools">
           {!direct && hidden.length > 0 && (
             <Popover
@@ -400,55 +451,6 @@ export function DashboardBoard({ dashboard, onDeleted }: { dashboard: Dashboard;
             <Icon name="plus" size={14} /> Add card
           </button>
         </span>
-      </div>
-
-      <div className="dash-period">
-        <div className="seg" role="group" aria-label="Period">
-          {PERIOD_PRESETS.map((preset) => (
-            <button
-              key={preset}
-              type="button"
-              className={`seg-btn${period.preset === preset ? ' is-on' : ''}`}
-              aria-pressed={period.preset === preset}
-              onClick={() =>
-                saveView.mutate({
-                  ...view,
-                  period:
-                    preset === 'custom'
-                      ? { preset, offset: 0, from: span.from ?? daysAgo(29), to: span.to ?? daysAgo(0) }
-                      : { preset, offset: 0 },
-                })
-              }
-            >
-              {PERIOD_LABELS[preset]}
-            </button>
-          ))}
-        </div>
-        {period.preset === 'custom' && (
-          <CustomDates period={period} onChange={(next) => saveView.mutate({ ...view, period: next })} />
-        )}
-        {steps && (
-          <span className="dash-stepper">
-            <button
-              type="button"
-              className="icon-btn"
-              aria-label="Earlier"
-              onClick={() => saveView.mutate({ ...view, period: { ...period, offset: period.offset - 1 } })}
-            >
-              <Icon name="chev-l" size={14} />
-            </button>
-            <strong>{span.label}</strong>
-            <button
-              type="button"
-              className="icon-btn"
-              aria-label="Later"
-              disabled={period.offset >= 0}
-              onClick={() => saveView.mutate({ ...view, period: { ...period, offset: Math.min(0, period.offset + 1) } })}
-            >
-              <Icon name="chev-r" size={14} />
-            </button>
-          </span>
-        )}
       </div>
 
       <PageFilterBar
