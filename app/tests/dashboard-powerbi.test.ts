@@ -177,6 +177,14 @@ describe('the screens', () => {
     expect(menu).toContain("vals.length > 1 && ops.includes(many)");
     expect(menu).toContain("rule.op === 'eq' || rule.op === 'neq' || isMulti(rule.op)");
   });
+  it('a card is sized by dragging its edges, and the board has no Copy link', () => {
+    const card = read('apps/web/src/components/dash/WidgetCard.tsx');
+    expect(card).toContain("startResize(e, 'x')");
+    expect(card).toContain("startResize(e, 'y')");
+    expect(card).toContain("startResize(e, 'xy')");
+    expect(read('apps/api/src/services/dashboardConfig.ts')).toContain('height_px: z.number().int().min(CARD_HEIGHT_MIN).max(CARD_HEIGHT_MAX)');
+    expect(read('apps/web/src/components/dash/DashboardBoard.tsx')).not.toContain('Copy link');
+  });
   it('every field can cut a card', () => {
     expect(read('apps/web/src/components/dash/CardDialog.tsx')).toContain('const groupFields = fields;');
   });

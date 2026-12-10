@@ -271,28 +271,20 @@ export function DashboardBoard({ dashboard, onDeleted }: { dashboard: Dashboard;
     if (full) return setError(`You can add up to ${PERSONAL_CARDS_MAX} cards of your own here`);
     saveCardAs(null, { ...asCard(w), label: `${w.label} (copy)`.slice(0, 120) }).catch(fail);
   };
-  const resize = (w: DashboardWidget, size: { width?: DashboardWidget['width']; height?: NonNullable<DashboardWidget['config']['height']> }) => {
+  const resize = (
+    w: DashboardWidget,
+    size: { width?: DashboardWidget['width']; height?: NonNullable<DashboardWidget['config']['height']>; height_px?: number },
+  ) => {
     const card = asCard(w);
-    saveCardAs(w.id, {
-      ...card,
-      width: size.width ?? card.width,
-      config: size.height ? { ...card.config, height: size.height === 'normal' ? undefined : size.height } : card.config,
-    }).catch(fail);
+    // A height picked from the menu ends a height dragged by hand, and the other way round.
+    const config = size.height
+      ? { ...card.config, height: size.height === 'normal' ? undefined : size.height, height_px: undefined }
+      : size.height_px
+        ? { ...card.config, height: undefined, height_px: size.height_px }
+        : card.config;
+    saveCardAs(w.id, { ...card, width: size.width ?? card.width, config }).catch(fail);
   };
   const [emailing, setEmailing] = useState(false);
-  const [copied, setCopied] = useState(false);
-  const copyLink = () => {
-    const u = new URL(window.location.href);
-    u.pathname = '/dashboard';
-    u.search = '';
-    u.searchParams.set('board', dashboard.id);
-    if (view.filters.length > 0) u.searchParams.set('f', JSON.stringify(view.filters));
-    if (period.preset !== 'all') u.searchParams.set('p', JSON.stringify(period));
-    void navigator.clipboard?.writeText(u.toString()).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1600);
-    });
-  };
 
   const takeOff = (card: DashboardWidget) => {
     if (direct || isMine(card.id)) setAsking({ kind: 'remove', card });
@@ -341,7 +333,7 @@ export function DashboardBoard({ dashboard, onDeleted }: { dashboard: Dashboard;
       <div className="dash-bar">
         {/* Elise, 2026-12-10: no sentence about what the cards count; the
             owner still sees who the board is shared with. */}
-        {/* Elise, 2026-12-10: the period sits on the same line as Copy link, Email and Add card. */}
+        {/* Elise, 2026-12-10: the period sits on the same line as Email and Add card. */}
         <div className="dash-bar-left">
           <div className="dash-period">
             <div className="seg" role="group" aria-label="Period">
@@ -428,9 +420,6 @@ export function DashboardBoard({ dashboard, onDeleted }: { dashboard: Dashboard;
               <button type="button" className="btn-sm is-ghost" onClick={() => setAsking({ kind: 'delete' })}>Delete</button>
             </>
           )}
-          <button type="button" className="btn-sm is-ghost" onClick={copyLink} title="A link that opens this dashboard with your filters and period">
-            <Icon name={copied ? 'check' : 'copy'} size={14} /> {copied ? 'Link copied' : 'Copy link'}
-          </button>
           {can('dashboard', 'create') && (
             <button type="button" className="btn-sm is-ghost" onClick={() => setEmailing(true)}>
               <Icon name="send" size={14} /> Email…

@@ -3,7 +3,7 @@
 // preference and are checked each time they are read (dashboardView.ts).
 
 import { z } from 'zod';
-import { DURATION_STATS, TIME_BUCKETS, WIDGET_GOOD, WIDGET_HEIGHTS, WIDGET_METRICS, WIDGET_SOURCES } from '@theone/shared';
+import { CARD_HEIGHT_MAX, CARD_HEIGHT_MIN, DURATION_STATS, TIME_BUCKETS, WIDGET_GOOD, WIDGET_HEIGHTS, WIDGET_METRICS, WIDGET_SOURCES } from '@theone/shared';
 import { filterSetSchema } from '../routes/views.js';
 
 // 0073 · one end of a "time between" span.
@@ -57,6 +57,7 @@ export const configSchema = z
     alert_above: z.number().min(-1_000_000_000).max(1_000_000_000).optional(),
     alert_below: z.number().min(-1_000_000_000).max(1_000_000_000).optional(),
     height: z.enum(WIDGET_HEIGHTS).optional(),
+    height_px: z.number().int().min(CARD_HEIGHT_MIN).max(CARD_HEIGHT_MAX).optional(),
     // 0049
     source: z.enum(WIDGET_SOURCES).optional(),
     source_status: z.array(z.string().min(1).max(40)).max(20).optional(),

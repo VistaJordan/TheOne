@@ -385,6 +385,10 @@ export const WIDGET_HEIGHT_LABELS: Record<WidgetHeight, string> = {
   tall: 'Tall (scrolls inside)',
   fit: 'Show everything',
 };
+/** A card's height dragged by hand (Elise, 2026-12-10): pixels of its body,
+    within these bounds. Set, it wins over `height`. */
+export const CARD_HEIGHT_MIN = 120;
+export const CARD_HEIGHT_MAX = 1600;
 
 /** Which way is good for a figure: it colours the change against the period
     before and the alert lines. */
@@ -490,6 +494,8 @@ export interface WidgetConfig {
   alert_below?: number;
   /** How tall the card stands. */
   height?: WidgetHeight;
+  /** The body's height in pixels, dragged by hand; wins over `height`. */
+  height_px?: number;
   /** 0049 · which records the question is asked of. Absent = work orders. */
   source?: WidgetSource;
   /** 0049 · for a non-work-order source: only these statuses. */

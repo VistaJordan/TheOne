@@ -37,6 +37,8 @@ import {
   YAxis,
 } from 'recharts';
 import type { ChartDatum, StackedChart } from './chartPalette';
+import { useContext } from 'react';
+import { ChartFill } from './chartFill';
 import { STACK_OTHER_LABEL } from '@theone/shared';
 
 /** What Recharts hands a custom tooltip — narrowed to the part we read. */
@@ -75,11 +77,12 @@ export function WidgetBars({
   fmt: (n: number) => string;
   onPick?: (d: ChartDatum, e?: PickEvent) => void;
 }) {
+  const fill = useContext(ChartFill);
   // Enough height for every bar to keep a readable row, and a floor so a
   // one-bar card does not collapse.
   const height = Math.max(120, data.length * 34 + 16);
   return (
-    <ResponsiveContainer width="100%" height={height}>
+    <ResponsiveContainer width="100%" height={fill ? '100%' : height}>
       <BarChart data={data} layout="vertical" margin={{ top: 4, right: 44, bottom: 4, left: 4 }}>
         <XAxis type="number" hide />
         <YAxis
@@ -126,10 +129,11 @@ export function WidgetDonut({
   fmt: (n: number) => string;
   onPick?: (d: ChartDatum, e?: PickEvent) => void;
 }) {
+  const fill = useContext(ChartFill);
   const total = data.reduce((n, d) => n + d.value, 0);
   return (
     <div className="donut-wrap">
-      <ResponsiveContainer width="100%" height={180}>
+      <ResponsiveContainer width="100%" height={fill ? '100%' : 180}>
         <PieChart>
           <Tooltip content={(props) => <CardTooltip {...(props as unknown as TooltipProps)} fmt={fmt} />} />
           <Pie
@@ -183,13 +187,14 @@ export function WidgetStacked({
   fmt: (n: number) => string;
   onPick?: (column: string | null, part: StackedChart['parts'][number], e?: PickEvent) => void;
 }) {
+  const fill = useContext(ChartFill);
   type Row = StackedChart['columns'][number];
   const columnOf = (d: unknown) => ((d as { payload?: Row }).payload ?? (d as Row)).raw;
   return (
     <>
       {/* 2026-12-08 (Elise): with more than eight named parts the columns are
           drawn taller, so a client with one work order still shows. */}
-      <ResponsiveContainer width="100%" height={(chart.flat ? 260 : 300) + (chart.parts.length > 9 ? 120 : 0)}>
+      <ResponsiveContainer width="100%" height={fill ? '100%' : (chart.flat ? 260 : 300) + (chart.parts.length > 9 ? 120 : 0)}>
         <ComposedChart data={chart.columns} margin={{ top: 22, right: 8, bottom: 4, left: 0 }} barCategoryGap="22%">
           <CartesianGrid stroke="var(--chart-grid)" vertical={false} />
           <XAxis
@@ -314,8 +319,9 @@ export function WidgetLine({
   fmt: (n: number) => string;
   onPick?: (d: ChartDatum, e?: PickEvent) => void;
 }) {
+  const fill = useContext(ChartFill);
   return (
-    <ResponsiveContainer width="100%" height={200}>
+    <ResponsiveContainer width="100%" height={fill ? '100%' : 200}>
       <AreaChart
         data={data}
         margin={{ top: 8, right: 12, bottom: 4, left: 4 }}
@@ -380,9 +386,10 @@ export function WidgetCombo({
   lineLabel: string;
   onPick?: (d: ChartDatum, e?: PickEvent) => void;
 }) {
+  const fill = useContext(ChartFill);
   return (
     <>
-      <ResponsiveContainer width="100%" height={240}>
+      <ResponsiveContainer width="100%" height={fill ? '100%' : 240}>
         <ComposedChart data={data} margin={{ top: 10, right: 4, bottom: 4, left: 0 }} barCategoryGap="22%">
           <CartesianGrid stroke="var(--chart-grid)" vertical={false} />
           <XAxis

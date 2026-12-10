@@ -2398,3 +2398,28 @@ tr.is-picked td { background: var(--side-active-bg); }
 .rule-multi .opt > span { flex: 1; text-align: left; }
 .rule-multi-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rule-multi .opt input[type='checkbox'] { width: auto; min-width: 0; flex: none; margin: 0; }
+
+/* Elise, 2026-12-10 · drag a card's edges to size it. The right edge snaps the
+   width to a quarter, a half or the row; the bottom edge sets the height. */
+.dash-widget { position: relative; }
+.dash-resize { position: absolute; z-index: 2; touch-action: none; }
+.dash-resize.is-x { top: 8px; right: -4px; bottom: 12px; width: 8px; cursor: ew-resize; }
+.dash-resize.is-y { left: 8px; right: 12px; bottom: -4px; height: 8px; cursor: ns-resize; }
+.dash-resize.is-xy { right: -4px; bottom: -4px; width: 16px; height: 16px; cursor: nwse-resize; }
+.dash-resize.is-xy::after {
+  content: ''; position: absolute; right: 7px; bottom: 7px; width: 8px; height: 8px;
+  border-right: 2px solid var(--border-strong); border-bottom: 2px solid var(--border-strong);
+  opacity: 0; transition: opacity 120ms;
+}
+.dash-widget:hover .dash-resize.is-xy::after, .dash-widget.is-resizing .dash-resize.is-xy::after { opacity: 1; }
+.dash-resize.is-x:hover, .dash-resize.is-y:hover { background: color-mix(in srgb, var(--accent) 22%, transparent); border-radius: 4px; }
+.dash-widget.is-resizing { outline: 2px dashed var(--accent); outline-offset: 2px; }
+body.is-resizing-card { user-select: none; cursor: grabbing; }
+.dash-widget.is-h-px .dash-widget-body,
+.dash-widget.is-h-px > .dash-figure,
+.dash-widget.is-h-px > .hint { height: var(--card-h); max-height: none; overflow: auto; }
+.dash-widget.is-h-px .dash-widget-body { display: flex; flex-direction: column; }
+/* The chart takes the room; legends and tables keep their own height. */
+.dash-widget.is-h-px .dash-widget-body > * { flex: 0 0 auto; }
+.dash-widget.is-h-px .dash-widget-body *:has(> .recharts-responsive-container) { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+.dash-widget.is-h-px .dash-widget-body .recharts-responsive-container { flex: 1 1 auto; height: auto !important; min-height: 100px; }

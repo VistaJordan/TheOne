@@ -28,7 +28,7 @@
  * the library.
  */
 
-import { Suspense, lazy, useMemo, useRef, useState, type DragEvent } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useRef, useState, type DragEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { useLinkNav } from '../../lib/linkNav';
 import type { Clickish } from '../../lib/linkNav';
@@ -49,6 +49,8 @@ import {
 
   WIDGET_SOURCE_NOUNS,
   WIDGET_WIDTHS,
+  CARD_HEIGHT_MAX,
+  CARD_HEIGHT_MIN,
   alertTone,
   andFilters,
   bucketRule,
@@ -62,6 +64,7 @@ import {
   widgetSubtitle,
 } from '@theone/shared';
 import { Icon } from '../Icon';
+import { ChartFill } from './chartFill';
 import { filterUrl } from '../../lib/woView';
 import { formatDuration } from '../../lib/duration';
 import { useAuth } from '../../auth/AuthProvider';
@@ -106,7 +109,7 @@ interface WidgetCardProps {
   onRemove: () => void;
   removeLabel: string;
   onDuplicate?: () => void;
-  onResize?: (size: { width?: WidgetWidth; height?: WidgetHeight }) => void;
+  onResize?: (size: { width?: WidgetWidth; height?: WidgetHeight; height_px?: number }) => void;
   /** Super admins only: the card downloaded, for the audit log. */
   onExported?: (format: 'csv' | 'png') => void;
   /** A shared card this person changed: back to the team's. */
@@ -310,6 +313,65 @@ export function WidgetCard({
   };
 
   const height: WidgetHeight = config.height ?? 'normal';
+
+  // Elise, 2026-12-10: drag a card's right edge to make it wider or narrower
+  // (it snaps to a quarter, a half or the whole row), its bottom edge to make
+  // it taller or shorter, or the corner for both. What is shown while dragging
+  // is `live`; on letting go the size is saved like the menu's sizes.
+  const [live, setLive] = useState<{ span?: number; px?: number } | null>(null);
+  useEffect(() => setLive(null), [widget.width, config.height_px, config.height]);
+  const startResize = (e: ReactPointerEvent, axis: 'x' | 'y' | 'xy') => {
+    const card = bodyRef.current;
+    const grid = card?.parentElement;
+    if (!card || !grid || !onResize || e.button !== 0) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const gs = getComputedStyle(grid);
+    const cols = gs.gridTemplateColumns.split(' ').filter(Boolean).length || 1;
+    const gap = parseFloat(gs.columnGap) || 0;
+    const colW = (grid.clientWidth - gap * (cols - 1)) / cols;
+    const body = card.querySelector<HTMLElement>('.dash-widget-body, .dash-figure, .hint');
+    const x0 = e.clientX;
+    const y0 = e.clientY;
+    const w0 = card.getBoundingClientRect().width;
+    const h0 = body?.getBoundingClientRect().height ?? 200;
+    let next: { span?: number; px?: number } = {};
+    const onMove = (ev: PointerEvent) => {
+      next = {};
+      if (axis !== 'y' && cols > 1) {
+        // How many columns the edge is over, snapped to a size a card can have:
+        // a quarter (1), a half (2) or the whole row.
+        const over = (w0 + ev.clientX - x0 + gap) / (colW + gap);
+        next.span = over < 1.5 ? 1 : over < 3 || cols < 4 ? Math.min(2, cols) : cols;
+      }
+      if (axis !== 'x') next.px = Math.round(Math.max(CARD_HEIGHT_MIN, Math.min(CARD_HEIGHT_MAX, h0 + ev.clientY - y0)));
+      setLive({ ...next });
+    };
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      document.body.classList.remove('is-resizing-card');
+      const size: { width?: WidgetWidth; height_px?: number } = {};
+      if (next.span !== undefined) {
+        const w: WidgetWidth = next.span <= 1 ? 'quarter' : next.span === 2 && cols >= 4 ? 'half' : cols >= 4 ? 'full' : 'half';
+        if (w !== widget.width) size.width = w;
+      }
+      if (next.px !== undefined && next.px !== config.height_px) size.height_px = next.px;
+      if (size.width || size.height_px) onResize(size);
+      else setLive(null);
+    };
+    document.body.classList.add('is-resizing-card');
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  };
+  const heightPx = live?.px ?? config.height_px;
+  const handles = onResize ? (
+    <>
+      <span className="dash-resize is-x" aria-hidden="true" title="Drag to make the card wider or narrower" onPointerDown={(e) => startResize(e, 'x')} />
+      <span className="dash-resize is-y" aria-hidden="true" title="Drag to make the card taller or shorter" onPointerDown={(e) => startResize(e, 'y')} />
+      <span className="dash-resize is-xy" aria-hidden="true" title="Drag to resize the card" onPointerDown={(e) => startResize(e, 'xy')} />
+    </>
+  ) : null;
   const tools = (
     <span className="dash-widget-tools">
       {onPutBack && (
@@ -349,7 +411,7 @@ export function WidgetCard({
                     <span className="dash-card-menu-h">Height</span>
                     <div className="seg dash-card-menu-seg" role="group" aria-label="Height">
                       {WIDGET_HEIGHTS.map((h) => (
-                        <button key={h} type="button" className={`seg-btn${height === h ? ' is-on' : ''}`} aria-pressed={height === h} onClick={() => { close(); onResize({ height: h }); }}>
+                        <button key={h} type="button" className={`seg-btn${height === h && !config.height_px ? ' is-on' : ''}`} aria-pressed={height === h && !config.height_px} onClick={() => { close(); onResize({ height: h }); }}>
                           {h === 'normal' ? 'Normal' : h === 'tall' ? 'Tall' : 'Fit all'}
                         </button>
                       ))}
@@ -402,7 +464,11 @@ export function WidgetCard({
   const [over, setOver] = useState(false);
   const frame = {
     ref: bodyRef,
-    className: `card dash-widget is-${widget.width} is-${widget.kind} is-h-${figure ? 'normal' : height}${over && moving.accepts ? ' is-drop' : ''}${picked ? ' is-selecting' : ''}`,
+    className: `card dash-widget is-${widget.width} is-${widget.kind} is-h-${heightPx ? 'px' : figure ? 'normal' : height}${live ? ' is-resizing' : ''}${over && moving.accepts ? ' is-drop' : ''}${picked ? ' is-selecting' : ''}`,
+    style: {
+      ...(live?.span ? { gridColumn: `span ${live.span}` } : {}),
+      ...(heightPx ? { ['--card-h' as string]: `${heightPx}px` } : {}),
+    },
     onDragOver: (e: DragEvent) => {
       if (!moving.accepts) return;
       e.preventDefault();
@@ -453,6 +519,7 @@ export function WidgetCard({
             </Link>
           )
         )}
+        {handles}
       </section>
     );
   }
@@ -570,6 +637,7 @@ export function WidgetCard({
               </tbody>
             </table>
           ) : (
+            <ChartFill.Provider value={Boolean(heightPx)}>
             <Suspense fallback={<p className="hint">Drawing…</p>}>
               {stack ? (
                 <Charts.Stacked chart={stack} fmt={fmt} onPick={drillable || onSelect ? pickStack : undefined} />
@@ -590,6 +658,7 @@ export function WidgetCard({
                 <Charts.Donut data={drawn} fmt={fmt} onPick={pick} />
               )}
             </Suspense>
+            </ChartFill.Provider>
           )}
         </div>
       )}
@@ -605,6 +674,7 @@ export function WidgetCard({
           {stack && (result?.other ?? 0) > 0 && ` · ${fmt(result?.other ?? 0)} in columns not shown`}
         </Drill>
       )}
+      {handles}
     </section>
   );
 }
