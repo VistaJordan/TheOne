@@ -1063,6 +1063,12 @@ export interface QuotePermissions {
   /** The quote's dearest option is above `send_limit`: Approve and Send are
       refused (403 QUOTE_SEND_LIMIT); the person submits it for approval. */
   over_send_limit?: boolean;
+  /** 2026-12-10 (Elise) · Send to client: the quote-approve grant, or OP Admin
+      (`maySendQuoteByRole`). Absent on an older API (read can_approve). */
+  can_send?: boolean;
+  /** 2026-12-10 (Elise) · a TL, ATL or above may take a locked quote (waiting
+      for approval, corrected, sent) back to draft (POST …/quote/unlock). */
+  can_unlock?: boolean;
 }
 
 /** Yoda LaborRate for the WO's (billing entity, FM, trade) combo — null when none. */

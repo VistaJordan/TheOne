@@ -284,6 +284,8 @@ function describe(e: ActivityEntry, byKey: Map<string, WoFieldDescriptor>): Reac
       return <>approved the quote<QuoteKept after={e.after} /></>;
     case 'quote_rejected':
       return <>rejected the quote</>;
+    case 'quote_unlocked':
+      return <>unlocked the quote and put it back to draft</>;
     case 'quote_rate_changed': {
       // 2026-11-19 · a dispatcher's Request rate change, approved.
       const a = (e.after ?? {}) as { lines?: Array<{ description?: string; from?: number; to?: number }>; requested_by?: string | null };

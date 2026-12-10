@@ -24,6 +24,7 @@ import {
   approveQuote,
   cancelQuoteSubmission,
   retractQuote,
+  unlockQuote,
   clientApproveQuote,
   clientDeclineQuote,
   createWorkOrderQuote,
@@ -45,6 +46,7 @@ import {
   QUOTE_DECLINE_KINDS,
   QUOTE_NOT_CORRECTED_TEXT,
   QUOTE_UNDER_NTE_TEXT,
+  QUOTE_UNLOCK_LABEL,
   effectiveQuotePath,
   quotePathFor,
   quoteSubmitLabelFor,
@@ -346,7 +348,8 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
   // approval hands the quote to a Team Lead. Live figures, as the API compares.
   const sendLimit = permissions?.send_limit ?? null;
   const overSendLimit = nteTotal !== null ? quoteOverSendLimit(nteTotal, sendLimit) : (permissions?.over_send_limit ?? false);
-  const canSend = canApprove && !overSendLimit;
+  // 2026-12-10 (Elise) · OP Admin sends too (`can_send`).
+  const canSend = (permissions?.can_send ?? canApprove) && !overSendLimit;
   const sendLockTip = overSendLimit && sendLimit !== null && nteTotal !== null
     ? quoteSendLimitSentence(nteTotal, sendLimit)
     : 'Needs the quote-approve permission';
@@ -541,6 +544,7 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
   const cancelMutation = useMutation({ mutationFn: () => runAction(() => cancelQuoteSubmission(woNumber)) });
   // 2026-11-10 (Elise) · the submitter takes the quote back to draft to edit.
   const retractMutation = useMutation({ mutationFn: () => runAction(() => retractQuote(woNumber)) });
+  const unlockMutation = useMutation({ mutationFn: () => runAction(() => unlockQuote(woNumber)) });
   const newRoundMutation = useMutation({ mutationFn: () => runAction(() => startQuoteRound(woNumber)) });
   const rejectMutation = useMutation({
     // 2026-11-15 · a manager's corrections are saved before it goes back.
@@ -801,6 +805,7 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
     rejectMutation.isPending ||
     cancelMutation.isPending ||
     retractMutation.isPending ||
+    unlockMutation.isPending ||
     newRoundMutation.isPending ||
     decisionMutation.isPending;
 
@@ -817,6 +822,27 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
       >
         <Icon name="pencil" size={14} />
         Take back to edit
+      </button>
+    ) : null;
+
+  // 2026-12-10 (Elise) · a TL, ATL or above unlocks a locked quote: back to
+  // draft to edit (a sent one is withdrawn from the client first).
+  const unlockButton = () =>
+    permissions?.can_unlock && allows('quote.edit') ? (
+      <button
+        type="button"
+        className="btn btn-lg"
+        disabled={busy}
+        onClick={() => {
+          const msg = status === 'sent'
+            ? 'Unlock this quote? It is withdrawn from the client and goes back to draft to edit.'
+            : 'Unlock this quote? It goes back to draft to edit.';
+          if (window.confirm(msg)) unlockMutation.mutate();
+        }}
+        title="Take the quote back to draft so it can be edited"
+      >
+        <Icon name="pencil" size={14} />
+        {QUOTE_UNLOCK_LABEL}
       </button>
     ) : null;
 
@@ -1194,6 +1220,7 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
             {(status === 'pending_correction' || status === 'pending_approval') && (
               <>
                 {retractButton()}
+                {status === 'pending_approval' && unlockButton()}
                 {sendBack()}
                 {markCorrect()}
               </>
@@ -1201,6 +1228,7 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
 
             {status === 'approved' && (
               <>
+                {unlockButton()}
                 {sendBack()}
                 {path !== 'unte' && sendToClient()}
                 {path === 'unte' && addProposed('lockTipRound')}
@@ -1209,6 +1237,7 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
 
             {status === 'sent' && (
               <>
+                {unlockButton()}
                 {canApprove && allows('quote.send') && (
                   <button type="button" className="btn btn-lg" onClick={() => cancelMutation.mutate()} title="Yoda: cancel submission — the quote returns to Approved">
                     <Icon name="refresh" size={14} />
