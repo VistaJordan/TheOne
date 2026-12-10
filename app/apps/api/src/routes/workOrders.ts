@@ -41,6 +41,10 @@ import {
   mayTrashIncoming,
   statusMoveNeedsNoApproval,
   statusApprovalNeedsNote,
+  statusMoveNeedsReason,
+  statusReasonMessage,
+  STATUS_REASON_CODE,
+  STATUS_REASON_MIN,
   mayMoveToApprovedDirectly,
   tabPermKey,
 } from '@theone/shared';
@@ -811,7 +815,15 @@ export default async function workOrdersRoutes(app: FastifyInstance): Promise<vo
       row && row.cur !== row.target && statusApprovalNeedsNote(row.target)
         ? await planApprovedMove(taskId, { note, section_id }, p)
         : null;
-    const detail = await changeStatus(id, status_id, actorIdFromRequest(req));
+    // 2026-12-10 (Elise): a move into Invoiced Not Paid says why.
+    const askReason = row && row.cur !== row.target && statusMoveNeedsReason(row.target);
+    if (askReason && (note?.trim().length ?? 0) < STATUS_REASON_MIN) {
+      throw new ApiError('BAD_REQUEST', statusReasonMessage(row.target ?? 'this status'), {
+        code: STATUS_REASON_CODE,
+        field: 'note',
+      });
+    }
+    const detail = await changeStatus(id, status_id, actorIdFromRequest(req), undefined, undefined, askReason ? note : null);
     if (!recordApproval) return detail;
     await recordApproval();
     return (await getWorkOrderDetail(id)) ?? detail;

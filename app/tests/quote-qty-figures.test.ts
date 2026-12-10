@@ -10,6 +10,7 @@ describe('quote line QTY and unit price take figures only', () => {
     expect(numericInputValue('1.5')).toBe('1.5');
     expect(numericInputValue('2#@!a')).toBe('2');
     expect(numericInputValue('1.2.3')).toBe('1.23');
+    expect(numericInputValue('1.2345')).toBe('1.23');
     expect(numericInputValue('-3')).toBe('3');
     expect(numericInputValue('$12.345', { money: true })).toBe('12.34');
   });

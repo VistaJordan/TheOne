@@ -67,6 +67,24 @@ export function statusApprovalNeedsNote(statusName: string | null | undefined): 
   return (APPROVAL_NOTE_STATUS_NAMES as readonly string[]).some((s) => s.toLowerCase() === n);
 }
 
+// ── A move that asks why (Elise, 2026-12-10) ───────────────────────────────
+// Moving a work order INTO one of these asks for the reason first: the status
+// menu opens a box, the API refuses an empty one (400 STATUS_REASON_REQUIRED)
+// and the reason rides on the status_changed audit row (`after.reason`).
+export const REASON_STATUS_NAMES = ['Invoiced Not Paid'] as const;
+export const STATUS_REASON_CODE = 'STATUS_REASON_REQUIRED';
+export const STATUS_REASON_MIN = 3;
+
+export function statusMoveNeedsReason(statusName: string | null | undefined): boolean {
+  if (typeof statusName !== 'string') return false;
+  const n = statusName.trim().toLowerCase();
+  return (REASON_STATUS_NAMES as readonly string[]).some((s) => s.toLowerCase() === n);
+}
+
+export function statusReasonMessage(statusName: string): string {
+  return `Give the reason for moving to ${statusName}.`;
+}
+
 // ── Statuses a dispatcher may not even request (Elise, 2026-10-22) ──────────
 // The statuses ClickUp marks "!!" are a manager's call, never a dispatcher's
 // ask. `status.request_hidden` (migration 0091) carries the flag per status

@@ -9,7 +9,7 @@ import { str } from './fields';
 export const QUOTE_DUE_FIELD_KEY = `fields.${QUOTE_DUE_KEY}`;
 
 export const QUOTE_DUE_HINT =
-  `Assessment check-out + ${QUOTE_DUE_HOURS} working hours — Saturdays, Sundays and holidays skipped (Admin › Settings)`;
+  `Check out - Quote + ${QUOTE_DUE_HOURS} working hours — Saturdays, Sundays and holidays skipped (Admin › Settings)`;
 
 /** Is a quote still owed in this status? Reads the shared phase map, so an
     admin-added status the map does not know owes nothing (no false alarms). */

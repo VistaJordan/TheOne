@@ -22,6 +22,7 @@ import {
   statusGateTag,
   statusMoveNeedsNoApproval,
   statusApprovalNeedsNote,
+  statusMoveNeedsReason,
   mayMoveToApprovedDirectly,
   STATUS_ORDER_PORTAL_LABEL,
   checkStatusOrder,
@@ -35,6 +36,7 @@ import {
 import { ApiRequestError, getStatuses, patchStatus, requestStatusChange } from '../api/client';
 import { useActingRole, useAuth } from '../auth/AuthProvider';
 import { ApprovedMoveDialog } from './ApprovedMoveDialog';
+import { StatusReasonDialog } from './StatusReasonDialog';
 import { useInvalidateObligations } from '../hooks/useObligations';
 import { bucketStatuses, useStatusGroups } from '../lib/statusGroups';
 import { StatusCircle } from './StatusCircle';
@@ -152,6 +154,8 @@ export function StatusChangeMenu({
   // 2026-11-04 (Elise): the move to Approved records the client's approval
   // on the quote, so it opens a dialog first (how, which option).
   const [approving, setApproving] = useState<{ id: string; name: string } | null>(null);
+  // 2026-12-10 (Elise): a move into Invoiced Not Paid asks why first.
+  const [reasoning, setReasoning] = useState<{ id: string; name: string } | null>(null);
   /** A move that goes straight through, no request: Quote Ready (and
       Assessment Sched → On Site (Job)) for anyone in request mode, Approved
       for OA (managers move everything directly). */
@@ -201,6 +205,7 @@ export function StatusChangeMenu({
     onSuccess: (askedFor) => {
       invalidate();
       setApproving(null);
+      setReasoning(null);
       // A move to Approved may have decided the quote and set the NTE.
       qc.invalidateQueries({ queryKey: ['wo-quote'] });
       if (askedFor) {
@@ -381,6 +386,12 @@ export function StatusChangeMenu({
                           setOpen(false);
                           return;
                         }
+                        if (statusMoveNeedsReason(s.name) && movesDirectly(s.name)) {
+                          mutation.reset();
+                          setReasoning({ id: s.id, name: s.name });
+                          setOpen(false);
+                          return;
+                        }
                         if (statusApprovalNeedsNote(s.name) && movesDirectly(s.name)) {
                           mutation.reset();
                           setApproving({ id: s.id, name: s.name });
@@ -430,6 +441,15 @@ export function StatusChangeMenu({
           error={mutation.isError ? failText : null}
           onConfirm={(approval) => mutation.mutate({ ...approving, approval })}
           onCancel={() => setApproving(null)}
+        />
+      )}
+      {reasoning && (
+        <StatusReasonDialog
+          statusName={reasoning.name}
+          busy={mutation.isPending}
+          error={mutation.isError ? failText : null}
+          onConfirm={(reason) => mutation.mutate({ ...reasoning, approval: { note: reason, section_id: null } })}
+          onCancel={() => setReasoning(null)}
         />
       )}
     </div>

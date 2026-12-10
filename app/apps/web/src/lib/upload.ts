@@ -15,7 +15,15 @@
 import { ATTACHMENT_ALLOWED_TYPES, VIDEO_TYPE_BY_EXTENSION } from '@theone/shared';
 import type { Attachment, AttachmentUpload } from '@theone/shared';
 import type { AttachmentUploadTicket } from '@theone/shared';
-import { startAttachmentUpload, startMessageFileUpload, uploadAttachment, type MessageFileRef } from '../api/client';
+import {
+  addIntakeDraftFile,
+  startAttachmentUpload,
+  startIntakeDraftFileUpload,
+  startMessageFileUpload,
+  uploadAttachment,
+  type MessageFileRef,
+} from '../api/client';
+import type { IntakeDraftFile } from '@theone/shared';
 
 /** Past this, the store takes the file in parts. */
 const MULTIPART_FROM_BYTES = 50 * 1024 * 1024;
@@ -91,6 +99,20 @@ export async function uploadMessageFile(woId: string, file: File): Promise<Messa
   });
   await putInStore(start, file, contentType);
   return { file_name: file.name, storage_key: start.pathname, ticket: start.ticket };
+}
+
+/** 0232 · one picture or file for an intake draft: put in the store, then
+    registered on the draft; Submit files it on the work order as From client. */
+export async function uploadDraftFile(draftId: string, file: File): Promise<{ item: IntakeDraftFile }> {
+  if (file.size === 0) throw new Error(`${file.name} is empty`);
+  const contentType = fileContentType(file);
+  const start = await startIntakeDraftFileUpload(draftId, {
+    file_name: file.name,
+    content_type: contentType,
+    byte_size: file.size,
+  });
+  await putInStore(start, file, contentType);
+  return addIntakeDraftFile(draftId, { file_name: file.name, storage_key: start.pathname, ticket: start.ticket });
 }
 
 async function putInStore(

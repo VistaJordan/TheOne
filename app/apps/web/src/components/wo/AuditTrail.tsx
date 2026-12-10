@@ -131,6 +131,7 @@ function describe(e: ActivityEntry, byKey: Map<string, WoFieldDescriptor>): Reac
           <Val>{nameOf(e.after, 'status_name')}</Val>
           {via}
           {requestNote(e)}
+          {reasonNote(e.after)}
           {ecotrakNote(e.after)}
         </>
       );
@@ -455,6 +456,13 @@ function requestNote(e: ActivityEntry): ReactNode {
       {' '}· requested by <b>{requester}</b> · approved by <b>{e.actor?.display_name ?? 'System'}</b>
     </span>
   );
+}
+
+/** 2026-12-10 · the reason a move into Invoiced Not Paid was given. */
+function reasonNote(after: ActivityEntry['after']): ReactNode {
+  const r = after?.reason;
+  if (typeof r !== 'string' || !r.trim()) return null;
+  return <span className="audit-via"> · Reason: “{r.trim()}”</span>;
 }
 
 /** Rules 2.6.3 / 2.7: the status_changed row carries `ecotrak` when Ecotrak

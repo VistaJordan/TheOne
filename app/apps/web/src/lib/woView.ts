@@ -10,7 +10,7 @@
 // operators need a value, how a cell is formatted — so the filter builder, the
 // column picker and the table never disagree about what a field means.
 
-import { easternInput } from '@theone/shared';
+import { easternInput, twoDecimals } from '@theone/shared';
 import type {
   SavedView,
   WoFieldDescriptor,
@@ -266,6 +266,7 @@ export function formatCell(value: unknown, field: WoFieldDescriptor | undefined)
     const n = typeof value === 'number' ? value : Number(String(value).replace(/[^0-9.-]/g, ''));
     return Number.isFinite(n) ? MONEY.format(n) : String(value);
   }
+  if (type === 'number' && typeof value === 'number' && Number.isFinite(value)) return String(twoDecimals(value));
   if (field?.key === 'age_days') return `${value}d`;
   if (type === 'date') {
     const s = String(value).slice(0, 10);

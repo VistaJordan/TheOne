@@ -16,11 +16,13 @@ import {
   formatBytes,
   isImageType,
   isPlayableVideoType,
+  mayAddFromClient,
   type Attachment,
   type AttachmentKind,
   type AttachmentReview,
 } from '@theone/shared';
 import { attachmentUrl } from '../../api/client';
+import { useAuth } from '../../auth/AuthProvider';
 import { numericDate } from '../../lib/fields';
 import { Icon } from '../Icon';
 
@@ -42,6 +44,9 @@ export function PhotoReviewViewer({
   const [index, setIndex] = useState(() => Math.min(Math.max(start, 0), Math.max(items.length - 1, 0)));
   const item = items[index] ?? null;
   const [name, setName] = useState(item?.file_name ?? '');
+  // 2026-12-10 (Elise): a dispatcher cannot file a picture as From client.
+  const { actingAs } = useAuth();
+  const canFromClient = mayAddFromClient(actingAs?.role, Boolean(actingAs?.is_super_admin));
   const [kind, setKind] = useState<AttachmentKind | ''>(item?.kind ?? '');
 
   // A decided photo leaves the list; keep the index on the next one.
@@ -126,7 +131,7 @@ export function PhotoReviewViewer({
             )}
             <select className="fld sm" aria-label="What this file is" value={kind} onChange={(e) => setKind(e.target.value as AttachmentKind | '')}>
               <option value="">What is it?</option>
-              {ATTACHMENT_KINDS.map((k) => (
+              {ATTACHMENT_KINDS.filter((k) => k !== 'client' || canFromClient || item?.kind === 'client').map((k) => (
                 <option key={k} value={k}>
                   {ATTACHMENT_KIND_LABEL[k]}
                 </option>

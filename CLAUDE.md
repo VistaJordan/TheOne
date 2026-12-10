@@ -5595,6 +5595,29 @@ notifications are unchanged.
 
 **Dashboards like Power BI** (migration 0230, Elise 2026-12-10; shared `dashboardInsight.ts` pure, `services/dashboardEmails.ts`, `lib/dashboardEmail.ts`, `tests/dashboard-powerbi.test.ts`). **Filters:** the board's filter bar is the Work Orders `QuickFilter` chips (one value = is, several = is any of; `PageFilter.value` is a string or a list, `pageFilterValues`), plus AM, Status, Priority, State and City; periods add **Last 7 days** and **Pick dates** (`custom` with `from` / `to`); **Copy link** carries the filters and period (`?board=&f=&p=`, applied to the opener's own view once). **Click a chart:** one click on a bar, slice, point, table row or matrix cell filters every OTHER card (`cross` on `/dashboards/:id/data`, `toggleSelection` / `selectionFilterSet`; Ctrl / Cmd adds a part; a chip says what and clears it), a double click opens the list, a middle click opens it in a new tab; cards over other records than work orders only drill. **New cards:** `matrix` (rows by a field or a date × `column_field`, one GROUPING SETS query with each row's and column's own total, `foldMatrix`, heat scale), `combo` (bars + a line, `config.second` = a second measure on its own axis), measures `percent` (share of the card's work orders matching `part_filters`) and `ratio` (`value_field` total ÷ `per_field` total, `as_percent`), stacked `stack_mode: 'grouped'` (side by side), `sort: 'name'`; every catalogue field can cut a card (city, state, numbers), picked from a searchable list grouped by section. 0230 widens `dashboard_widget_kind_check` — keep it, `WIDGET_KINDS` and the test in step. **Figures:** `compare` reads the same figure over `previousPeriod` (`prev_from` / `prev_to`), ▲ / ▼ in green / red by `good` (up / down / neutral); `alert_above` / `alert_below` paint the figure. **Sizes:** a card's `config.height` normal (scrolls inside at 340px, the default) / tall (620px) / fit (grows); the card's ⋯ menu sets width and height and **Duplicate**s it (both through the ordinary card save, so a shared card changes only the person's view unless they edit everyone's). **Download** (Numbers CSV, `widgetCsv`; Picture PNG, html-to-image) is drawn for super admins only and `POST /dashboards/:id/exported` refuses anyone else (403) and logs `dashboard_card_exported` (entity `export`). **Email…** (`dashboard` create): `dashboard_email` rows (recipients ≤ 25, subject, the Client Updates schedule shape, Eastern), `GET|POST /dashboards/:id/emails`, `PATCH|DELETE /dashboard-emails/:id`, `POST …/send`; the email is the board AS ITS MAKER SEES IT (their view of the cards, filters, period, scope; a disabled maker sends nothing), rendered by `renderDashboardEmail` with a link `/dashboard?board=<id>`, sent by the hourly client-updates cron (`runDueDashboardEmails`, rows claimed by moving `next_run_at`); only the maker or a super admin changes one. Audit `dashboard_email_created|updated|deleted`, `dashboard_emailed`, `dashboard_email_failed` (entity `dashboard`).
 
+**Updates of 2026-12-10** (migrations 0231 + 0232, Elise; `tests/updates-2026-12-10.test.ts`).
+**Invoiced Not Paid asks why:** `statusMoveNeedsReason` (`REASON_STATUS_NAMES`, shared `workflow.ts`);
+the status menu opens `StatusReasonDialog`, `PATCH …/status` refuses an empty `note` (400
+`STATUS_REASON_REQUIRED`) and `changeStatus(…, reason)` keeps it as `after.reason` on the
+`status_changed` row, printed in Logs. Not asked: a status request, bulk edit, the import.
+**The quote clock** (`quoteDueFor` in `visits.ts`) starts only from a check-out marked **Quote**
+(`checkout_outcome = 'quote'`, any visit type); Completed / Return / Parts never start it; a
+visit checked out before 0157 (no outcome) keeps the Assessment rule. **OT in the summary:**
+`summaryLineLabel` ends an overtime Labor line with " OT". **Quote Ready is Pending** (0231,
+seed's `PENDING_STATUSES` in step; `task.status_group` follows). **No From client for
+dispatchers:** `mayAddFromClient` (shared `attachments.ts`) — 403 on an upload of kind client /
+`from_client` and on approving a file into From client; the Drive tab hides the button and the
+column's drop target, the viewer the option, and Add work order uploads a dispatcher's files as
+ordinary pending ones. **Pictures on drafts** (0232 `intake_draft_file`, `services/intakeFiles.ts`,
+`components/DraftFiles.tsx`): direct upload under `intake-drafts/<id>/` (`startDraftFileUpload` /
+`claimDraftFile`, ticket signed `draft:<id>`), 10 per draft, logged
+`intake_draft_file_added|removed`; Submit files each as From client, approved, C1…
+(`fileDraftFilesOnTask`, `files_failed` on the reply); Save as draft on Add work order now
+carries the chosen files. **Two decimals:** `numericInputValue` caps every box at 2 decimals,
+`coerceValue` stores numbers through `twoDecimals`, number fields display at most 2.
+**Back to the list where it was left:** `lib/listPosition.ts` keeps the Work Orders page,
+page size and scroll per view + query string (sessionStorage) and restores them on mount.
+
 ## Verify
 
 **Updates of 2026-12-03** (Elise, no migration; `tests/updates-2026-12-03.test.ts`).

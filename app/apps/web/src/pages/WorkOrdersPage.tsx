@@ -30,6 +30,7 @@ import { QuickFilter } from '../components/wo/list/QuickFilter';
 import { BulkBar } from '../components/wo/list/BulkBar';
 import { ImportDialog } from '../components/wo/list/ImportDialog';
 import { ListPagination, PAGE_SIZES } from '../components/ListPagination';
+import { readListPosition, useListPosition } from '../lib/listPosition';
 import { ToolButton } from '../components/wo/list/Popover';
 import { useStatusGroups } from '../lib/statusGroups';
 import {
@@ -285,8 +286,12 @@ export function WorkOrdersPage() {
   };
 
   // ── Pagination ─────────────────────────────────────────────────────────────
-  const [pageSize, setPageSize] = useState(PAGE_SIZES[PAGE_SIZES.length - 1]);
-  const [offset, setOffset] = useState(0);
+  // 2026-12-10 (Elise): back from a work order, the list opens on the page
+  // and at the row it was left on (lib/listPosition.ts).
+  const positionKey = `${activeViewId ?? 'all'}|${searchParams.toString()}`;
+  const [savedPosition] = useState(() => readListPosition(positionKey));
+  const [pageSize, setPageSize] = useState(savedPosition?.pageSize ?? PAGE_SIZES[PAGE_SIZES.length - 1]);
+  const [offset, setOffset] = useState(savedPosition?.offset ?? 0);
 
   const woQuery = useQuery({
     queryKey: ['work-orders', criteria, pageSize, offset],
@@ -309,10 +314,17 @@ export function WorkOrdersPage() {
   // the user can no longer see. New criteria also land back on page 1: keeping
   // an offset into a result set that no longer exists strands the user on an
   // empty page.
+  const criteriaSeen = useRef<string | null>(null);
   useEffect(() => {
+    // The mount (and a redraw that asks the same thing) keeps the page read
+    // back above; only a different question goes back to page 1.
+    const asked = JSON.stringify(criteria);
+    if (criteriaSeen.current === asked) return;
+    const first = criteriaSeen.current === null;
+    criteriaSeen.current = asked;
     setSelected(new Set());
     setAllMatchingSelected(false);
-    setOffset(0);
+    if (!first) setOffset(0);
   }, [criteria]);
 
   const selectAllMatching = useMutation({
@@ -434,6 +446,7 @@ export function WorkOrdersPage() {
 
   // The scrolling card.
   const cardRef = useRef<HTMLDivElement>(null);
+  useListPosition(positionKey, cardRef, { offset, pageSize }, !woQuery.isLoading && !fieldsQuery.isLoading && items.length > 0);
 
   return (
     <AppShell total={total} active="Work Orders">

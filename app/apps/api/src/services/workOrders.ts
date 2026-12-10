@@ -792,6 +792,9 @@ export async function changeStatus(
   /** 0025: the approved status-change request behind this move, stamped on
       the audit row as `via: 'approval_task'` (rule 2.4.3). */
   source?: ChangeSource,
+  /** 2026-12-10 · why the person moved it (a move into Invoiced Not Paid
+      asks), kept on the status_changed row as `after.reason`. */
+  reason?: string | null,
 ): Promise<WorkOrderDetail> {
   const col = UUID_RE.test(idOrWo) ? 'id' : 'wo_number';
 
@@ -880,6 +883,7 @@ export async function changeStatus(
         // The refusal rides on the status_changed row itself (one row per
         // change), so the trail reads "… Ecotrak would refuse Accepted → Arrived".
         ...(refused ? { ecotrak: verdict } : {}),
+        ...(reason?.trim() ? { reason: reason.trim() } : {}),
       },
     };
     await logTaskChanges(tx, actorId, task_id, [change], auto?.by ?? source);

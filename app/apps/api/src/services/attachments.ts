@@ -30,6 +30,8 @@ import {
   type AttachmentUploadStart,
   type AttachmentUploadTicket,
   attachmentLandsApproved,
+  FROM_CLIENT_DISPATCHER_MESSAGE,
+  mayAddFromClient,
   autoAttachmentName,
   autoNameNumber,
   nextAutoNumber,
@@ -357,6 +359,59 @@ export async function claimMessageFile(
   return { file_name: safeName(f.file_name), storage_key: f.storage_key, content_type: contentType, byte_size: stored.size };
 }
 
+// ── Files on an intake draft (0232, Elise 2026-12-10) ─────────────────────────
+//
+// The same direct upload for a draft, which has no work order yet: the path
+// sits under the draft's folder and the ticket is signed for the draft
+// ("draft:<id>"), so it can register neither a Drive file nor a message's.
+
+export async function startDraftFileUpload(
+  draftId: string,
+  input: AttachmentUploadStart,
+  actorId: string,
+): Promise<AttachmentUploadTicket> {
+  const blobToken = requireStorage();
+  const contentType = contentTypeOf(input.content_type);
+  if (!ATTACHMENT_ALLOWED_TYPES.includes(contentType)) {
+    throw badRequest(`Files of type "${contentType || 'unknown'}" cannot be uploaded here`);
+  }
+  if (!(input.byte_size > 0)) throw badRequest('That file is empty');
+  const pathname = `intake-drafts/${draftId}/${Date.now()}-${Math.random().toString(36).slice(2, 10)}-${safeName(input.file_name ?? 'file')}`;
+  const clientToken = await generateClientTokenFromReadWriteToken({
+    token: blobToken,
+    pathname,
+    allowedContentTypes: [contentType],
+    addRandomSuffix: false,
+    allowOverwrite: false,
+    validUntil: Date.now() + UPLOAD_TOKEN_MINUTES * 60_000,
+  });
+  return { pathname, client_token: clientToken, ticket: uploadTicket(blobToken, `draft:${draftId}`, actorId, pathname) };
+}
+
+/** What the store holds for a file put on a draft. */
+export async function claimDraftFile(
+  draftId: string,
+  actorId: string,
+  f: { file_name: string; storage_key: string; ticket: string },
+): Promise<{ file_name: string; storage_key: string; content_type: string; byte_size: number }> {
+  const blobToken = requireStorage();
+  if (
+    !f.storage_key.startsWith(`intake-drafts/${draftId}/`) ||
+    !ticketMatches(blobToken, `draft:${draftId}`, actorId, f.storage_key, f.ticket)
+  ) {
+    throw badRequest('That upload was not started on this draft — add the file again');
+  }
+  let stored: { size: number; contentType: string };
+  try {
+    stored = await head(f.storage_key, { token: blobToken });
+  } catch {
+    throw badRequest(`${f.file_name} did not reach storage — add it again`);
+  }
+  const contentType = contentTypeOf(stored.contentType);
+  if (!(stored.size > 0) || !ATTACHMENT_ALLOWED_TYPES.includes(contentType)) throw badRequest(`${f.file_name} cannot be added`);
+  return { file_name: safeName(f.file_name), storage_key: f.storage_key, content_type: contentType, byte_size: stored.size };
+}
+
 /** The bytes of a stored file; the caller has checked who may read it. */
 export async function streamStoredFile(storageKey: string): Promise<ReadableStream> {
   const blob = await get(storageKey, { access: 'private', token: requireStorage() });
@@ -387,6 +442,9 @@ export async function addAttachment(
   // creator within an hour only). Every other upload waits for a reviewer
   // (rule 1.3.1).
   const fromClient = attachmentLandsApproved(input.kind ?? null, input.from_client);
+  if (fromClient && !mayAddFromClient(actor.role, actor.isSuperAdmin)) {
+    throw new ApiError('FORBIDDEN', FROM_CLIENT_DISPATCHER_MESSAGE);
+  }
   const reviewStatus = fromClient ? 'approved' : 'pending';
 
   let storageKey: string;
@@ -651,6 +709,9 @@ export async function reviewAttachment(
   const kind = approving ? (input.kind ?? row.kind) : row.kind;
   if (approving && (!kind || !ATTACHMENT_KINDS.includes(kind))) {
     throw badRequest('Say what this file is — before photo, after photo, sign-off or other — to approve it');
+  }
+  if (approving && kind === 'client' && row.kind !== 'client' && !mayAddFromClient(actor.role, actor.isSuperAdmin)) {
+    throw new ApiError('FORBIDDEN', FROM_CLIENT_DISPATCHER_MESSAGE);
   }
   const typed = input.file_name?.trim() ? safeName(input.file_name) : row.file_name;
   const status: AttachmentReviewStatus = approving ? 'approved' : 'declined';

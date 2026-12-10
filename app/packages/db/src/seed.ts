@@ -915,7 +915,8 @@ async function main() {
   // The "blocked on someone outside dispatch" statuses live in the 'pending'
   // group (migration 0006/0007's split): the client owes a decision, a
   // supplier owes delivery — no dispatcher effort advances them.
-  const PENDING_STATUSES = new Set(['Waiting for Approval', 'Waiting for Advice', 'Waiting for Parts']);
+  // 0231 (Elise, 2026-12-10): Quote Ready too — KEEP IN STEP.
+  const PENDING_STATUSES = new Set(['Waiting for Approval', 'Waiting for Advice', 'Waiting for Parts', 'Quote Ready']);
 
   // 0152 (Elise, 2026-11-16): the assessment's visit follows its scheduling,
   // then the job's; PM Sched after On Site (Job). KEEP IN STEP with 0152.

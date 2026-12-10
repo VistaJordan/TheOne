@@ -3015,10 +3015,36 @@ export function listVisits(idOrNumber: string): Promise<WoVisitsResponse> {
 
 import type {
   IntakeDraft,
+  IntakeDraftFile,
+  IntakeDraftFilesResponse,
   IntakeDraftInput,
   IntakeDraftsResponse,
   IntakeSubmitResponse,
 } from '@theone/shared';
+
+// 0232 · pictures and files on a draft (lib/upload.ts uploadDraftFile).
+export function listIntakeDraftFiles(id: string): Promise<IntakeDraftFilesResponse> {
+  return request(`/intake/drafts/${encodeURIComponent(id)}/files`);
+}
+
+export function startIntakeDraftFileUpload(id: string, input: AttachmentUploadStart): Promise<AttachmentUploadTicket> {
+  return request(`/intake/drafts/${encodeURIComponent(id)}/files/upload-start`, { method: 'POST', body: JSON.stringify(input) });
+}
+
+export function addIntakeDraftFile(
+  id: string,
+  input: { file_name: string; storage_key: string; ticket: string },
+): Promise<{ item: IntakeDraftFile }> {
+  return request(`/intake/drafts/${encodeURIComponent(id)}/files`, { method: 'POST', body: JSON.stringify(input) });
+}
+
+export function removeIntakeDraftFile(id: string, fileId: string): Promise<void> {
+  return request<void>(`/intake/drafts/${encodeURIComponent(id)}/files/${encodeURIComponent(fileId)}`, { method: 'DELETE' });
+}
+
+export function intakeDraftFileUrl(id: string, fileId: string): string {
+  return `/api/intake/drafts/${encodeURIComponent(id)}/files/${encodeURIComponent(fileId)}`;
+}
 
 /** GET /api/intake/drafts — the staging list: open drafts, newest touched first. */
 export function listIntakeDrafts(): Promise<IntakeDraftsResponse> {

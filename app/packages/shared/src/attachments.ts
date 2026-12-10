@@ -1,3 +1,4 @@
+import { isDispatcherRole } from './access';
 /**
  * Attachments (0043) — the photos and files on a work order.
  *
@@ -30,6 +31,15 @@ export const ATTACHMENT_MAX_BYTES = 4 * 1024 * 1024;
     The Done gate never reads a client file. */
 export function attachmentLandsApproved(kind: AttachmentKind | null | undefined, fromClient?: boolean): boolean {
   return fromClient === true || kind === 'client';
+}
+
+/** Elise, 2026-12-10 · the dispatchers (OM Under Probation, OM, Senior OM)
+    never file a picture as From client — not from the Drive tab's button or
+    column, not on Add work order, not by approving one into that group. */
+export const FROM_CLIENT_DISPATCHER_MESSAGE = 'Dispatchers cannot add files as From client';
+
+export function mayAddFromClient(role: string | null | undefined, isSuperAdmin: boolean): boolean {
+  return isSuperAdmin || !isDispatcherRole(role);
 }
 
 /** What may be uploaded. Anything executable is refused: this is a file the

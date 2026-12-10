@@ -91,7 +91,6 @@ const FROM_SHARED: Record<string, { file: string; literal?: string }> = {
   // 2026-11-18 · the visit row's check-out options are CHECK_OUT_OUTCOME_LABEL.
   'Request increase on site': { file: 'packages/shared/src/quotePath.ts' },
   'Check out - Completed': { file: 'packages/shared/src/visitStatus.ts' },
-  'Check out - Quote': { file: 'packages/shared/src/visitStatus.ts' },
   'Check out - Return': { file: 'packages/shared/src/visitStatus.ts' },
   'Check out - Parts': { file: 'packages/shared/src/visitStatus.ts' },
   // 0094 · the Penalties labels are drawn by the Finances › Penalties card

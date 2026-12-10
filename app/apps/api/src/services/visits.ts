@@ -516,8 +516,9 @@ export function legacyStatusOf(v: Pick<WoVisit, 'status' | 'return_trip_needed'>
 }
 
 /**
- * The quote clock (rules 2.3.1–2.3.2, 0024): the LATEST Assessment visit
- * that has checked out, plus QUOTE_DUE_HOURS working hours (weekends and
+ * The quote clock (rules 2.3.1–2.3.2, 0024): the LATEST visit checked out
+ * as "Quote" (since 2026-12-10; before 0157's outcomes, an Assessment
+ * check-out), plus QUOTE_DUE_HOURS working hours (weekends and
  * holidays skipped whole). Null when no assessment has checked out — a job or
  * a return trip owes no quote. Re-derived on every visit write, so correcting
  * a check-out time, or deleting the visit, moves or clears the due date.
@@ -529,7 +530,13 @@ async function quoteDueFor(q: Q, taskId: string): Promise<string | null> {
       WHERE v.task_id = $1
         AND v.status = 'checked_out'
         AND v.checked_out_at IS NOT NULL
-        AND lower(btrim(v.visit_type)) = lower($2)
+        AND (
+          -- 2026-12-10 (Elise): only a check-out "Quote" starts the clock; a
+          -- check-out as Completed, Return or Parts never does. A visit
+          -- checked out before 0157 has no outcome: its Assessment rule stands.
+          v.checkout_outcome = 'quote'
+          OR (v.checkout_outcome IS NULL AND lower(btrim(v.visit_type)) = lower($2))
+        )
       ORDER BY v.seq DESC
       LIMIT 1`,
     [taskId, QUOTE_CLOCK_VISIT_TYPE],

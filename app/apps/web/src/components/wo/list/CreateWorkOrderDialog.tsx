@@ -29,15 +29,18 @@
  * instead of creating the work order — the WO # may still be blank and nothing
  * is required. The whole bag goes on the draft (the Assignee as the draft's
  * assignee), so the fields the draft form does not draw ride along to Submit.
- * The site, the asset and chosen files are not kept: a draft has no place
- * for them yet, and the button says so.
+ * The site and the asset are not kept: a draft has no place for them yet,
+ * and the button says so. Chosen files are (0232, 2026-12-10): they go up to
+ * the draft and Submit files them on the work order as From client.
  *
  * Creation stays lighter than assignment: rule 11.1.1's 13 fields are still
  * demanded before this work order can be assigned or accepted, so raising one
  * from a phone call with only the number is allowed and safe.
  */
 
-import { easternDay, easternInput } from '@theone/shared';
+import { easternDay, easternInput,
+  mayAddFromClient,
+} from '@theone/shared';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
@@ -104,7 +107,7 @@ import { useAuth } from '../../../auth/AuthProvider';
 import { useAddressFill } from '../../../lib/addressFill';
 import { DateCreatedField } from '../../DateCreatedField';
 import { AddressInput } from '../../AddressInput';
-import { uploadFile } from '../../../lib/upload';
+import { uploadDraftFile, uploadFile } from '../../../lib/upload';
 import { Icon } from '../../Icon';
 import { AssetStatusChip, ConditionChip, SitePicker, WarrantyChip } from '../../portfolio/PortfolioParts';
 import { AssigneeSelect } from '../AssigneeAvailability';
@@ -304,7 +307,10 @@ export function CreateWorkOrderDialog({ onClose }: CreateWorkOrderDialogProps) {
       draft is filed on the way out. */
   const finished = useRef(false);
   const qc = useQueryClient();
-  const { can } = useAuth();
+  const { can, actingAs } = useAuth();
+  // 2026-12-10 (Elise): a dispatcher's files are not From client — they wait
+  // for a reviewer like any upload.
+  const filesFromClient = mayAddFromClient(actingAs?.role, Boolean(actingAs?.is_super_admin));
   const catalogue = useWoCatalogue();
   const numberRef = useRef<HTMLInputElement>(null);
   const seesSites = SHOW_SITE_ON_CREATE && can('sites', 'view');
@@ -579,7 +585,7 @@ export function CreateWorkOrderDialog({ onClose }: CreateWorkOrderDialogProps) {
       for (let i = 0; i < files.length; i++) {
         setUploading(`Uploading ${i + 1} of ${files.length}…`);
         try {
-          await uploadFile(res.task_id, files[i], { from_client: true });
+          await uploadFile(res.task_id, files[i], filesFromClient ? { from_client: true } : { client_visible: false });
         } catch {
           failed.push(files[i].name);
         }
@@ -650,13 +656,33 @@ export function CreateWorkOrderDialog({ onClose }: CreateWorkOrderDialogProps) {
     };
   };
   const saveDraft = useMutation({
-    mutationFn: () => {
+    mutationFn: async () => {
       finished.current = true;
-      return createIntakeDraft(draftInput());
+      const res = await createIntakeDraft(draftInput());
+      // 0232 · the chosen files go with the draft (a dispatcher's cannot be
+      // From client, so they are left to the work order's Drive tab).
+      const failed: string[] = [];
+      if (filesFromClient) {
+        for (let i = 0; i < files.length; i++) {
+          setUploading(`Uploading ${i + 1} of ${files.length}…`);
+          try {
+            await uploadDraftFile(res.item.id, files[i]);
+          } catch {
+            failed.push(files[i].name);
+          }
+        }
+        setUploading(null);
+      }
+      return { id: res.item.id, failed };
     },
-    onSuccess: () => {
+    onSuccess: ({ id, failed }) => {
       void qc.invalidateQueries({ queryKey: ['intake-drafts'] });
       onClose();
+      if (failed.length > 0) {
+        window.alert(`The draft was saved, but ${failed.length === 1 ? 'one file' : `${failed.length} files`} could not be uploaded: ${failed.join(', ')}. Add ${failed.length === 1 ? 'it' : 'them'} on the draft.`);
+        navigate(`/incoming/drafts/${id}`);
+        return;
+      }
       navigate('/incoming/drafts');
     },
     onError: (e) => {
@@ -668,7 +694,7 @@ export function CreateWorkOrderDialog({ onClose }: CreateWorkOrderDialogProps) {
   // "something typed": a form closed untouched leaves no draft behind.
   const somethingTyped =
     woNumber.trim() !== '' || Object.keys(bag).some((k) => k !== RECEIVED_KEY) || site !== null || files.length > 0;
-  const lostOnDraft = [site ? 'the site' : null, assetId ? 'the asset' : null, files.length > 0 ? 'the files' : null].filter(Boolean);
+  const lostOnDraft = [site ? 'the site' : null, assetId ? 'the asset' : null, files.length > 0 && !filesFromClient ? 'the files' : null].filter(Boolean);
 
   const busy = create.isPending || uploading !== null || saveDraft.isPending;
 

@@ -489,6 +489,10 @@ export async function submitIntakeDraft(id: string, actor: ActingPrincipal): Pro
   const { updateWorkOrderFields } = await import('./woFieldValues.js');
   await updateWorkOrderFields(taskId, { [`fields.${INTAKE_ASSIGNEE_KEY}`]: assignee }, actor.id);
 
+  // 0232 · the pictures and files chosen on the draft, as From client.
+  const { fileDraftFilesOnTask } = await import('./intakeFiles.js');
+  const filesFailed = await fileDraftFilesOnTask(id, taskId, woNumber, actor.id);
+
   const after = (await rowById({ query }, id)) as IntakeDraft;
   await logAdminEvent({
     actorId: actor.id,
@@ -498,5 +502,5 @@ export async function submitIntakeDraft(id: string, actor: ActingPrincipal): Pro
     before: snapshot(cur),
     after: snapshot(after),
   });
-  return { draft: after, task_id: taskId, wo_number: woNumber };
+  return { draft: after, task_id: taskId, wo_number: woNumber, ...(filesFailed.length > 0 ? { files_failed: filesFailed } : {}) };
 }

@@ -133,7 +133,8 @@ describe('files attached on Add work order are the client’s, approved as they 
   // creator-within-an-hour window is gone) — tests/upload-direct.test.ts.
   it('the form sends from_client; the API files them as kind client, approved', () => {
     const dlg = read('apps', 'web', 'src', 'components', 'wo', 'list', 'CreateWorkOrderDialog.tsx');
-    expect(dlg).toContain('await uploadFile(res.task_id, files[i], { from_client: true });');
+    // 2026-12-10: a dispatcher's files wait for a reviewer instead (mayAddFromClient).
+    expect(dlg).toContain('await uploadFile(res.task_id, files[i], filesFromClient ? { from_client: true } : { client_visible: false });');
     const svc = read('apps', 'api', 'src', 'services', 'attachments.ts');
     expect(svc).toContain("const reviewStatus = fromClient ? 'approved' : 'pending';");
     expect(svc).toContain("fromClient ? 'client' : (input.kind ?? null),");

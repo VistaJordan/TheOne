@@ -4,7 +4,7 @@
 // and get the same typed editors, the same permission gate
 // (can.edit_wo_fields — enforced again server-side) and the same save path.
 
-import { easternInput } from '@theone/shared';
+import { easternInput, twoDecimals } from '@theone/shared';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AddressInput } from '../AddressInput';
@@ -71,6 +71,11 @@ export function displayValue(f: WoFieldDescriptor, raw: unknown): ReactNode {
     const n = num(raw);
     return n === null ? fieldValueToString(raw) : money(n);
   }
+  // 2026-12-10 (Elise): a figure shows two decimals at most.
+  if (f.type === 'number') {
+    const n = num(raw);
+    if (n !== null) return String(twoDecimals(n));
+  }
   if (f.type === 'date') {
     const s = String(raw).slice(0, 10);
     const near = f.key === `fields.${DUE_DATE_KEY}` ? nearDayWord(s) : null;
@@ -107,7 +112,7 @@ export function draftOf(f: WoFieldDescriptor, raw: unknown): string {
   }
   if (f.type === 'money' || f.type === 'number') {
     const n = num(raw);
-    return n === null ? '' : String(n);
+    return n === null ? '' : String(twoDecimals(n));
   }
   return String(raw);
 }

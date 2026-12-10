@@ -24,7 +24,8 @@ import { getWorkOrderDetail } from './workOrders.js';
 import { CREATED_AT_SQL } from './activity.js';
 import { ACTOR_NAME_SQL } from '../lib/actorName.js';
 import type { ActivityEntry } from '@theone/shared';
-import { COMPLETION_ASSIGNEE_KEY, SUPPORT_TRAINEE_KEY, OA_SEAT_KEY, EMERGENCY_KEY, ESCALATED_KEY, RECALL_KEY, MONEY_MAX, VALIDATION_CODE, addedAssignees, flagTicked, isRealCalendarDate, notARealDateMessage, parseTypedNumber, withinMoneyBound } from '@theone/shared';
+import { COMPLETION_ASSIGNEE_KEY, SUPPORT_TRAINEE_KEY, OA_SEAT_KEY, EMERGENCY_KEY, ESCALATED_KEY, RECALL_KEY, MONEY_MAX, VALIDATION_CODE, addedAssignees, flagTicked, isRealCalendarDate, notARealDateMessage, parseTypedNumber,
+  twoDecimals, withinMoneyBound } from '@theone/shared';
 import { assertCompletionAssignees, assertSupportTrainees, assertOaSeat, assertDateOrder, assertDispatchers, assertMayClearEmergency, assertMayClearEscalation, assertMayClearRecall, assertNoDisabledAssignees, assertPenaltyDescription, assertNotHistoryField, checkFieldValue } from './dataRules.js';
 import { addressWritten, fillFromAddress } from './addressFill.js';
 import { ADDRESS_KEY, CLIENT_QUOTE_KEY, NO_CHARGE_KEY, noChargeClientQuote } from '@theone/shared';
@@ -130,7 +131,8 @@ function coerceValue(f: ResolvedField, raw: unknown): unknown {
           code: VALIDATION_CODE,
         });
       }
-      return n;
+      // 2026-12-10 (Elise): every figure is kept to two decimals.
+      return twoDecimals(n);
     }
     case 'date': {
       const s = String(raw).slice(0, 10);

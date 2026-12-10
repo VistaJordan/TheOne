@@ -267,7 +267,14 @@ export function cardRatesLockedFor(role: string | null | undefined, isSuperAdmin
     see them). A description that does not start with "Labor" keeps its own
     words after a dash ("3 labor hours — Helper"). One hour, or any other line
     type, prints its description as typed. */
-export function summaryLineLabel(line: { line_type?: string | null; description: string; qty: number }): string {
+export function summaryLineLabel(line: { line_type?: string | null; description: string; qty: number; ot?: boolean | null }): string {
+  const label = summaryLineLabelBase(line);
+  // 2026-12-10 (Elise) · a Labor line priced at overtime says so: "1.5 labor
+  // hours tech 1 OT".
+  return line.line_type === 'labor' && line.ot && label ? `${label} OT` : label;
+}
+
+function summaryLineLabelBase(line: { line_type?: string | null; description: string; qty: number }): string {
   const desc = line.description.trim();
   const qty = Number(line.qty);
   if (line.line_type !== 'labor' || !Number.isFinite(qty) || qty <= 0 || qty === 1) return desc;

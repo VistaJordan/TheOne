@@ -96,6 +96,8 @@ export interface IntakeSubmitResponse {
   draft: IntakeDraft;
   task_id: string;
   wo_number: string;
+  /** 0232 · draft files that could not be filed on the work order. */
+  files_failed?: string[];
 }
 
 /** `details.code` on the 409 a refused submit returns. */
@@ -130,3 +132,25 @@ export function describeIntakeSubmit(missing: readonly string[], assigneeMissing
   if (parts.length === 0) return 'The work order can be submitted.';
   return `Before this work order can be submitted, ${parts.join(' and ')}.`;
 }
+
+// ── Pictures and files on a draft (0232, Elise 2026-12-10) ──────────────────
+// Chosen on the draft, they wait in the store; Submit files them on the new
+// work order as From client (approved, C1, C2…), as Add work order does.
+
+export interface IntakeDraftFile {
+  id: string;
+  file_name: string;
+  content_type: string;
+  byte_size: number;
+  created_at: string;
+}
+
+/** GET /api/intake/drafts/:id/files */
+export interface IntakeDraftFilesResponse {
+  items: IntakeDraftFile[];
+  /** False when file storage is not set up on this server. */
+  storage_ready: boolean;
+}
+
+/** At most this many files wait on one draft (the create form's 10). */
+export const INTAKE_DRAFT_MAX_FILES = 10;

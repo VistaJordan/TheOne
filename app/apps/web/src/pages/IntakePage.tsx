@@ -57,6 +57,7 @@ import {
   submitIntakeDraft,
   updateIntakeDraft,
 } from '../api/client';
+import { DraftFiles } from '../components/DraftFiles';
 import { AppShell } from '../components/AppShell';
 import { Icon } from '../components/Icon';
 import { IncomingTabs } from '../components/IncomingTabs';
@@ -502,6 +503,11 @@ function DraftForm({ id }: { id: string }) {
       setError(null);
       invalidate();
       void qc.invalidateQueries({ queryKey: ['work-orders'] });
+      if (res.files_failed?.length) {
+        window.alert(`${res.wo_number} was created, but ${res.files_failed.length === 1 ? 'one file' : `${res.files_failed.length} files`} could not be filed: ${res.files_failed.join(', ')}. Add ${res.files_failed.length === 1 ? 'it' : 'them'} from the Drive tab.`);
+        navigate(`/work-orders/${encodeURIComponent(res.wo_number)}?tab=drive`);
+        return;
+      }
       navigate(`/work-orders/${encodeURIComponent(res.wo_number)}`);
     },
     onError: fail('Could not submit the work order'),
@@ -733,6 +739,9 @@ function DraftForm({ id }: { id: string }) {
               <span className="intake-dim">Typed on Add work order; they go onto the work order when it is submitted.</span>
             </div>
           )}
+
+          {/* 0232 · the client's pictures and files, filed as From client on Submit. */}
+          <DraftFiles draftId={id} disabled={busy} />
 
           {error && <p className="payq-err" role="alert">{error}</p>}
 

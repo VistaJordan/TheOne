@@ -43,6 +43,7 @@ import {
   type Attachment,
   type AttachmentKind,
   type AttachmentReview,
+  mayAddFromClient,
 } from '@theone/shared';
 import type { WorkOrderDetailV2 } from '../../api/client';
 import { attachmentUrl, deleteAttachment, listAttachments, reviewAttachment } from '../../api/client';
@@ -62,7 +63,9 @@ interface PhotosCardProps {
 export function PhotosCard({ wo }: PhotosCardProps) {
   const woId = wo.id;
   const qc = useQueryClient();
-  const { can } = useAuth();
+  const { can, actingAs } = useAuth();
+  // 2026-12-10 (Elise): dispatchers never file a picture as From client.
+  const canFromClient = mayAddFromClient(actingAs?.role, Boolean(actingAs?.is_super_admin));
   const canRemove = can('work_orders/attachments', 'delete');
   const [error, setError] = useState<string | null>(null);
   // M14 (Wave D): the full-size viewer, open on one list (waiting / declined).
@@ -285,7 +288,7 @@ export function PhotosCard({ wo }: PhotosCardProps) {
               <Icon name="upload" size={12} />
               Upload files
             </button>
-            <button
+            {canFromClient && <button
               type="button"
               className="btn btn-sm"
               disabled={uploadDisabled}
@@ -294,7 +297,7 @@ export function PhotosCard({ wo }: PhotosCardProps) {
             >
               <Icon name="upload" size={12} />
               From client
-            </button>
+            </button>}
           </div>
         )}
       </div>
@@ -366,8 +369,8 @@ export function PhotosCard({ wo }: PhotosCardProps) {
         <PhotoColumn
           woId={woId}
           label="From client"
-          dropKind="client"
-          dropping={dragging && !uploadsClosed ? dropKind === 'client' ? 'over' : 'ready' : null}
+          dropKind={canFromClient ? 'client' : undefined}
+          dropping={dragging && !uploadsClosed && canFromClient ? dropKind === 'client' ? 'over' : 'ready' : null}
           items={fromClient}
           empty="Pictures and files the client shares show here — no approval needed"
           onRemove={onRemove}
