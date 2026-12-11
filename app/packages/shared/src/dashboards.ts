@@ -457,9 +457,9 @@ export interface WidgetConfig {
   stack_field?: string;
   /** kind = 'stacked': draw the columns' average as a dashed line. */
   average_line?: boolean;
-  /** kind = 'stacked' (2026-12-08): name every part, up to
-      STACK_MAX_SERIES_FULL, each its own colour, in a taller chart; only past
-      that do the smallest fold into Other. Unset = the biggest 8. */
+  /** kind = 'stacked' (2026-12-08): name every part, in a taller chart, the
+      first STACK_MAX_SERIES_FULL each its own colour, the rest reusing them
+      (2026-12-11: no Other). Unset = the biggest 8, the rest as Other. */
   stack_all?: boolean;
   /** 0073 · metric = 'duration': the two ends of the span, and how the spans
       are reduced (average by default). */

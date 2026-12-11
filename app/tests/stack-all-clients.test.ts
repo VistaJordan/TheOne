@@ -1,12 +1,13 @@
 /* A stacked card set to name every part (`stack_all`, Elise 2026-12-08) names
- * up to 24 clients, each its own colour, in a taller chart; past that the
- * smallest fold into "Other" (no longer "Everything else" on these cards).
+ * every client in a taller chart (2026-12-11: no Other); the first 24 each
+ * have their own colour, the rest reuse them in turn.
  * Received by day, by client is such a card, back at half width (0222). */
 
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import {
   MAIN_DASHBOARD,
+  STACK_ALL_MAX_SERIES,
   STACK_MAX_SERIES,
   STACK_MAX_SERIES_FULL,
   STACK_OTHER_LABEL,
@@ -21,8 +22,9 @@ const src = (rel: string) => readFileSync(new URL(`../${rel}`, import.meta.url),
 const clients = (n: number) => Array.from({ length: n }, (_, i) => ({ x: '2026-12-08', s: `Client ${i + 1}`, n: i + 1 }));
 
 describe('how many clients a stacked card names', () => {
-  it('a stack_all card names up to 24, any other 8', () => {
-    expect(stackSeriesMax({ stack_all: true })).toBe(STACK_MAX_SERIES_FULL);
+  it('a stack_all card names every part, any other 8', () => {
+    expect(stackSeriesMax({ stack_all: true })).toBe(STACK_ALL_MAX_SERIES);
+    expect(STACK_ALL_MAX_SERIES).toBeGreaterThanOrEqual(500);
     expect(STACK_MAX_SERIES_FULL).toBe(24);
     expect(stackSeriesMax({})).toBe(STACK_MAX_SERIES);
     expect(stackSeriesMax(undefined)).toBe(STACK_MAX_SERIES);
@@ -34,13 +36,27 @@ describe('how many clients a stacked card names', () => {
     expect(out.columns[0].parts[20]).toBe(0);
   });
 
-  it('past 24 the smallest fold into Other and the column still adds up', () => {
+  it('past 24 every client is still named, nothing goes to Other, and the column adds up', () => {
     const out = foldStack(clients(30), { limit: 10, overTime: true, maxSeries: stackSeriesMax({ stack_all: true }) });
-    expect(out.series).toHaveLength(24);
-    expect(out.series).not.toContain('Client 1');
+    expect(out.series).toHaveLength(30);
+    expect(out.series).toContain('Client 1');
     const col = out.columns[0];
-    expect(col.parts[24]).toBe(1 + 2 + 3 + 4 + 5 + 6);
+    expect(col.parts[30]).toBe(0);
     expect(col.parts.reduce((a, b) => a + b, 0)).toBe(col.n);
+  });
+
+  it('an ordinary stacked card still folds past 8 into Other', () => {
+    const out = foldStack(clients(12), { limit: 10, overTime: true, maxSeries: stackSeriesMax({}) });
+    expect(out.series).toHaveLength(8);
+    expect(out.columns[0].parts[8]).toBe(1 + 2 + 3 + 4);
+  });
+
+  it('past 24 the clients reuse the 24 colours in turn, never the neutral', () => {
+    const out = foldStack(clients(30), { limit: 10, overTime: true, maxSeries: stackSeriesMax({ stack_all: true }) });
+    const slots = stackSlots(out.series, [out.series]);
+    expect(new Set(slots.slice(0, 24)).size).toBe(24);
+    expect(slots.slice(24)).toEqual([0, 1, 2, 3, 4, 5]);
+    expect(Math.min(...slots)).toBe(0);
   });
 
   it('gives each of the 24 its own colour', () => {
@@ -76,7 +92,7 @@ describe('the card and its colours', () => {
   it('the card editor keeps the setting and offers it', () => {
     const dlg = src('apps/web/src/components/dash/CardDialog.tsx');
     expect(dlg).toContain('...(stackAll ? { stack_all: true } : {})');
-    expect(dlg).toContain('Name every value (up to 24), in a taller chart');
+    expect(dlg).toContain('Name every value, in a taller chart');
   });
 
   it('the API asks for as many parts as the card says, the preview too', () => {

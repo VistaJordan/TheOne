@@ -6,17 +6,24 @@
 // 2026-12-08 (Elise): a card set to name every part (`stack_all`) names up to
 // STACK_MAX_SERIES_FULL, one hue each, in a taller chart; only past that do the
 // smallest fold into Other. Any other stacked card keeps STACK_MAX_SERIES.
+//
+// 2026-12-11 (Elise): such a card names EVERY part (up to STACK_ALL_MAX_SERIES,
+// a safety cap, never Other in practice); past the 24 hues the parts reuse
+// them, so the tooltip and the legend tell two parts in one colour apart.
 
 /** One hue per named part; the rest wear the neutral (chartPalette.ts). */
 export const STACK_MAX_SERIES = 8;
-/** A `stack_all` card names up to this many parts (the palette's slots). */
+/** The palette's hues for a `stack_all` card; parts past it reuse them. */
 export const STACK_MAX_SERIES_FULL = 24;
+/** A `stack_all` card names up to this many parts: a cap on the reply, not a
+    choice of which clients to show. */
+export const STACK_ALL_MAX_SERIES = 500;
 /** The tail part's name on a stacked card. */
 export const STACK_OTHER_LABEL = 'Other';
 
 /** How many named parts a stacked card draws. */
 export function stackSeriesMax(config: { stack_all?: boolean } | null | undefined): number {
-  return config?.stack_all ? STACK_MAX_SERIES_FULL : STACK_MAX_SERIES;
+  return config?.stack_all ? STACK_ALL_MAX_SERIES : STACK_MAX_SERIES;
 }
 
 export interface WidgetStackColumn {
@@ -72,7 +79,8 @@ export function foldStack(
 /**
  * Which hue each part wears, the same on every card of a board: a client that
  * is green by day is green by week. `boards` holds every card's parts for one
- * field, biggest first; a card's leftovers take the hues it is not using.
+ * field, biggest first; a card's leftovers take the hues it is not using,
+ * and once every hue is taken they reuse them in turn (2026-12-11).
  */
 export function stackSlots(mine: (string | null)[], everyCard: (string | null)[][]): number[] {
   const home = new Map<string, number>();
@@ -85,5 +93,6 @@ export function stackSlots(mine: (string | null)[], everyCard: (string | null)[]
   }
   const used = new Set(mine.map((v) => (v === null ? undefined : home.get(v))).filter((n) => n !== undefined));
   const free = Array.from({ length: STACK_MAX_SERIES_FULL }, (_, i) => i).filter((i) => !used.has(i));
-  return mine.map((v) => (v === null ? -1 : (home.get(v) ?? free.shift() ?? -1)));
+  let reuse = 0;
+  return mine.map((v) => (v === null ? -1 : (home.get(v) ?? free.shift() ?? reuse++ % STACK_MAX_SERIES_FULL)));
 }

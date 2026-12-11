@@ -666,7 +666,7 @@ export function CardDialog({
             {stacked && (
               <label className="ck">
                 <input type="checkbox" checked={stackAll} onChange={(e) => setStackAll(e.target.checked)} />
-                <span>Name every value (up to 24), in a taller chart</span>
+                <span>Name every value, in a taller chart</span>
               </label>
             )}
 

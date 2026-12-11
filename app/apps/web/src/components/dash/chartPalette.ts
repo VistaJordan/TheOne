@@ -14,7 +14,7 @@
  */
 
 /** The first eight are every card's; 9-24 exist for a stacked card set to
-    name every part (`stack_all`, up to 24 — stackSeriesMax). */
+    name every part (`stack_all`); past 24 they reuse them (stackSlots). */
 const SLOTS = Array.from({ length: 24 }, (_, i) => `var(--chart-${i + 1})`);
 /** The hues an ordinary card cycles through (colorFor). */
 const BASE_SLOTS = 8;
