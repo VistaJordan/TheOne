@@ -509,7 +509,7 @@ export const SOP: SopDocument = {
         { kind: 'sub', title: 'Pulse' },
         { kind: 'p', text: 'Three columns: **Needs me now** (breached and critical), **Due soon** (80 % of the clock gone), **Watching**. Each card is an obligation with its owner and deadline: Ack emergency (2 h), Quote owed (2 business days in Waiting for Quote), ETA owed (2 business hours in Approved), Chase client (5 business days in Waiting for Approval), Quote review (4 business hours, ATL), Payment owed (2 business days in requested, Admin), SLA blown; it clears when the thing it waits for happens. **Snooze** for 1h to 3d with a **Reason**; a critical one can be snoozed only by ATL, TL, AM or Admin. The Pulse lists obligations on every work order, not only your own book.' },
         { kind: 'sub', title: 'The assistant' },
-        { kind: 'p', text: 'Click the sparkle, ask in plain words (Enter sends). It looks things up through the same routes you use, so it sees exactly what you see, and it never changes anything. Thumb an answer up or down; an Admin can teach it a note from a marked answer (**Taught**, **Marked answers**). You have 100 questions a day.' },
+        { kind: 'p', text: 'Click the sparkle, ask in plain words (Enter sends). It looks things up through the same routes you use, so it sees exactly what you see, and it never changes anything. Thumb an answer up or down; a super admin can teach it a note from a marked answer (**Taught**, **Marked answers**). You have 100 questions a day.' },
       ],
     },
     // ────────────────────────────────────────────────────────────────────────

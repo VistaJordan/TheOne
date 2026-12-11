@@ -141,7 +141,7 @@ export const INSIGHT_PART: DocPart = {
           name: 'Teaching and limits',
           what: 'Taught: "Teach it something" (What it is about, 120 characters; What the assistant should know, 2,000), In use / Switched off, edit, delete; notes are read before every answer. Marked answers: "N marked right · N marked wrong", wrong first, Teach from this, Mark reviewed / Reopen. Earlier: the person\'s conversations with Delete. Limit: the daily limit per person and the monthly budget set in Dashboard › AI usage (until saved there, ASSISTANT_DAILY_LIMIT, 100 questions per Eastern day; 409); the panel says it is not switched on when the Claude integration is off or no key is set.',
           value: 'It gets better from the team\'s corrections.',
-          permissions: ['assistant edit (teach, review)'],
+          permissions: ['assistant edit (teach, review; super admins only since 0233)'],
           audit: ['assistant_note_created', 'assistant_note_updated', 'assistant_note_deleted'],
           deferred: ['Needs ANTHROPIC_API_KEY on the server.'],
         },

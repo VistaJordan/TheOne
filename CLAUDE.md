@@ -1799,7 +1799,7 @@ the person signed in, not who they view as. **How it improves**: a thumb on
 every answer; `assistant_note` rows ("Taught" tab) that are read before
 every answer; the "Marked answers" tab where a reviewer reads the wrong ones
 (with the look-ups behind them) and teaches a note from one. Permission
-path `assistant`: view = ask (every role), edit = teach and review (Admin).
+path `assistant`: view = ask (every role), edit = teach and review (super admins only since 0233, Elise 2026-12-11).
 Env: shares `ANTHROPIC_API_KEY` with the quote draft (unset = the panel says
 it is not switched on), `ASSISTANT_AI_MODEL` (default `claude-opus-5-5`),
 `ASSISTANT_AI_EFFORT` (medium), `ASSISTANT_DAILY_LIMIT` (100 questions per
