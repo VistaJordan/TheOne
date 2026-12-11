@@ -2422,4 +2422,7 @@ body.is-resizing-card { user-select: none; cursor: grabbing; }
 /* The chart takes the room; legends and tables keep their own height. */
 .dash-widget.is-h-px .dash-widget-body > * { flex: 0 0 auto; }
 .dash-widget.is-h-px .dash-widget-body *:has(> .recharts-responsive-container) { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
-.dash-widget.is-h-px .dash-widget-body .recharts-responsive-container { flex: 1 1 auto; height: auto !important; min-height: 100px; }
+/* 2026-12-11 (Elise): basis 0, not auto, so the chart is sized by the room
+   the card leaves under it and not by its last drawing; with auto a tall
+   legend (a stacked card) pushed the columns' tops out of view. */
+.dash-widget.is-h-px .dash-widget-body .recharts-responsive-container { flex: 1 1 0; height: auto !important; min-height: 140px; }
