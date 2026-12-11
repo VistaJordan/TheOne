@@ -90,6 +90,8 @@ const FROM_SHARED: Record<string, { file: string; literal?: string }> = {
   'On the form': { file: 'packages/shared/src/woCreate.ts' },
   // 2026-11-18 · the visit row's check-out options are CHECK_OUT_OUTCOME_LABEL.
   'Request increase on site': { file: 'packages/shared/src/quotePath.ts' },
+  // 2026-12-10 · the builder draws QUOTE_UNLOCK_LABEL.
+  'Unlock quote': { file: 'packages/shared/src/quoteSubmit.ts' },
   'Check out - Completed': { file: 'packages/shared/src/visitStatus.ts' },
   'Check out - Return': { file: 'packages/shared/src/visitStatus.ts' },
   'Check out - Parts': { file: 'packages/shared/src/visitStatus.ts' },

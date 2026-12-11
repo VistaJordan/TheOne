@@ -127,3 +127,30 @@ export const QUOTE_SUBMITTED_LOCKED_TEXT =
     submitted or sent to the client: an amount, or TBD ticked. */
 export const QUOTE_COST_REQUIRED_CODE = 'QUOTE_COST_REQUIRED';
 export const QUOTE_COST_REQUIRED_TEXT = 'Fill in the Total Cost on the quote, or tick TBD, before submitting it';
+
+// ── OP Admin sends quotes; managers unlock them (Elise, 2026-12-10) ─────────
+
+/** Elise, 2026-12-10: ONLY OP Admin clicks Send to client (a super admin
+    always may); managers mark the quote as correct and OA sends it. */
+/** Elise, 2026-12-11: OA, TL, ATL and above send. */
+export const QUOTE_SEND_ROLES: readonly string[] = ['oa', 'atl', 'tl', 'am', 'admin'];
+export function maySendQuoteByRole(role: string | null | undefined): boolean {
+  return QUOTE_SEND_ROLES.includes(role ?? '');
+}
+export function maySendQuote(role: string | null | undefined, isSuperAdmin = false): boolean {
+  return isSuperAdmin || maySendQuoteByRole(role);
+}
+export const QUOTE_SEND_ONLY_OA_TEXT = 'Only the OP Admin, a TL, an ATL or above sends quotes to the client';
+
+/** "TLs, ATLs and above": the roles that unlock a locked quote (a super admin
+    always may). */
+export const QUOTE_UNLOCK_ROLES: readonly string[] = ['atl', 'tl', 'am', 'admin'];
+export function mayUnlockQuote(role: string | null | undefined, isSuperAdmin = false): boolean {
+  return isSuperAdmin || QUOTE_UNLOCK_ROLES.includes(role ?? '');
+}
+/** The statuses Unlock takes a quote back to draft from: waiting for approval,
+    corrected, or sent and waiting for the client's answer. A quote the client
+    has decided is reopened with Add proposed work / Re-quote. */
+export const QUOTE_UNLOCKABLE_STATUSES: readonly string[] = ['pending_approval', 'approved', 'sent'];
+export const QUOTE_UNLOCK_LABEL = 'Unlock quote';
+export const QUOTE_UNLOCK_FORBIDDEN_TEXT = 'Only a TL, ATL, AM or Admin can unlock a quote';

@@ -299,6 +299,7 @@ export const ACTION_LABELS: Record<string, string> = {
   quote_sent: 'Quote sent',
   quote_approved: 'Quote marked as correct',
   quote_rejected: 'Quote sent back',
+  quote_unlocked: 'Quote unlocked',
   // 0054 · calls through Quo and the AI quote draft.
   // 0066 · skills, inductions, portal links, onboarding forms.
   vendor_skill_added: 'Skill added to a vendor',

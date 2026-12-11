@@ -1010,6 +1010,15 @@ export function sendQuote(idOrNumber: string): Promise<QuoteResponse> {
   });
 }
 
+/** POST …/quote/unlock — a TL, ATL or above takes a locked quote (pending
+    approval, corrected, sent) back to draft (Elise, 2026-12-10). */
+export function unlockQuote(idOrNumber: string): Promise<QuoteResponse> {
+  return request<QuoteResponse>(quotePath(idOrNumber, '/unlock'), {
+    method: 'POST',
+    body: JSON.stringify({}),
+  });
+}
+
 /** POST …/quote/reject — back to Draft with the reviewer's note attached (atl+). */
 export function rejectQuote(idOrNumber: string, note: string): Promise<QuoteResponse> {
   return request<QuoteResponse>(quotePath(idOrNumber, '/reject'), {

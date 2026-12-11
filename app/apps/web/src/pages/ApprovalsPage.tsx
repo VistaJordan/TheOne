@@ -73,6 +73,8 @@ import {
   nearDayWord,
   type IncomingColumnId,
   quoteStatusLabel,
+  maySendQuote,
+  QUOTE_SEND_ONLY_OA_TEXT,
 } from '@theone/shared';
 import { CellEdit } from '../components/wo/list/CellEdit';
 import { useWoCatalogue } from '../components/wo/fieldEdit';
@@ -2072,8 +2074,8 @@ function Decisions({ row, myId, mySuper, myRole, canDecideTask, canApproveQuotes
           {verb(
             d.item.ready_to_send ? 'Send to client' : 'Mark as correct',
             d.item.ready_to_send ? 'send' : 'check',
-            canApproveQuotes,
-            'Requires quote approval rights',
+            d.item.ready_to_send ? maySendQuote(myRole, mySuper) : canApproveQuotes,
+            d.item.ready_to_send ? QUOTE_SEND_ONLY_OA_TEXT : 'Requires quote approval rights',
             () => onDecide('approve'),
             'primary',
           )}

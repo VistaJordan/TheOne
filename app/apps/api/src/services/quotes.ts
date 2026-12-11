@@ -30,6 +30,11 @@ import {
   quoteEventStatusName,
   QUOTE_MOVE_WHILE_ON_SITE_REASON,
   quoteSubmitTarget,
+  maySendQuote,
+  QUOTE_SEND_ONLY_OA_TEXT,
+  mayUnlockQuote,
+  QUOTE_UNLOCKABLE_STATUSES,
+  QUOTE_UNLOCK_FORBIDDEN_TEXT,
   QUOTE_CORRECTION_PENDING_CODE,
   isOpsCompletedStatus,
   quoteCorrected,
@@ -660,6 +665,22 @@ export function assertCanCreate(actor: ActingPrincipal): void {
   }
 }
 
+/** 2026-12-10 (Elise) · Send to client is the OP Admin's alone (a super
+    admin always): managers mark the quote as correct, OA sends it. */
+export function canSendQuote(actor: ActingPrincipal): boolean {
+  return maySendQuote(actor.role, actor.isSuperAdmin);
+}
+
+export function assertCanSend(actor: ActingPrincipal): void {
+  if (!canSendQuote(actor)) {
+    throw forbidden(QUOTE_SEND_ONLY_OA_TEXT, {
+      code: 'QUOTE_SEND_ONLY_OA',
+      actor: actor.name,
+      role: actor.roleLabel ?? actor.role,
+    });
+  }
+}
+
 export function assertCanApprove(actor: ActingPrincipal): void {
   if (!canApproveQuote(actor)) {
     throw forbidden('You cannot approve or send quotes', {
@@ -1077,6 +1098,8 @@ function permissionsFor(
     send_limit: sendLimit,
     over_send_limit: quoteOverSendLimit(grandTotal, sendLimit),
     card_rates_locked: cardRatesLockedFor(actor.role, actor.isSuperAdmin),
+    can_send: canSendQuote(actor),
+    can_unlock: QUOTE_UNLOCKABLE_STATUSES.includes(q.status) && mayUnlockQuote(actor.role, actor.isSuperAdmin),
   };
 }
 
@@ -2586,7 +2609,8 @@ const QUOTE_APPROVABLE_FROM: QuoteStatus[] = ['draft', 'pending_correction', 'pe
  * (`quoteOverNteWarning`); nothing here refuses it.
  */
 export async function sendQuote(taskId: string, actor: ActingPrincipal): Promise<Quote> {
-  assertCanApprove(actor);
+  // 2026-12-10 (Elise): OP Admin sends too (a manager still marks it correct).
+  assertCanSend(actor);
   await assertWoAllows(taskId, 'quote.send');
   // No NTE-override hold on the quote since 2026-11-16 (see approveQuote).
   await assertWithinSendLimit(taskId, actor);
@@ -2777,6 +2801,45 @@ export async function rejectQuote(
   // Quote Ready and the approval statuses; a refusal rides on status_move).
   const moved = await withStatusMove(taskId, quote, 'manager_rejected', actor);
   // 0213: sent back from Dispatcher Completed → Done or BFI.
+  return moved.status_move?.moved ? moved : afterOpsCheck(taskId, moved, actor);
+}
+
+/**
+ * pending_approval | approved | sent → draft (Elise, 2026-12-10): a TL, ATL or
+ * above (`mayUnlockQuote`) unlocks a locked quote so it can be edited again.
+ * Like Send back to dispatcher with no note: a new revision, Quote Check
+ * unticked, the work order back to Waiting for Quote. A quote already sent is
+ * withdrawn from the client on the way (the client-visible "withdrawn" update
+ * and the ClickUp clear, as Withdraw does).
+ */
+export async function unlockQuote(taskId: string, actor: ActingPrincipal): Promise<Quote> {
+  if (!mayUnlockQuote(actor.role, actor.isSuperAdmin)) {
+    throw forbidden(QUOTE_UNLOCK_FORBIDDEN_TEXT, { code: 'QUOTE_UNLOCK_FORBIDDEN' });
+  }
+  await assertWoAllows(taskId, 'quote.edit');
+  const cur = await currentStatus(taskId);
+  if (!cur) throw new ApiError('NOT_FOUND', 'No quote on this work order');
+  if (!QUOTE_UNLOCKABLE_STATUSES.includes(cur.status)) {
+    throw conflict('This quote is not locked', { code: 'QUOTE_NOT_LOCKED', status: cur.status });
+  }
+  const wasSent = cur.status === 'sent';
+  const quote = await transition(
+    taskId,
+    QUOTE_UNLOCKABLE_STATUSES as QuoteStatus[],
+    'draft',
+    'quote_unlocked',
+    actor,
+    async (tx, quoteId) => {
+      if (wasSent) {
+        await addComment(tx, actor.id, taskId, 'Quote withdrawn — a revised quote will follow.', true, { quote_id: quoteId });
+        await enqueueOutbox(tx, 'quote.cancelled', 'quote', quoteId, { task_id: taskId });
+      }
+      await addComment(tx, actor.id, taskId, 'Quote unlocked and back to draft to edit.', false);
+    },
+    'rev = rev + 1, approved_by = NULL, submitted_by = NULL, submitted_at = NULL, sent_by = NULL, sent_at = NULL, correction_path = NULL',
+  );
+  await setQuoteCheck(taskId, false, actor);
+  const moved = await withStatusMove(taskId, quote, 'manager_rejected', actor);
   return moved.status_move?.moved ? moved : afterOpsCheck(taskId, moved, actor);
 }
 

@@ -37,6 +37,7 @@ import {
   rejectQuote,
   cancelSubmission,
   retractQuote,
+  unlockQuote,
   clientApproveQuote,
   clientDeclineQuote,
   restoreBfiOptions,
@@ -309,6 +310,8 @@ export default async function quoteRoutes(app: FastifyInstance): Promise<void> {
   lifecycle('cancel-submission', cancelSubmission);
   // 2026-11-10 · the submitter takes a quote back to draft before it is approved.
   lifecycle('retract', retractQuote);
+  // 2026-12-10 · a TL, ATL or above takes a locked quote back to draft.
+  lifecycle('unlock', unlockQuote);
   lifecycle('new-round', startNewRound);
 
   /** 2026-11-19 · a dispatcher asks a manager for another rate on price-list lines. */

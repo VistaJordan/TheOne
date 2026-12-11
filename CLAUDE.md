@@ -5618,6 +5618,8 @@ carries the chosen files. **Two decimals:** `numericInputValue` caps every box a
 **Back to the list where it was left:** `lib/listPosition.ts` keeps the Work Orders page,
 page size and scroll per view + query string (sessionStorage) and restores them on mount.
 
+**OP Admin sends quotes; managers unlock them** (Elise, 2026-12-10, no migration; `QUOTE_SEND_ROLES` / `maySendQuoteByRole` / `mayUnlockQuote` / `QUOTE_UNLOCKABLE_STATUSES` in shared `quoteSubmit.ts`, `canSendQuote` / `unlockQuote` in `services/quotes.ts`, `tests/quote-oa-send-unlock.test.ts`). **Send to client** asks `canSendQuote` = `maySendQuote`: roles `oa`, `atl`, `tl`, `am`, `admin` or a super admin (code, not a Roles row; Elise 2026-12-11: OA, TL, ATL and above; anyone else 403 `QUOTE_SEND_ONLY_OA`, the builder, Quotes list and Approvals draw it locked or not at all for them); a manager still marks the quote as correct first (409 `QUOTE_NOT_CORRECTED`), and the sending limit applies as before. `QuotePermissions.can_send` drives the builder. **Unlock quote** (`POST /work-orders/:id/quote/unlock`, `QUOTE_UNLOCK_ROLES` = atl, tl, am, admin, a super admin always; 403 `QUOTE_UNLOCK_FORBIDDEN`): a quote in pending approval, approved (corrected) or sent goes back to draft as a new revision, like Send back to dispatcher with no note — Quote Check unticked, the work order to Waiting for Quote (`manager_rejected`); a sent one is withdrawn on the way (client-visible "withdrawn" message, `quote.cancelled` outbox). Logged `quote_unlocked`. A quote the client has decided is not unlocked (Add proposed work / Re-quote reopen it). `QuotePermissions.can_unlock` draws the button.
+
 ## Verify
 
 **Updates of 2026-12-03** (Elise, no migration; `tests/updates-2026-12-03.test.ts`).
