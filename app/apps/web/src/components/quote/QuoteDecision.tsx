@@ -59,7 +59,7 @@ export function QuoteDecision({ woNumber, status, readyToSend, canApprove, size 
 
   const { actingAs } = useAuth();
   const pending = status === 'pending_correction' || status === 'pending_approval';
-  // 2026-12-10 (Elise) · only the OP Admin sends to the client.
+  // 2026-12-10 (Elise) · OA, TL, ATL and above send to the client (2026-12-11).
   if (readyToSend && !maySendQuote(actingAs?.role, actingAs?.is_super_admin === true)) return null;
   if (!canApprove || (!pending && !readyToSend)) return null;
   const busy = approve.isPending || decline.isPending;

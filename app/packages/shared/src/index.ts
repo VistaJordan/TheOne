@@ -1064,7 +1064,7 @@ export interface QuotePermissions {
       refused (403 QUOTE_SEND_LIMIT); the person submits it for approval. */
   over_send_limit?: boolean;
   /** 2026-12-10 (Elise) · Send to client: the quote-approve grant, or OP Admin
-      (`maySendQuoteByRole`). Absent on an older API (read can_approve). */
+      (`maySendQuote`: OA, TL, ATL and above). Absent on an older API. */
   can_send?: boolean;
   /** 2026-12-10 (Elise) · a TL, ATL or above may take a locked quote (waiting
       for approval, corrected, sent) back to draft (POST …/quote/unlock). */

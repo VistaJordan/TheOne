@@ -15,12 +15,13 @@ const read = (p: string) => readFileSync(resolve(__dirname, '..', p), 'utf8');
 describe('OP Admin sends quotes', () => {
   it('only OP Admin sends by role', () => {
     expect(maySendQuoteByRole('oa')).toBe(true);
+    for (const r of ['oa', 'atl', 'tl', 'am', 'admin']) expect(maySendQuoteByRole(r)).toBe(true);
     for (const r of ['om', 'senior_om', 'om_probation', 'ar', null]) expect(maySendQuoteByRole(r)).toBe(false);
   });
-  it('only OA (and super admins) send: managers do not', () => {
+  it('OA, TL, ATL and above (and super admins) send; dispatchers do not', () => {
     expect(maySendQuote('oa')).toBe(true);
-    for (const r of ['atl', 'tl', 'am', 'admin', 'om']) expect(maySendQuote(r)).toBe(false);
-    expect(maySendQuote('tl', true)).toBe(true);
+    for (const r of ['om', 'senior_om', 'om_probation', 'ar']) expect(maySendQuote(r)).toBe(false);
+    expect(maySendQuote('om', true)).toBe(true);
   });
   it('sendQuote asks canSendQuote, not the approve grant alone', () => {
     const src = read('apps/api/src/services/quotes.ts');

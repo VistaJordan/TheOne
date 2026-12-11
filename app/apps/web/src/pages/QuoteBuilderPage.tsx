@@ -349,7 +349,7 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
   // approval hands the quote to a Team Lead. Live figures, as the API compares.
   const sendLimit = permissions?.send_limit ?? null;
   const overSendLimit = nteTotal !== null ? quoteOverSendLimit(nteTotal, sendLimit) : (permissions?.over_send_limit ?? false);
-  // 2026-12-10 (Elise) · only the OP Admin sends (`can_send`).
+  // 2026-12-10 (Elise) · OA, TL, ATL and above send (`can_send`, 2026-12-11).
   const canSend = (permissions?.can_send ?? false) && !overSendLimit;
   const sendLockTip = overSendLimit && sendLimit !== null && nteTotal !== null
     ? quoteSendLimitSentence(nteTotal, sendLimit)
