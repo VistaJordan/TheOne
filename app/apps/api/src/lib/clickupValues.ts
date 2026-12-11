@@ -107,7 +107,7 @@ export const CLICKUP_STATUS_ALIASES: Record<string, string> = {
   '<< invoiced not paid >>': 'Invoiced Not Paid',
   invoiced: 'Invoiced',
   '!! canceled/postponed': 'Cancelled / Postponed',
-  'canceled': 'Cancelled',
+  'canceled': 'Cancelled / Postponed',
 };
 
 /** Our statuses that are never sent as a ClickUp status. Invoiced: in the

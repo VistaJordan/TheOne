@@ -113,7 +113,7 @@ export const IMPORT_STATUS_ALIASES: Readonly<Record<string, string>> = {
   '<< invoiced not paid >>': 'Invoiced Not Paid',
   invoiced: 'Invoiced',
   '!! canceled/postponed': 'Cancelled / Postponed',
-  'canceled': 'Cancelled',
+  'canceled': 'Cancelled / Postponed',
 };
 
 /** Our status for a cell: the exact name, ClickUp's spelling through the

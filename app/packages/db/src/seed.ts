@@ -96,7 +96,7 @@ const STATUS_ALIAS: Record<string, string> = {
   '<< invoiced not paid >>': 'Invoiced Not Paid',
   'invoiced': 'Invoiced',
   '!! canceled/postponed': 'Cancelled / Postponed',
-  'canceled': 'Cancelled',
+  'canceled': 'Cancelled / Postponed',
 };
 
 function firstLine(text: string | undefined, fallback: string): string {
@@ -961,17 +961,8 @@ async function main() {
     statusIdByName.set(name, id);
     statusGroupById.set(id, 'done');
   }
-  // 0201: Cancelled, beside Cancelled / Postponed — KEEP IN STEP.
-  {
-    const like = statusIdByName.get('Cancelled / Postponed');
-    const id = await insertId(
-      `INSERT INTO status (status_set_id, name, status_group, color, position, is_archive)
-       SELECT status_set_id, 'Cancelled', status_group, color, 23, false FROM status WHERE id = $1 RETURNING id`,
-      [like],
-    );
-    statusIdByName.set('Cancelled', id);
-    statusGroupById.set(id, statusGroupById.get(like!)!);
-  }
+  // 0201 added a Cancelled status; 0234 merged it back into Cancelled /
+  // Postponed (Elise, 2026-12-11) — KEEP IN STEP.
   // Archive terminal status "Invoiced" (between Ready to Invoice and Invoiced
   // Not Paid) — §4.2 / §10 decision. Purple (the palette's #b660e0) rather than the spec's grey, per
   // founder request.

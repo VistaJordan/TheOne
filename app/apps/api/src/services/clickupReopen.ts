@@ -161,6 +161,19 @@ export async function takeReopenedTask(
   }
 
   if (taskId) {
+    // Elise, 2026-12-11 · a quote approved on a job already done keeps the
+    // job in Done (or wherever it finished): ClickUp's "!! approved" is the
+    // quote's news, not a reopen.
+    if (target.name.trim().toLowerCase() === 'approved') {
+      const g = await query<{ status_group: string; name: string }>(
+        `SELECT s.status_group::text AS status_group, s.name FROM task t JOIN status s ON s.id = t.status_id WHERE t.id = $1`,
+        [taskId],
+      );
+      const cur = g.rows[0];
+      if (cur && (cur.status_group === 'done' || cur.status_group === 'closed')) {
+        return skip(`The job is in ${cur.name}: an approved quote leaves it there`, taskId);
+      }
+    }
     const r = await moveStatus(taskId, target, actorId, move.from);
     return { ...r, taskId, created: false };
   }

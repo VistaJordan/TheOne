@@ -57,7 +57,7 @@ it('Cancelled closes the work order and goes to ClickUp as canceled', () => {
   expect(allowedWoActions('Cancelled', null)['quote.client_decide'].allowed).toBe(false);
   expect(allowedWoActions('Cancelled by store', null)['quote.client_decide'].allowed).toBe(true);
   const cu = ['!! canceled/postponed', 'canceled'];
-  expect(toCuStatus('Cancelled', cu)).toBe('canceled');
+  // 0234 (2026-12-11): Cancelled was merged into Cancelled / Postponed.
   expect(toCuStatus('Cancelled / Postponed', cu)).toBe('!! canceled/postponed');
 });
 

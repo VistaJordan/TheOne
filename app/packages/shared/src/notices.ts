@@ -290,3 +290,20 @@ export function quoteDueNoticeTitle(woNumber: string, state: Exclude<QuoteDueSta
   const label = new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
   return `Quote overdue on ${woNumber} (was due ${label})`;
 }
+
+/** Elise, 2026-12-11 · a notice names the work order by its task name (the
+    Client WO #, what the team reads in ClickUp and the client's portal), not
+    our WO #. Applied as the notice is read, so notices raised before read the
+    same way. Our number is replaced only as a whole token ("WO-12" is not
+    touched inside "WO-123"); no Client WO # = the text as it was. */
+export function noticeWithClientWo(
+  text: string,
+  ourWo: string | null | undefined,
+  clientWo: string | null | undefined,
+): string {
+  const ours = (ourWo ?? '').trim();
+  const theirs = (clientWo ?? '').trim();
+  if (!text || !ours || !theirs || ours === theirs) return text;
+  const esc = ours.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return text.replace(new RegExp(`(^|[^A-Za-z0-9_-])${esc}(?![A-Za-z0-9_-])`, 'g'), (_m, pre: string) => `${pre}${theirs}`);
+}

@@ -292,3 +292,20 @@ function summaryLineLabelBase(line: { line_type?: string | null; description: st
   }
   return desc ? `${hours} — ${desc}` : hours;
 }
+
+/** Elise, 2026-12-11 · the five line types a quote is written with. A line
+    still holding no type, or an older one (Service, Part), is not labelled:
+    the quote is not submitted for correction until every line of the round
+    being written says which of these it is. */
+export const QUOTE_LABELLED_LINE_TYPES = ['labor', 'material', 'trip', 'fee', 'discount'] as const;
+export const QUOTE_LINE_TYPE_UNLABELLED_CODE = 'QUOTE_LINE_TYPE_UNLABELLED';
+export const QUOTE_LINE_TYPE_UNLABELLED_TEXT =
+  'Every line needs its type — Labor, Material, Trip, Fee or Discount — before the quote is submitted';
+export function isLabelledLineType(type: string | null | undefined): boolean {
+  return (QUOTE_LABELLED_LINE_TYPES as readonly string[]).includes(type ?? '');
+}
+
+/** Elise, 2026-12-11 · the same rule for a proposed option's "Required is
+    to…": only the two default lines left = nothing printed, in the client
+    text and on the printed quote alike. */
+export const scopeToPrint = incurredScopeToPrint;

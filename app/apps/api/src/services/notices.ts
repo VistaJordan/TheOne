@@ -23,6 +23,7 @@ import {
   parseNoticeCursor,
   quoteDueNoticeTitle,
   quoteDueState,
+  noticeWithClientWo,
 } from '@theone/shared';
 import type {
   AppNotification,
@@ -337,7 +338,8 @@ const OWES_THE_QUOTE = (kind: string) => `(${kind} NOT IN (${sqlList(QUOTE_DUE_I
 
 const INBOX_CTE = `WITH inbox AS (
   SELECT 'notice'::text AS source, n.id::text AS id, n.kind, n.title, n.body, n.link,
-         n.actor_id, NULL::text AS wo_number, NULL::int AS tier, n.read_at, n.created_at
+         n.actor_id, NULL::text AS wo_number, NULL::int AS tier, n.read_at, n.created_at,
+         t.wo_number AS obi_wo, t.ext_name AS client_wo
     FROM app_notice n
     LEFT JOIN task t ON t.id = n.task_id
    WHERE n.principal_id = $1 AND n.created_at >= ${HISTORY_START_SQL}
@@ -346,7 +348,8 @@ const INBOX_CTE = `WITH inbox AS (
      AND ${IN_ENTITY}
   UNION ALL
   SELECT 'pulse', n.id::text, '${PULSE_NOTICE_PREFIX}' || o.rule_key, n.title, n.body, NULL,
-         NULL, n.wo_number, n.tier, n.read_at, n.created_at
+         NULL, n.wo_number, n.tier, n.read_at, n.created_at,
+         t.wo_number, t.ext_name
     FROM notification n JOIN obligation o ON o.id = n.obligation_id
     LEFT JOIN task t ON t.id = o.task_id
    WHERE $2::boolean AND n.principal_id = $1 AND n.created_at >= ${HISTORY_START_SQL}
@@ -380,6 +383,8 @@ type InboxRow = {
   link: string | null;
   wo_number: string | null;
   tier: number | null;
+  obi_wo: string | null;
+  client_wo: string | null;
   a_id: string | null;
   a_name: string | null;
   a_kind: 'human' | 'service' | null;
@@ -404,7 +409,7 @@ function inboxFilter(o: Pick<InboxOptions, 'read' | 'kinds' | 'q'>, params: unkn
   if (o.q) {
     params.push(likePattern(o.q));
     const p = `$${params.length}`;
-    where.push(`(title ILIKE ${p} OR COALESCE(body, '') ILIKE ${p} OR COALESCE(wo_number, '') ILIKE ${p})`);
+    where.push(`(title ILIKE ${p} OR COALESCE(body, '') ILIKE ${p} OR COALESCE(wo_number, '') ILIKE ${p} OR COALESCE(client_wo, '') ILIKE ${p})`);
   }
   return where.length ? `WHERE ${where.join(' AND ')}` : '';
 }
@@ -436,7 +441,7 @@ export async function listInbox(principalId: string, o: InboxOptions): Promise<N
          ORDER BY created_at DESC, source || ':' || id DESC
          LIMIT $${listParams.length}
        )
-       SELECT x.source, x.id, x.kind, x.title, x.body, x.link, x.wo_number, x.tier,
+       SELECT x.source, x.id, x.kind, x.title, x.body, x.link, x.wo_number, x.tier, x.obi_wo, x.client_wo,
               a.id::text AS a_id, a.display_name AS a_name, a.kind AS a_kind, x.read_at, x.created_at,
               to_char(x.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS at_us
          FROM page x LEFT JOIN principal a ON a.id = x.actor_id
@@ -458,8 +463,9 @@ export async function listInbox(principalId: string, o: InboxOptions): Promise<N
     source: r.source,
     id: r.id,
     kind: r.kind,
-    title: r.title,
-    body: r.body,
+    // Elise, 2026-12-11 · the work order by its task name (Client WO #).
+    title: noticeWithClientWo(r.title, r.obi_wo, r.client_wo),
+    body: r.body === null ? null : noticeWithClientWo(r.body, r.obi_wo, r.client_wo),
     link: r.source === 'pulse' ? (r.wo_number ? `/work-orders/${encodeURIComponent(r.wo_number)}` : '/pulse') : r.link,
     actor: r.a_id ? { id: r.a_id, name: r.a_name ?? 'Unknown', kind: r.a_kind ?? 'human' } : null,
     wo_number: r.wo_number,
@@ -599,6 +605,8 @@ export async function listWorkOrderNotices(
   canOpenLink: (link: string | null) => boolean,
 ): Promise<WoNotificationsResponse> {
   const base = `/work-orders/${encodeURIComponent(woNumber)}`;
+  const ext = await query<{ ext_name: string | null }>(`SELECT ext_name FROM task WHERE id = $1`, [taskId]);
+  const clientWo = ext.rows[0]?.ext_name ?? null;
   const res = await query<WoNoticeRow>(
     `SELECT * FROM (
        SELECT n.id::text AS id, 'notice' AS source, n.kind, n.title, n.body, n.link,
@@ -629,8 +637,8 @@ export async function listWorkOrderNotices(
       id: r.id,
       source: r.source,
       kind: r.kind,
-      title: r.title,
-      body: r.body,
+      title: noticeWithClientWo(r.title, woNumber, clientWo),
+      body: r.body === null ? null : noticeWithClientWo(r.body, woNumber, clientWo),
       link: r.link,
       recipient: { id: r.r_id, name: r.r_name ?? 'Unknown' },
       actor: r.a_id ? { id: r.a_id, name: r.a_name ?? 'Unknown' } : null,

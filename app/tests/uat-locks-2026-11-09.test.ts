@@ -165,7 +165,8 @@ describe('the quote summary prints each section’s own scope list', () => {
   });
   it('an Incurred list nobody touched prints nothing', () => {
     expect(incurredScopeToPrint(defaults)).toEqual([]);
+    // 2026-12-11 (Elise): an option's untouched list prints nothing either.
     const text = summary(defaults, defaults);
-    expect(text.indexOf('Required is to:')).toBeGreaterThan(text.indexOf('PROPOSED'));
+    expect(text).not.toContain('Required is to:');
   });
 });

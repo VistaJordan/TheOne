@@ -42,6 +42,22 @@ export function mayAddFromClient(role: string | null | undefined, isSuperAdmin: 
   return isSuperAdmin || !isDispatcherRole(role);
 }
 
+/** Elise, 2026-12-11 · OM Under Probation never approves or declines a
+    picture, whatever its role or Adjust grant says: the dispatchers (OM,
+    Senior OM) and the managers do. A super admin always may. */
+export const PHOTO_REVIEW_BLOCKED_ROLES = ['om_probation'] as const;
+export const PHOTO_REVIEW_BLOCKED_MESSAGE = 'OM Under Probation cannot approve or decline pictures — a dispatcher does';
+export function mayReviewPhotosByRole(role: string | null | undefined, isSuperAdmin: boolean): boolean {
+  return isSuperAdmin || !(PHOTO_REVIEW_BLOCKED_ROLES as readonly string[]).includes(role ?? '');
+}
+
+/** Elise, 2026-12-11 · Download all on the Drive tab: OP Admin and up
+    (ATL, TL, AM, Admin), and super admins. */
+export const DRIVE_DOWNLOAD_ALL_ROLES = ['oa', 'atl', 'tl', 'am', 'admin'] as const;
+export function mayDownloadAllDrive(role: string | null | undefined, isSuperAdmin: boolean): boolean {
+  return isSuperAdmin || (DRIVE_DOWNLOAD_ALL_ROLES as readonly string[]).includes(role ?? '');
+}
+
 /** What may be uploaded. Anything executable is refused: this is a file the
     next person will click on. */
 export const ATTACHMENT_ALLOWED_TYPES: readonly string[] = [

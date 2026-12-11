@@ -32,6 +32,8 @@ import {
   attachmentLandsApproved,
   FROM_CLIENT_DISPATCHER_MESSAGE,
   mayAddFromClient,
+  mayReviewPhotosByRole,
+  PHOTO_REVIEW_BLOCKED_MESSAGE,
   autoAttachmentName,
   autoNameNumber,
   nextAutoNumber,
@@ -117,7 +119,7 @@ function requireRemove(p: ActingPrincipal): void {
 
 /** May this person approve / decline files? */
 export function canReviewAttachments(p: ActingPrincipal): boolean {
-  return allowFor(p)('work_orders/attachments', 'approve');
+  return mayReviewPhotosByRole(p.role, p.isSuperAdmin) && allowFor(p)('work_orders/attachments', 'approve');
 }
 
 function visibleTo(row: Row, p: ActingPrincipal): boolean {
@@ -694,6 +696,7 @@ export async function reviewAttachment(
 ): Promise<Attachment> {
   requireView(actor);
   requirePerm(actor,'work_orders/attachments', 'approve', 'You cannot approve or decline files');
+  if (!mayReviewPhotosByRole(actor.role, actor.isSuperAdmin)) throw new ApiError('FORBIDDEN', PHOTO_REVIEW_BLOCKED_MESSAGE);
   // M14 (Wave D): a decision is made with the file open full size — the
   // viewer sends `viewed: true` (soft: it pins where the click came from).
   // No maker ≠ checker here: the uploader may approve their own photo.

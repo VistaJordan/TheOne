@@ -39,6 +39,9 @@ import {
   isOpsCompletedStatus,
   quoteCorrected,
   QUOTE_COST_REQUIRED_CODE,
+  QUOTE_LINE_TYPE_UNLABELLED_CODE,
+  QUOTE_LINE_TYPE_UNLABELLED_TEXT,
+  isLabelledLineType,
   QUOTE_COST_REQUIRED_TEXT,
   QUOTE_CORRECTION_PENDING_TEXT,
   QUOTE_SUBMIT_ACTION,
@@ -542,7 +545,7 @@ export function buildAutoSummary(
       out.push('', ...wrap(reportedSentence(section.narrative_reported), SUMMARY_WIDTH));
     }
 
-    pushScope(out, visibleScopeLines(section.scope_lines));
+    pushScope(out, incurredScopeToPrint(section.scope_lines));
 
     if (section.lines.length > 0) out.push('');
     out.push(...lineRows(section.lines, laborSpansDays(section)));
@@ -2487,6 +2490,23 @@ async function assertTotalCost(taskId: string, status: QuoteStatus): Promise<voi
   }
 }
 
+/** Elise, 2026-12-11 · every line of the round being written carries one of
+    the five offered types before Submit (409 QUOTE_LINE_TYPE_UNLABELLED). */
+async function assertLineTypesLabelled(taskId: string): Promise<void> {
+  const r = await query<{ line_type: string | null }>(
+    `SELECT l.line_type
+       FROM quote q
+       JOIN quote_section s ON s.quote_id = q.id AND s.deleted_at IS NULL
+       JOIN quote_line l ON l.section_id = s.id
+      WHERE q.task_id = $1
+        AND s.round = (SELECT max(s2.round) FROM quote_section s2 WHERE s2.quote_id = q.id AND s2.deleted_at IS NULL)`,
+    [taskId],
+  );
+  if (r.rows.some((row) => !isLabelledLineType(row.line_type))) {
+    throw new ApiError('CONFLICT', QUOTE_LINE_TYPE_UNLABELLED_TEXT, { code: QUOTE_LINE_TYPE_UNLABELLED_CODE });
+  }
+}
+
 /** How the quote is corrected as it stands now (total, NTE, who is on site). */
 async function currentPath(taskId: string): Promise<QuotePath> {
   const res = await query<QuoteRow>(QUOTE_BY_TASK_SQL, [taskId]);
@@ -2516,6 +2536,7 @@ export async function submitQuote(taskId: string, actor: ActingPrincipal): Promi
     throw forbidden(QUOTE_CORRECTION_PENDING_TEXT, { code: QUOTE_CORRECTION_PENDING_CODE, status: cur.status });
   }
   await assertTotalCost(taskId, cur.status);
+  await assertLineTypesLabelled(taskId);
   const path = await currentPath(taskId);
   const quote = await transition(taskId, [cur.status], target, QUOTE_SUBMIT_ACTION[target], actor, undefined,
     'submitted_by = $3, submitted_at = now(), correction_path = $4', [actor.id, path]);

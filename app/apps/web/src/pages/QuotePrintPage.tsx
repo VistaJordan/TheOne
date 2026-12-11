@@ -29,7 +29,7 @@
 import { easternDay } from '@theone/shared';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { lineBillsOt, optionDisplayLabel, signoffLayoutFor, visibleScopeLines } from '@theone/shared';
+import { lineBillsOt, optionDisplayLabel, scopeToPrint, signoffLayoutFor } from '@theone/shared';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { QUOTE_DOCUMENT_TYPE_LABELS, type QuoteSection } from '@theone/shared';
@@ -485,9 +485,9 @@ function LinesBlock({ section, heading, note, taxPct = 0, num }: { section: Quot
         {note && <small> · {note}</small>}
       </h3>
       {section.narrative_reported && <p className="qdoc-narr">{section.narrative_reported}</p>}
-      {visibleScopeLines(section.scope_lines).length > 0 && (
+      {scopeToPrint(section.scope_lines).length > 0 && (
         <ul className="qdoc-scope">
-          {visibleScopeLines(section.scope_lines).map((s, i) => (
+          {scopeToPrint(section.scope_lines).map((s, i) => (
             <li key={i}>{s}</li>
           ))}
         </ul>

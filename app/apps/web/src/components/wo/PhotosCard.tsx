@@ -44,6 +44,7 @@ import {
   type AttachmentKind,
   type AttachmentReview,
   mayAddFromClient,
+  mayDownloadAllDrive,
 } from '@theone/shared';
 import type { WorkOrderDetailV2 } from '../../api/client';
 import { attachmentUrl, deleteAttachment, listAttachments, reviewAttachment } from '../../api/client';
@@ -51,7 +52,7 @@ import { UPLOAD_ACCEPT, uploadFile } from '../../lib/upload';
 import { numericDate } from '../../lib/fields';
 import { useAuth } from '../../auth/AuthProvider';
 import { Icon } from '../Icon';
-import { PhotoReviewViewer } from './PhotoReviewViewer';
+import { PhotoBrowseViewer, PhotoReviewViewer } from './PhotoReviewViewer';
 import { useWoTabActive } from '../../lib/woTabActive';
 
 interface PhotosCardProps {
@@ -70,6 +71,10 @@ export function PhotosCard({ wo }: PhotosCardProps) {
   const [error, setError] = useState<string | null>(null);
   // M14 (Wave D): the full-size viewer, open on one list (waiting / declined).
   const [viewer, setViewer] = useState<{ list: 'pending' | 'declined'; start: number } | null>(null);
+  // 2026-12-11 · the approved photos, full size, ← / → through all of them.
+  const [browse, setBrowse] = useState<string | null>(null);
+  const canDownloadAll = mayDownloadAllDrive(actingAs?.role, Boolean(actingAs?.is_super_admin));
+  const [zipping, setZipping] = useState<string | null>(null);
 
   const q = useQuery({
     queryKey: ['wo-attachments', woId],
@@ -111,6 +116,63 @@ export function PhotosCard({ wo }: PhotosCardProps) {
   );
 
   const onRemove = canRemove ? (id: string) => remove.mutate(id) : undefined;
+
+  // Every approved picture in the order the columns draw them.
+  const browseList = [...before, ...after, ...signoff, ...fromClient, ...files].filter((a) => isImageType(a.content_type));
+  const onOpenPhoto = (id: string) => setBrowse(id);
+
+  /** Elise, 2026-12-11 · Download all (OP Admin and up): every approved file
+      on the Drive tab in one .zip, a folder per column. */
+  const downloadAll = async () => {
+    if (zipping) return;
+    setError(null);
+    const groups: Array<[string, Attachment[]]> = [
+      ['Before', before],
+      ['After', after],
+      ['Sign-off', signoff],
+      ['From client', fromClient],
+      ['Other files', files],
+    ];
+    const total = groups.reduce((n, [, g]) => n + g.length, 0);
+    try {
+      const { zipSync } = await import('fflate');
+      const out: Record<string, Uint8Array> = {};
+      let done = 0;
+      for (const [folder, list] of groups) {
+        const used = new Set<string>();
+        for (const a of list) {
+          setZipping(`Downloading ${++done} of ${total}…`);
+          const res = await fetch(attachmentUrl(woId, a.id), { credentials: 'same-origin' });
+          if (!res.ok) throw new Error(`${a.file_name} could not be read (${res.status})`);
+          const base = a.file_name.replace(/[\\/:*?"<>|]/g, '_') || 'file';
+          let name = base;
+          for (let n = 2; used.has(name.toLowerCase()); n++) {
+            const dot = base.lastIndexOf('.');
+            name = dot > 0 ? `${base.slice(0, dot)} (${n})${base.slice(dot)}` : `${base} (${n})`;
+          }
+          used.add(name.toLowerCase());
+          out[`${folder}/${name}`] = new Uint8Array(await res.arrayBuffer());
+        }
+      }
+      setZipping('Making the .zip…');
+      // Pictures and PDFs are already compressed: stored, not squeezed again.
+      const zipped = zipSync(out, { level: 0 });
+      const blob = new Blob([zipped], { type: 'application/zip' });
+      const href = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = href;
+      link.download = `${(wo.wo_number || 'Work order').replace(/[\\/:*?"<>|]/g, '_')} - Drive.zip`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(href), 60_000);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'The files could not be downloaded');
+    } finally {
+      setZipping(null);
+    }
+  };
+  const approvedCount = before.length + after.length + signoff.length + fromClient.length + files.length;
 
   // 2026-11-16 · uploading from the Drive tab itself.
   const canAttach = can('work_orders/attachments', 'create');
@@ -300,6 +362,21 @@ export function PhotosCard({ wo }: PhotosCardProps) {
             </button>}
           </div>
         )}
+        {canDownloadAll && (
+          <div className="photo-actions">
+            {zipping && <span className="card-meta">{zipping}</span>}
+            <button
+              type="button"
+              className="btn btn-sm"
+              disabled={approvedCount === 0 || zipping !== null}
+              title={approvedCount === 0 ? 'No approved files on this work order yet' : 'Every approved file on the Drive tab in one .zip, a folder per column'}
+              onClick={() => void downloadAll()}
+            >
+              <Icon name="download" size={12} />
+              Download all
+            </button>
+          </div>
+        )}
       </div>
 
       {error && <p className="composer-err" role="alert">{error}</p>}
@@ -347,6 +424,7 @@ export function PhotosCard({ wo }: PhotosCardProps) {
           items={before}
           empty="Add a photo here or from the message box — it shows here once approved as a before photo"
           onRemove={onRemove}
+          onOpen={onOpenPhoto}
         />
         <PhotoColumn
           woId={woId}
@@ -356,6 +434,7 @@ export function PhotosCard({ wo }: PhotosCardProps) {
           items={after}
           empty="An approved after photo is needed before Ops Completed"
           onRemove={onRemove}
+          onOpen={onOpenPhoto}
         />
         <PhotoColumn
           woId={woId}
@@ -365,6 +444,7 @@ export function PhotosCard({ wo }: PhotosCardProps) {
           items={signoff}
           empty="The signed sheet shows here once it is approved as a sign-off"
           onRemove={onRemove}
+          onOpen={onOpenPhoto}
         />
         <PhotoColumn
           woId={woId}
@@ -374,6 +454,7 @@ export function PhotosCard({ wo }: PhotosCardProps) {
           items={fromClient}
           empty="Pictures and files the client shares show here — no approval needed"
           onRemove={onRemove}
+          onOpen={onOpenPhoto}
         />
       </div>
 
@@ -407,6 +488,15 @@ export function PhotosCard({ wo }: PhotosCardProps) {
             ))}
           </ul>
         </div>
+      )}
+
+      {browse && browseList.some((a) => a.id === browse) && (
+        <PhotoBrowseViewer
+          woId={woId}
+          items={browseList}
+          start={browseList.findIndex((a) => a.id === browse)}
+          onClose={() => setBrowse(null)}
+        />
       )}
 
       {viewer && canReview && viewerItems.length > 0 && (
@@ -504,6 +594,7 @@ function PhotoColumn({
   items,
   empty,
   onRemove,
+  onOpen,
   dropKind,
   dropping = null,
 }: {
@@ -512,6 +603,7 @@ function PhotoColumn({
   items: Attachment[];
   empty: string;
   onRemove?: (id: string) => void;
+  onOpen?: (id: string) => void;
   /** 2026-11-19 · a file dropped here waits for approval as this group
       (From client is filed approved, 2026-12-01). */
   dropKind?: AttachmentKind;
@@ -547,7 +639,7 @@ function PhotoColumn({
         </div>
       ) : (
         <>
-          {images.length > 0 && <PhotoGrid woId={woId} items={images} badge={label} onRemove={onRemove} />}
+          {images.length > 0 && <PhotoGrid woId={woId} items={images} badge={label} onRemove={onRemove} onOpen={onOpen} />}
           {pdfs.length > 0 && <PdfGrid woId={woId} items={pdfs} badge={label} onRemove={onRemove} />}
           {others.length > 0 && <FileList woId={woId} items={others} onRemove={onRemove} />}
         </>
@@ -587,11 +679,15 @@ function PhotoGrid({
   items,
   badge,
   onRemove,
+  onOpen,
 }: {
   woId: string;
   items: Attachment[];
   badge: string;
   onRemove?: (id: string) => void;
+  /** 2026-12-11 · a click opens the full-size viewer (← / → step through
+      every approved photo); Ctrl / ⌘ / middle click still opens a tab. */
+  onOpen?: (id: string) => void;
 }) {
   return (
     <div className="photo-grid">
@@ -606,6 +702,11 @@ function PhotoGrid({
             target="_blank"
             rel="noreferrer"
             title={`Open ${a.file_name}`}
+            onClick={(e) => {
+              if (!onOpen || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+              e.preventDefault();
+              onOpen(a.id);
+            }}
           >
             <img src={attachmentUrl(woId, a.id)} alt={a.file_name} loading="lazy" />
             <span className="photo-badge">{badge}</span>

@@ -37,25 +37,39 @@ export function RateChangeButton({
   const [error, setError] = useState<string | null>(null);
 
   // The lines the price list prices, on the sections still being written.
+  // Elise, 2026-12-11 · Incurred and the proposed work together, whichever
+  // section's link opened it: one request, one approval for both.
+  void at;
   const lines = useMemo(
     () =>
       quote.sections
         .filter((s) => s.kind === 'incurred' || (s.round === quote.current_round && s.approved_at === null))
-        .filter((s, _i, all) =>
-          !at
-            ? true
-            : at.kind === 'incurred'
-              ? s.kind === 'incurred'
-              : all.filter((x) => x.kind === 'option')[at.index]?.id === s.id,
-        )
         .filter((s) => !s.locked)
         .flatMap((s) =>
           s.lines
             .filter((l) => cardRateFor(l, quote.labor_rate) != null)
             .map((l) => ({ line: l, section: s.kind === 'incurred' ? 'Incurred' : s.name?.trim() || s.label })),
         ),
-    [quote, at?.kind, at && at.kind === 'option' ? at.index : -1],
+    [quote],
   );
+
+  /** Typing a rate fills the same line on the other parts (same type, same
+      description, same rate now) while it still shows its own or the old
+      typed figure — so Incurred and the proposed work change together. */
+  const setRate = (id: string, value: string) =>
+    setRates((cur) => {
+      const me = lines.find((x) => x.line.id === id)?.line;
+      const next = { ...cur, [id]: value };
+      if (!me) return next;
+      const same = (d: string | null | undefined) => (d ?? '').trim().toLowerCase();
+      for (const { line } of lines) {
+        if (line.id === id || line.line_type !== me.line_type || same(line.description) !== same(me.description)) continue;
+        if (Math.round(line.rate * 100) !== Math.round(me.rate * 100)) continue;
+        const shown = cur[line.id] ?? '';
+        if (shown === line.rate.toFixed(2) || shown === (cur[id] ?? '')) next[line.id] = value;
+      }
+      return next;
+    });
 
   const ask = useMutation({
     mutationFn: () =>
@@ -119,8 +133,9 @@ export function RateChangeButton({
               </div>
               <div className="modal-body">
                 <p className="hint">
-                  These rates come from the client&rsquo;s price list. Type the rate a line should have; a manager approves or
-                  rejects it in Approvals › Rate changes, and an approved rate is written onto the quote.
+                  These rates come from the client&rsquo;s price list. Type the rate a line should have — the same line on
+                  Incurred and on the proposed work follows — and a manager approves or rejects it once in Approvals ›
+                  Rate changes; an approved rate is written onto every one of them.
                 </p>
                 <table className="qhist-table">
                   <thead>
@@ -146,7 +161,7 @@ export function RateChangeButton({
                               inputMode="decimal"
                               aria-label={`New rate for ${line.description || line.line_type}`}
                               value={rates[line.id] ?? ''}
-                              onChange={(e) => setRates((r) => ({ ...r, [line.id]: e.target.value.replace(/[^0-9.]/g, '') }))}
+                              onChange={(e) => setRate(line.id, e.target.value.replace(/[^0-9.]/g, ''))}
                             />
                           </span>
                         </td>

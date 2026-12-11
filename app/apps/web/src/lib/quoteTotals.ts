@@ -10,7 +10,7 @@
    debounced autosave has round-tripped — and because it can price a draft the
    server would reject, so it also decides which lines are excluded and why. */
 
-import { lineBillsOt, optionDisplayLabel } from '@theone/shared';
+import { isLabelledLineType, lineBillsOt, optionDisplayLabel } from '@theone/shared';
 import type { DraftLine, DraftQuote, DraftSection } from './quoteDraft';
 
 /** Overtime multiplier — the HOUSE default, ×1.5 on the line rate
@@ -382,6 +382,11 @@ export function quoteProblems(draft: DraftQuote): QuoteProblem[] {
     }
 
     section.lines.forEach((line) => {
+      // Elise, 2026-12-11 · an older type (Service, Part) is not a label:
+      // the line says Labor, Material, Trip, Fee or Discount before Submit.
+      if (line.line_type !== '' && !isLabelledLineType(line.line_type)) {
+        problems.push({ fieldId: lineFieldId(line.key, 'type'), message: 'Pick the type: Labor, Material, Trip, Fee or Discount' });
+      }
       Object.entries(lineErrors(line)).forEach(([key, message]) => {
         problems.push({
           fieldId: lineFieldId(line.key, key as keyof LineErrors),

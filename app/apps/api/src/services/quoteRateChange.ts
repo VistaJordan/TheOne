@@ -111,6 +111,24 @@ export async function requestRateChange(
   }
   if (lines.length === 0) throw badRequest('Every rate asked for is the one the line already has', { field: 'lines' });
 
+  // Elise, 2026-12-11 · one request for Incurred and the proposed work: a
+  // second ask while one waits keeps the first one's lines (they used to be
+  // replaced), so nobody has to have the same change approved twice.
+  const open = await query<{ detail: Partial<RateChangeRequestDetail> }>(
+    `SELECT detail FROM approval_task WHERE task_id = $1 AND type = 'rate_change' AND status = 'open'
+      ORDER BY created_at DESC LIMIT 1`,
+    [taskId],
+  );
+  const kept = open.rows[0]?.detail.quote_id === q.id ? (open.rows[0]?.detail.lines ?? []) : [];
+  if (kept.length > 0) {
+    const all = await quoteLines({ query }, q.id);
+    const asking = new Set(lines.map((l) => l.line_id));
+    for (const old of kept) {
+      const found = findRateChangeLine(old, all);
+      if (found && !asking.has(found.id)) lines.push({ ...old, line_id: found.id });
+    }
+  }
+
   const detail: RateChangeRequestDetail = { quote_id: q.id, quote_number: q.number, lines, reason };
   const first = lines[0];
   const more = lines.length > 1 ? ` (+${lines.length - 1} more)` : '';
@@ -180,6 +198,20 @@ export async function applyRateChange(
         [l.requested_rate, l.line_id, detail.quote_id],
       );
       if (r.rows[0]) before.push({ description: r.rows[0].description ?? '', rate: Number(r.rows[0].rate) });
+      // Elise, 2026-12-11 · the same line on the other parts still being
+      // written (Incurred and the proposed work) takes the approved rate too:
+      // same type, same description, still at the rate it was asked from.
+      const twins = await tx.query<{ rate: string | number; description: string | null }>(
+        `UPDATE quote_line l SET rate = $1
+           FROM quote_section s
+          WHERE s.id = l.section_id AND s.quote_id = $2 AND s.deleted_at IS NULL AND s.locked IS NOT TRUE
+            AND l.id <> $3::uuid AND l.line_type = $4
+            AND lower(btrim(COALESCE(l.description, ''))) = lower(btrim($5))
+            AND round(l.rate * 100) = round($6::numeric * 100)
+          RETURNING $6::numeric AS rate, l.description`,
+        [l.requested_rate, detail.quote_id, l.line_id, l.line_type, l.description ?? '', l.current_rate],
+      );
+      for (const t of twins.rows) before.push({ description: t.description ?? '', rate: Number(t.rate) });
     }
     // A new revision: an open builder reloads rather than saving the old rate back.
     await tx.query(`UPDATE quote SET rev = rev + 1, updated_at = now() WHERE id = $1`, [detail.quote_id]);

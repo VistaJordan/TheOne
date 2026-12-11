@@ -9,6 +9,7 @@
  */
 
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ATTACHMENT_KINDS,
   ATTACHMENT_KIND_LABEL,
@@ -181,5 +182,99 @@ export function ApprovedPhotosStrip({ woId, items }: { woId: string; items: Atta
         </figure>
       ))}
     </div>
+  );
+}
+
+/** Elise, 2026-12-11 · the approved photos on the Drive tab open here, full
+    size, and ← / → step through every one of them (Before, After, Sign-off,
+    From client, then the rest), Esc closes. Viewing only: nothing is decided
+    here. Ctrl / ⌘-click on a tile still opens the picture in a new tab. */
+export function PhotoBrowseViewer({
+  woId,
+  items,
+  start,
+  onClose,
+}: {
+  woId: string;
+  items: Attachment[];
+  start: number;
+  onClose: () => void;
+}) {
+  const [index, setIndex] = useState(() => Math.min(Math.max(start, 0), Math.max(items.length - 1, 0)));
+  useEffect(() => {
+    if (index > items.length - 1) setIndex(Math.max(items.length - 1, 0));
+  }, [items.length, index]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+      else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        setIndex((i) => Math.min(i + 1, items.length - 1));
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        setIndex((i) => Math.max(i - 1, 0));
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [items.length, onClose]);
+
+  const item = items[index] ?? null;
+  if (!item) return null;
+  const url = attachmentUrl(woId, item.id);
+  const meta = [item.kind ? ATTACHMENT_KIND_LABEL[item.kind] : null, formatBytes(item.byte_size), item.uploaded_by?.display_name, numericDate(item.created_at)]
+    .filter(Boolean)
+    .join(' · ');
+
+  return createPortal(
+    <div className="modal-scrim prv-scrim" role="presentation" onClick={onClose}>
+      <div className="prv" role="dialog" aria-modal="true" aria-label="Photos" onClick={(e) => e.stopPropagation()}>
+        <div className="prv-head">
+          <span className="prv-count">
+            {index + 1} of {items.length}
+          </span>
+          <span className="prv-hint">
+            {item.file_name}
+            {meta ? ` · ${meta}` : ''} · ← → to step · Esc to close
+          </span>
+          <a className="btn btn-sm is-ghost" href={url} target="_blank" rel="noreferrer">
+            Open in a new tab
+          </a>
+          <button type="button" className="btn btn-sm is-ghost" onClick={onClose} aria-label="Close the viewer" autoFocus>
+            <Icon name="x" size={14} />
+          </button>
+        </div>
+        <div className="prv-stage">
+          <button
+            type="button"
+            className="prv-nav is-prev"
+            disabled={index === 0}
+            onClick={() => setIndex((i) => Math.max(i - 1, 0))}
+            aria-label="Previous"
+          >
+            <Icon name="arrow-l" size={18} />
+          </button>
+          {isImageType(item.content_type) ? (
+            <img className="prv-img" src={url} alt={item.file_name} />
+          ) : isPlayableVideoType(item.content_type) ? (
+            <video key={item.id} className="prv-img" src={url} controls preload="metadata" />
+          ) : (
+            <a className="prv-file" href={url} target="_blank" rel="noreferrer">
+              <Icon name="clip" size={18} /> Open {item.file_name}
+            </a>
+          )}
+          <button
+            type="button"
+            className="prv-nav is-next"
+            disabled={index >= items.length - 1}
+            onClick={() => setIndex((i) => Math.min(i + 1, items.length - 1))}
+            aria-label="Next"
+          >
+            <Icon name="arrow-r" size={18} />
+          </button>
+        </div>
+      </div>
+    </div>,
+    document.body,
   );
 }
