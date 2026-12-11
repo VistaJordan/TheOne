@@ -44,7 +44,7 @@ describe('an overtime labor line says OT in the summary', () => {
     expect(summaryLineLabel({ line_type: 'labor', description: 'Labor tech 1', qty: 1.5, ot: true })).toBe('1.5 labor hours tech 1 OT');
     expect(summaryLineLabel({ line_type: 'labor', description: 'Labor tech 1', qty: 1, ot: true })).toBe('Labor tech 1 OT');
     expect(summaryLineLabel({ line_type: 'labor', description: 'Labor tech 1', qty: 1.5, ot: false })).toBe('1.5 labor hours tech 1');
-    expect(summaryLineLabel({ line_type: 'material', description: 'Fan', qty: 2, ot: true })).toBe('Fan');
+    expect(summaryLineLabel({ line_type: 'material', description: 'Fan', qty: 2, ot: true })).toBe('2 × Fan');
   });
 });
 

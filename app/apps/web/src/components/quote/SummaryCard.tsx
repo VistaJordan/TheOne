@@ -58,20 +58,15 @@ export function SummaryCard({ auto, pinned, grandTotal, editable, onPinnedChange
           <span className="v">{usd(grandTotal)}</span>
         </div>
 
-        <p className="sum-cap">
-          <Icon name="globe" size={12} />
-          <span>
-            This text syncs to the client&rsquo;s CMMS.{' '}
-            {pinned === null ? (
-              <>Generated from the narratives and line items — it follows the quote as you build it.</>
-            ) : (
-              <>
-                <b>Pinned</b> — this is a manual version and no longer tracks the narratives or line
-                items. Use the refresh control to resume auto-generating it.
-              </>
-            )}
-          </span>
-        </p>
+        {pinned !== null && (
+          <p className="sum-cap">
+            <Icon name="globe" size={12} />
+            <span>
+              <b>Pinned</b> — this is a manual version and no longer tracks the narratives or line
+              items. Use the refresh control to resume auto-generating it.
+            </span>
+          </p>
+        )}
       </div>
     </section>
   );

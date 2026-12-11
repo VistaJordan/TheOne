@@ -86,7 +86,10 @@ describe('labor hours in the client text', () => {
   });
   it('one hour, and every other line type, print as typed', () => {
     expect(summaryLineLabel({ line_type: 'labor', description: 'Labor tech 1', qty: 1 })).toBe('Labor tech 1');
-    expect(summaryLineLabel({ line_type: 'part', description: 'Fan motor', qty: 3 })).toBe('Fan motor');
+    expect(summaryLineLabel({ line_type: 'part', description: 'Fan motor', qty: 3 })).toBe('3 × Fan motor');
+    expect(summaryLineLabel({ line_type: 'material', description: 'Filler rods', qty: 4 })).toBe('4 × Filler rods');
+    expect(summaryLineLabel({ line_type: 'material', description: 'Filler rods', qty: 1 })).toBe('Filler rods');
+    expect(summaryLineLabel({ line_type: 'material', description: 'Wire', qty: 2.5 })).toBe('2.5 × Wire');
     expect(summaryLineLabel({ line_type: 'service', description: 'Trip', qty: 2 })).toBe('Trip');
   });
   it('the summary prints the hours', () => {
