@@ -53,6 +53,7 @@ export interface CuReadTask {
   status?: { status?: string } | null;
   priority?: { id?: string | number; priority?: string } | null;
   assignees?: CuPerson[];
+  tags?: { name?: string }[];
   due_date?: string | number | null;
   start_date?: string | number | null;
   date_updated?: string | number;
@@ -103,6 +104,11 @@ function normPhone(v: unknown): string {
   return d.length === 11 && d.startsWith('1') ? d.slice(1) : d;
 }
 
+function tagsNorm(v: unknown): string {
+  const list = Array.isArray(v) ? v.map((x) => String(x).toLowerCase()).sort() : [];
+  return list.length ? list.join(',') : NULL;
+}
+
 const isTrue = (v: unknown) => v === true || String(v).toLowerCase() === 'true';
 
 /** The value the sync would send, in the comparable form. */
@@ -123,6 +129,8 @@ export function expectedNorm(w: CheckWant): string {
       return normDate(v, w.time);
     case 'custom':
       return customNorm(w.field?.type ?? '', v, w.time, true);
+    case 'tags':
+      return tagsNorm(v);
     default:
       return finish(normText(v));
   }
@@ -195,6 +203,13 @@ export function actualOf(w: CheckWant, task: CuReadTask): { norm: string; displa
     case 'start_date': {
       const v = w.target === 'due_date' ? task.due_date : task.start_date;
       return { norm: normDate(v, w.time), display: dateText(v, w.time) };
+    }
+    case 'tags': {
+      // 0236 · OBI adds and removes only its own tags, so ClickUp may hold
+      // others: checked is that every tag OBI holds is on the task.
+      const names = (task.tags ?? []).map((t) => String(t.name ?? '').toLowerCase()).filter(Boolean);
+      const ours = Array.isArray(w.value) ? w.value.map(String) : [];
+      return { norm: tagsNorm(ours.filter((t) => names.includes(t))), display: names.length ? names.join(', ') : null };
     }
     case 'custom': {
       const f = (task.custom_fields ?? []).find((c) => c.id === w.field?.id);

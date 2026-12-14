@@ -2391,6 +2391,7 @@ export * from './ecotrakFieldSwitches';
 // Rules 11.2.1 / 11.2.2: the Quoting & Parts gate (vocabulary + "filled").
 export * from './statusGates';
 export * from './popRequest';
+export * from './partsTags';
 export * from './createdBy';
 export * from './intakeGate';
 export * from './intakeDrafts';

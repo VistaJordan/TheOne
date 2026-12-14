@@ -44,7 +44,9 @@
 import {
   CLICKUP_NATIVE_TARGETS,
   INTEGRATIONS_PERM_KEY,
+  clickUpTagNames,
   isOpsCompletedStatus,
+  partsTagChanges,
   type ClickUpFieldDef,
   type ClickUpMapRow,
   type ClickUpOverview,
@@ -56,6 +58,8 @@ import { ApiError, badRequest } from '../errors.js';
 import {
   ClickUpError,
   ClickUpRateLimited,
+  addTaskTag,
+  removeTaskTag,
   callCounter,
   clearField,
   clickUpToken,
@@ -236,6 +240,8 @@ const NATIVE_AUTO: Record<string, ClickUpTarget> = {
   status: 'status',
   priority: 'priority',
   'fields.Assignee': 'assignees',
+  // 0236 · the Parts tab's Tags are the task's own tags.
+  'fields.Tags': 'tags',
 };
 
 // In OBI the Client and the FM are the same company (FM = the Client under
@@ -784,6 +790,11 @@ export function wants(t: TaskRow, map: Resolved[], cfg: ConfigRow, idByName: Map
         });
         break;
       }
+      case 'tags':
+        // 0236 · the names OBI holds; the update adds / removes only the
+        // difference from what was sent last, so a tag OBI never held stays.
+        put({ key: 'tags', target: 'tags', value: clickUpTagNames(raw) });
+        break;
       case 'due_date':
       case 'start_date': {
         const d = toCuDate(raw);
@@ -821,6 +832,16 @@ export function wants(t: TaskRow, map: Resolved[], cfg: ConfigRow, idByName: Map
     }
   }
   return [...out.values()];
+}
+
+/** The tag names last sent (a want's signature: a JSON list). */
+export function pushedTags(sigValue: unknown): string[] {
+  try {
+    const v: unknown = JSON.parse(String(sigValue ?? '[]'));
+    return Array.isArray(v) ? v.map(String) : [];
+  } catch {
+    return [];
+  }
 }
 
 export const wantSig = (w: Want) => sig(w.time === undefined ? w.value : [w.value, w.time]);
@@ -1167,7 +1188,9 @@ async function pushOne(
       } else if (w.target === 'assignees') continue; // sent later, as a change (ASSIGN_AFTER_CREATE_SECONDS)
       else if (w.target === 'due_date') Object.assign(body, { due_date: w.value as number, due_date_time: Boolean(w.time) });
       else if (w.target === 'start_date') Object.assign(body, { start_date: w.value as number, start_date_time: Boolean(w.time) });
-      else if (w.target === 'custom' && w.field && w.field.type !== 'users') {
+      else if (w.target === 'tags') {
+        if (Array.isArray(w.value) && w.value.length) body.tags = w.value as string[];
+      } else if (w.target === 'custom' && w.field && w.field.type !== 'users') {
         custom.push({ id: w.field.id, value: w.value, ...(w.time !== undefined ? { value_options: { time: w.time } } : {}) });
       }
     }
@@ -1230,7 +1253,7 @@ async function pushOne(
   // A task created just now gets its assignee on a later run, as a change.
   const assignLater = createdNow && live.some((w) => w.target === 'assignees' && Array.isArray(w.value) && w.value.length > 0);
   const due = live.filter((w) => !errors[w.key] && pushed[w.key] !== wantSig(w) && !(createdNow && w.target === 'assignees'));
-  const native = due.filter((w) => w.target !== 'custom');
+  const native = due.filter((w) => w.target !== 'custom' && w.target !== 'tags');
   if (native.length) {
     const body: CuTaskBody = {};
     for (const w of native) {
@@ -1267,6 +1290,18 @@ async function pushOne(
           fail(w, `${w.target}: ${e2.message}`);
         }
       }
+    }
+  }
+  // 0236 · tags go one call each: what OBI added, then what it removed.
+  for (const w of due.filter((x) => x.target === 'tags')) {
+    const { add, remove } = partsTagChanges(pushedTags(pushed[w.key]), w.value as string[]);
+    try {
+      for (const tag of add) await addTaskTag(id, tag);
+      for (const tag of remove) await removeTaskTag(id, tag);
+      pushed[w.key] = wantSig(w);
+    } catch (e) {
+      if (!valueRefused(e) && !(e instanceof ClickUpError && e.status === 404)) throw e;
+      fail(w, `Tags: ${(e as Error).message}`);
     }
   }
   for (const w of due.filter((x) => x.target === 'custom' && x.field)) {

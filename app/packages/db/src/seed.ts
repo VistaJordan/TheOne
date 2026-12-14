@@ -438,6 +438,7 @@ const CURATED_FIELDS: CuratedField[] = [
   // Waiting for Parts / Please Order Parts is refused while it is empty.
   { key: 'Parts Required',           label: 'Parts Required',       type: 'long_text' },
   { key: 'Tech Buys Materials',      label: 'Technician buys the materials', type: 'checkbox' }, // 0190 · stands in for the parts request in Waiting for Parts
+  { key: 'Tags',                     label: 'Tags',                 type: 'short_text' }, // 0236 · ClickUp's task tags, ", "-joined (shared partsTags.ts)
   // 0063 · the rest of the create form (migration 0063 carries the SAME
   // rows for an already-seeded database; keep in step). Supplier Type and
   // Work Permit Needed left in 0121 (Elise, 2026-11-03) with ten more —
@@ -1044,6 +1045,8 @@ async function main() {
   await query(`UPDATE field_def SET client_safe = false WHERE key = 'INV/COLL'`);
   // 0190 · the tech-buys tick is internal, like the parts request.
   await query(`UPDATE field_def SET client_safe = false WHERE key = 'Tech Buys Materials'`);
+  // 0236 · the parts tags are internal too.
+  await query(`UPDATE field_def SET client_safe = false WHERE key = 'Tags'`);
 
   // ── 5. Tasks (§4.4) + memberships (§4.5) + created activity (§4.9) ──────────
   let taskCount = 0;

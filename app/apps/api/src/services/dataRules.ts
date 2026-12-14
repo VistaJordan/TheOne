@@ -17,6 +17,9 @@
 // a 400 with `details.code` and `details.field`.
 
 import {
+  PARTS_TAGS_KEY,
+  partsTagsValue,
+  unknownPartsTags,
   ADDRESS_ZIP_KEY,
   ASSIGNEE_DISABLED_CODE,
   ASSIGNEE_NOT_DISPATCHER_CODE,
@@ -355,6 +358,12 @@ export async function checkFieldValue(f: ResolvedField, value: unknown, q: Query
   if (value === null || value === undefined) return null;
   const jsonKey = f.jsonKey ?? '';
   if (jsonKey === CLIENT_FIELD_KEY) return canonicalClient(String(value), f.key, q);
+  // 0236 · the Parts tab's Tags: ClickUp's tag names only, stored in their order.
+  if (jsonKey === PARTS_TAGS_KEY) {
+    const unknown = unknownPartsTags(value);
+    if (unknown.length) throw refuse(f, `"${unknown.join('", "')}" ${unknown.length === 1 ? 'is not a ClickUp tag' : 'are not ClickUp tags'}`, { value });
+    return partsTagsValue(String(value).split(','));
+  }
   if (jsonKey === STATE_FIELD_KEY) {
     const st = normalizeUsState(value);
     if (!st) throw refuse(f, `"${f.label}" needs a US state code (for example TX)`);

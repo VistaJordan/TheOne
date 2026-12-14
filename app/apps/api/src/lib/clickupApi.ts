@@ -224,6 +224,8 @@ export interface CuTaskBody {
   start_date_time?: boolean;
   assignees?: number[] | { add: number[]; rem: number[] };
   custom_fields?: { id: string; value: unknown; value_options?: { time: boolean } }[];
+  /** 0236 · on a create only: ClickUp takes tags on a task through their own calls after that. */
+  tags?: string[];
 }
 
 export const createTask = (listId: string, body: CuTaskBody) =>
@@ -240,6 +242,13 @@ export const setField = (taskId: string, fieldId: string, value: unknown, valueO
 
 export const clearField = (taskId: string, fieldId: string) =>
   call<unknown>('DELETE', `/task/${encodeURIComponent(taskId)}/field/${encodeURIComponent(fieldId)}`);
+
+// 0236 · a task's tags (the Parts tab's Tags). The tag must exist in the space.
+export const addTaskTag = (taskId: string, tag: string) =>
+  call<unknown>('POST', `/task/${encodeURIComponent(taskId)}/tag/${encodeURIComponent(tag)}`);
+
+export const removeTaskTag = (taskId: string, tag: string) =>
+  call<unknown>('DELETE', `/task/${encodeURIComponent(taskId)}/tag/${encodeURIComponent(tag)}`);
 
 /** The List id from what an administrator pastes: the id itself, or a ClickUp
     URL (`…/v/li/901234567`, `…/v/l/6-901234567-1`, `…/li/901234567`). */

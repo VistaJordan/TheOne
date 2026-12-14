@@ -141,6 +141,8 @@ export const FIELD_SECTIONS: FieldSectionDef[] = [
       'fields.Parts Required',
       // 0190 · "Technician buys the materials": Waiting for Parts without a request.
       'fields.Tech Buys Materials',
+      // 0236 · ClickUp's task tags, picked on the Parts tab.
+      'fields.Tags',
       'fields.20. Last Update',
       'fields.29. PDF Link',
       'fields.28. Sharepoint Link',

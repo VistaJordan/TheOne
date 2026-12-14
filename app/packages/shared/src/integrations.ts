@@ -298,6 +298,7 @@ export type ClickUpTarget =
   | 'assignees'
   | 'due_date'
   | 'start_date'
+  | 'tags'
   | 'custom';
 
 export const CLICKUP_NATIVE_TARGETS: { value: Exclude<ClickUpTarget, 'none' | 'custom'>; label: string }[] = [
@@ -308,6 +309,8 @@ export const CLICKUP_NATIVE_TARGETS: { value: Exclude<ClickUpTarget, 'none' | 'c
   { value: 'assignees', label: 'Assignees' },
   { value: 'due_date', label: 'Due date' },
   { value: 'start_date', label: 'Start date' },
+  // 0236 · the task's tags (the Parts tab's Tags): only what OBI added or removed goes.
+  { value: 'tags', label: 'Tags' },
 ];
 
 /** ClickUp field types a value can be written to. Formula, progress,

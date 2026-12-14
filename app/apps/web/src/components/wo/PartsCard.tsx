@@ -2,7 +2,7 @@ import type { WorkOrderDetailV2 } from '../../api/client';
 import { FIELD } from '../../lib/fields';
 import { deriveParts } from '../../lib/woDerive';
 import { Icon } from '../Icon';
-import { PARTS_ARRIVAL_KEY, TECH_BUYS_PARTS_KEY, TECH_BUYS_PARTS_LABEL, techBuysTicked } from '@theone/shared';
+import { PARTS_ARRIVAL_KEY, PARTS_TAGS_KEY, PARTS_TAGS_LABEL, PARTS_TAG_OPTIONS, TECH_BUYS_PARTS_KEY, TECH_BUYS_PARTS_LABEL, parsePartsTags, partsTagsValue, techBuysTicked } from '@theone/shared';
 import { InlineField, useCanEditField, useWoFieldSave } from './fieldEdit';
 import { PopRequestBlock } from './PopRequestBlock';
 
@@ -48,6 +48,47 @@ function TechBuysTick({ wo }: PartsCardProps) {
   );
 }
 
+/** 0236 · ClickUp's task tags. A click picks or unpicks one; the save goes
+    through the field editor's route, and the ClickUp sync adds or removes the
+    same tag on the task. */
+function PartsTags({ wo }: PartsCardProps) {
+  const key = `fields.${PARTS_TAGS_KEY}`;
+  const canEdit = useCanEditField(key);
+  const save = useWoFieldSave(wo.id);
+  const picked = parsePartsTags((wo.fields ?? {})[PARTS_TAGS_KEY]);
+  const toggle = (tag: string) => {
+    const next = picked.includes(tag) ? picked.filter((t) => t !== tag) : [...picked, tag];
+    save.mutate({ key, value: partsTagsValue(next) });
+  };
+  return (
+    <div className="parts">
+      <span className="parts-ic" aria-hidden="true"><Icon name="tag" /></span>
+      <span>
+        <span className="parts-main">{PARTS_TAGS_LABEL}</span>
+        <span className="parts-tags" role="group" aria-label={PARTS_TAGS_LABEL}>
+          {PARTS_TAG_OPTIONS.map((tag) => {
+            const on = picked.includes(tag);
+            return (
+              <button
+                key={tag}
+                type="button"
+                className={`parts-tag${on ? ' is-on' : ''}`}
+                aria-pressed={on}
+                disabled={!canEdit || save.isPending}
+                onClick={() => toggle(tag)}
+              >
+                {tag}
+              </button>
+            );
+          })}
+        </span>
+        <span className="parts-sub">The same tags as on the ClickUp task: picking or removing one here updates ClickUp.</span>
+        {save.error && <span className="ife-err" role="alert">{save.error}</span>}
+      </span>
+    </div>
+  );
+}
+
 export function PartsCard({ wo }: PartsCardProps) {
   const parts = deriveParts(wo);
 
@@ -60,6 +101,7 @@ export function PartsCard({ wo }: PartsCardProps) {
         <PopRequestBlock wo={wo} />
       </div>
       <TechBuysTick wo={wo} />
+      <PartsTags wo={wo} />
       {/* 2026-12-04 · when the material lands: the same date Due Today's
           "Parts arriving" reads. */}
       <div className="parts">
