@@ -821,6 +821,7 @@
 }
 .qdoc-summary, .qdoc-note { padding: 12px 0; border-top: 1px solid var(--border); }
 .qdoc-note p { margin: 0; white-space: pre-line; }
+.qdoc-note-label { display: block; margin-bottom: 2px; }
 .qdoc-foot { margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--border); font-size: 11px; color: var(--ink-3); }
 
 @media print {

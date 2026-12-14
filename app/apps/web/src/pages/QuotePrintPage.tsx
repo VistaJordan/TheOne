@@ -304,7 +304,7 @@ export function QuoteDocument({ quote, wo, tpl }: { quote: Quote; wo: WoDetail |
           )}
           {incurred.note_to_customer?.trim() && (
             <p>
-              <b>Note to customer:</b> {incurred.note_to_customer}
+              <b className="qdoc-note-label">Note to customer:</b>{incurred.note_to_customer}
             </p>
           )}
         </section>
@@ -537,7 +537,7 @@ function LinesBlock({ section, heading, note, taxPct = 0, num }: { section: Quot
       )}
       {section.note_to_customer?.trim() && (
         <p className="qdoc-narr qdoc-section-note">
-          <b>Note to customer:</b> {section.note_to_customer}
+          <b className="qdoc-note-label">Note to customer:</b>{section.note_to_customer}
         </p>
       )}
     </section>

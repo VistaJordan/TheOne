@@ -26,8 +26,10 @@ describe('note to customer heading', () => {
 
   it('heads the note on the printed quote', () => {
     const src = read('apps/web/src/pages/QuotePrintPage.tsx');
-    expect(src).toContain('<b>Note to customer:</b> {section.note_to_customer}');
-    expect(src).toContain('<b>Note to customer:</b> {incurred.note_to_customer}');
+    expect(src).toContain('<b className="qdoc-note-label">Note to customer:</b>{section.note_to_customer}');
+    expect(src).toContain('<b className="qdoc-note-label">Note to customer:</b>{incurred.note_to_customer}');
     expect(src).toContain('<h3>Note to customer</h3>');
+    // Elise, 2026-12-14: the note starts on the line under its bold heading.
+    expect(read('apps/web/src/styles/quote.css')).toMatch(/\.qdoc-note-label \{ display: block;/);
   });
 });
