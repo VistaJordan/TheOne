@@ -82,7 +82,6 @@ function PartsTags({ wo }: PartsCardProps) {
             );
           })}
         </span>
-        <span className="parts-sub">The same tags as on the ClickUp task: picking or removing one here updates ClickUp.</span>
         {save.error && <span className="ife-err" role="alert">{save.error}</span>}
       </span>
     </div>
