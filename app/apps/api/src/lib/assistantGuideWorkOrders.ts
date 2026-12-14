@@ -11,7 +11,7 @@ Needs \`work_orders\` view. A person limited to their own work orders sees a "Yo
 - Filter by status group: the segment buttons starting with **All**. A click shows that group alone; Ctrl+click (⌘ on a Mac) adds a group to the ones picked, or takes it off.
 - Quick filters: the **Status**, **Assignee**, **FM**, **Comp** and **AM** chips; tick values, **Clear** to remove.
 - Filter on any field: click **Filter**, **Add filter**, pick a field, a test and a value; with two or more rules choose **Match all** or **Match any**. (Not shown on the Due Today tab.)
-- Group: click **Group** and pick a field; **No grouping** undoes it.
+- Group: click **Group** and pick a field; **No grouping** undoes it. Drag a group's heading up or down to change the order of the groups; the order is your own (nobody else's list changes), kept for that field on every view, and **Reset order** on the first heading puts the usual order back.
 - Sort: click a column header. **Sort by breach** puts the work orders closest to a deadline first.
 - Choose columns: click **Columns**; reorder or remove under **Shown**, add under **Add a column**.
 - Change a value without opening the work order: hover the row and click the pencil beside the value; the field's editor opens under it and saves like the editor on the work order (same permission per field). No pencil means the field is not yours to edit, or it is one nobody types (Cost, the visit fields, computed columns). The status is changed from its own pill.

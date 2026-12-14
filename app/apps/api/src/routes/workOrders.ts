@@ -14,7 +14,7 @@
 //
 // (Registered under the /api prefix in index.ts.)
 
-import { easternDay } from '@theone/shared';
+import { easternDay, GROUP_ORDER_MAX } from '@theone/shared';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import {
@@ -155,6 +155,8 @@ const listCriteriaSchema = z.object({
   filters: jsonParam(filterSetSchema).optional(),
   sort: jsonParam(sortSchema).nullish(),
   group_by: z.string().min(1).optional(),
+  /** Elise, 2026-12-14 · the person's own group order, as JSON (a key may hold a comma). */
+  group_order: jsonParam(z.array(z.string().max(300)).max(GROUP_ORDER_MAX)).optional(),
   columns: csvParam.optional(),
 });
 
@@ -175,6 +177,7 @@ function criteriaOf(q: z.output<typeof listCriteriaSchema>): Omit<ListFilters, '
     filters: q.filters,
     sort: q.sort ?? null,
     group_by: q.group_by ?? null,
+    group_order: q.group_order ?? null,
     columns: q.columns,
   };
 }

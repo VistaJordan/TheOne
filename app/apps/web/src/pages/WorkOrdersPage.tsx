@@ -8,6 +8,7 @@ import { AppShell } from '../components/AppShell';
 import { useAuth } from '../auth/AuthProvider';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { WorkOrdersTable } from '../components/WorkOrdersTable';
+import { useGroupOrders } from '../lib/groupOrder';
 import { Icon } from '../components/Icon';
 import {
   createSavedView,
@@ -231,6 +232,10 @@ export function WorkOrdersPage() {
   // The status tabs and the quick-filter chips are not separate criteria:
   // they read and write rules inside `view.filters`, so they travel with the
   // view. (Text search is the topbar's job — it searches the whole product.)
+  // Elise, 2026-12-14 · the person's own order of the groups (dragged on the
+  // list), per grouping field; the API orders by it so paging follows it.
+  const groupOrders = useGroupOrders();
+  const pickedGroupOrder = view.group_by ? (groupOrders.orders[view.group_by] ?? null) : null;
   const criteria = useMemo(
     () => ({
       filters: sendableFilters(
@@ -240,10 +245,11 @@ export function WorkOrdersPage() {
       ),
       sort: view.sort ?? undefined,
       group_by: view.group_by ?? undefined,
+      group_order: pickedGroupOrder ?? undefined,
       columns: view.columns,
       breach: byBreach || undefined,
     }),
-    [view, byBreach, isDueToday, dueSection, dueDay, today, owedStatuses],
+    [view, byBreach, isDueToday, dueSection, dueDay, today, owedStatuses, pickedGroupOrder],
   );
 
   // ── The status tabs ────────────────────────────────────────────────────────
@@ -298,7 +304,7 @@ export function WorkOrdersPage() {
     queryFn: () => listWorkOrders({ ...criteria, limit: pageSize, offset }),
     // Due Today's Quote section is written from the status list — wait for
     // it rather than show one wrong page first.
-    enabled: !isDueToday || statusesQuery.isSuccess,
+    enabled: (!isDueToday || statusesQuery.isSuccess) && (!view.group_by || groupOrders.ready),
     // A page flip redraws in place instead of flashing the loading row.
     placeholderData: (prev) => prev,
   });
@@ -711,6 +717,10 @@ export function WorkOrdersPage() {
           onSortChange={(sort) => setView({ ...view, sort })}
           groupBy={view.group_by}
           groupCounts={woQuery.data?.groups}
+          customGroupOrder={!!pickedGroupOrder}
+          onGroupOrderChange={(order) => {
+            if (view.group_by) groupOrders.setOrder(view.group_by, order);
+          }}
           foldKey={activeViewId ?? 'all'}
           wrapRef={cardRef}
         />

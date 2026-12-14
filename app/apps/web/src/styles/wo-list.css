@@ -1065,6 +1065,31 @@
   text-decoration: underline;
 }
 
+/* Elise, 2026-12-14 · a group heading drags to another place (lib/groupOrder.ts). */
+.ct tr.ct-group.is-draggable td {
+  cursor: grab;
+}
+.ct tr.ct-group.is-dragging td {
+  opacity: 0.5;
+}
+.ct tr.ct-group.is-drop-above td {
+  box-shadow: inset 0 2px 0 var(--accent);
+}
+.ct tr.ct-group.is-drop-below td {
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+.group-grip {
+  display: inline-flex;
+  vertical-align: middle;
+  margin-right: 4px;
+  color: var(--ink-3);
+  opacity: 0.45;
+  transition: opacity 0.12s;
+}
+.ct tr.ct-group:hover .group-grip {
+  opacity: 1;
+}
+
 .table-more {
   margin: 10px 2px 0;
   color: var(--ink-3);

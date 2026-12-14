@@ -379,6 +379,9 @@ export interface ListWorkOrdersParams {
   filters?: WoFilterSet;
   sort?: WoSort | null;
   group_by?: string | null;
+  /** The person's own group order (shared groupOrder.ts); sent as JSON, since
+      a group's name may hold a comma. */
+  group_order?: string[] | null;
   /** Which columns to project. Custom fields arrive on `item.custom`. */
   columns?: string[];
   limit?: number;
@@ -699,7 +702,8 @@ function toQuery(params: object): string {
     // rather than a flattened encoding each side has to reassemble.
     if (Array.isArray(v)) {
       if (v.length === 0) continue;
-      q.set(k, v.join(','));
+      // A group's name may hold a comma: the group order goes as JSON.
+      q.set(k, k === 'group_order' ? JSON.stringify(v) : v.join(','));
     } else if (typeof v === 'object') {
       q.set(k, JSON.stringify(v));
     } else {

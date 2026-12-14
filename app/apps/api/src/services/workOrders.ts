@@ -44,6 +44,7 @@ import { computeMoney } from './money.js';
 import { getBindableQuoteTotal } from './quotes.js';
 import { assertOnSiteMove, assertStatusGate } from './statusGates.js';
 import { visitRequestLabel } from '@theone/shared';
+import { cleanGroupOrder } from '@theone/shared';
 import type { ListStatusRequest } from '@theone/shared';
 import { assertStatusOrder } from './statusOrder.js';
 import { intakeMissingFor } from './intakeGate.js';
@@ -83,6 +84,9 @@ export interface ListFilters {
   sort?: SortSpec | null;
   /** Bucket the whole filtered set by this field and return per-bucket counts. */
   group_by?: string | null;
+  /** The person's own order of the groups (shared groupOrder.ts), first to
+      last; '' is the empty group. Groups it does not name follow. */
+  group_order?: string[] | null;
   /** Column keys the caller will render. Custom ones are projected onto `custom`. */
   columns?: string[];
   limit: number;
@@ -299,7 +303,11 @@ async function groupCounts(
     `SELECT ${expr} AS gkey, COUNT(*)::int AS n
        ${WO_FROM} ${whereSql}
       GROUP BY 1
-      ORDER BY ${[...groupRankSql(f.group_by as string).map((r) => `min(${r})`), '1 ASC NULLS LAST'].join(', ')}`,
+      ORDER BY ${[
+        ...pickedGroupRankSql(f, expr, p).map((r) => `min(${r})`),
+        ...groupRankSql(f.group_by as string).map((r) => `min(${r})`),
+        '1 ASC NULLS LAST',
+      ].join(', ')}`,
     p.values,
   );
   return res.rows.map((r) => ({
@@ -438,13 +446,24 @@ export async function listWorkOrders(
   };
 }
 
+/** Elise, 2026-12-14 · the person's own order of the groups (dragged on the
+    list), ahead of the field's usual one: a group the order names takes its
+    place there, the rest follow (NULL ranks last, Postgres's default ascending). '' is the empty group. */
+function pickedGroupRankSql(f: Omit<ListFilters, 'limit' | 'offset'>, expr: string, p: Params): string[] {
+  const order = cleanGroupOrder(f.group_order ?? null);
+  if (!f.group_by || order.length === 0) return [];
+  return [`array_position(${p.add(order)}::text[], COALESCE(${expr}, ''))`];
+}
+
 /** ORDER BY for a list read: the group key first (or the buckets
     interleave), the breach toggle, then the requested sort. Shared by the
     list and "select every row that matches" so both read in one order. */
 async function listOrderSql(f: Omit<ListFilters, 'limit' | 'offset'>, p: Params, breachSort: boolean): Promise<string> {
-  const groupOrder = f.group_by
-    ? `${[...groupRankSql(f.group_by), `${await compileGroupExpr(f.group_by, p)} ASC NULLS LAST`].join(', ')}, `
-    : '';
+  let groupOrder = '';
+  if (f.group_by) {
+    const expr = await compileGroupExpr(f.group_by, p);
+    groupOrder = `${[...pickedGroupRankSql(f, expr, p), ...groupRankSql(f.group_by), `${expr} ASC NULLS LAST`].join(', ')}, `;
+  }
   const breachOrder = breachSort ? `(ob.tier IS NULL) ASC, ob.tier DESC, ob.due_at ASC, ` : '';
   return groupOrder + breachOrder + (await compileSort(f.sort ?? null, p));
 }
@@ -466,7 +485,10 @@ async function marginOrderedIds(
   const rp = new Params();
   for (const v of whereParams) rp.add(v);
   const leaders: string[] = [];
-  if (f.group_by) leaders.push(...groupRankSql(f.group_by), `${await compileGroupExpr(f.group_by, rp)} ASC NULLS LAST`);
+  if (f.group_by) {
+    const expr = await compileGroupExpr(f.group_by, rp);
+    leaders.push(...pickedGroupRankSql(f, expr, rp), ...groupRankSql(f.group_by), `${expr} ASC NULLS LAST`);
+  }
   if (breachJoin) leaders.push('(ob.tier IS NULL) ASC', 'ob.tier DESC', 'ob.due_at ASC');
   const rankSql = leaders.length ? `dense_rank() OVER (ORDER BY ${leaders.join(', ')})` : '1';
   const rankRes = await query<{ id: string; rank: number | string }>(
