@@ -115,7 +115,7 @@ export async function registerEcotrakWebhooks(actor: { id: string; isSuperAdmin:
         url: `${url}?key=${key}`,
         action,
         method: 'post',
-        retryCount: 5,
+        retryCount: 3, // Ecotrak's maximum (2026-12-14: 5 was refused, HTTP 400)
         clientId: 'the-one',
         secret: key,
       });
@@ -126,7 +126,14 @@ export async function registerEcotrakWebhooks(actor: { id: string; isSuperAdmin:
       );
       out.push({ action, result: 'registered' });
     } catch (e) {
-      out.push({ action, result: 'failed', detail: (e as Error).message });
+      // 2026-12-14 · Ecotrak holds one webhook per action: name the one already
+      // there (address without its query, which may carry a key) so a person
+      // can see whose it is. It is never replaced or removed from here.
+      const taken = onEcotrak.filter((w) => w.permission?.action === action);
+      const whose = taken.length > 0
+        ? ` Already on Ecotrak for this: ${taken.map((w) => `"${w.name ?? 'unnamed'}" → ${String(w.url ?? '').split('?')[0] || 'no address'}`).join('; ')}.`
+        : '';
+      out.push({ action, result: 'failed', detail: `${(e as Error).message}${whose}` });
     }
   }
   await logAdminEvent({
