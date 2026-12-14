@@ -3,6 +3,7 @@
 // cast so the JSON matches the §5 contract (numbers not strings, dates as
 // 'YYYY-MM-DD', timestamps as ISO-8601 UTC).
 
+import { tickBfiOnEntry } from './bfiTick.js';
 import { isNteSynced } from './nteSync.js';
 import { query, withTransaction } from '../db.js';
 import type {
@@ -916,6 +917,8 @@ export async function changeStatus(
   // caller sees the rule's effect (e.g. an auto-assign) in the response.
   if (fired !== null) {
     const f: { taskId: string; change: TaskChange; toName: string } = fired;
+    // Elise, 2026-12-14 · BFI ticks Bill For Incurred (bfiTick.ts).
+    await tickBfiOnEntry(f.taskId, f.toName, actorId);
     await dispatchAutomations({ taskId: f.taskId, kind: 'changed', changes: [f.change] }, auto);
     // 0083 (#10): a move to Invoiced no longer stamps Total Invoiced from the
     // quote — the figure comes from the invoice when it is sent (invoices.ts).

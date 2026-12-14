@@ -9,6 +9,7 @@
 // Reads that need no lock run on the pool first; the bag is read FOR NO KEY UPDATE inside the
 // transaction (the lock strength is explained once, in woFieldValues.ts).
 
+import { tickBfiOnEntry } from './bfiTick.js';
 import { withTransaction, query } from '../db.js';
 import { ApiError } from '../errors.js';
 import { listWorkOrders, type ListFilters } from './workOrders.js';
@@ -548,6 +549,10 @@ export async function bulkUpdate(
 
   // Automations react per row, after the whole batch has committed.
   for (const r of firedRows) {
+    // Elise, 2026-12-14 · a bulk move into BFI ticks Bill For Incurred too.
+    if (targetStatus && r.log.some((c) => c.field === 'status_id')) {
+      await tickBfiOnEntry(r.id, targetStatus.name, actorId);
+    }
     await dispatchAutomations({ taskId: r.id, kind: 'changed', changes: r.log });
     // 0083 (#10): no Total Invoiced stamp on a bulk move to Invoiced — the
     // figure comes from the invoice when it is sent.

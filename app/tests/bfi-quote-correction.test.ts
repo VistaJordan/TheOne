@@ -23,6 +23,7 @@ import {
   quoteStatusLabel,
 } from '../packages/shared/src';
 import { finishedStatusTarget } from '../apps/api/src/services/opsAuto';
+import { bfiTickDue } from '../apps/api/src/services/bfiTick';
 import { pipelineFor } from '../apps/web/src/components/quote/QuoteStatusPill';
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
@@ -90,5 +91,19 @@ describe('the quote service', () => {
     expect(sql).toContain(`'Bill For Incurred'`);
     expect(sql).toContain(`bs.name = 'BFI'`);
     expect(sql).toContain(`bs.name = 'Dispatcher Completed'`);
+  });
+});
+
+describe('entering BFI ticks Bill For Incurred', () => {
+  it('ticks it on BFI only, and leaves a ticked box alone', () => {
+    expect(bfiTickDue('BFI', null)).toBe(true);
+    expect(bfiTickDue('BFI', false)).toBe(true);
+    expect(bfiTickDue('BFI', true)).toBe(false);
+    expect(bfiTickDue('BFI', 'true')).toBe(false);
+    expect(bfiTickDue('Done / Incurred', null)).toBe(false);
+  });
+  it('every status move and a bulk move ask for it after the commit', () => {
+    expect(read('apps/api/src/services/workOrders.ts')).toMatch(/await tickBfiOnEntry\(f\.taskId, f\.toName, actorId\);\s*await dispatchAutomations/);
+    expect(read('apps/api/src/services/woBulk.ts')).toContain('await tickBfiOnEntry(r.id, targetStatus.name, actorId);');
   });
 });

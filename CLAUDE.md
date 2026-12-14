@@ -5598,6 +5598,12 @@ unticked once it had been corrected); a manager's Send back to dispatcher also
 takes a sent BFI quote. A sent BFI quote with only the correction missing
 moves the job to Dispatcher Completed. No after photo: before + sign-off, as
 before.
+**Entering BFI ticks Bill For Incurred** (Elise, 2026-12-14, no migration;
+`services/bfiTick.ts`, `tests/bfi-quote-correction.test.ts`): after any move
+into the BFI status commits (`changeStatus`, so a person's move, an approved
+request, the client's BFI decline and the automatic moves; and bulk edit), the
+box is ticked through `updateWorkOrderFields` as whoever moved it, before the
+automations run. Leaving BFI never unticks it; a ticked box is left alone.
 
 **On call: 11:55 PM to 3 PM, weekends Friday to Monday** (migration 0214, Elise
 2026-12-07; `onCallShiftSpan` / `start_minute` in shared `onCall.ts`,
