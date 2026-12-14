@@ -71,8 +71,8 @@ describe('No Charge waives the quote in every gate', () => {
     expect(gates).toMatch(/quoteGateMissingFor[\s\S]*?const waived = await quoteWaivedTaskIds\(q, ids\);/);
     // Ops Completed: submitted, corrected, and the client's approval not owed.
     expect(gates).toContain('quoteSubmitted: quoteSubmitted(row?.quote_status) || noCharge');
-    expect(gates).toContain('quoteCorrected: quoteCorrected(row?.quote_status) || noCharge');
-    expect(gates).toContain('clientApprovalOwed: !noCharge && quoteClientApprovalOwed(');
+    expect(gates).toContain('quoteCorrected: (bfi ? quoteCorrectedForBfi(row?.quote_status) : quoteCorrected(row?.quote_status)) || noCharge');
+    expect(gates).toContain('clientApprovalOwed: !noCharge && !bfi && quoteClientApprovalOwed(');
   });
 
   it('is shown to the status menu as a quote in hand', () => {

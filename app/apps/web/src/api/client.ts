@@ -546,6 +546,8 @@ export interface QuoteListItem {
   correction_path: QuotePath;
   /** Corrected, above the NTE, not sent to the client yet. */
   ready_to_send: boolean;
+  /** Elise, 2026-12-14 · a BFI job: corrected by a manager, never sent. */
+  bfi_job: boolean;
 }
 
 export interface QuoteListResponse {

@@ -63,6 +63,8 @@ export function finishedStatusTarget(state: {
   personLeft: string | null;
   /** Where Dispatcher Completed goes back to. */
   backTo: string;
+  /** A BFI job: a quote already sent also waits for the manager (2026-12-14). */
+  bfi?: boolean;
 }): string | null {
   const left = (state.personLeft ?? '').trim().toLowerCase();
   const allowed = (target: string) => left !== target.toLowerCase();
@@ -70,7 +72,7 @@ export function finishedStatusTarget(state: {
   if (isDispatcherCompletedStatus(state.current)) {
     return (state.quoteStatus ?? 'draft') === 'draft' ? state.backTo : null;
   }
-  if (dispatcherCompletedReady(state.missing, state.quoteStatus) && allowed(DISPATCHER_COMPLETED_STATUS_NAME)) {
+  if (dispatcherCompletedReady(state.missing, state.quoteStatus, state.bfi === true) && allowed(DISPATCHER_COMPLETED_STATUS_NAME)) {
     return DISPATCHER_COMPLETED_STATUS_NAME;
   }
   return null;
@@ -132,6 +134,7 @@ export async function autoFinishedStatus(taskId?: string): Promise<FinishedMove[
           quoteStatus: r.quote_status,
           personLeft: r.person_left,
           backTo: statusBeforeDispatcherCompleted(r.entered_dc_from, bfiTicked),
+          bfi: pending.bfi === true,
         });
         const id = target ? statusId.get(target) : undefined;
         if (!target || !id || target === r.current) continue;

@@ -18,6 +18,7 @@
 // transition() and updateQuote() do not yet: they check the quote's status on
 // a pool read and their writes do not repeat the check.
 
+import { bfiJobSql } from '../lib/bfiJobSql.js';
 import { query, withTransaction } from '../db.js';
 import { assertQuoteHeld } from './statusGates.js';
 import {
@@ -56,6 +57,8 @@ import {
   QUOTE_NOT_CORRECTED_TEXT,
   QUOTE_UNDER_NTE_CODE,
   QUOTE_UNDER_NTE_TEXT,
+  QUOTE_BFI_NOT_SENT_CODE,
+  QUOTE_BFI_NOT_SENT_TEXT,
   type QuotePath,
   QUOTE_NOT_SENT_CODE,
   QUOTE_NOT_SENT_TEXT,
@@ -745,6 +748,9 @@ interface QuoteRow {
   correction_path: QuotePath | null;
   /** A technician is on site now. */
   wo_on_site: boolean;
+  /** Elise, 2026-12-14 · a BFI job (isBfiJob, read in SQL): Bill For Incurred
+      ticked, or the work order in BFI, or in Dispatcher Completed from BFI. */
+  wo_bfi: boolean | null;
   wo_number: string;
   client: string | null;
   city: string | null;
@@ -791,6 +797,7 @@ export const QUOTE_BASE_SQL = `
            OR EXISTS (SELECT 1 FROM (VALUES (t.id)) k(task_id)
                         JOIN wo_visit v ON v.task_id = k.task_id
                          AND v.checked_in_at IS NOT NULL AND v.checked_out_at IS NULL)) AS wo_on_site,
+         ${bfiJobSql('t')} AS wo_bfi,
          q.number, q.document_type, q.currency, q.ship_to,
          q.contract_id::text              AS contract_id,
          c.name                           AS contract_name,
@@ -1054,7 +1061,18 @@ function livePath(q: QuoteRow, totals: QuoteTotals): QuotePath {
   // is corrected like one under the NTE — Approvals › Quote check — whatever
   // its amount, and Mark as correct is its last step.
   if (q.client_decline_kind === 'bfi') return 'unte';
+  // Elise, 2026-12-14 · the same for every BFI job — the box ticked or the
+  // work order put in BFI by hand, even after its quote went to the client.
+  if (q.wo_bfi === true) return 'unte';
   return quotePathFor(quoteTotalForNte(totals), moneyNum(q.nte), q.wo_on_site === true);
+}
+
+/** The path a quote is shown with (effectiveQuotePath); a BFI job's is always
+    unte until the client has decided — it waits for the manager, not the
+    client (Elise, 2026-12-14). */
+function shownPath(q: QuoteRow, totals: QuoteTotals): QuotePath {
+  if (q.wo_bfi === true && q.status !== 'client_approved' && q.status !== 'client_declined') return 'unte';
+  return effectiveQuotePath(q.status, q.correction_path, livePath(q, totals));
 }
 
 function totalsFor(q: QuoteRow, sections: QuoteSection[]): QuoteTotals {
@@ -1073,7 +1091,7 @@ function totalsFor(q: QuoteRow, sections: QuoteSection[]): QuoteTotals {
 function permissionsFor(
   actor: ActingPrincipal,
   snap: WoStatusSnapshot | null,
-  q: { maker_id: string | null; nte: number | null; status: QuoteStatus },
+  q: { maker_id: string | null; nte: number | null; status: QuoteStatus; wo_bfi?: boolean | null },
   grandTotal: number,
   sendLimit: number | null = null,
 ): QuotePermissions {
@@ -1094,8 +1112,12 @@ function permissionsFor(
         : null,
     // 2026-11-10 (Elise) · whoever submitted it may take it back to edit
     // while it still waits for correction or approval.
-    can_retract: QUOTE_RETRACTABLE_FROM.includes(q.status) && canEditQuote(actor)
-      && (q.maker_id === actor.id || actor.isSuperAdmin),
+    // Elise, 2026-12-14 · on a BFI job any dispatcher takes it back, also once
+    // corrected or sent, to edit it and submit it for correction again.
+    can_retract: q.wo_bfi === true
+      ? QUOTE_BFI_RETRACTABLE_FROM.includes(q.status) && canEditQuote(actor)
+      : QUOTE_RETRACTABLE_FROM.includes(q.status) && canEditQuote(actor)
+        && (q.maker_id === actor.id || actor.isSuperAdmin),
     // 2026-11-16 (Elise) · an ATL sends up to their limit; above it they
     // submit for approval and a Team Lead sends.
     send_limit: sendLimit,
@@ -1206,7 +1228,8 @@ export async function getQuote(taskId: string, actor: ActingPrincipal): Promise<
     ship_to: q.ship_to,
     rates,
     status: q.status,
-    correction_path: effectiveQuotePath(q.status, q.correction_path, livePath(q, totals)),
+    correction_path: shownPath(q, totals),
+    bfi_job: q.wo_bfi === true,
     on_site: q.wo_on_site === true,
     rev: Number(q.rev),
     current_round: currentRoundOf(sections),
@@ -1579,6 +1602,8 @@ export interface QuoteListItem {
   /** Corrected, above the NTE, not sent to the client yet. A quote corrected
       before 0197 (no path on file) is not brought back as work. */
   ready_to_send: boolean;
+  /** Elise, 2026-12-14 · a BFI job: corrected by a manager, never sent. */
+  bfi_job: boolean;
 }
 
 /** A bag/column value as a finite number ("$1,610" → 1610), else null. */
@@ -1659,8 +1684,9 @@ export async function listQuotes(
       submitted_by: r.maker_id,
       submitted_by_name: r.maker_name ?? null,
       client_decline_kind: r.client_decline_kind ?? null,
-      correction_path: effectiveQuotePath(r.status, r.correction_path, livePath(r, totals)),
-      ready_to_send: r.status === 'approved' && (r.correction_path === 'ios' || r.correction_path === 'off_site'),
+      correction_path: shownPath(r, totals),
+      ready_to_send: r.wo_bfi !== true && r.status === 'approved' && (r.correction_path === 'ios' || r.correction_path === 'off_site'),
+      bfi_job: r.wo_bfi === true,
     });
   }
   return { items, total: items.length };
@@ -2515,6 +2541,12 @@ async function currentPath(taskId: string): Promise<QuotePath> {
   return livePath(q, totalsFor(q, await loadSections(q.id, multOf(q))));
 }
 
+/** Elise, 2026-12-14 · the work order is a BFI job (QuoteRow.wo_bfi). */
+async function bfiJob(taskId: string): Promise<boolean> {
+  const res = await query<QuoteRow>(QUOTE_BY_TASK_SQL, [taskId]);
+  return res.rows[0]?.wo_bfi === true;
+}
+
 /**
  * Submit (quotes:edit). Where it goes is `quoteSubmitTarget` (0092): a
  * dispatcher's draft → pending_correction ("Submit for correction"); a
@@ -2573,20 +2605,30 @@ export async function approveQuote(
   const cur = await currentStatus(taskId);
   if (cur) await assertTotalCost(taskId, cur.status);
   const path = await currentPath(taskId);
+  // Elise, 2026-12-14 · a BFI job is corrected by the manager and never decided
+  // by the client: Mark as correct also takes a quote already SENT (the job
+  // became BFI after it went out), and the round's proposed options come off
+  // as a BFI decline takes them off (Restore removed options brings them back
+  // once the quote is taken back to draft). Only the incurred work is billed.
+  const bfi = await bfiJob(taskId);
   // Elise, 2026-12-09 · under the NTE the correction is the last word: the
   // option being done moves into Incurred (several = the manager picks one).
-  const foldId = path === 'unte' ? await optionToFold(taskId, actor, optionIndex) : null;
+  const foldId = path === 'unte' && !bfi ? await optionToFold(taskId, actor, optionIndex) : null;
   const quote = await transition(
     taskId,
-    QUOTE_APPROVABLE_FROM,
+    bfi ? [...QUOTE_APPROVABLE_FROM, 'sent'] : QUOTE_APPROVABLE_FROM,
     'approved',
     'quote_approved',
     actor,
     undefined,
-    'approved_by = $3, submitted_by = COALESCE(submitted_by, $3), submitted_at = COALESCE(submitted_at, now()), correction_path = $4',
+    bfi
+      ? 'approved_by = $3, submitted_by = COALESCE(submitted_by, $3), submitted_at = COALESCE(submitted_at, now()), correction_path = $4, sent_by = NULL, sent_at = NULL'
+      : 'approved_by = $3, submitted_by = COALESCE(submitted_by, $3), submitted_at = COALESCE(submitted_at, now()), correction_path = $4',
     [actor.id, path],
     false,
-    foldId ? (tx, quoteId) => foldOptionIntoIncurred(tx, quoteId, foldId, actor.id, true) : undefined,
+    bfi
+      ? (tx, quoteId) => removeProposedForBfi(tx, quoteId)
+      : foldId ? (tx, quoteId) => foldOptionIntoIncurred(tx, quoteId, foldId, actor.id, true) : undefined,
   );
   // 2026-12-08 (Elise): the manager corrected it — Quote Check is ticked, and
   // the ClickUp sync ticks ClickUp's Quote Check box with it.
@@ -2638,6 +2680,10 @@ export async function sendQuote(taskId: string, actor: ActingPrincipal): Promise
 
   const cur = await currentStatus(taskId);
   if (!cur) throw new ApiError('NOT_FOUND', 'No quote on this work order');
+  // Elise, 2026-12-14 · a BFI job's quote stops at the manager's correction.
+  if (await bfiJob(taskId)) {
+    throw conflict(QUOTE_BFI_NOT_SENT_TEXT, { code: QUOTE_BFI_NOT_SENT_CODE, status: cur.status });
+  }
   if (QUOTE_APPROVABLE_FROM.includes(cur.status)) {
     throw conflict(QUOTE_NOT_CORRECTED_TEXT, { code: QUOTE_NOT_CORRECTED_CODE, status: cur.status });
   }
@@ -2804,16 +2850,19 @@ export async function rejectQuote(
 ): Promise<Quote> {
   assertCanApprove(actor);
   await assertWoAllows(taskId, 'quote.approve');
+  // Elise, 2026-12-14 · on a BFI job a quote sent before the job became BFI
+  // can be sent back to the dispatcher too: the client is not asked any more.
+  const fromSent = await bfiJob(taskId);
   const quote = await transition(
     taskId,
-    ['pending_correction', 'pending_approval', 'approved'],
+    fromSent ? ['pending_correction', 'pending_approval', 'approved', 'sent'] : ['pending_correction', 'pending_approval', 'approved'],
     'draft',
     'quote_rejected',
     actor,
     async (tx) => {
       await addComment(tx, actor.id, taskId, `Quote returned to draft — ${note}`, false);
     },
-    'rev = rev + 1, approved_by = NULL, submitted_by = NULL, submitted_at = NULL, correction_path = NULL',
+    'rev = rev + 1, approved_by = NULL, submitted_by = NULL, submitted_at = NULL, correction_path = NULL, sent_by = NULL, sent_at = NULL',
   );
   // 2026-12-08 (Elise): sent back = no longer corrected — Quote Check unticked
   // (ClickUp's with it) until the next Mark as correct.
@@ -2866,6 +2915,9 @@ export async function unlockQuote(taskId: string, actor: ActingPrincipal): Promi
 
 /** The statuses the submitter may take a quote back from (2026-11-10). */
 const QUOTE_RETRACTABLE_FROM: QuoteStatus[] = ['pending_correction', 'pending_approval'];
+/** Elise, 2026-12-14 · on a BFI job any dispatcher (quotes edit) takes it back,
+    also once the manager corrected it or after it went to the client. */
+const QUOTE_BFI_RETRACTABLE_FROM: QuoteStatus[] = ['pending_correction', 'pending_approval', 'approved', 'sent'];
 
 /**
  * pending_correction | pending_approval → draft (quotes:edit), Elise
@@ -2884,26 +2936,35 @@ export async function retractQuote(taskId: string, actor: ActingPrincipal): Prom
   );
   const q = head.rows[0];
   if (!q) throw new ApiError('NOT_FOUND', 'No quote on this work order');
-  if (!QUOTE_RETRACTABLE_FROM.includes(q.status)) {
-    throw conflict('Only a quote waiting for correction or approval can be taken back — once it is approved or sent, ask a manager', {
-      code: 'QUOTE_NOT_RETRACTABLE',
-      status: q.status,
-    });
+  const bfi = await bfiJob(taskId);
+  const from = bfi ? QUOTE_BFI_RETRACTABLE_FROM : QUOTE_RETRACTABLE_FROM;
+  if (!from.includes(q.status)) {
+    throw conflict(
+      bfi
+        ? 'Only a quote submitted, corrected or sent can be taken back'
+        : 'Only a quote waiting for correction or approval can be taken back — once it is approved or sent, ask a manager',
+      { code: 'QUOTE_NOT_RETRACTABLE', status: q.status },
+    );
   }
-  if (q.submitted_by !== actor.id && !actor.isSuperAdmin) {
+  if (!bfi && q.submitted_by !== actor.id && !actor.isSuperAdmin) {
     throw forbidden('Only the person who submitted this quote can take it back', { code: 'QUOTE_NOT_YOURS' });
   }
+  const wasCorrected = q.status === 'approved' || q.status === 'sent';
   const back = await transition(
     taskId,
-    QUOTE_RETRACTABLE_FROM,
+    from,
     'draft',
     'quote_retracted',
     actor,
     async (tx) => {
       await addComment(tx, actor.id, taskId, 'Quote taken back to draft to edit.', false);
     },
-    'approved_by = NULL, submitted_by = NULL, submitted_at = NULL, correction_path = NULL',
+    wasCorrected
+      ? 'rev = rev + 1, approved_by = NULL, submitted_by = NULL, submitted_at = NULL, correction_path = NULL, sent_by = NULL, sent_at = NULL'
+      : 'approved_by = NULL, submitted_by = NULL, submitted_at = NULL, correction_path = NULL',
   );
+  // A correction undone: Quote Check is unticked, as when a manager sends it back.
+  if (wasCorrected) await setQuoteCheck(taskId, false, actor);
   // 0213: taken back from Dispatcher Completed → Done or BFI.
   return afterOpsCheck(taskId, back, actor);
 }
@@ -3295,6 +3356,19 @@ export async function restoreBfiOptions(taskId: string, actor: ActingPrincipal):
   );
   await setBfiFlag(taskId, false, actor);
   return restored;
+}
+
+/** Elise, 2026-12-14 · Mark as correct on a BFI job: the current round's
+    proposed options come off the way a BFI decline takes them off
+    (bfi_removed_at), so the quote bills the incurred work only. Runs inside
+    the decision's transaction, after its activity row kept the quote whole. */
+async function removeProposedForBfi(tx: Queryable, quoteId: string): Promise<void> {
+  await tx.query(
+    `UPDATE quote_section SET deleted_at = now(), bfi_removed_at = now()
+      WHERE quote_id = $1 AND kind = 'option' AND approved_at IS NULL AND deleted_at IS NULL
+        AND round = (SELECT max(s2.round) FROM quote_section s2 WHERE s2.quote_id = $1 AND s2.deleted_at IS NULL)`,
+    [quoteId],
+  );
 }
 
 /**

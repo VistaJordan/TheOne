@@ -37,7 +37,17 @@ export function effectiveQuotePath(
   return stored;
 }
 
-export function quoteStatusLabel(status: QuoteStatus, path?: QuotePath | null): string {
+/** Elise, 2026-12-14 · a BFI job's quote: corrected by a manager and never
+    decided by the client, so it reads as BFI until the manager has corrected
+    it, then BFI corrected. */
+export const QUOTE_BFI_CORRECTED_LABEL = 'BFI corrected';
+export const QUOTE_BFI_PENDING_LABEL = 'Pending BFI correction';
+
+export function quoteStatusLabel(status: QuoteStatus, path?: QuotePath | null, bfi = false): string {
+  if (bfi) {
+    if (status === 'pending_correction' || status === 'pending_approval' || status === 'sent') return QUOTE_BFI_PENDING_LABEL;
+    if (status === 'approved') return QUOTE_BFI_CORRECTED_LABEL;
+  }
   switch (status) {
     case 'draft':
       return 'Draft';
@@ -69,3 +79,6 @@ export const QUOTE_NOT_CORRECTED_CODE = 'QUOTE_NOT_CORRECTED';
 export const QUOTE_NOT_CORRECTED_TEXT = 'Mark the quote as correct first, then send it to the client';
 export const QUOTE_UNDER_NTE_CODE = 'QUOTE_UNDER_NTE';
 export const QUOTE_UNDER_NTE_TEXT = 'This quote is under the NTE, so it does not go to the client';
+
+export const QUOTE_BFI_NOT_SENT_CODE = 'QUOTE_BFI_NOT_SENT';
+export const QUOTE_BFI_NOT_SENT_TEXT = 'This is a BFI job: the quote is corrected by a manager and does not go to the client';

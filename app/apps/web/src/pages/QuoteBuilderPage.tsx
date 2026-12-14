@@ -342,7 +342,10 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
   const overNte = nte !== null && nteTotal !== null ? quoteOverNte(nteTotal, nte) : (quote?.permissions?.over_nte ?? false);
   // 2026-12-03 (Elise) · under the NTE, an increase on site, or above it off
   // site: read off the live figures while it is a draft, as the API will.
-  const path = effectiveQuotePath(status, quote?.correction_path, quotePathFor(nteTotal ?? 0, nte, quote?.on_site === true));
+  // Elise, 2026-12-14 · a BFI job is corrected by a manager and never goes to
+  // the client, whatever its amount.
+  const bfiJob = quote?.bfi_job === true;
+  const path = bfiJob ? 'unte' : effectiveQuotePath(status, quote?.correction_path, quotePathFor(nteTotal ?? 0, nte, quote?.on_site === true));
   const submitLabel = quoteSubmitLabelFor(path);
   // 2026-11-16 (Elise) · an ATL sends up to their limit ($5,000 unless Admin ›
   // Users says otherwise); above it Send is theirs to watch and Submit for
@@ -927,7 +930,8 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
 
   const markCorrect = () =>
     gated('Mark as correct', 'check', canApprove, QUOTE_CORRECTION_PENDING_TEXT, 'quote.approve', () => {
-      if (path === 'unte' && filledOptions.length > 1) {
+      // A BFI correction bills the incurred work only: no option is picked.
+      if (path === 'unte' && !bfiJob && filledOptions.length > 1) {
         setPickIndex(null);
         setPickOpen(true);
       } else {
@@ -1198,7 +1202,7 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
             one row (Elise, 2026-11-03); on the work order the tools join it,
             so the whole band is one centred line. */}
         <div className="qpipe-row">
-          <QuotePipeline status={status} path={path} round={currentRound} />
+          <QuotePipeline status={status} path={path} round={currentRound} bfi={bfiJob} />
 
           <div className="ctas">
             {embedded && headTools}
@@ -1229,14 +1233,26 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
 
             {status === 'approved' && (
               <>
+                {bfiJob && retractButton()}
                 {unlockButton()}
                 {sendBack()}
                 {path !== 'unte' && sendToClient()}
-                {path === 'unte' && addProposed('lockTipRound')}
+                {path === 'unte' && !bfiJob && addProposed('lockTipRound')}
               </>
             )}
 
-            {status === 'sent' && (
+            {/* Elise, 2026-12-14 · a BFI job's quote that went to the client before
+                the job became BFI: the client is not asked any more — the
+                dispatcher may take it back, the manager corrects it as BFI. */}
+            {status === 'sent' && bfiJob && (
+              <>
+                {retractButton()}
+                {sendBack()}
+                {markCorrect()}
+              </>
+            )}
+
+            {status === 'sent' && !bfiJob && (
               <>
                 {unlockButton()}
                 {canApprove && allows('quote.send') && (

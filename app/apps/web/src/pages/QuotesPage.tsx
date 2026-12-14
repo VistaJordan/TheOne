@@ -180,7 +180,7 @@ export function QuotesPage() {
                       </div>
                     </td>
                     <td className="col-status">
-                      <span className="chip chip-sm">{quoteStatusLabel(q.status, q.correction_path)}</span>
+                      <span className="chip chip-sm">{quoteStatusLabel(q.status, q.correction_path, q.bfi_job)}</span>
                     </td>
                     <td className="col-nte num">{q.grand_total == null ? '—' : usd(q.grand_total)}</td>
                     <td className="col-date">{numericDate(q.updated_at) ?? '—'}</td>

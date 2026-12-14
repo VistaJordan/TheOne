@@ -17,7 +17,7 @@ describe('imported Client Quote', () => {
     expect(gates).not.toContain("a.after ->> 'source' = 'import'");
     expect(gates).toMatch(/async function quoteWaivedTaskIds[\s\S]*?return noChargeTaskIds\(q, ids\);/);
     expect(gates).toContain('quoteSubmitted(row?.quote_status) || noCharge');
-    expect(gates).toContain('quoteCorrected(row?.quote_status) || noCharge');
+    expect(gates).toContain('quoteCorrected(row?.quote_status)) || noCharge');
   });
 
   it('the work order and the status menu no longer carry it', () => {

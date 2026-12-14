@@ -141,6 +141,8 @@ export interface OpsPending {
   missing: OpsGateCheck[];
   /** In Done since before 0194: billed from Done, under the old rules. */
   done_before_ops: boolean;
+  /** Elise, 2026-12-14 · a BFI job (isBfiJob): the client is not asked. */
+  bfi?: boolean;
 }
 
 /** `details.code` on the 409 a refused move returns; `details.gate` says which. */
@@ -279,9 +281,16 @@ export function opsGateMissing(state: {
 
 /** 0213 · Dispatcher Completed: everything Ops Completed asks for is in but
     the manager's correction — the quote is submitted and waits for it. */
-export function dispatcherCompletedReady(missing: readonly OpsGateCheck[], quoteStatus: string | null | undefined): boolean {
+export function dispatcherCompletedReady(
+  missing: readonly OpsGateCheck[],
+  quoteStatus: string | null | undefined,
+  bfi = false,
+): boolean {
   const s = (quoteStatus ?? '').trim().toLowerCase();
-  return (s === 'pending_correction' || s === 'pending_approval') && missing.length === 1 && missing[0] === 'quote_corrected';
+  // Elise, 2026-12-14 · on a BFI job a quote already sent to the client also
+  // waits for the manager: it is corrected again as BFI, never decided there.
+  const waiting = s === 'pending_correction' || s === 'pending_approval' || (bfi && s === 'sent');
+  return waiting && missing.length === 1 && missing[0] === 'quote_corrected';
 }
 
 /** "Submitted" for the Quote Ready gate: the quote has left draft —
@@ -301,6 +310,13 @@ export function quoteCorrected(status: string | null | undefined): boolean {
 
 /** Corrected, above the NTE, and the client has not answered yet (2026-12-03).
     A quote from before correction paths (null) is not asked. */
+/** Corrected on a BFI job (Elise, 2026-12-14): the client is not asked, so the
+    manager's Mark as correct is the last step — a quote that was SENT before
+    the job became BFI is not corrected yet; the manager corrects it as BFI. */
+export function quoteCorrectedForBfi(status: string | null | undefined): boolean {
+  return ['approved', 'client_approved', 'client_declined'].includes((status ?? '').trim().toLowerCase());
+}
+
 export function quoteClientApprovalOwed(status: string | null | undefined, path: string | null | undefined): boolean {
   return (path === 'ios' || path === 'off_site') && (status === 'approved' || status === 'sent');
 }

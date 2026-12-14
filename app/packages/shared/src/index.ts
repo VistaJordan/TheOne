@@ -1145,6 +1145,9 @@ export interface Quote {
   status: QuoteStatus;
   /** 2026-12-03 · how the quote is corrected (quotePath.ts); live while a draft. */
   correction_path: import('./quotePath').QuotePath;
+  /** Elise, 2026-12-14 · the work order is a BFI job (isBfiJob): the quote is
+      corrected by a manager and never goes to the client. */
+  bfi_job: boolean;
   /** A technician is on site now. */
   on_site: boolean;
   rev: number;

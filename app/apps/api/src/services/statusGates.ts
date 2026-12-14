@@ -21,6 +21,7 @@ import {
   NO_COST_KEY,
   NOT_FULLY_PAID_KEY,
   quoteClientApprovalOwed,
+  quoteCorrectedForBfi,
   technicianPaid,
   CHECK_IN_REQUIRED_CODE,
   CHECK_OUT_REQUIRED_CODE,
@@ -242,8 +243,11 @@ export async function opsPendingFor(q: Queryable, taskId: string): Promise<OpsPe
       visitComplete: Boolean(row?.visit_complete),
       quoteFilled,
       quoteSubmitted: quoteSubmitted(row?.quote_status) || noCharge,
-      quoteCorrected: quoteCorrected(row?.quote_status) || noCharge,
-      clientApprovalOwed: !noCharge && quoteClientApprovalOwed(row?.quote_status, row?.quote_path),
+      // Elise, 2026-12-14 · a BFI job is never decided by the client: the
+      // manager's correction is the last quote step, and a quote sent before
+      // the job became BFI waits for that correction.
+      quoteCorrected: (bfi ? quoteCorrectedForBfi(row?.quote_status) : quoteCorrected(row?.quote_status)) || noCharge,
+      clientApprovalOwed: !noCharge && !bfi && quoteClientApprovalOwed(row?.quote_status, row?.quote_path),
       paid: technicianPaid({
         jobPayment: row?.job_payment === true,
         anyPayment: row?.any_payment === true,
@@ -257,6 +261,7 @@ export async function opsPendingFor(q: Queryable, taskId: string): Promise<OpsPe
       proof: { bfi, approvedKinds: row?.approved_kinds ?? [] },
     }),
     done_before_ops: row?.done_before_ops === true,
+    bfi,
   };
 }
 

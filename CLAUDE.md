@@ -5577,6 +5577,27 @@ trigger and the readers stay; nothing sets the mark again.
 `REQUEST_HIDDEN_STATUS_NAMES` and 0227 unticks its Managers only flag, so the
 dispatchers see it in the status menu and request it like any status (a
 manager approves). Dispatcher Completed stays Managers only.
+**A BFI job's quote is corrected, never decided by the client** (Elise,
+2026-12-14, no migration; `quoteCorrectedForBfi` / `dispatcherCompletedReady(…,
+bfi)` in shared `statusGates.ts`, `QUOTE_BFI_*` in shared `quotePath.ts`,
+`lib/bfiJobSql.ts`, `tests/bfi-quote-correction.test.ts`). Every BFI job
+(`isBfiJob`: the box, the BFI status, or Dispatcher Completed from BFI; in SQL
+`bfiJobSql`, `QuoteRow.wo_bfi`, `Quote.bfi_job` / `QuoteListItem.bfi_job`) takes
+path `unte` whatever its amount or what was stored, not only a BFI decline. Ops
+Completed never asks the client's approval of one, and a quote SENT before the
+job became BFI is not corrected: **Mark as correct** takes it from sent too
+(`sent_by` / `sent_at` cleared), and on a BFI job it takes the round's proposed
+options off as a BFI decline does (`removeProposedForBfi`, no option picker, no
+fold). It reads **Pending BFI correction** (pending, or sent) then **BFI
+corrected**, the pipeline stops there, Send to client is refused (409
+`QUOTE_BFI_NOT_SENT`) and not drawn, Add proposed work is not drawn, and a sent
+one counts in the Approvals badge and opens in Quote check. **Take back to
+edit** on a BFI job is any dispatcher's (quotes edit, not only the submitter),
+from pending correction / approval, corrected or sent (rev + 1 and Quote Check
+unticked once it had been corrected); a manager's Send back to dispatcher also
+takes a sent BFI quote. A sent BFI quote with only the correction missing
+moves the job to Dispatcher Completed. No after photo: before + sign-off, as
+before.
 
 **On call: 11:55 PM to 3 PM, weekends Friday to Monday** (migration 0214, Elise
 2026-12-07; `onCallShiftSpan` / `start_minute` in shared `onCall.ts`,

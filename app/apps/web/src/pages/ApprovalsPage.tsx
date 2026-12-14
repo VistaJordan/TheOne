@@ -528,7 +528,10 @@ function taskRow(
 
 function quoteRow(item: QuoteListItem, canDecide: boolean): Row {
   // Waiting to be corrected, or corrected and waiting to be sent to the client.
-  const open = item.status === 'pending_approval' || item.status === 'pending_correction' || item.ready_to_send;
+  // Elise, 2026-12-14 · a BFI job's quote sent before the job became BFI
+  // waits for the manager's correction too.
+  const open = item.status === 'pending_approval' || item.status === 'pending_correction' || item.ready_to_send
+    || (item.bfi_job && item.status === 'sent');
   return {
     key: `quote:${item.id}`,
     section: `quotes_${item.correction_path}`,
@@ -549,7 +552,7 @@ function quoteRow(item: QuoteListItem, canDecide: boolean): Row {
     mine: open && canDecide,
     owner: 'Quote approvers',
     status: {
-      label: quoteStatusLabel(item.status, item.correction_path),
+      label: quoteStatusLabel(item.status, item.correction_path, item.bfi_job),
       chip: open ? 'chip-outline' : 'chip-accent',
       trail: open ? null : numericDate(item.updated_at),
       note: null,
@@ -1469,7 +1472,7 @@ function facts(row: Row): { k: string; v: string }[] {
     }
     case 'quote':
       return [
-        { k: 'Quote', v: `${usd(row.data.item.grand_total)} · ${quoteStatusLabel(row.data.item.status, row.data.item.correction_path)}` },
+        { k: 'Quote', v: `${usd(row.data.item.grand_total)} · ${quoteStatusLabel(row.data.item.status, row.data.item.correction_path, row.data.item.bfi_job)}` },
         { k: 'Work order', v: wo },
       ];
     case 'payment':

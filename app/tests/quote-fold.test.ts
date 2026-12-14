@@ -72,7 +72,7 @@ describe('the API', () => {
   const q = src('apps/api/src/services/quotes.ts');
   it('Mark as correct under the NTE moves the option, after the activity row kept it', () => {
     const approve = q.slice(q.indexOf('export async function approveQuote('), q.indexOf('async function afterOpsCheck('));
-    expect(approve).toContain("path === 'unte' ? await optionToFold(taskId, actor, optionIndex) : null");
+    expect(approve).toContain("path === 'unte' && !bfi ? await optionToFold(taskId, actor, optionIndex) : null");
     expect(approve).toContain('foldOptionIntoIncurred(tx, quoteId, foldId, actor.id, true)');
     expect(q).toContain('if (afterLog) await afterLog(tx, cur.id);');
   });
@@ -119,7 +119,7 @@ describe('the builder', () => {
   const b = src('apps/web/src/pages/QuoteBuilderPage.tsx');
   it('draws Add proposed work and the option picker', () => {
     expect(ADD_PROPOSED_WORK_LABEL).toBe('Add proposed work');
-    expect(b).toContain("{path === 'unte' && addProposed('lockTipRound')}");
+    expect(b).toContain("{path === 'unte' && !bfiJob && addProposed('lockTipRound')}");
     expect(b).toContain('Which option is being done?');
     expect(b).toContain('approveMutation.mutate(pickIndex)');
   });

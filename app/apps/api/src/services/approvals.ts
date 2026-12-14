@@ -20,6 +20,7 @@
 // trail, the inbox and the Finances card can never disagree about whether an
 // override was granted.
 
+import { bfiJobSql } from '../lib/bfiJobSql.js';
 import { query, withTransaction } from '../db.js';
 import type {
   AcceptanceDetail,
@@ -1879,7 +1880,9 @@ export async function approvalCounts(viewer: ActingPrincipal): Promise<ApprovalC
     const q = await query<{ n: number | string }>(
       `SELECT count(*)::int AS n FROM quote q JOIN task t ON t.id = q.task_id
         WHERE (q.status IN ('pending_approval', 'pending_correction')
-               OR (q.status = 'approved' AND q.correction_path IN ('ios', 'off_site')))
+               OR (q.status = 'approved' AND q.correction_path IN ('ios', 'off_site') AND NOT ${bfiJobSql('t')})
+               -- 2026-12-14 · a BFI job's quote sent before it became BFI waits for the manager.
+               OR (q.status = 'sent' AND ${bfiJobSql('t')}))
           AND t.deleted_at IS NULL ${only}`,
       qp.values,
     );
