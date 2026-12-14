@@ -432,7 +432,7 @@ const CHECK_TEXT: Record<GateCheck, string> = {
   photo: 'Must add 1 approved pic',
   after_photo: 'Must add 1 approved after pic',
   signoff: 'Must add the approved sign-off',
-  bfi_proof: 'Must add 1 approved before pic and the sign-off',
+  bfi_proof: 'Must add 1 approved before pic',
   ops_completed: 'Must be Ops Completed first',
 };
 
@@ -446,7 +446,7 @@ const CHECK_TAG: Record<GateCheck, string> = {
   photo: 'Needs photo',
   after_photo: 'Needs after photo',
   signoff: 'Needs sign-off',
-  bfi_proof: 'Needs sign-off',
+  bfi_proof: 'Needs before photo',
   ops_completed: 'Needs Ops Completed',
 };
 

@@ -223,7 +223,13 @@ export function completionProofMissing(
   approvedKinds: readonly string[],
 ): ('after_photo' | 'signoff' | 'bfi_proof')[] {
   if (checkboxOn(bfi)) {
-    return approvedKinds.includes('before') && approvedKinds.includes('signoff') ? [] : ['bfi_proof'];
+    // Elise, 2026-12-14 · each one named alone: 'bfi_proof' is the before
+    // photo, the sign-off is asked as itself (a job with its before photos
+    // was told it still needed them).
+    const bfiMissing: ('signoff' | 'bfi_proof')[] = [];
+    if (!approvedKinds.includes('before')) bfiMissing.push('bfi_proof');
+    if (!approvedKinds.includes('signoff')) bfiMissing.push('signoff');
+    return bfiMissing;
   }
   const missing: ('after_photo' | 'signoff')[] = [];
   if (!approvedKinds.includes('after')) missing.push('after_photo');

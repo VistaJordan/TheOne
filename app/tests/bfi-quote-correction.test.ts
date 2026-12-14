@@ -43,6 +43,10 @@ describe('the gate on a BFI job', () => {
   it('no after photo: a before photo and the sign-off', () => {
     expect(completionProofMissing(true, ['before', 'signoff'])).toEqual([]);
     expect(completionProofMissing(true, ['after'])).not.toEqual([]);
+    // Each named alone: the before photos in, only the sign-off is asked.
+    expect(completionProofMissing(true, ['before'])).toEqual(['signoff']);
+    expect(completionProofMissing(true, ['signoff'])).toEqual(['bfi_proof']);
+    expect(completionProofMissing(true, [])).toEqual(['bfi_proof', 'signoff']);
   });
   it('a sent BFI quote waiting for the manager makes the job Dispatcher Completed', () => {
     expect(dispatcherCompletedReady(['quote_corrected'], 'sent', true)).toBe(true);
