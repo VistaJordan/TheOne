@@ -425,6 +425,17 @@ export async function submitIntakeDraft(id: string, actor: ActingPrincipal): Pro
   // client record (its spelling), as on every other path.
   const { validateBagValues } = await import('./woFieldValues.js');
   const bag = await validateBagValues(typed);
+  // 2026-12-14 · AM, TL and ATL the draft left empty come from the client’s
+  // account team for the Comp, and an empty Client Portal Type from its
+  // check-in row — as Add work order fills them (woCreate.ts). WO 154138 came
+  // in from a draft with all three seats empty although Flynn Group / SFM has
+  // a team.
+  {
+    const { fillFromClientTeam } = await import('./clientTeams.js');
+    await fillFromClientTeam(bag);
+    const { fillPortalType } = await import('./clientCico.js');
+    await fillPortalType(bag);
+  }
   applyProfitFormula(bag);
   // The work order is born on Submit, not when the draft was started.
   stampDateCreated(bag);

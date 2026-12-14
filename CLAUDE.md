@@ -4066,8 +4066,9 @@ them empty (`fillFromClientTeam`, after `validateBagValues`). 0096 adds the
 `ATL` field (users, People section) and declares `TL`, both on the form —
 seed.ts and `WO_CREATE_DEFAULT_KEYS` carry the same, keep in step. Sales is
 stored but writes no work-order field (the `Sales Owner` dropdown is
-separate). Only the create form fills: intake drafts, the CSV import and the
-Ecotrak ingest do not.
+separate). A draft’s Submit fills them the same way (Elise, 2026-12-14,
+`tests/intake-submit-team.test.ts`), as do the email intake, the Ecotrak sync
+and the ClickUp import; the CSV import does not.
 
 **AM / TL / ATL list only their role; check-in method per client and Comp**
 (migration 0100, Elise 2026-10-27; `packages/shared/src/clientCico.ts`,
