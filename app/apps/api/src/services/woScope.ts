@@ -21,7 +21,7 @@
 // lower + btrim, no FK). It is how the sales team's dashboard knows what to
 // count, and it widens a dispatcher's book the same way an entity tick does.
 
-import { ASSIGNED_SEAT_KEYS, JOBS_ONLY_NOTICE_ROLES, resolveWoScope, type WoScope } from '@theone/shared';
+import { ASSIGNED_SEAT_KEYS, JOBS_ONLY_NOTICE_ROLES, resolveApprovalsScope, resolveWoScope, type WoScope } from '@theone/shared';
 import { query } from '../db.js';
 import { ApiError } from '../errors.js';
 import { personClientIdsSql, personClientNamesSql } from '../lib/personClients.js';
@@ -56,10 +56,29 @@ export function seesWholeScope(actor: ActingPrincipal): boolean {
 
 /** True when the Approvals page's queues and badge are not narrowed to the
     work orders the person is ON: `seesWholeScope`, or a super admin (Elise,
-    2026-12-08: super admins keep track of every approval). Notifications
-    still follow `seesAllNotices`. */
+    2026-12-08: super admins keep track of every approval), or Approvals ›
+    Which work orders on "Every work order" (Elise, 2026-12-14). Their
+    work-order scope still applies. Notifications still follow
+    `seesAllNotices`. */
 export function seesAllApprovals(actor: ActingPrincipal): boolean {
-  return actor.isSuperAdmin === true || seesWholeScope(actor);
+  return actor.isSuperAdmin === true || seesWholeScope(actor) || resolveApprovalsScope(actor.perms).mode === 'all';
+}
+
+/**
+ * Elise, 2026-12-14 · Approvals › Which work orders, as a predicate over the
+ * task `alias`: the work orders the person is ON ("Only theirs", the default),
+ * or those of the billing entities ticked ("By entity"; none ticked = none).
+ * Null = no narrowing (`seesAllApprovals`).
+ */
+export function approvalsJobSql(actor: ActingPrincipal, p: Params, alias = 't'): string | null {
+  if (seesAllApprovals(actor)) return null;
+  const scope = resolveApprovalsScope(actor.perms);
+  if (scope.mode === 'entity') {
+    return scope.entities.length
+      ? `upper(btrim(COALESCE(${alias}.billing_entity, ''))) IN (${scope.entities.map((e) => p.add(e.trim().toUpperCase())).join(', ')})`
+      : 'FALSE';
+  }
+  return assignedToSql(p.add(actor.name), alias);
 }
 
 /** `col` (a billing entity column) inside the By-entity list, or null when
@@ -165,8 +184,9 @@ export function woScopeSql(actor: ActingPrincipal, p: Params, alias = 't'): stri
   // Elise 2026-11-16 · the Approvals page's queues ask for the work orders
   // the person is ON (an assigned seat), unless After hours is on.
   // 2026-11-17 · …and the person on call sees past it while After hours is on.
+  // 2026-12-14 · …or what their Approvals › Which work orders says.
   if (!actor.assignedOnly || seesAllApprovals(actor)) return base;
-  const mine = assignedToSql(p.add(actor.name), alias);
+  const mine = approvalsJobSql(actor, p, alias) ?? 'TRUE';
   return base ? `(${base} AND ${mine})` : mine;
 }
 

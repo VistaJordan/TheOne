@@ -614,6 +614,71 @@ export function withDashboardScope(set: PermissionSet, ref: string): PermissionS
   };
 }
 
+// ── Which work orders the Approvals section shows (Elise, 2026-12-14) ────────
+// Since 2026-11-16 the Approvals inbox, its quote / payment / purchase / NTE
+// lanes and the badge show a person only the work orders they are ON (plus
+// their own requests and the new work orders waiting for acceptance). This row
+// lets a role (or one person, from Adjust) see more, always inside their
+// "Which work orders":
+//   unset             = Only theirs (the behaviour before the row existed)
+//   view true         = Every work order they can see
+//   view false + approve true = By entity: the billing entities ticked below
+// Read at its exact path (never inherited from `approvals` view, which every
+// manager holds), the override first, then the role.
+export const APPROVALS_SCOPE_PERM_KEY = 'approvals/scope';
+export const APPROVALS_SCOPE_ENTITY_ROOT = `${APPROVALS_SCOPE_PERM_KEY}/entity`;
+
+export function approvalsScopeEntityPermKey(entity: string): string {
+  return `${APPROVALS_SCOPE_ENTITY_ROOT}/${encodeURIComponent(entity)}`;
+}
+
+export const APPROVALS_SCOPE_CHOICES: NonNullable<PermNode['choices']> = [
+  {
+    code: 'assigned',
+    label: 'Only theirs',
+    hint: 'Approvals on the work orders they are on (any people field), plus their own requests',
+    grant: {},
+  },
+  { code: 'all', label: 'Every work order', hint: 'Every approval on the work orders they can see', grant: { view: true } },
+  {
+    code: 'entity',
+    label: 'By entity',
+    hint: 'Approvals on the work orders of the billing entities ticked underneath, plus their own requests',
+    grant: { view: false, approve: true },
+  },
+];
+
+export type ApprovalsScopeMode = 'assigned' | 'all' | 'entity';
+
+export interface ApprovalsScope {
+  mode: ApprovalsScopeMode;
+  /** The ticked billing entities, when `mode` is 'entity'. */
+  entities: string[];
+}
+
+const exactGrant = (set: PermissionSet | null | undefined, key: string, action: PermAction): boolean | undefined => {
+  const own = set?.overrides?.[key]?.[action];
+  if (typeof own === 'boolean') return own;
+  const role = set?.role?.[key]?.[action];
+  return typeof role === 'boolean' ? role : undefined;
+};
+
+/** The Approvals row's answer for a permission set (exact paths only). */
+export function resolveApprovalsScope(set: PermissionSet | null | undefined): ApprovalsScope {
+  if (exactGrant(set, APPROVALS_SCOPE_PERM_KEY, 'view') === true) return { mode: 'all', entities: [] };
+  if (exactGrant(set, APPROVALS_SCOPE_PERM_KEY, 'approve') !== true) return { mode: 'assigned', entities: [] };
+  const prefix = `${APPROVALS_SCOPE_ENTITY_ROOT}/`;
+  const keys = new Set<string>();
+  for (const map of [set?.role ?? {}, set?.overrides ?? {}]) {
+    for (const k of Object.keys(map)) if (k.startsWith(prefix)) keys.add(k);
+  }
+  const entities = [...keys]
+    .filter((k) => exactGrant(set, k, 'view') === true)
+    .map((k) => decodeURIComponent(k.slice(prefix.length)))
+    .sort();
+  return { mode: 'entity', entities };
+}
+
 export interface PermFieldInfo {
   key: string;
   label: string;
@@ -860,6 +925,20 @@ export function buildPermissionTree(
       actions: ['view', 'approve'],
       note: 'View = the Approvals inbox and the tasks on a work order; approve also covers reject and claim. Each section below can differ.',
       children: [
+        {
+          key: APPROVALS_SCOPE_PERM_KEY,
+          label: 'Which work orders',
+          actions: ['view', 'approve'],
+          note: 'Which approvals they see: only those on the work orders they are on; every work order they can see; or by entity — the billing entities ticked below. Always inside their Work orders › Which work orders. New work orders waiting for acceptance and their own requests always show.',
+          choices: APPROVALS_SCOPE_CHOICES,
+          exact: true,
+          children: (opts.entities ?? []).map((e): PermNode => ({
+            key: approvalsScopeEntityPermKey(e),
+            label: `Entity · ${e}`,
+            actions: ['view'],
+            exact: true,
+          })),
+        },
         { key: 'approvals/intake', label: 'Pending acceptance', actions: ['view', 'approve'], note: 'New work orders waiting for a manager to accept and assign, or reject.' },
         { key: 'approvals/nte', label: 'NTE increases', actions: ['view', 'approve'] },
         { key: 'approvals/status', label: 'Status changes', actions: ['view', 'approve'], note: 'Requests to change a status. A person always sees their own.' },

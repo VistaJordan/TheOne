@@ -45,9 +45,16 @@ function effective(
   base: PermMap | undefined,
   key: string,
   action: PermAction,
+  exact = false,
 ): { on: boolean; source: Source } {
   const own = value[key]?.[action];
   if (typeof own === 'boolean') return { on: own, source: 'self' };
+  if (exact) {
+    // Elise, 2026-12-14 · an exact row (the Approvals entity ticks) is read at
+    // its own path only, as the server reads it: never from a row above.
+    const fromBase = base?.[key]?.[action];
+    return typeof fromBase === 'boolean' ? { on: fromBase, source: 'base' } : { on: false, source: 'default' };
+  }
   const inherited = resolvePerm(value, key, action);
   if (typeof inherited === 'boolean') return { on: inherited, source: 'inherited' };
   const fromBase = resolvePerm(base, key, action);
@@ -237,7 +244,7 @@ export function PermissionMatrix({
             ) : (
             PERM_ACTIONS.map((action) => {
               if (!node.actions.includes(action)) return <span key={action} className="pm-cellwrap" />;
-              const { on, source } = effective(value, base, node.key, action);
+              const { on, source } = effective(value, base, node.key, action, node.exact);
               const explicit = source === 'self';
               return (
                 <span key={action} className="pm-cellwrap">

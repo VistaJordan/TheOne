@@ -102,7 +102,7 @@ describe('After hours', () => {
 
   it('approvals: acceptances and your own requests are never narrowed; the badge counts your jobs', () => {
     const svc = read('apps/api/src/services/approvals.ts');
-    expect(svc).toContain("AND (a.type = 'wo_acceptance' OR a.created_by = ${p.add(viewer.id)} OR ${assignedToSql(p.add(viewer.name), 't')})");
+    expect(svc).toContain("AND (a.type = 'wo_acceptance' OR a.created_by = ${p.add(viewer.id)} OR ${jobs})");
     expect(svc).toContain("${opts.allWorkOrders ? '' : onTheJobSql(viewer, p)}");
     expect(svc).toContain('if (seesAllApprovals(viewer)) return');
     expect(svc).toContain('const moneyScope = woScopeSql({ ...viewer, assignedOnly: true }, qp);');

@@ -4209,7 +4209,15 @@ when it is a `wo_acceptance` (Incoming is never narrowed), the viewer's own
 request, or on a work order they are on; the quotes, payments, purchases and
 NTE-increase lanes ask `?assigned=1` (`withAssignedOnly` → `actor.assignedOnly`,
 which `woScopeSql` ANDs in); their own pages are unchanged. Super admins are
-narrowed too. **After hours** is the on-call person's header button since 0155
+narrowed too. **Approvals › Which work orders** (migration 0237, Elise
+2026-12-14; `APPROVALS_SCOPE_*` / `resolveApprovalsScope` in shared
+`permissions.ts`, `approvalsJobSql` / `seesAllApprovals` in `woScope.ts`,
+`tests/oa-approvals-scope.test.ts`) is a Roles row (and Adjust) that sets this
+narrowing: Only theirs (unset, the rule above), Every work order (view), or By
+entity (approve, the Comps ticked underneath; none = nothing) — read at its
+exact path, always inside Work orders › Which work orders; acceptances and
+their own requests always show; notifications are not widened. 0237 puts OP
+Admin on Every work order. **After hours** is the on-call person's header button since 0155
 (next paragraph); the per-page switch and `?after_hours=1` are gone. **Quotes due:** `raiseQuoteDueNotifications` (on inbox reads
 every 5 min, and the hourly client-updates cron) finds work orders in Waiting
 for Quote with no quote on its way (none, a draft or a declined one), due =
