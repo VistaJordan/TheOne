@@ -66,6 +66,7 @@ const INTERNAL_STATUS_BY_ECOTRAK: Record<string, string> = {
   RETURN_VISIT_REQUIRED: 'Return Trip Needed',
   NOT_FIXED: 'Waiting for Advice',
   SOFT_COMPLETED: 'Done',
+  PENDING_COMPLETION_REVIEW: 'Done',
   COMPLETED: 'Ready to Invoice',
   REJECTED: 'Cancelled / Postponed',
   CANCELLED: 'Cancelled / Postponed',
@@ -303,7 +304,7 @@ export async function ingestEcotrak(opts: { sinceDays?: number; trigger?: Ingest
       res.beforeOn > 0 && `${res.beforeOn} accepted before the switch was turned on, not added`,
       res.newOff > 0 && `${res.newOff} new on Ecotrak, not added (New work orders is switched off)`,
       res.docsFiled > 0 && `Ecotrak sheet and files put on ${res.docsFiled} work order${res.docsFiled === 1 ? '' : 's'}`,
-      res.unmappedStatus.length > 0 && `held back, unknown status: ${res.unmappedStatus.join(', ')}`,
+      res.unmappedStatus.length > 0 && `unknown Ecotrak status: ${res.unmappedStatus.join(', ')} (fields still updated; new work orders in it wait)`,
       res.errors.length > 0 && `${res.errors.length} error${res.errors.length === 1 ? '' : 's'}`,
     ].filter(Boolean);
     res.note = `${parts.join(' · ')}.`;
@@ -922,17 +923,25 @@ async function upsertOne(
   }
 
   // 2. Map. An unknown status is PARKED, never default-mapped.
+  // 2026-12-14 (Elise) · parked = no status is taken from it, nothing more.
+  // OBI's status does not follow Ecotrak's (2026-12-02), so a work order
+  // already linked here is still refreshed: its NTE and every other mapped
+  // field follow Ecotrak whatever status Ecotrak reports (8069599 sat in
+  // PENDING_COMPLETION_REVIEW and its raised NTE never came over). Only a NEW
+  // work order waits for a status we know.
   const rule = classifyInbound(wo.status);
   const internalName = INTERNAL_STATUS_BY_ECOTRAK[wo.status];
+  const known = rule && internalName ? statusByName.get(internalName.toLowerCase()) : undefined;
   if (!rule || !internalName) {
     if (!res.unmappedStatus.includes(wo.status)) res.unmappedStatus.push(wo.status);
-    return;
-  }
-  const mapped = statusByName.get(internalName.toLowerCase());
-  if (!mapped) {
+  } else if (!known) {
     res.errors.push(`internal status "${internalName}" not found for ${wo.status}`);
-    return;
   }
+  const startStatus = statusByName.get(ECOTRAK_START_STATUS_NAME.toLowerCase());
+  const mapped = known ?? (prior ? startStatus : undefined);
+  if (!mapped) return;
+  // `statusKnown` false: the status below is a placeholder, never written.
+  const statusKnown = known !== undefined;
   // 2026-12-02 (Elise) · OBI's status is never synced from Ecotrak: a new
   // work order starts Open like every other creator (the mapped status only
   // when there is no Open), and a refresh leaves the status as it stands.
@@ -941,7 +950,7 @@ async function upsertOne(
   // 0223 · the Status switch on the Ecotrak panel (off by default): on, a new
   // work order starts in the mapped status and a change of Ecotrak's status
   // moves ours (below).
-  const status = on.status ? mapped : (statusByName.get(ECOTRAK_START_STATUS_NAME.toLowerCase()) ?? mapped);
+  const status = on.status && statusKnown ? mapped : (startStatus ?? mapped);
 
   const tradeRule = resolveTrade(wo.trade);
   if (!tradeRule && wo.trade && !res.unmappedTrade.includes(wo.trade)) {
@@ -1146,7 +1155,7 @@ async function upsertOne(
   // 0223 · the Status switch on: a change of Ecotrak's status since the last
   // look moves ours to the mapped status (the old shadow-mode rule: an
   // unchanged Ecotrak status never drags back a move made here).
-  const moveStatus = on.status && link.last_seen_external_status !== wo.status && before?.status_id !== status.id;
+  const moveStatus = on.status && statusKnown && link.last_seen_external_status !== wo.status && before?.status_id !== status.id;
 
   // Whether Ecotrak's own status moved since the last look: it settles an open
   // acceptance. OBI's status is never written from Ecotrak (2026-12-02).

@@ -151,8 +151,16 @@ async function postWebhook(client: EcotrakClient, body: Record<string, unknown>)
     },
     body: JSON.stringify(body),
   });
-  // Never echo the body: it may repeat the key back.
-  if (!res.ok) throw new Error(`Ecotrak refused the webhook: HTTP ${res.status}`);
+  if (!res.ok) {
+    // 2026-12-14 · Ecotrak's reason is shown (a bare "HTTP 400" told nobody
+    // what to fix), with the key masked: the body may repeat it back.
+    let why = '';
+    try {
+      const key = typeof body.secret === 'string' ? body.secret : '';
+      why = (await res.text()).split(key || '\u0000').join('…').replace(/\s+/g, ' ').trim().slice(0, 300);
+    } catch { /* no reason to show */ }
+    throw new Error(`Ecotrak refused the webhook: HTTP ${res.status}${why ? ` — ${why}` : ''}`);
+  }
   try {
     const json = (await res.json()) as { id?: unknown } | Array<{ id?: unknown }>;
     const id = Array.isArray(json) ? json[0]?.id : json?.id;

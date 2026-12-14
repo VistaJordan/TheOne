@@ -164,6 +164,25 @@ describe('ecotrak statuses: production coverage', () => {
     }
   });
 
+  it('maps PENDING_COMPLETION_REVIEW (2026-12-14) like a soft close', () => {
+    expect(classifyInbound('PENDING_COMPLETION_REVIEW')?.canonical).toBe('completed');
+    const src = readFileSync(new URL('../apps/api/src/modules/integrations/ecotrak/ingest.ts', import.meta.url), 'utf8');
+    expect(src).toContain("PENDING_COMPLETION_REVIEW: 'Done'");
+  });
+
+  it('an unknown status never stops a linked work order from being refreshed (2026-12-14)', () => {
+    const src = readFileSync(new URL('../apps/api/src/modules/integrations/ecotrak/ingest.ts', import.meta.url), 'utf8');
+    const at = src.indexOf('// 2. Map. An unknown status is PARKED');
+    const block = src.slice(at, src.indexOf('const statusKnown', at));
+    // the only early return is when there is no status to stand in: a NEW work order
+    expect(block).toContain('const mapped = known ?? (prior ? startStatus : undefined);');
+    expect(block.match(/return;/g)).toEqual(['return;']);
+    expect(block).toContain('if (!mapped) return;');
+    // the placeholder status is never written or moved to
+    expect(src).toContain('on.status && statusKnown ? mapped');
+    expect(src).toContain('const moveStatus = on.status && statusKnown &&');
+  });
+
   it('parks unknown values instead of defaulting them', () => {
     expect(classifyInbound('SOME_NEW_STATUS')).toBeNull();
     expect(classifyInbound('')).toBeNull();

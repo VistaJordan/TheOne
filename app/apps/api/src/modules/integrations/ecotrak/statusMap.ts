@@ -142,6 +142,15 @@ export const ECOTRAK_INBOUND: Record<string, InboundRule> = {
     seen: 21,
     note: 'Our own soft close echoed back. The grey-flag audit still gates invoicing on our side.',
   },
+  // 2026-12-14 · first seen on the wire 2026-12-14 (the UI's "completed pending
+  // review"): the client is reviewing a completion. Unknown, it held back the
+  // whole refresh, so an NTE raised on Ecotrak never reached OBI.
+  PENDING_COMPLETION_REVIEW: {
+    canonical: 'completed',
+    authority: 'advisory',
+    seen: 0,
+    note: 'Their review of our completion. Advisory, like SOFT_COMPLETED; the grey-flag audit is unaffected.',
+  },
   COMPLETED: {
     canonical: 'completed',
     authority: 'advisory',
