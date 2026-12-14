@@ -277,3 +277,18 @@ describe('a work order moved to the Trash cancels its ClickUp task (2026-12-10)'
     expect(svc).toContain('trashCancelDue(t.deleted_at, link.pushed?.__trashed)');
   });
 });
+
+describe('the ClickUp status always follows OBI (2026-12-14, 166548)', () => {
+  const ccfg = { ...cfg, cu_statuses: [{ status: 'Open' }, { status: '!! canceled/postponed' }] } as unknown as ConfigRow;
+  const cancelled = wants(task({ status_name: 'Cancelled / Postponed' }), [row('status', 'status')], ccfg, none)[0];
+  it('a cancel is sent even when a cleanup or a sync touched the status after it', () => {
+    expect(cancelled.target).toBe('status');
+    expect(cancelled.value).toBe('!! canceled/postponed');
+    for (const via of ['migration', 'ecotrak', 'clickup']) {
+      expect(leaveAsItIs(cancelled, [
+        { action: 'status_changed', field: 'status_id', via: null, had: true, has: true },
+        { action: 'status_changed', field: 'status_id', via, had: true, has: true },
+      ])).toBe(false);
+    }
+  });
+});

@@ -2430,6 +2430,14 @@ A task born assigned never fired ClickUp's "assignee added" automations
 (move to the dispatcher's List, Previous Assignees, the follower): OBI's
 tasks of 1–2 December sat in Incoming WOs, and were re-assigned by hand on
 2026-12-02.
+**The ClickUp status always follows OBI** (Elise, 2026-12-14, no migration;
+`leaveAsItIs` in `services/clickup.ts`, `tests/clickup-sync-rules.test.ts`): rule 4
+no longer applies to the status, so a status change made in OBI — a cancel above
+all — is sent whatever background write (a cleanup migration, Ecotrak, the ClickUp
+read-back) touched the status after it. 166548 was cancelled in OBI, then the
+Cancelled → Cancelled / Postponed cleanup (`via: 'migration'`) made the sync take
+the cancel as already in ClickUp; it was never sent.
+
 **The Trash cancels the ClickUp task** (Elise, 2026-12-10, no migration;
 `trashCancelDue` / `CLICKUP_TRASH_*` in `lib/clickupValues.ts`, `cancelTrashedTask`
 in `services/clickup.ts`, `tests/clickup-sync-rules.test.ts`). A work order moved

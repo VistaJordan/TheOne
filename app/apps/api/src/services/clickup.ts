@@ -1021,6 +1021,10 @@ export const wouldClear = (w: Want): boolean => w.value === null || (w.target ==
 /** Rules 4 and 5, for a task OBI did not create in this run: is this value
     taken as already in ClickUp, so nothing is written there? */
 export function leaveAsItIs(w: Want, changes: readonly RecentChange[]): boolean {
+  // 2026-12-14 (Elise, 166548): the status always follows OBI. A cleanup
+  // that merged Cancelled into Cancelled / Postponed was a background write,
+  // so the cancel before it was taken as already in ClickUp and never sent.
+  if (w.target === 'status') return false;
   if (!w.source) return wouldClear(w);
   // Rule 4: what a background sync (Ecotrak, the ClickUp read-back) wrote.
   if (backgroundSources(changes).has(w.source)) return true;
