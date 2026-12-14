@@ -128,6 +128,10 @@ export interface IngestResult {
   /** 0114 · Ecotrak comments filed in Messages / updated after an edit there. */
   notesAdded: number;
   notesUpdated: number;
+  /** 2026-12-14 · Ecotrak work orders linked to the work order already in OBI
+   *  with their Client WO # (instead of a duplicate), or moved off a trashed
+   *  duplicate onto it. */
+  relinked: number;
   unmappedStatus: string[];
   unmappedTrade: string[];
   errors: string[];
@@ -277,6 +281,7 @@ export async function ingestEcotrak(opts: { sinceDays?: number; trigger?: Ingest
     res.fetched = orders.length;
 
     await processOrders(client, conn, orders, res);
+    await relinkTrashedDuplicates(client, conn, res);
     await backfillNotes(client, conn, res);
     await backfillFields(client, conn, res);
     await backfillDocuments(client, conn, res);
@@ -292,6 +297,7 @@ export async function ingestEcotrak(opts: { sinceDays?: number; trigger?: Ingest
       res.declined > 0 && `${res.declined} rejected on Ecotrak`,
       res.updated + res.skippedHumanMoved > 0 && `${res.updated + res.skippedHumanMoved} updated`,
       res.unchanged > 0 && `${res.unchanged} unchanged`,
+      res.relinked > 0 && `${res.relinked} linked to the work order already in OBI with their Client WO #`,
       res.backfilled > 0 && `${res.backfilled} unassigned work order${res.backfilled === 1 ? '' : 's'} had empty fields filled`,
       res.notAccepted > 0 && `${res.notAccepted} not accepted on Ecotrak yet, left there`,
       res.beforeOn > 0 && `${res.beforeOn} accepted before the switch was turned on, not added`,
@@ -541,6 +547,99 @@ async function backfillFields(client: EcotrakClient, conn: ConnectionRow, res: I
   res.backfilled += res.updated + res.skippedHumanMoved - before;
 }
 
+// ── 2026-12-14 (Elise) · match by Client WO # ───────────────────────────────
+// A work order the CSV import (or a person) filed before Ecotrak's sync saw
+// it holds Ecotrak's number as its Client WO #. The sync used to know a work
+// order only by its own link, so it created a second one (ECO-<id>); that
+// duplicate went to the Trash and kept the link, and every later change on
+// Ecotrak (the NTE of 8094703) landed in the Trash.
+
+/** Live work orders with no Ecotrak link whose Client WO #, WO # or Ecotrak ID
+    is this Ecotrak id (case and spaces ignored). At most two: two = ambiguous. */
+async function liveMatchesFor(q: Queryable, externalId: string): Promise<string[]> {
+  const r = await q.query<{ id: string }>(
+    `SELECT t.id FROM task t
+      WHERE t.deleted_at IS NULL
+        AND NOT EXISTS (SELECT 1 FROM cmms_wo_link l WHERE l.task_id = t.id)
+        AND (lower(btrim(t.ext_name)) = lower(btrim($1))
+             OR lower(btrim(t.wo_number)) = lower(btrim($1))
+             OR btrim(t.fields->>'Ecotrak ID') = btrim($1))
+      ORDER BY t.created_at
+      LIMIT 2`,
+    [externalId],
+  );
+  return r.rows.map((x) => x.id);
+}
+
+/** Link (or move the link) to the one live work order with this Client WO #.
+    'linked' = done; 'several' = more than one answers (nothing done);
+    null = none. Logged `ecotrak_linked` on the work order. */
+async function linkToLiveWorkOrder(
+  tx: Queryable,
+  conn: ConnectionRow,
+  externalId: string,
+  trashedTaskId: string | null,
+  actorId: string,
+): Promise<'linked' | 'several' | null> {
+  const hits = await liveMatchesFor(tx, externalId);
+  if (hits.length === 0) return null;
+  if (hits.length > 1) return 'several';
+  const taskId = hits[0];
+  if (trashedTaskId) {
+    // last_payload_hash cleared: the next read refreshes the live work order.
+    await tx.query(
+      `UPDATE cmms_wo_link SET task_id = $3, last_payload_hash = NULL, last_seen_external_status = NULL
+        WHERE connection_id = $1 AND external_id = $2`,
+      [conn.id, externalId, taskId],
+    );
+  } else {
+    await tx.query(
+      `INSERT INTO cmms_wo_link (connection_id, external_id, task_id, last_seen_at) VALUES ($1, $2, $3, now())`,
+      [conn.id, externalId, taskId],
+    );
+  }
+  await tx.query(
+    `INSERT INTO activity_log (actor_principal_id, entity_type, entity_id, action, field, before, after)
+     VALUES ($1, 'task', $2, 'ecotrak_linked', NULL, NULL, $3::jsonb)`,
+    [actorId, taskId, JSON.stringify({ ecotrak_id: externalId, matched_by: 'client_wo_number', moved_from: trashedTaskId })],
+  );
+  return 'linked';
+}
+
+/** Links stuck on a trashed duplicate, moved a few per run. */
+const RELINK_PER_RUN = 25;
+
+/** 2026-12-14 · every run: a link whose work order is in the Trash while ONE
+    live work order holds its Client WO # is read again; the refresh moves the
+    link (`linkToLiveWorkOrder`) and takes Ecotrak's values, the NTE included. */
+async function relinkTrashedDuplicates(client: EcotrakClient, conn: ConnectionRow, res: IngestResult): Promise<void> {
+  const r = await query<{ external_id: string }>(
+    `SELECT l.external_id
+       FROM cmms_wo_link l JOIN task dead ON dead.id = l.task_id AND dead.deleted_at IS NOT NULL
+      WHERE l.connection_id = $1
+        AND (SELECT count(*) FROM task t
+              WHERE t.deleted_at IS NULL
+                AND NOT EXISTS (SELECT 1 FROM cmms_wo_link l2 WHERE l2.task_id = t.id)
+                AND (lower(btrim(t.ext_name)) = lower(btrim(l.external_id))
+                     OR lower(btrim(t.wo_number)) = lower(btrim(l.external_id))
+                     OR btrim(t.fields->>'Ecotrak ID') = btrim(l.external_id))) = 1
+      ORDER BY l.last_seen_at DESC NULLS LAST
+      LIMIT $2`,
+    [conn.id, RELINK_PER_RUN],
+  );
+  if (r.rows.length === 0) return;
+  const orders: EcotrakWorkOrder[] = [];
+  for (const row of r.rows) {
+    try {
+      const wo = (await client.fetchWorkOrder(row.external_id)) ?? (await lastPayload(conn.id, row.external_id));
+      if (wo) orders.push(wo);
+    } catch (e) {
+      res.errors.push(`relink WO ${row.external_id}: ${(e as Error).message}`);
+    }
+  }
+  await processOrders(client, conn, orders, res, true);
+}
+
 /** The newest payload we processed for a work order, as Ecotrak sent it. */
 async function lastPayload(connectionId: string, externalId: string): Promise<EcotrakWorkOrder | null> {
   const r = await query<{ payload: EcotrakWorkOrder }>(
@@ -645,7 +744,7 @@ export async function refreshEcotrakWorkOrders(externalIds: string[]): Promise<{
 function emptyResult(): IngestResult {
   return {
     fetched: 0, created: 0, updated: 0, skippedHumanMoved: 0, unchanged: 0, notAccepted: 0, beforeOn: 0, newOff: 0, backfilled: 0, docsFiled: 0, accepted: 0, declined: 0,
-    notesAdded: 0, notesUpdated: 0,
+    notesAdded: 0, notesUpdated: 0, relinked: 0,
     unmappedStatus: [], unmappedTrade: [], errors: [], note: '',
   };
 }
@@ -711,6 +810,34 @@ async function upsertOne(
       WHERE l.connection_id = $1 AND l.external_id = $2`,
     [conn.id, externalId, K_NTE],
   );
+  // 2026-12-14 (Elise) · matched by the Client WO #: a work order already in
+  // OBI with this number is linked instead of a duplicate being created, and
+  // a link left on a trashed duplicate moves to it. Two live matches = nothing
+  // created (it is reported), so no third copy appears.
+  const linkedTo = existing.rows[0]?.task_id ?? null;
+  const trashed = linkedTo
+    ? (await tx.query<{ gone: boolean }>(`SELECT deleted_at IS NOT NULL AS gone FROM task WHERE id = $1`, [linkedTo])).rows[0]?.gone === true
+    : false;
+  if (!linkedTo || trashed) {
+    const linked = await linkToLiveWorkOrder(tx, conn, externalId, trashed ? linkedTo : null, actorId);
+    if (linked === 'several' && !linkedTo) {
+      res.errors.push(`WO ${externalId}: several work orders in OBI have Client WO # ${externalId}; none created`);
+      return;
+    }
+    if (linked === 'linked') {
+      res.relinked++;
+      const again = await tx.query<(typeof existing.rows)[number]>(
+        `SELECT l.task_id, l.last_seen_external_status, l.last_payload_hash,
+                l.ecotrak_nte::text AS ecotrak_nte, l.ecotrak_nte_seen_at::text AS ecotrak_nte_seen_at,
+                COALESCE(t.fields->$3::text, to_jsonb(t.nte)) AS our_nte
+           FROM cmms_wo_link l
+           LEFT JOIN task t ON t.id = l.task_id
+          WHERE l.connection_id = $1 AND l.external_id = $2`,
+        [conn.id, externalId, K_NTE],
+      );
+      existing.rows.splice(0, existing.rows.length, ...again.rows);
+    }
+  }
 
   // 0079 · the poll runs every minute and re-reads today and yesterday:
   // a work order nobody touched on Ecotrak since the last look is left alone
