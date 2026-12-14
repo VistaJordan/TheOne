@@ -5603,7 +5603,8 @@ before.
 into the BFI status commits (`changeStatus`, so a person's move, an approved
 request, the client's BFI decline and the automatic moves; and bulk edit), the
 box is ticked through `updateWorkOrderFields` as whoever moved it, before the
-automations run. Leaving BFI never unticks it; a ticked box is left alone.
+automations run. Leaving BFI never unticks it; a ticked box is left alone. Migration 0238 ticked it on the work orders already in BFI (signed "BFI status",
+`via: 'bfi_status'`, so ClickUp gets it too).
 
 **On call: 11:55 PM to 3 PM, weekends Friday to Monday** (migration 0214, Elise
 2026-12-07; `onCallShiftSpan` / `start_minute` in shared `onCall.ts`,
