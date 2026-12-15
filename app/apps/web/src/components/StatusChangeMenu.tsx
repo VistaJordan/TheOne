@@ -24,6 +24,7 @@ import {
   statusApprovalNeedsNote,
   statusMoveNeedsReason,
   mayMoveToApprovedDirectly,
+  mayMoveToReturnTripDirectly,
   STATUS_ORDER_PORTAL_LABEL,
   checkStatusOrder,
   statusOrderPortal,
@@ -158,9 +159,11 @@ export function StatusChangeMenu({
   const [reasoning, setReasoning] = useState<{ id: string; name: string } | null>(null);
   /** A move that goes straight through, no request: Quote Ready (and
       Assessment Sched or On Site (Assessment) → On Site (Job)) for anyone in request mode, Approved
-      for OA (managers move everything directly). */
+      for OA, and Return Trip Needed from Done or later for OA (managers move
+      everything directly). */
   const movesDirectly = (name: string) =>
-    mode === 'direct' || statusMoveNeedsNoApproval(name, current.name) || (statusApprovalNeedsNote(name) && mayMoveToApprovedDirectly(role));
+    mode === 'direct' || statusMoveNeedsNoApproval(name, current.name) || (statusApprovalNeedsNote(name) && mayMoveToApprovedDirectly(role)) ||
+    mayMoveToReturnTripDirectly(role, current.name, name);
 
   useEffect(() => {
     if (!open) setSearch('');
