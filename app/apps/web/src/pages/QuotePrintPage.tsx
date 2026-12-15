@@ -75,7 +75,7 @@ export function QuotePrintPage() {
   if (!quote) {
     return (
       <div className="qprint qprint-state">
-        <b>No quote on {woNumber}</b>
+        <b>No quote on {clientWo(wo) ?? woNumber}</b>
         <Link className="btn" to={`/work-orders/${encodeURIComponent(woNumber)}/quote`}>
           Open the builder
         </Link>

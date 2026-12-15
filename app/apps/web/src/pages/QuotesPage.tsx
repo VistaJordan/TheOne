@@ -17,7 +17,7 @@ import { ApiRequestError, listQuotes } from '../api/client';
 import { AppShell } from '../components/AppShell';
 import { Icon } from '../components/Icon';
 import { ListPagination, PAGE_SIZES } from '../components/ListPagination';
-import { quoteStatusLabel } from '@theone/shared';
+import { quoteStatusLabel, shownWoNumber } from '@theone/shared';
 import { usd } from '../lib/quoteTotals';
 import { numericDate } from '../lib/fields';
 import { EmergencyBadge } from '../components/EmergencyBadge';
@@ -168,7 +168,7 @@ export function QuotesPage() {
                         to={href}
                         onClick={(e) => e.stopPropagation()}
                       >
-                        {q.wo_number}
+                        {shownWoNumber(q.wo_ext_name, q.wo_number)}
                       </Link>
                       {q.wo_emergency && <EmergencyBadge compact />}
                       {q.wo_escalated && <EscalatedBadge compact />}
@@ -187,6 +187,7 @@ export function QuotesPage() {
                     <td className="rcv-action-td">
                       <QuoteDecision
                         woNumber={q.wo_number}
+                        shownWo={shownWoNumber(q.wo_ext_name, q.wo_number)}
                         status={q.status}
                         readyToSend={q.ready_to_send}
                         canApprove={canApprove}

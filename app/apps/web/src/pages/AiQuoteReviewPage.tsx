@@ -16,13 +16,14 @@ import type { ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useLinkNav } from '../lib/linkNav';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { WO_CALL_CONTACT_LABELS } from '@theone/shared';
+import { WO_CALL_CONTACT_LABELS, shownWoNumber } from '@theone/shared';
 import type { AiQuoteDraftResponse } from '@theone/shared';
 import {
   ApiRequestError,
   discardAiQuoteDraft,
   generateAiQuoteDraft,
   getAiQuoteDraft,
+  getWorkOrder,
   saveAiQuoteDraft,
   submitAiQuoteDraft,
 } from '../api/client';
@@ -59,6 +60,13 @@ export function AiQuoteReviewPage() {
     enabled: woNumber !== '' && callId !== '',
   });
   const data = query.data;
+  // Elise, 2026-12-15: the quote names the client's WO #, never our own id.
+  const woQuery = useQuery({
+    queryKey: ['work-orders', 'detail', woNumber],
+    queryFn: () => getWorkOrder(woNumber),
+    enabled: woNumber !== '',
+  });
+  const shownWo = shownWoNumber(woQuery.data?.ext_name, woNumber);
   const server = data?.draft ?? null;
   const editable = canEdit && server?.status === 'ready';
 
@@ -154,12 +162,12 @@ export function AiQuoteReviewPage() {
   const woHref = `/work-orders/${encodeURIComponent(woNumber)}`;
   const breadcrumb = (
     <nav className="crumbs" aria-label="Breadcrumb">
-      <button type="button" className="crumb-back" aria-label={`Back to ${woNumber}`} {...linkTo(`${woHref}?tab=technicians`)}>
+      <button type="button" className="crumb-back" aria-label={`Back to ${shownWo}`} {...linkTo(`${woHref}?tab=technicians`)}>
         <Icon name="arrow-l" size={14} />
       </button>
       <Link className="crumb" to="/">Work Orders</Link>
       <span className="crumb-sep" aria-hidden="true">/</span>
-      <Link className="crumb is-id" to={woHref}>{woNumber}</Link>
+      <Link className="crumb is-id" to={woHref}>{shownWo}</Link>
       <span className="crumb-sep" aria-hidden="true">/</span>
       <span className="crumb-cur" aria-current="page">AI quote draft</span>
     </nav>
@@ -177,7 +185,7 @@ export function AiQuoteReviewPage() {
         <Icon name="alert" size={22} />
         <b>Could not load this call</b>
         <span>{errorText(query.error, 'Try again in a moment.')}</span>
-        <Link className="btn" to={`${woHref}?tab=technicians`}>Back to {woNumber}</Link>
+        <Link className="btn" to={`${woHref}?tab=technicians`}>Back to {shownWo}</Link>
       </div>,
     );
   }
@@ -298,7 +306,7 @@ export function AiQuoteReviewPage() {
         <div className="qhead-top">
           <div className="qhead-idline">
             <h1 className="q-title">AI quote draft</h1>
-            <span className="q-wo"><span className="q-wo-v">{woNumber}</span></span>
+            <span className="q-wo"><span className="q-wo-v">{shownWo}</span></span>
             <span className="chip chip-accent chip-sm"><Icon name="zap" size={12} />
               {imported
                 ? `From an imported transcript${call.contact_name ? ` with ${call.contact_name}` : ''}`
@@ -394,7 +402,7 @@ export function AiQuoteReviewPage() {
           <div className="callout aiq-confirm" role="alertdialog" aria-labelledby="aiqReplaceT">
             <Icon name="alert" size={14} />
             <span id="aiqReplaceT">
-              <b>{woNumber} already has a quote with line items or scope.</b> Submitting replaces its
+              <b>{shownWo} already has a quote with line items or scope.</b> Submitting replaces its
               sections, scope lines, line items, specs and note to customer with this draft. Its number,
               sales tax and document fields stay. The previous version stays in the audit trail.
             </span>

@@ -13,7 +13,7 @@ describe('the autosave chip beside the tabs', () => {
 
   it('declares its hooks above the early returns', () => {
     const hook = qb.indexOf('const [autosaveSlot, setAutosaveSlot] = useState');
-    const firstEarlyReturn = qb.indexOf('Loading the quote for');
+    const firstEarlyReturn = qb.indexOf('Loading the quote…');
     expect(hook).toBeGreaterThan(0);
     expect(firstEarlyReturn).toBeGreaterThan(0);
     expect(hook).toBeLessThan(firstEarlyReturn);

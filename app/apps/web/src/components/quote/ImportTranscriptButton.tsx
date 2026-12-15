@@ -35,10 +35,13 @@ type Mode = 'file' | 'quo';
 
 export function ImportTranscriptButton({
   woNumber,
+  shownWo,
   size = 'sm',
   disabledReason,
 }: {
   woNumber: string;
+  /** The number people know it by (the client's WO #). */
+  shownWo: string;
   size?: 'sm' | 'lg';
   /** The WO-status gate's reason when quoting is closed: drawn locked. */
   disabledReason?: string | null;
@@ -66,7 +69,7 @@ export function ImportTranscriptButton({
         <Icon name="upload" size={size === 'lg' ? 14 : 12} />
         Import transcript
       </button>
-      {open && createPortal(<ImportTranscriptDialog woNumber={woNumber} onClose={() => setOpen(false)} />, document.body)}
+      {open && createPortal(<ImportTranscriptDialog woNumber={woNumber} shownWo={shownWo} onClose={() => setOpen(false)} />, document.body)}
     </>
   );
 }
@@ -88,7 +91,7 @@ function callWhen(iso: string): string {
   return `${day} · ${time}`;
 }
 
-function ImportTranscriptDialog({ woNumber, onClose }: { woNumber: string; onClose: () => void }) {
+function ImportTranscriptDialog({ woNumber, shownWo, onClose }: { woNumber: string; shownWo: string; onClose: () => void }) {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const fileInput = useRef<HTMLInputElement>(null);
@@ -183,7 +186,7 @@ function ImportTranscriptDialog({ woNumber, onClose }: { woNumber: string; onClo
         </h2>
         <p className="sheet-b">
           The AI drafts the quote from the conversation about this job; you review and adjust it,
-          then <b>Submit quote</b> fills {woNumber}’s quote.
+          then <b>Submit quote</b> fills {shownWo}’s quote.
         </p>
 
         <div className="call-field">

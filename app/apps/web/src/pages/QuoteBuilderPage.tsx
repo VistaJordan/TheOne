@@ -63,6 +63,7 @@ import {
   ADD_PROPOSED_WORK_LABEL,
   PROPOSED_MOVED_TO_INCURRED_TEXT,
   optionHasContent,
+  shownWoNumber,
 } from '@theone/shared';
 import { AppShell } from '../components/AppShell';
 import { QuoteHistoryButton } from '../components/quote/QuoteHistoryButton';
@@ -158,6 +159,8 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
     queryFn: () => getWorkOrder(woNumber),
     enabled: woNumber.length > 0,
   });
+  // Elise, 2026-12-15: the quote names the client's WO #, never our own id.
+  const shownWo = shownWoNumber(woQuery.data?.ext_name, woNumber);
 
   const quoteKey = ['wo-quote', woNumber] as const;
   const quoteQuery = useQuery({
@@ -623,7 +626,7 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
       <button
         type="button"
         className="crumb-back"
-        aria-label={`Back to ${woNumber}`}
+        aria-label={`Back to ${shownWo}`}
         onClick={(e) => {
           if (dirty) guard(woHref)(e);
           else navigate(woHref);
@@ -633,7 +636,7 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
       </button>
       <Link className="crumb" to="/" onClick={guard('/')}>Work Orders</Link>
       <span className="crumb-sep" aria-hidden="true">/</span>
-      <Link className="crumb is-id" to={woHref} onClick={guard(woHref)}>{woNumber}</Link>
+      <Link className="crumb is-id" to={woHref} onClick={guard(woHref)}>{shownWo}</Link>
       <span className="crumb-sep" aria-hidden="true">/</span>
       <span className="crumb-cur" aria-current="page">Quote</span>
     </nav>
@@ -693,7 +696,7 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
   const tabActive = useWoTabActive();
 
   if (quoteQuery.isLoading || woQuery.isLoading) {
-    return shell(<div className="wo-state"><b>Loading the quote for {woNumber}…</b></div>);
+    return shell(<div className="wo-state"><b>Loading the quote…</b></div>);
   }
 
   if (quoteQuery.isError) {
@@ -702,7 +705,7 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
         <Icon name="alert" size={22} />
         <b>Could not load this quote</b>
         <span>{errorText(quoteQuery.error, 'Is the API running on :5174?')}</span>
-        <Link className="btn" to={woHref}>Back to {woNumber}</Link>
+        <Link className="btn" to={woHref}>Back to {shownWo}</Link>
       </div>,
     );
   }
@@ -713,7 +716,7 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
     return shell(
       <div className="wo-state">
         <Icon name="file" size={22} />
-        <b>No quote on {woNumber} yet</b>
+        <b>No quote on {shownWo} yet</b>
         <span>
           A quote opens with the INCURRED section — the work already performed — and one proposed
           option.
@@ -744,6 +747,7 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
         {/* 0077 · or let the AI draft it from a meeting / call transcript. */}
         <ImportTranscriptButton
           woNumber={woNumber}
+          shownWo={shownWo}
           size="lg"
           disabledReason={createBlocked ? blockedReason('quote.create') : null}
         />
@@ -1029,7 +1033,7 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
   const headTools = (
     <>
       {/* 0077 · redraft from a transcript; Submit on the draft asks before replacing. */}
-      {editable && <ImportTranscriptButton woNumber={quote.wo_number} />}
+      {editable && <ImportTranscriptButton woNumber={quote.wo_number} shownWo={shownWo} />}
       {/* 0145 · start from a saved template, or save this quote as one. */}
       {editable && draft && (
         <QuoteTemplatesButton
@@ -1169,15 +1173,9 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
           <div className="qhead-idline">
             <h1 className="q-title">Quote</h1>
             <span className="q-wo">
-              <span className="q-wo-v">{quote.wo_number}</span>
-              <CopyButton value={quote.wo_number} label="Copy work order number" size={12} />
+              <span className="q-wo-v">{shownWo}</span>
+              <CopyButton value={shownWo} label="Copy work order number" size={12} />
             </span>
-            {wo?.ext_name && (
-              <span className="extref">
-                <span className="extref-k">TaskId</span>
-                <span className="extref-v">{wo.ext_name}</span>
-              </span>
-            )}
             <span className="chip chip-sm">Rev {quote.rev}</span>
             {/* 0048 · the document number, and the printable document. */}
             {quote.number && (
@@ -1417,7 +1415,7 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
                 onChange={(e) => setRejectNote(e.target.value)}
               />
               <span className="hint">
-                Posted as an internal comment on {quote.wo_number} — feedback for the dispatcher,
+                Posted as an internal comment on {shownWo} — feedback for the dispatcher,
                 never for the client.
               </span>
             </div>
@@ -1575,11 +1573,11 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
           </span>
           <Link className="chip chip-sm" to={woHref} onClick={guard(woHref)} style={{ textDecoration: 'none' }}>
             <Icon name="ext" size={12} />
-            Open {quote.wo_number}
+            Open {shownWo}
           </Link>
         </div>
         <div className="ctx">
-          <CtxCell k="Work order" v={quote.wo_number} sub={wo?.title ?? null} mono />
+          <CtxCell k="Work order" v={shownWo} sub={wo?.title ?? null} mono />
           <CtxCell k="Comp · billing entity" v={wo?.billing_entity ?? str(field(fields, FIELD.comp))} />
           <CtxCell
             k="FM company"
@@ -1588,7 +1586,7 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
           />
           <CtxCell k="Location" v={site?.name ?? null} sub={site?.addressLines.join(', ') ?? null} />
           <CtxCell k="Trade" v={wo?.trade ?? null} />
-          <CtxCell k="External TaskId" v={wo?.ext_name ?? null} sub="Client CMMS reference" mono />
+          <CtxCell k="Task ID" v={quote.wo_number} sub="OBI’s own number" mono />
         </div>
       </section>
       )}

@@ -3,6 +3,12 @@
    edit it in place; our own WO # is never edited. Pure: who may, and what a
    name must be. */
 
+/** The number a work order is known by on screen: the client's own (the
+    ClickUp task's name), ours only when they gave none. Links keep `wo_number`. */
+export function shownWoNumber(extName: string | null | undefined, woNumber: string): string {
+  return extName?.trim() || woNumber;
+}
+
 /** OP Admin, ATL, TL, AM and Admin; a super admin always may. */
 export const WO_NAME_EDIT_ROLES: readonly string[] = ['oa', 'atl', 'tl', 'am', 'admin'];
 

@@ -12,6 +12,8 @@ import { maySendQuote } from '@theone/shared';
 
 interface QuoteDecisionProps {
   woNumber: string;
+  /** The number people know it by (the client's WO #). */
+  shownWo: string;
   status: QuoteStatus;
   /** Corrected and above the NTE: the next click sends it to the client. */
   readyToSend: boolean;
@@ -25,7 +27,7 @@ interface QuoteDecisionProps {
 // 2026-11-16 (Elise): an open NTE override no longer holds the quote (it
 // holds payments) — the quote going to the client is how the NTE is raised.
 
-export function QuoteDecision({ woNumber, status, readyToSend, canApprove, size = 'card', onDone }: QuoteDecisionProps) {
+export function QuoteDecision({ woNumber, shownWo, status, readyToSend, canApprove, size = 'card', onDone }: QuoteDecisionProps) {
   const qc = useQueryClient();
   const [declining, setDeclining] = useState(false);
   const [note, setNote] = useState('');
@@ -93,7 +95,7 @@ export function QuoteDecision({ woNumber, status, readyToSend, canApprove, size 
             onClick={(e) => e.stopPropagation()}
           >
             <div className="modal-head">
-              <h2>Decline quote {woNumber}</h2>
+              <h2>Decline quote {shownWo}</h2>
               <button type="button" className="icon-btn" onClick={() => setDeclining(false)} aria-label="Close">
                 <Icon name="x" size={16} />
               </button>
@@ -112,7 +114,7 @@ export function QuoteDecision({ woNumber, status, readyToSend, canApprove, size 
                   onChange={(e) => setNote(e.target.value)}
                 />
                 <span className="hint">
-                  Posted as an internal comment on {woNumber} — feedback for the dispatcher, never for
+                  Posted as an internal comment on {shownWo} — feedback for the dispatcher, never for
                   the client.
                 </span>
               </div>
