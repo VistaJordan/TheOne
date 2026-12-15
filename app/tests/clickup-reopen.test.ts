@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { clickUpReopenChoices, clickUpReopenMove, clickUpTaskChoice, isClickUpFinishedStatus, CLICKUP_FINISHED_STATUS_NAMES } from '../packages/shared/src/clickupInbound.js';
+import { clickUpBillingMove, clickUpReopenChoices, clickUpReopenMove, clickUpTaskChoice, isClickUpFinishedStatus, CLICKUP_FINISHED_STATUS_NAMES } from '../packages/shared/src/clickupInbound.js';
 import { dueOnReceivedDay, obiStatusNameFor } from '../apps/api/src/services/clickupReopen.js';
 
 const ROOT = join(__dirname, '..');
@@ -92,12 +92,35 @@ describe('what keeps the rest as it was', () => {
   it('runs only behind the ClickUp → OBI switch, and only for a reopen move', () => {
     const at = inbound.indexOf('clickUpReopenMove(items)');
     expect(at).toBeGreaterThan(inbound.indexOf("integrationOnNow('clickup_inbound')"));
-    expect(inbound).toMatch(/if \(!costChanged && !reopen\) \{\s*outcome = 'ignored';/);
+    expect(inbound).toMatch(/if \(!costChanged && !reopen && !billing\) \{\s*outcome = 'ignored';/);
     expect(inbound).toMatch(/if \(reopen\) \{/);
   });
   it('the automation entry point is untouched by it', () => {
     const auto = inbound.slice(inbound.indexOf('export async function handleClickUpAutomation'), inbound.indexOf('export async function recheckClickUpPayments'));
     expect(auto).not.toMatch(/Reopen/i);
+  });
+});
+
+describe('invoicing statuses come to OBI (2026-12-15)', () => {
+  it('a move into Ready to Invoice, Invoiced Not Paid or Invoiced is followed, from any status', () => {
+    expect(clickUpBillingMove([status('done/incurred', '!! ready to invoice')])).toEqual({ from: 'done/incurred', to: '!! ready to invoice' });
+    expect(clickUpBillingMove([status('invoiced', '<< invoiced not paid >>')])).toEqual({ from: 'invoiced', to: '<< invoiced not paid >>' });
+    expect(clickUpBillingMove([status('job ongoing', 'INVOICED')])?.to).toBe('INVOICED');
+  });
+  it('no other status is, and the last change decides', () => {
+    expect(clickUpBillingMove(undefined)).toBeNull();
+    for (const to of ['done/incurred', 'paid', 'done not invoiced', 'open']) expect(clickUpBillingMove([status('invoiced', to)]), to).toBeNull();
+    expect(clickUpBillingMove([status('open', 'invoiced'), status('invoiced', 'open')])).toBeNull();
+  });
+  it('each has an OBI status', () => {
+    expect(['!! ready to invoice', '<< invoiced not paid >>', 'invoiced'].map((s) => obiStatusNameFor(s, OBI))).toEqual(['Ready to Invoice', 'Invoiced Not Paid', 'Invoiced']);
+  });
+  it('never creates a work order, and wins over the reopen path that can', () => {
+    const svc = read('apps/api/src/services/clickupReopen.ts');
+    const fn = svc.slice(svc.indexOf('export async function takeBillingStatus'), svc.indexOf('export async function moveStatus'));
+    expect(fn).toMatch(/await moveStatus\(/);
+    expect(fn).not.toMatch(/createFromTask|INSERT|UPDATE/);
+    expect(read('apps/api/src/services/clickupInbound.ts')).toMatch(/const reopen = billing \? null : clickUpReopenMove\(items\)/);
   });
 });
 

@@ -35,6 +35,7 @@ import {
   clickUpLinkValue,
   clickUpStatusKey,
   clickUpTaskChoice,
+  isClickUpBillingStatus,
   isClickUpFinishedStatus,
   isClickUpSharePointField,
 } from '@theone/shared';
@@ -141,7 +142,7 @@ export async function takeReopenedTask(
   // What ClickUp shows NOW decides, not what the delivery said: it may have
   // moved again since (back to a finished status = nothing to follow).
   const cuNow = (task.status?.status ?? '').trim() || move.to;
-  if (isClickUpFinishedStatus(cuNow)) return skip(`ClickUp shows "${cuNow}" again`);
+  if (isClickUpFinishedStatus(cuNow) || isClickUpBillingStatus(cuNow)) return skip(`ClickUp shows "${cuNow}" again`);
   // 0203 · only the FMs and Comps ticked in Admin › Integrations › ClickUp → OBI.
   const off = (await getConfig()).reopen_fms_off ?? [];
   for (const filter of ['fm', 'comp'] as const) {
@@ -178,6 +179,36 @@ export async function takeReopenedTask(
     return { ...r, taskId, created: false };
   }
   return createFromTask(cuTaskId, task, target, move, actorId);
+}
+
+/**
+ * Elise, 2026-12-15 · the task moved to Ready to Invoice, Invoiced Not Paid or
+ * Invoiced on ClickUp: the work order takes that status. Never creates one, and
+ * writes nothing but the status. `knownTaskId` as in takeReopenedTask.
+ */
+export async function takeBillingStatus(
+  task: ReopenTask,
+  move: { from: string | null; to: string },
+  knownTaskId: string | null,
+  actorId: string,
+): Promise<{ outcome: ReopenOutcome | 'not_ours'; taskId: string | null; detail: string | null }> {
+  // What ClickUp shows now decides: it may have moved again since.
+  const cuNow = (task.status?.status ?? '').trim() || move.to;
+  if (!isClickUpBillingStatus(cuNow)) return { outcome: 'reopen_skipped', taskId: knownTaskId, detail: `ClickUp shows "${cuNow}" now` };
+  let taskId = knownTaskId;
+  if (!taskId) {
+    const live = (await candidatesFor(task)).filter((f) => !f.deleted);
+    if (live.length > 1) {
+      return { outcome: 'reopen_skipped', taskId: null, detail: `Several work orders answer to this task (${live.map((f) => f.wo_number).join(', ')})` };
+    }
+    if (live.length === 0) return { outcome: 'not_ours', taskId: null, detail: null };
+    taskId = live[0].id;
+  }
+  const target = await obiStatusFor(cuNow);
+  if (!target) return { outcome: 'reopen_skipped', taskId, detail: `OBI has no status for ClickUp's "${cuNow}"` };
+  // A move made in OBI comes back as the status the work order already has, so
+  // it changes nothing; anything else is ClickUp's news (no echo window).
+  return { ...(await moveStatus(taskId, target, actorId, move.from, false)), taskId };
 }
 
 /** The work order takes ClickUp's status: one audited row `via: 'clickup'`. */

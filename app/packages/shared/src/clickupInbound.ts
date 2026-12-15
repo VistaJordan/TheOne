@@ -245,6 +245,31 @@ export function clickUpReopenMove(items: ClickUpHistoryItem[] | undefined): { fr
   return move;
 }
 
+// ── Invoicing statuses (Elise, 2026-12-15) ───────────────────────────────────
+//
+// A task moved INTO one of these on ClickUp moves its work order in OBI to the
+// same status. Only a work order OBI already has, and only its status.
+
+export const CLICKUP_BILLING_STATUS_NAMES: readonly string[] = ['!! ready to invoice', '<< invoiced not paid >>', 'invoiced'];
+
+const BILLING_KEYS = new Set(CLICKUP_BILLING_STATUS_NAMES.map(clickUpStatusKey));
+
+export function isClickUpBillingStatus(name: string | null | undefined): boolean {
+  return BILLING_KEYS.has(clickUpStatusKey(name));
+}
+
+/** Does this delivery say the task moved into an invoicing status? The last
+    status change wins; anything else is null. */
+export function clickUpBillingMove(items: ClickUpHistoryItem[] | undefined): { from: string | null; to: string } | null {
+  let move: { from: string | null; to: string } | null = null;
+  for (const h of items ?? []) {
+    if (h.field !== 'status') continue;
+    const to = historyStatusName(h.after);
+    if (to) move = isClickUpBillingStatus(to) ? { from: historyStatusName(h.before), to } : null;
+  }
+  return move;
+}
+
 /** "34. Cost" and "34.Cost" are the same field. */
 export function isClickUpCostField(name: string | null | undefined): boolean {
   const k = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');

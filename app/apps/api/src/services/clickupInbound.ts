@@ -35,6 +35,7 @@ import {
   type ClickUpReopenFilter,
   clickUpReopenChoices,
   clickUpMoney,
+  clickUpBillingMove,
   clickUpReopenMove,
   isClickUpCostField,
   parsePprComment,
@@ -631,8 +632,11 @@ export async function handleClickUpDelivery(payload: unknown): Promise<{ outcome
       const costChanged = items.some((h) => h.field === 'custom_field' && isClickUpCostField(h.custom_field?.name));
       // 2026-12-02 · the task left a finished status for a live one: OBI
       // follows (the status, or the work order made when OBI lacks it).
-      const reopen = clickUpReopenMove(items);
-      if (!costChanged && !reopen) {
+      // 2026-12-15 · or it moved to Ready to Invoice / Invoiced Not Paid /
+      // Invoiced: a work order OBI has takes that status, none is created.
+      const billing = clickUpBillingMove(items);
+      const reopen = billing ? null : clickUpReopenMove(items);
+      if (!costChanged && !reopen && !billing) {
         outcome = 'ignored';
       } else {
         const task = await getTask<TaskRead>(cuTaskId);
@@ -640,7 +644,13 @@ export async function handleClickUpDelivery(payload: unknown): Promise<{ outcome
         if (taskId) await rememberCustomId(cuTaskId, task).catch(() => undefined);
         let reopened: Outcome | null = null;
         let madeNow = false;
-        if (reopen) {
+        if (billing) {
+          const { takeBillingStatus } = await import('./clickupReopen.js');
+          const r = await takeBillingStatus(task as ReopenTask, billing, taskId, await clickUpSyncActorId());
+          taskId = r.taskId;
+          reopened = r.outcome;
+          detail = r.detail;
+        } else if (reopen) {
           const { takeReopenedTask } = await import('./clickupReopen.js');
           const r = await takeReopenedTask(cuTaskId, task as ReopenTask, reopen, taskId, await clickUpSyncActorId());
           taskId = r.taskId ?? taskId;

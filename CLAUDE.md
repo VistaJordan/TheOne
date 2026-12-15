@@ -5241,6 +5241,15 @@ readable. The People table sets each person beside the work orders they changed
 in OBI over the same days (email, else name). View is `admin/integrations`;
 CSV logged `clickup_changes_exported`.
 
+**Invoicing statuses come from ClickUp** (Elise, 2026-12-15, no migration;
+`clickUpBillingMove` in shared `clickupInbound.ts`, `takeBillingStatus` in
+`services/clickupReopen.ts`, `tests/clickup-reopen.test.ts`). While "ClickUp →
+OBI" is on, a task moved INTO Ready to Invoice, Invoiced Not Paid or Invoiced on
+ClickUp moves its work order to the same OBI status (`via: 'clickup'`; no gates,
+no reason asked, no FM / Comp list). Only a work order already in OBI and only
+its status; none is ever created. It is asked before the reopen path below,
+which can create one.
+
 **Reopened in ClickUp** (Elise, 2026-12-02, no migration; `clickUpReopenMove` /
 `CLICKUP_FINISHED_STATUS_NAMES` in shared `clickupInbound.ts`,
 `services/clickupReopen.ts`, `tests/clickup-reopen.test.ts`). While "ClickUp → OBI"
