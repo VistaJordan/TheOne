@@ -27,11 +27,14 @@
 //     can open is listed.
 //   · On Site (Assessment) → On Site (Job) is ours too (Elise, 2026-12-15):
 //     allowed on every portal, whatever its map says (`isFreeOnSiteMove`).
+//   · Done or any status after it → Return Trip Needed is ours as well (Elise,
+//     2026-12-15): allowed on every portal (`isReturnTripFromDone`).
 //   · Reschedules (Job Sched → Job Sched) are not status changes.
 //   · Per-client modification files (`ecotrack-<client>.md`, …) are not in
 //     yet; when they arrive they become overrides on these defaults.
 
 import { clientMessageTarget, type ClientMessageTarget } from './messaging';
+import { RETURN_TRIP_STATUS_NAME, isReturnTripFromDone } from './statusGates';
 import { ON_SITE_JOB_STATUS_NAME, isFreeOnSiteMove } from './visitStatus';
 
 export type StatusOrderPortal = ClientMessageTarget;
@@ -162,7 +165,7 @@ export function checkStatusOrder(portalType: unknown, from: string, to: string):
   if (!portal) return v('no_portal');
   const f = norm(from);
   const t = norm(to);
-  if (f === t || isFreeOnSiteMove(f, t)) return v('allowed');
+  if (f === t || isFreeOnSiteMove(f, t) || isReturnTripFromDone(f, t)) return v('allowed');
   const { names, next } = FOLDED[portal];
   if (!names.has(f) || !names.has(t)) return v('unlisted');
   return v(next.get(f)?.has(t) ? 'allowed' : 'blocked');
@@ -179,8 +182,11 @@ export function allowedNextStatusNames(portalType: unknown, from: string): reado
   if (!portal) return null;
   const table = STATUS_ORDER_BY_PORTAL[portal];
   const key = Object.keys(table).find((k) => norm(k) === norm(from));
-  if (key) return isFreeOnSiteMove(key, ON_SITE_JOB_STATUS_NAME) ? [ON_SITE_JOB_STATUS_NAME, ...table[key]] : table[key];
-  return FOLDED[portal].names.has(norm(from)) ? [] : null;
+  if (!key && !FOLDED[portal].names.has(norm(from))) return null;
+  const next = key ? table[key] : [];
+  if (isFreeOnSiteMove(from, ON_SITE_JOB_STATUS_NAME)) return [ON_SITE_JOB_STATUS_NAME, ...next];
+  if (isReturnTripFromDone(from, RETURN_TRIP_STATUS_NAME)) return [...next, RETURN_TRIP_STATUS_NAME];
+  return next;
 }
 
 /** The 409's sentence. */
