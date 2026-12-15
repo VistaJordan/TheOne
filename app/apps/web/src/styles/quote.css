@@ -1021,9 +1021,7 @@
 .qdoc-b-title { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; text-align: right; }
 .qdoc-b-kind { font-family: var(--qb-h); font-weight: 700; text-transform: uppercase; }
 .qdoc-b-sfm .qdoc-b-kind { font-size: 13px; letter-spacing: 0.3em; color: var(--qb-accent-2); }
-.qdoc-b-sfm .qdoc-b-no { font-size: 15px; color: #ffffff; }
 .qdoc-b-bkr .qdoc-b-kind { font-size: 44px; line-height: 0.95; letter-spacing: 0.02em; color: var(--qb-slate); }
-.qdoc-b-bkr .qdoc-b-no { font-size: 14px; color: var(--qb-accent); border: 1.5px solid var(--qb-accent); padding: 2px 10px; letter-spacing: 0.08em; }
 
 /* The seam (SFM) / the double rule (BKR). */
 .qdoc-b-rule { display: flex; flex-direction: column; gap: 3px; }

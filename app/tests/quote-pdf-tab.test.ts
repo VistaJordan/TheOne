@@ -22,13 +22,16 @@ describe('PDF on the Quote tab', () => {
     expect(pdf.indexOf('await beforeStart()')).toBeLessThan(pdf.indexOf('setBusy(true);'));
   });
 
-  it("carries no work order number; the file is named by quote number and revision", () => {
+  it("shows the client's WO #, never our id or the quote number; the file is named by it", () => {
     const pdf = read('apps/web/src/pages/QuotePrintPage.tsx');
     expect(pdf).toContain("join(' ')} - Rev ${quote.rev}`");
-    expect(pdf).not.toContain('ext_name');
+    expect(pdf).toContain('clientWo(wo) ?? quote.number');
+    expect(pdf).toContain('<dt>Client WO#</dt>');
+    expect(pdf).toContain('<th>Client WO#</th>');
+    expect(pdf).not.toContain("{quote.number ?? '—'}");
     expect(pdf).not.toContain('<th>Work order</th>');
     expect(pdf).not.toContain('<dt>Work order</dt>');
-    expect(pdfFileName('Quote Q-SFM-2026-0437 - Rev 3', undefined)).toBe('Quote Q-SFM-2026-0437 - Rev 3.pdf');
+    expect(pdfFileName('Quote 041100984 - Rev 3', undefined)).toBe('Quote 041100984 - Rev 3.pdf');
     expect(pdf).toContain("pdfFileName(docName, fileSuffix)");
     expect(pdf).not.toContain('Client ref');
     expect(pdf).not.toContain('{quote.wo_number}<');
