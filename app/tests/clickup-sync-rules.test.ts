@@ -160,13 +160,22 @@ describe('rule 4 · only what people do in OBI after the switch went on', () => 
     expect(link).toContain('if (!live.some(sentOnLink)) return { errors: [], pushed, id, url };');
     expect(svc).not.toContain('every mapped value then goes to that task');
   });
-  it('2026-12-08 · the received time goes when OBI links to an existing task, nothing else', () => {
+  it('2026-12-08 · the received time goes when OBI links to an existing task', () => {
     expect(values).toContain("export const CLICKUP_SENT_ON_LINK_SOURCES: ReadonlySet<string> = new Set(['fields.Date-Time Received']);");
     // Sent in that same run: neither the baseline rule nor rule 4 takes it as already there.
     expect(svc).toContain('!(linkedNow && sentOnLink(w))) pushed[w.key] = wantSig(w);');
     expect(svc).toContain('if (!(linkedNow && sentOnLink(w)) && leaveAsItIs(w, changes)) pushed[w.key] = wantSig(w);');
     // An empty received time is never sent on link.
     expect(svc).toContain('&& w.value !== null && w.value !== undefined;');
+  });
+  it('2026-12-15 · an assignee goes on link when the ClickUp task has none', () => {
+    const at = svc.indexOf('assigneeOnLink = Array.isArray(cu.assignees) && cu.assignees.length === 0;');
+    expect(at).toBeGreaterThan(0);
+    // ClickUp is read before the link is saved: a failed read links nothing.
+    expect(at).toBeLessThan(svc.indexOf('SET clickup_task_id = $2, clickup_url = $3, matched_existing = true'));
+    expect(svc).toContain("(assigneeOnLink && w.target === 'assignees')) && w.value !== null");
+    // What is still to go is not recorded as sent before the update.
+    expect(svc).toContain('for (const w of live) if (sentOnLink(w)) delete pushed[w.key];');
   });
   it('a change written by Ecotrak, the ClickUp read-back or a migration is never forwarded', () => {
     expect([...CLICKUP_BACKGROUND_VIAS].sort()).toEqual(['clickup', 'ecotrak', 'migration']);
