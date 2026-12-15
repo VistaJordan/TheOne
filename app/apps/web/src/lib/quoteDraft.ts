@@ -721,6 +721,16 @@ export function templateContentFrom(draft: DraftQuote): QuoteDraftBody {
   return toDraftBody({ ...draft, sections: editableSections(draft) });
 }
 
+/** "Save as template" on a quote that can no longer be edited (Elise,
+    2026-12-15): the Incurred and the latest round's options, locked or not —
+    a sent or approved quote has no open section left to take. */
+export function lockedTemplateContentFrom(draft: DraftQuote): QuoteDraftBody {
+  return toDraftBody({
+    ...draft,
+    sections: draft.sections.filter((s) => s.kind === 'incurred' || s.round === draft.current_round),
+  });
+}
+
 /** "Use a template": the template's Incurred and options replace the ones
     being typed — like Reset quote, what is history stays (a locked section, an
     earlier round). A template with no Incurred keeps the quote's own; one with
