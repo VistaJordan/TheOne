@@ -267,7 +267,7 @@ export function QuoteDocument({ quote, wo, tpl }: { quote: Quote; wo: WoDetail |
         <table className="qdoc-meta">
           <tbody>
             <tr><th>Date</th><td>{issued}</td></tr>
-            {clientWo(wo) && <tr><th>Client WO#</th><td className="mono">{clientWo(wo)}</td></tr>}
+            {clientWo(wo) && <tr><th>Work order name</th><td className="mono">{clientWo(wo)}</td></tr>}
             <tr><th>Revision</th><td>{quote.rev}</td></tr>
             <tr><th>Currency</th><td>{quote.currency}</td></tr>
           </tbody>
@@ -410,7 +410,7 @@ function BrandHead({ brand, title, quote, issued, clientWoNumber, billTo, shipTo
   const details = (
     <dl className="qdoc-b-details">
       <div><dt>Date</dt><dd>{issued}</dd></div>
-      {clientWoNumber && <div><dt>Client WO#</dt><dd className="mono">{clientWoNumber}</dd></div>}
+      {clientWoNumber && <div><dt>Work order name</dt><dd className="mono">{clientWoNumber}</dd></div>}
       <div><dt>Revision</dt><dd>{quote.rev}</dd></div>
     </dl>
   );

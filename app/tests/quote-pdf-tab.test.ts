@@ -26,8 +26,8 @@ describe('PDF on the Quote tab', () => {
     const pdf = read('apps/web/src/pages/QuotePrintPage.tsx');
     expect(pdf).toContain("join(' ')} - Rev ${quote.rev}`");
     expect(pdf).toContain('clientWo(wo) ?? quote.number');
-    expect(pdf).toContain('<dt>Client WO#</dt>');
-    expect(pdf).toContain('<th>Client WO#</th>');
+    expect(pdf).toContain('<dt>Work order name</dt>');
+    expect(pdf).toContain('<th>Work order name</th>');
     expect(pdf).not.toContain("{quote.number ?? '—'}");
     expect(pdf).not.toContain('<th>Work order</th>');
     expect(pdf).not.toContain('<dt>Work order</dt>');
