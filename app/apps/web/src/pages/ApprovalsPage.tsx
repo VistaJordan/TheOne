@@ -1049,6 +1049,10 @@ export function ApprovalsPage({ mode = 'inbox' }: { mode?: ApprovalsMode } = {})
       {/* The summary, the sections, the lanes and the filters stay at the top of
           the page while the list scrolls (Elise, 2026-12-07). Approvals only;
           Incoming scrolls as before. */}
+      {/* 2026-12-15 (Elise) · Approvals fills the screen and only the list
+          scrolls (`.apq-list`), so each type's title and column headers pin
+          until the next type's arrive. */}
+      <div className={intake ? undefined : 'apq-page'}>
       <div className={intake ? 'apq-top' : 'apq-top is-pinned'}>
       <div className={`page-head${intake ? ' intake-page-head' : ''}`}>
         <p className="page-sub">
@@ -1154,7 +1158,11 @@ export function ApprovalsPage({ mode = 'inbox' }: { mode?: ApprovalsMode } = {})
         </p>
       )}
 
-      {nteView && <NteRequestsPanel afterHours={afterHours} focusWo={nteFocusWo} />}
+      {nteView && (
+        <div className="apq-list">
+          <NteRequestsPanel afterHours={afterHours} focusWo={nteFocusWo} />
+        </div>
+      )}
 
       {!nteView && approvalsQuery.isError && (
         <div className="quotes-empty">
@@ -1168,11 +1176,16 @@ export function ApprovalsPage({ mode = 'inbox' }: { mode?: ApprovalsMode } = {})
         </div>
       )}
 
-      {!nteView && !approvalsQuery.isError && tableGroups.map((g) => (
+      {!nteView && !approvalsQuery.isError && (
+      // Keyed by what it lists, so another tab or page starts at its top.
+      <div className={intake ? undefined : 'apq-list'} key={`${section}:${lane}:${offset}`}>
+      {tableGroups.map((g) => (
         <div className="table-wrap apq-type-table" key={g.key}>
           {g.title && (
             <h3 className="apq-type-title">
-              {g.title} <span className="payq-count">{g.count}</span>
+              <span className="apq-type-name">
+                {g.title} <span className="payq-count">{g.count}</span>
+              </span>
             </h3>
           )}
           <table className={intake ? 'ct in-table' : 'ct'}>
@@ -1236,6 +1249,8 @@ export function ApprovalsPage({ mode = 'inbox' }: { mode?: ApprovalsMode } = {})
           </table>
         </div>
       ))}
+      </div>
+      )}
 
       {!nteView && !approvalsQuery.isError && (
         <ListPagination
@@ -1250,6 +1265,7 @@ export function ApprovalsPage({ mode = 'inbox' }: { mode?: ApprovalsMode } = {})
           }}
         />
       )}
+      </div>
 
       {/* 2026-10-27 · Unassigned is part of this page, under the queue, not a tab. */}
       {intake && <UnassignedSection />}

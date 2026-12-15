@@ -169,6 +169,7 @@
   display: flex; align-items: center; gap: 8px;
   margin: 0 0 8px; font-size: 14px; font-weight: 600; color: var(--ink);
 }
+.apq-type-name { display: inline-flex; align-items: center; gap: 8px; }
 .ct .apq-reason span {
   display: inline-block; max-width: 260px; overflow: hidden;
   text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; color: var(--ink-2);
@@ -189,4 +190,44 @@
 }
 @media (max-height: 560px) {
   .apq-top.is-pinned { position: static; margin: 0; padding: 0; border-bottom: 0; }
+}
+
+/* Pinned lists (Elise, 2026-12-15): the page fills the canvas and only
+   `.apq-list` scrolls, up and down and sideways. The cards inside must not be
+   scrollers themselves (app.css `.table-wrap`), or their headers would pin to
+   the card instead of the list. A type's title and column headers stay pinned
+   while its rows pass, then the next type's card pushes them out. */
+.apq-page { display: flex; flex-direction: column; height: 100%; }
+.apq-page > * { flex: none; }
+.apq-page > .apq-list {
+  flex: 0 1 auto;
+  min-height: 120px;
+  overflow: auto;
+  scroll-padding-top: 80px; /* a row reached by Tab clears the pinned headers */
+}
+.apq-list .table-wrap {
+  overflow: visible;
+  width: fit-content; /* as wide as its columns need, never narrower than the list */
+  min-width: 100%;
+  box-shadow: none;
+}
+.apq-list .apq-type-title {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  height: 36px;
+  margin: 0;
+  padding: 0 14px;
+  background: var(--surface);
+}
+.apq-list .apq-type-name { position: sticky; left: 14px; }
+/* Collapsed borders scroll away under a pinned cell, so the line is a shadow. */
+.apq-list .ct thead th { z-index: 2; box-shadow: inset 0 -1px 0 var(--border); }
+.apq-list .apq-type-title + .ct thead th { top: 36px; }
+/* A real cell, not the inline-flex box of payment.css: that one cannot pin and
+   left the header row short of the buttons. */
+.apq-list .ct .payq-actions { display: table-cell; text-align: left; }
+@media (max-height: 560px) {
+  .apq-page { height: auto; }
+  .apq-page > .apq-list { max-height: calc(100vh - 120px); }
 }
