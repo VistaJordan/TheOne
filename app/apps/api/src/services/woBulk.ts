@@ -318,7 +318,7 @@ export async function bulkUpdate(
     const byTask = new Map<string, (string | null)[]>();
     for (const v of open.rows) byTask.set(v.task_id, [...(byTask.get(v.task_id) ?? []), v.visit_type]);
     const refusals = moving
-      .map((r) => ({ r, problem: onSiteMoveProblem(target.name, byTask.get(String(r.id)) ?? []) }))
+      .map((r) => ({ r, problem: onSiteMoveProblem(target.name, byTask.get(String(r.id)) ?? [], r.status_name) }))
       .filter((x) => x.problem !== null);
     if (refusals.length > 0) {
       const problem = refusals[0].problem;

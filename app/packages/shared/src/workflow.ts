@@ -32,9 +32,14 @@ export const NO_APPROVAL_STATUS_NAMES = ['Quote Ready'] as const;
     most jobs take (Elise, 2026-11-15): Assessment Sched → On Site (Job)
     ("job ongoing"). Only this from → to pair; every other move into On Site
     (Job) is still a request. Matched by name, case folded; the gates, the
-    status order and the Ecotrak check still apply. */
+    status order and the Ecotrak check still apply.
+    2026-12-15 (Elise): On Site (Assessment) → On Site (Job) too — the
+    assessment turns into the job on the spot. That pair is free all the way
+    (`isFreeOnSiteMove` in visitStatus.ts): no Job check-in and no portal step
+    is asked of it either. */
 export const NO_APPROVAL_STATUS_MOVES: readonly { from: string; to: string }[] = [
   { from: 'Assessment Sched', to: 'On Site (Job)' },
+  { from: 'On Site (Assessment)', to: 'On Site (Job)' },
 ];
 
 export function statusMoveNeedsNoApproval(

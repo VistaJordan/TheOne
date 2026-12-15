@@ -70,12 +70,25 @@ export function isOnSiteStatusName(name: string | null | undefined): boolean {
   return n === ON_SITE_ASSESSMENT_STATUS_NAME.toLowerCase() || n === ON_SITE_JOB_STATUS_NAME.toLowerCase();
 }
 
+/** Elise, 2026-12-15 · "assessment ongoing" → "job ongoing" is free: the
+    technician is already on site and goes straight on to the job. No approval
+    (NO_APPROVAL_STATUS_MOVES), no Job check-in, no portal step order. One way
+    only. */
+export function isFreeOnSiteMove(from: string | null | undefined, to: string | null | undefined): boolean {
+  return (
+    (from ?? '').trim().toLowerCase() === ON_SITE_ASSESSMENT_STATUS_NAME.toLowerCase() &&
+    (to ?? '').trim().toLowerCase() === ON_SITE_JOB_STATUS_NAME.toLowerCase()
+  );
+}
+
 /** What a move to `targetStatusName` lacks, given the types of the visits
     checked in and NOT checked out: 'check_in', 'check_out' or null. */
 export function onSiteMoveProblem(
   targetStatusName: string | null | undefined,
   openVisitTypes: readonly (string | null | undefined)[],
+  fromStatusName?: string | null,
 ): 'check_in' | 'check_out' | null {
+  if (isFreeOnSiteMove(fromStatusName, targetStatusName)) return null;
   const target = (targetStatusName ?? '').trim().toLowerCase();
   if (isOnSiteStatusName(target)) {
     return openVisitTypes.some((t) => onSiteStatusNameForVisitType(t)?.toLowerCase() === target) ? null : 'check_in';

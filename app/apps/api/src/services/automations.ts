@@ -737,8 +737,10 @@ export async function dispatchAutomations(event: AutomationEvent, ctx?: AutoCtx)
     // 2026-11-30 (0166) · a POP request added or changed is announced on the
     // work order's ClickUp task (queued here, sent by the ClickUp sync).
     {
-      const { queuePopRequestComments } = await import('./clickupComments.js');
+      const { queueNoCostComment, queuePopRequestComments } = await import('./clickupComments.js');
       await queuePopRequestComments(event);
+      // 2026-12-15 (0242) · so is No cost being ticked.
+      await queueNoCostComment(event);
     }
     // 2026-12-03 · entering Ops Completed puts the quote in Client Quote, which
     // the ClickUp sync sends on.

@@ -26,6 +26,7 @@ import { attachmentUrl } from '../../api/client';
 import { useAuth } from '../../auth/AuthProvider';
 import { numericDate } from '../../lib/fields';
 import { Icon } from '../Icon';
+import { ZoomImage } from './ZoomImage';
 
 export function PhotoReviewViewer({
   woId,
@@ -99,7 +100,7 @@ export function PhotoReviewViewer({
             <Icon name="arrow-l" size={18} />
           </button>
           {image ? (
-            <img className="prv-img" src={url} alt={item.file_name} />
+            <ZoomImage key={item.id} src={url} alt={item.file_name} />
           ) : isPlayableVideoType(item.content_type) ? (
             // 2026-12-02 · a video plays here, so it is reviewed like a photo.
             <video key={item.id} className="prv-img" src={url} controls preload="metadata" />
@@ -255,7 +256,7 @@ export function PhotoBrowseViewer({
             <Icon name="arrow-l" size={18} />
           </button>
           {isImageType(item.content_type) ? (
-            <img className="prv-img" src={url} alt={item.file_name} />
+            <ZoomImage key={item.id} src={url} alt={item.file_name} />
           ) : isPlayableVideoType(item.content_type) ? (
             <video key={item.id} className="prv-img" src={url} controls preload="metadata" />
           ) : (

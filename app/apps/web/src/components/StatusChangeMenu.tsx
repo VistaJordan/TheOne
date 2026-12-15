@@ -157,7 +157,7 @@ export function StatusChangeMenu({
   // 2026-12-10 (Elise): a move into Invoiced Not Paid asks why first.
   const [reasoning, setReasoning] = useState<{ id: string; name: string } | null>(null);
   /** A move that goes straight through, no request: Quote Ready (and
-      Assessment Sched → On Site (Job)) for anyone in request mode, Approved
+      Assessment Sched or On Site (Assessment) → On Site (Job)) for anyone in request mode, Approved
       for OA (managers move everything directly). */
   const movesDirectly = (name: string) =>
     mode === 'direct' || statusMoveNeedsNoApproval(name, current.name) || (statusApprovalNeedsNote(name) && mayMoveToApprovedDirectly(role));
@@ -369,7 +369,7 @@ export function StatusChangeMenu({
                   const checkInNote =
                     !active && gateHints?.openVisitTypes
                       ? describeOnSiteMoveProblem(
-                          onSiteMoveProblem(s.name, gateHints.openVisitTypes.map((t) => (t == null ? null : String(t)))),
+                          onSiteMoveProblem(s.name, gateHints.openVisitTypes.map((t) => (t == null ? null : String(t))), current.name),
                           s.name,
                         )
                       : null;
