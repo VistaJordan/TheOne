@@ -63,11 +63,11 @@ export function QuotePrintPage() {
   const wantsPdf = params.get('pdf') === '1';
 
   useEffect(() => {
-    if (quote) document.title = quoteDocName(quote);
+    if (quote) document.title = quoteDocName(quote, woQuery.data);
     return () => {
       document.title = 'OBI';
     };
-  }, [quote]);
+  }, [quote, woQuery.data]);
 
   if (quoteQuery.isLoading || woQuery.isLoading) {
     return <div className="qprint qprint-state">Preparing the document…</div>;
@@ -103,11 +103,17 @@ export function QuotePrintPage() {
 
 export type WoDetail = Awaited<ReturnType<typeof getWorkOrder>>;
 
-/** What the document is called (Elise, 2026-12-15): "Quote Q-SFM-2026-0437 - Rev 3".
-    No work order number, ours or the client's, in the name or on the page. */
-function quoteDocName(quote: Quote): string {
+/** The client's own WO # (the ClickUp task's name), the only work order number
+    the document carries; null when they gave none (never our WO-… id). */
+function clientWo(wo: WoDetail | undefined): string | null {
+  return wo?.ext_name?.trim() || null;
+}
+
+/** What the document is called (Elise, 2026-12-15): "Quote 041100984 - Rev 3",
+    by the client's WO #; by the quote number when there is none. */
+function quoteDocName(quote: Quote, wo: WoDetail | undefined): string {
   const kind = QUOTE_DOCUMENT_TYPE_LABELS[quote.document_type] ?? 'Quote';
-  return `${[kind, quote.number].filter(Boolean).join(' ')} - Rev ${quote.rev}`;
+  return `${[kind, clientWo(wo) ?? quote.number].filter(Boolean).join(' ')} - Rev ${quote.rev}`;
 }
 
 /** Download PDF (Elise, 2026-11-19): the client's document saved straight
@@ -138,7 +144,7 @@ export function QuotePdfButton({
   const [preparing, setPreparing] = useState(false);
   const [busy, setBusy] = useState(autoStart);
   const [error, setError] = useState<string | null>(null);
-  const docName = quoteDocName(quote);
+  const docName = quoteDocName(quote, wo);
   const holder = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!busy) return;
@@ -250,7 +256,7 @@ export function QuoteDocument({ quote, wo, tpl }: { quote: Quote; wo: WoDetail |
   return (
     <article className={`qdoc${brand ? ` qdoc-b qdoc-b-${brand}` : ''}`}>
       {brand ? (
-        <BrandHead brand={brand} title={title} quote={quote} issued={issued} billTo={billTo} shipTo={shipTo} subject={wo?.title ?? null} tpl={tpl} />
+        <BrandHead brand={brand} title={title} quote={quote} issued={issued} clientWoNumber={clientWo(wo)} billTo={billTo} shipTo={shipTo} subject={wo?.title ?? null} tpl={tpl} />
       ) : (<>
       <header className="qdoc-head">
         <div>
@@ -260,8 +266,8 @@ export function QuoteDocument({ quote, wo, tpl }: { quote: Quote; wo: WoDetail |
         </div>
         <table className="qdoc-meta">
           <tbody>
-            <tr><th>{title} #</th><td className="mono">{quote.number ?? '—'}</td></tr>
             <tr><th>Date</th><td>{issued}</td></tr>
+            {clientWo(wo) && <tr><th>Client WO#</th><td className="mono">{clientWo(wo)}</td></tr>}
             <tr><th>Revision</th><td>{quote.rev}</td></tr>
             <tr><th>Currency</th><td>{quote.currency}</td></tr>
           </tbody>
@@ -395,15 +401,16 @@ export function QuoteDocument({ quote, wo, tpl }: { quote: Quote; wo: WoDetail |
   );
 }
 
-/** The company's header: the logo and the document's name and number, then
+/** The company's header: the logo and the document's name, then
     who it is for, where, and the details (BKR: in a slate strip). */
-function BrandHead({ brand, title, quote, issued, billTo, shipTo, subject, tpl }: {
-  brand: QuoteBrand; title: string; quote: Quote; issued: string;
+function BrandHead({ brand, title, quote, issued, clientWoNumber, billTo, shipTo, subject, tpl }: {
+  brand: QuoteBrand; title: string; quote: Quote; issued: string; clientWoNumber: string | null;
   billTo: string; shipTo: string; subject: string | null; tpl: PrintTemplate | null;
 }) {
   const details = (
     <dl className="qdoc-b-details">
       <div><dt>Date</dt><dd>{issued}</dd></div>
+      {clientWoNumber && <div><dt>Client WO#</dt><dd className="mono">{clientWoNumber}</dd></div>}
       <div><dt>Revision</dt><dd>{quote.rev}</dd></div>
     </dl>
   );
@@ -415,7 +422,6 @@ function BrandHead({ brand, title, quote, issued, billTo, shipTo, subject, tpl }
           : <img className="qdoc-b-logo" src="/brand/sheets/bkr-logo.png" alt="BKR National Facility Services" />}
         <div className="qdoc-b-title">
           <span className="qdoc-b-kind">{title}</span>
-          <span className="qdoc-b-no mono">{quote.number ?? '—'}</span>
         </div>
       </header>
       <div className="qdoc-b-rule" aria-hidden="true"><span /><span /></div>
