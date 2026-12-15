@@ -63,11 +63,11 @@ export function QuotePrintPage() {
   const wantsPdf = params.get('pdf') === '1';
 
   useEffect(() => {
-    if (quote) document.title = `${quote.number ?? 'Quote'} · ${clientWoNumber(quote, woQuery.data)}`;
+    if (quote) document.title = quoteDocName(quote);
     return () => {
       document.title = 'OBI';
     };
-  }, [quote, woQuery.data]);
+  }, [quote]);
 
   if (quoteQuery.isLoading || woQuery.isLoading) {
     return <div className="qprint qprint-state">Preparing the document…</div>;
@@ -103,10 +103,11 @@ export function QuotePrintPage() {
 
 export type WoDetail = Awaited<ReturnType<typeof getWorkOrder>>;
 
-/** The work order number the client reads (Elise, 2026-12-15): their own WO #,
-    never our WO-… id; ours only when the client gave none. */
-function clientWoNumber(quote: Quote, wo: WoDetail | undefined): string {
-  return wo?.ext_name?.trim() || quote.wo_number;
+/** What the document is called (Elise, 2026-12-15): "Quote Q-SFM-2026-0437 - Rev 3".
+    No work order number, ours or the client's, in the name or on the page. */
+function quoteDocName(quote: Quote): string {
+  const kind = QUOTE_DOCUMENT_TYPE_LABELS[quote.document_type] ?? 'Quote';
+  return `${[kind, quote.number].filter(Boolean).join(' ')} - Rev ${quote.rev}`;
 }
 
 /** Download PDF (Elise, 2026-11-19): the client's document saved straight
@@ -137,7 +138,7 @@ export function QuotePdfButton({
   const [preparing, setPreparing] = useState(false);
   const [busy, setBusy] = useState(autoStart);
   const [error, setError] = useState<string | null>(null);
-  const woNumber = clientWoNumber(quote, wo);
+  const docName = quoteDocName(quote);
   const holder = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!busy) return;
@@ -148,7 +149,7 @@ export function QuotePdfButton({
         const el = holder.current?.firstElementChild as HTMLElement | null;
         try {
           if (!el) throw new Error('The document did not draw');
-          await downloadElementAsPdf(el, pdfFileName(quote.number ?? 'Quote', woNumber, fileSuffix));
+          await downloadElementAsPdf(el, pdfFileName(docName, fileSuffix));
           if (!cancelled) setError(null);
         } catch (e) {
           if (!cancelled) setError(e instanceof Error ? e.message : 'The PDF could not be made');
@@ -161,7 +162,7 @@ export function QuotePdfButton({
       cancelled = true;
       cancelAnimationFrame(raf);
     };
-  }, [busy, quote.number, woNumber, fileSuffix]);
+  }, [busy, docName, fileSuffix]);
   const start = async () => {
     setError(null);
     if (beforeStart) {
@@ -249,7 +250,7 @@ export function QuoteDocument({ quote, wo, tpl }: { quote: Quote; wo: WoDetail |
   return (
     <article className={`qdoc${brand ? ` qdoc-b qdoc-b-${brand}` : ''}`}>
       {brand ? (
-        <BrandHead brand={brand} title={title} quote={quote} issued={issued} woNumber={clientWoNumber(quote, wo)} billTo={billTo} shipTo={shipTo} subject={wo?.title ?? null} tpl={tpl} />
+        <BrandHead brand={brand} title={title} quote={quote} issued={issued} billTo={billTo} shipTo={shipTo} subject={wo?.title ?? null} tpl={tpl} />
       ) : (<>
       <header className="qdoc-head">
         <div>
@@ -261,7 +262,6 @@ export function QuoteDocument({ quote, wo, tpl }: { quote: Quote; wo: WoDetail |
           <tbody>
             <tr><th>{title} #</th><td className="mono">{quote.number ?? '—'}</td></tr>
             <tr><th>Date</th><td>{issued}</td></tr>
-            <tr><th>Work order</th><td className="mono">{clientWoNumber(quote, wo)}</td></tr>
             <tr><th>Revision</th><td>{quote.rev}</td></tr>
             <tr><th>Currency</th><td>{quote.currency}</td></tr>
           </tbody>
@@ -397,14 +397,13 @@ export function QuoteDocument({ quote, wo, tpl }: { quote: Quote; wo: WoDetail |
 
 /** The company's header: the logo and the document's name and number, then
     who it is for, where, and the details (BKR: in a slate strip). */
-function BrandHead({ brand, title, quote, issued, woNumber, billTo, shipTo, subject, tpl }: {
-  brand: QuoteBrand; title: string; quote: Quote; issued: string; woNumber: string;
+function BrandHead({ brand, title, quote, issued, billTo, shipTo, subject, tpl }: {
+  brand: QuoteBrand; title: string; quote: Quote; issued: string;
   billTo: string; shipTo: string; subject: string | null; tpl: PrintTemplate | null;
 }) {
   const details = (
     <dl className="qdoc-b-details">
       <div><dt>Date</dt><dd>{issued}</dd></div>
-      <div><dt>Work order</dt><dd className="mono">{woNumber}</dd></div>
       <div><dt>Revision</dt><dd>{quote.rev}</dd></div>
     </dl>
   );

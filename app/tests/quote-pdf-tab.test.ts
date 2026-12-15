@@ -3,6 +3,7 @@
 
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { pdfFileName } from '../apps/web/src/lib/pdfDownload';
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 
@@ -21,10 +22,14 @@ describe('PDF on the Quote tab', () => {
     expect(pdf.indexOf('await beforeStart()')).toBeLessThan(pdf.indexOf('setBusy(true);'));
   });
 
-  it("carries the client's WO #, never our id beside it", () => {
+  it("carries no work order number; the file is named by quote number and revision", () => {
     const pdf = read('apps/web/src/pages/QuotePrintPage.tsx');
-    expect(pdf).toContain('return wo?.ext_name?.trim() || quote.wo_number;');
-    expect(pdf).toContain("pdfFileName(quote.number ?? 'Quote', woNumber, fileSuffix)");
+    expect(pdf).toContain("join(' ')} - Rev ${quote.rev}`");
+    expect(pdf).not.toContain('ext_name');
+    expect(pdf).not.toContain('<th>Work order</th>');
+    expect(pdf).not.toContain('<dt>Work order</dt>');
+    expect(pdfFileName('Quote Q-SFM-2026-0437 - Rev 3', undefined)).toBe('Quote Q-SFM-2026-0437 - Rev 3.pdf');
+    expect(pdf).toContain("pdfFileName(docName, fileSuffix)");
     expect(pdf).not.toContain('Client ref');
     expect(pdf).not.toContain('{quote.wo_number}<');
   });

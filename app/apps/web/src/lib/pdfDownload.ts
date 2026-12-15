@@ -89,11 +89,11 @@ export async function downloadElementAsPdf(el: HTMLElement, fileName: string): P
   pdf.save(fileName);
 }
 
-/** A file name from a document number: letters, digits, dots, dashes. */
+/** A file name from a document number: letters, digits, dots, dashes, spaces. */
 export function pdfFileName(...parts: Array<string | null | undefined>): string {
   const base = parts
     .filter((p): p is string => !!p && p.trim() !== '')
-    .map((p) => p.trim().replace(/[^A-Za-z0-9._-]+/g, '-'))
+    .map((p) => p.trim().replace(/[^A-Za-z0-9._ -]+/g, '-'))
     .join(' - ');
   return `${base || 'document'}.pdf`;
 }
