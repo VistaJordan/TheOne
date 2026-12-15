@@ -88,6 +88,8 @@ import {
   idKey,
   matchName,
   notPermitted,
+  CLICKUP_ASSIGNEE_WINS_FROM,
+  assigneeChange,
   pushedPeople,
   personKey,
   CLICKUP_PERSON_ALIASES,
@@ -1105,6 +1107,31 @@ async function followFlag(cuTaskId: string, statusName: string, pushed: Record<s
   }
 }
 
+/** 2026-12-15 · does OBI's assignee replace ClickUp's on this work order? */
+async function assigneeWins(taskId: string): Promise<boolean> {
+  const r = await query<{ wins: boolean }>(`SELECT created_at >= $2::timestamptz AS wins FROM task WHERE id = $1`, [
+    taskId,
+    CLICKUP_ASSIGNEE_WINS_FROM,
+  ]);
+  return r.rows[0]?.wins === true;
+}
+
+/** Somebody in OBI's Assignee, and every one of them found in ClickUp: only
+    then may the people on the task be replaced (a name with no ClickUp account
+    must not leave the task with nobody). */
+const fullAssignee = (w: Want): boolean => w.target === 'assignees' && !w.error && Array.isArray(w.value) && w.value.length > 0;
+
+/** The people on the ClickUp task now. */
+async function peopleOnTask(cuTaskId: string): Promise<number[]> {
+  try {
+    const cu = await getTask<{ assignees?: { id: number | string }[] }>(cuTaskId);
+    return (cu.assignees ?? []).map((a) => Number(a.id)).filter(Number.isFinite);
+  } catch (e) {
+    if (e instanceof ClickUpError && e.status === 404) throw new TaskGone();
+    throw e;
+  }
+}
+
 async function pushOne(
   link: LinkRow,
   t: TaskRow,
@@ -1143,7 +1170,8 @@ async function pushOne(
   // ClickUp itself first (exact, needs no copy of the space), then the copy.
   const existing = !id ? ((await findLive(t, cfg)) ?? (await findExisting(t))) : null;
   let createdNow = false;
-  // 2026-12-15: OBI has an assignee and the task found has none (read below).
+  // 2026-12-15: OBI has an assignee and the task found has none, or OBI's
+  // replaces it (read below).
   let assigneeOnLink = false;
   // 2026-12-08: the values that still go when OBI links to an existing task.
   const sentOnLink = (w: Want): boolean =>
@@ -1155,10 +1183,12 @@ async function pushOne(
     // 2026-12-15 (Elise): a dispatcher assigned in OBI before the link was made
     // was taken as already on the task and never sent (17 Ecotrak work orders).
     // ClickUp is asked before anything is saved, so a failed read links nothing;
-    // a task somebody is already assigned to keeps its people.
+    // a task somebody is already assigned to keeps its people — unless the work
+    // order is new enough for OBI's assignee to replace them.
     if (!(link.legacy && link.baseline) && live.some((w) => w.target === 'assignees' && Array.isArray(w.value) && w.value.length > 0)) {
       const cu = await getTask<{ assignees?: unknown[] }>(id);
-      assigneeOnLink = Array.isArray(cu.assignees) && cu.assignees.length === 0;
+      assigneeOnLink =
+        (Array.isArray(cu.assignees) && cu.assignees.length === 0) || (live.some(fullAssignee) && (await assigneeWins(t.id)));
     }
     await query(
       `UPDATE clickup_link SET clickup_task_id = $2, clickup_url = $3, matched_existing = true, create_blocked = NULL,
@@ -1278,9 +1308,8 @@ async function pushOne(
       else if (w.target === 'due_date' && w.value !== null) Object.assign(body, { due_date: w.value, due_date_time: Boolean(w.time) });
       else if (w.target === 'start_date' && w.value !== null) Object.assign(body, { start_date: w.value, start_date_time: Boolean(w.time) });
       else if (w.target === 'assignees') {
-        const before = pushedPeople(pushed.assignees);
-        const now = w.value as number[];
-        body.assignees = { add: now.filter((x) => !before.includes(x)), rem: before.filter((x) => !now.includes(x)) };
+        const onTask = fullAssignee(w) && (await assigneeWins(t.id)) ? await peopleOnTask(id) : null;
+        body.assignees = assigneeChange(w.value as number[], pushedPeople(pushed.assignees), onTask);
       }
     }
     try {

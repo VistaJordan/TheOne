@@ -2420,6 +2420,14 @@ so a dispatcher assigned just before the link never reached ClickUp. The task
 is now read first (before the link is saved) and OBI's assignee is sent when
 it has nobody; a task with people keeps them. 0241 resends the assignee of the
 12 open work orders that missed it.
+**OBI's assignee replaces ClickUp's on new work orders** (Elise, 2026-12-15, no
+migration; `CLICKUP_ASSIGNEE_WINS_FROM` / `assigneeChange` in
+`lib/clickupValues.ts`, `assigneeWins` / `peopleOnTask` in `services/clickup.ts`):
+for a work order created from that moment, when OBI sends the assignee (on link
+and on every change in OBI) the people on the task are read and anyone else
+comes off. Only when every OBI name has a ClickUp account and the field is not
+empty. Older work orders keep the rule above; an assignee changed in ClickUp
+afterwards stays until OBI's next assignee change.
 **The task is named by the client's number** (migration 0186, Elise
 2026-12-01; `tests/client-wo-number-on-create.test.ts`): the name is the
 Client WO # (`ext_name`), else our WO #, never the title. Add work order and a

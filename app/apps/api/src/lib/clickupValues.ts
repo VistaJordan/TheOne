@@ -514,6 +514,18 @@ export function fromCuFieldValue(f: CuTaskField, ourType: string): unknown {
   }
 }
 
+/** Elise, 2026-12-15 · on a work order created from here on, OBI's assignee
+    replaces whoever is on the ClickUp task (older ones keep the rule before:
+    only the people OBI sent are taken off). */
+export const CLICKUP_ASSIGNEE_WINS_FROM = '2026-12-15T17:50:00Z';
+
+/** Who to put on the task and who to take off. `onTask` = the people on it
+    now, when OBI's assignee replaces them; null = only OBI's own change. */
+export function assigneeChange(now: number[], sent: number[], onTask: number[] | null): { add: number[]; rem: number[] } {
+  const before = onTask ?? sent;
+  return { add: now.filter((x) => !before.includes(x)), rem: before.filter((x) => !now.includes(x)) };
+}
+
 /** The people a task was last sent, out of its stored signature. Nobody is
     stored as "null"; a first push has none. Either way, an empty list. */
 export function pushedPeople(sig: unknown): number[] {

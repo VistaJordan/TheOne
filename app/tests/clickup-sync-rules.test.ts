@@ -15,6 +15,7 @@ import {
   CLICKUP_TRASH_CANCEL_SINCE,
   CLICKUP_TRASH_COMMENT,
   CLICKUP_TRASH_STATUS_NAME,
+  assigneeChange,
   backgroundSources,
   toCuStatus,
   trashCancelDue,
@@ -169,13 +170,24 @@ describe('rule 4 · only what people do in OBI after the switch went on', () => 
     expect(svc).toContain('&& w.value !== null && w.value !== undefined;');
   });
   it('2026-12-15 · an assignee goes on link when the ClickUp task has none', () => {
-    const at = svc.indexOf('assigneeOnLink = Array.isArray(cu.assignees) && cu.assignees.length === 0;');
+    const at = svc.indexOf('(Array.isArray(cu.assignees) && cu.assignees.length === 0) ||');
     expect(at).toBeGreaterThan(0);
     // ClickUp is read before the link is saved: a failed read links nothing.
     expect(at).toBeLessThan(svc.indexOf('SET clickup_task_id = $2, clickup_url = $3, matched_existing = true'));
     expect(svc).toContain("(assigneeOnLink && w.target === 'assignees')) && w.value !== null");
     // What is still to go is not recorded as sent before the update.
     expect(svc).toContain('for (const w of live) if (sentOnLink(w)) delete pushed[w.key];');
+  });
+  it("2026-12-15 · OBI's assignee replaces ClickUp's on work orders created from then on", () => {
+    // Replacing: whoever else is on the task comes off, OBI's goes on.
+    expect(assigneeChange([1], [], [2, 3])).toEqual({ add: [1], rem: [2, 3] });
+    expect(assigneeChange([1], [2], [1, 4])).toEqual({ add: [], rem: [4] });
+    // An older work order: only the people OBI sent before come off.
+    expect(assigneeChange([1], [2], null)).toEqual({ add: [1], rem: [2] });
+    expect(svc).toContain('created_at >= $2::timestamptz AS wins FROM task');
+    expect(svc).toContain('(live.some(fullAssignee) && (await assigneeWins(t.id)))');
+    // Nobody is taken off for a name ClickUp does not know, or for no name.
+    expect(svc).toContain("w.target === 'assignees' && !w.error && Array.isArray(w.value) && w.value.length > 0;");
   });
   it('a change written by Ecotrak, the ClickUp read-back or a migration is never forwarded', () => {
     expect([...CLICKUP_BACKGROUND_VIAS].sort()).toEqual(['clickup', 'ecotrak', 'migration']);
