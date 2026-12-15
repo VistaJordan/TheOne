@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { clickUpBillingMove, clickUpReopenChoices, clickUpReopenMove, clickUpTaskChoice, isClickUpFinishedStatus, CLICKUP_FINISHED_STATUS_NAMES } from '../packages/shared/src/clickupInbound.js';
+import { clickUpBillingMove, clickUpInvoicedExtras, isClickUpInvoicedNotPaid, clickUpReopenChoices, clickUpReopenMove, clickUpTaskChoice, isClickUpFinishedStatus, CLICKUP_FINISHED_STATUS_NAMES } from '../packages/shared/src/clickupInbound.js';
 import { dueOnReceivedDay, obiStatusNameFor } from '../apps/api/src/services/clickupReopen.js';
 
 const ROOT = join(__dirname, '..');
@@ -115,14 +115,33 @@ describe('invoicing statuses come to OBI (2026-12-15)', () => {
   it('each has an OBI status', () => {
     expect(['!! ready to invoice', '<< invoiced not paid >>', 'invoiced'].map((s) => obiStatusNameFor(s, OBI))).toEqual(['Ready to Invoice', 'Invoiced Not Paid', 'Invoiced']);
   });
-  it('never creates a work order, and wins over the reopen path that can', () => {
+  it('creates one only at Invoiced Not Paid, for the ticked FMs and Comps, never from the Trash', () => {
     const svc = read('apps/api/src/services/clickupReopen.ts');
     const fn = svc.slice(svc.indexOf('export async function takeBillingStatus'), svc.indexOf('export async function moveStatus'));
     expect(fn).toMatch(/await moveStatus\(/);
-    expect(fn).not.toMatch(/createFromTask|INSERT|UPDATE task/);
+    expect(fn).not.toMatch(/INSERT|UPDATE task/);
+    const create = fn.indexOf('createFromTask(');
+    for (const guard of ["if (!isClickUpInvoicedNotPaid(cuNow)) return { outcome: 'not_ours'", 'is in Trash', 'await untickedChoice(task)']) {
+      expect(fn.indexOf(guard), guard).toBeGreaterThan(0);
+      expect(fn.indexOf(guard), guard).toBeLessThan(create);
+    }
+    expect(['<< invoiced not paid >>', 'Invoiced Not Paid', 'invoiced', '!! ready to invoice', null].map(isClickUpInvoicedNotPaid)).toEqual([true, true, false, false, false]);
     // What ClickUp holds is noted, so nothing is sent back and a later OBI move is.
     expect(fn).toMatch(/UPDATE clickup_link SET pushed = jsonb_set/);
     expect(read('apps/api/src/services/clickupInbound.ts')).toMatch(/const reopen = billing \? null : clickUpReopenMove\(items\)/);
+  });
+});
+
+describe('what a new Invoiced Not Paid job brings beyond the map', () => {
+  const sales = (value: unknown) => ({ name: 'Sales Owner', value, type_config: { options: [{ id: 'a', name: 'Ro', orderindex: 0 }, { id: 'b', name: 'Teresa', orderindex: 1 }] } });
+  it('the money, the INC number and Ro as Rocio', () => {
+    expect(clickUpInvoicedExtras([{ name: '34. Cost', value: '899' }, { name: 'Total Invoiced', value: 3225.92 }, { name: '38. WKO#', value: ' INC28247745 ' }, sales(0)])).toEqual({
+      cost: 899, totalInvoiced: 3225.92, portalId: 'INC28247745', salesOwner: 'Rocio',
+    });
+  });
+  it('a zero cost is a cost; what the task lacks is nothing; another salesperson goes by the map', () => {
+    expect(clickUpInvoicedExtras([{ name: '34. Cost', value: '0' }, sales('b')])).toEqual({ cost: 0, totalInvoiced: null, portalId: null, salesOwner: null });
+    expect(clickUpInvoicedExtras(undefined)).toEqual({ cost: null, totalInvoiced: null, portalId: null, salesOwner: null });
   });
 });
 

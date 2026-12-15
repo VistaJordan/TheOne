@@ -5265,9 +5265,13 @@ CSV logged `clickup_changes_exported`.
 `services/clickupReopen.ts`, `tests/clickup-reopen.test.ts`). While "ClickUp →
 OBI" is on, a task moved INTO Ready to Invoice, Invoiced Not Paid or Invoiced on
 ClickUp moves its work order to the same OBI status (`via: 'clickup'`; no gates,
-no reason asked, no FM / Comp list). Only a work order already in OBI and only
-its status; none is ever created. It is asked before the reopen path below,
-which can create one.
+no reason asked, no FM / Comp list) and nothing else on it changes. **Not in OBI
+and moved to Invoiced Not Paid** (only that one): it is created by the reopen
+path's `createFromTask`, for the ticked FMs and Comps (`untickedChoice`), with
+Cost, Total Invoiced, WKO# as Portal ID and "Ro" as Rocio beside the mapped
+fields (`clickUpInvoicedExtras` / `addInvoicedExtras`); in Trash = nothing. A
+move OUT of Invoiced Not Paid is not followed, on purpose (Elise): dispatchers
+change it in OBI.
 
 **Reopened in ClickUp** (Elise, 2026-12-02, no migration; `clickUpReopenMove` /
 `CLICKUP_FINISHED_STATUS_NAMES` in shared `clickupInbound.ts`,

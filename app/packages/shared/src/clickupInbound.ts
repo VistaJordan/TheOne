@@ -248,7 +248,8 @@ export function clickUpReopenMove(items: ClickUpHistoryItem[] | undefined): { fr
 // ── Invoicing statuses (Elise, 2026-12-15) ───────────────────────────────────
 //
 // A task moved INTO one of these on ClickUp moves its work order in OBI to the
-// same status. Only a work order OBI already has, and only its status.
+// same status. One OBI does not have is created, with every field the task
+// holds, only when the task is moved to Invoiced Not Paid (Elise, same day).
 
 export const CLICKUP_BILLING_STATUS_NAMES: readonly string[] = ['!! ready to invoice', '<< invoiced not paid >>', 'invoiced'];
 
@@ -256,6 +257,31 @@ const BILLING_KEYS = new Set(CLICKUP_BILLING_STATUS_NAMES.map(clickUpStatusKey))
 
 export function isClickUpBillingStatus(name: string | null | undefined): boolean {
   return BILLING_KEYS.has(clickUpStatusKey(name));
+}
+
+/** The invoicing status that creates the work order when OBI lacks it. */
+export function isClickUpInvoicedNotPaid(name: string | null | undefined): boolean {
+  return clickUpStatusKey(name) === clickUpStatusKey('<< invoiced not paid >>');
+}
+
+/** What a task moved to Invoiced Not Paid also brings, beyond the sync's own
+    map: the money OBI otherwise writes itself, the client's INC… number (WKO#)
+    as the Portal ID, and the salesperson ClickUp calls "Ro". Pure. */
+export function clickUpInvoicedExtras(
+  fields: readonly { name?: string; value?: unknown; type_config?: { options?: readonly { id: string; name?: string; orderindex?: number | string }[] } }[] | undefined,
+): { cost: number | null; totalInvoiced: number | null; portalId: string | null; salesOwner: string | null } {
+  const k = (s: string | undefined) => (s ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const find = (name: string) => (fields ?? []).find((f) => k(f.name) === k(name));
+  const text = (v: unknown) => (v === null || v === undefined ? '' : String(v).trim());
+  const sales = find('Sales Owner');
+  const pick = text(sales?.value);
+  const option = pick === '' ? undefined : sales?.type_config?.options?.find((o) => String(o.id) === pick || String(o.orderindex) === pick);
+  return {
+    cost: clickUpMoney(find(CLICKUP_COST_FIELD_NAME)?.value),
+    totalInvoiced: clickUpMoney(find('Total Invoiced')?.value),
+    portalId: text(find('38. WKO#')?.value) || null,
+    salesOwner: k(option?.name) === 'ro' ? 'Rocio' : null,
+  };
 }
 
 /** Does this delivery say the task moved into an invoicing status? The last

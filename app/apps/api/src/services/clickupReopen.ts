@@ -32,11 +32,13 @@ import {
   ADDRESS_KEY,
   CLICKUP_REOPEN_FILTERS,
   SHAREPOINT_LINK_FIELD_KEY,
+  clickUpInvoicedExtras,
   clickUpLinkValue,
   clickUpStatusKey,
   clickUpTaskChoice,
   isClickUpBillingStatus,
   isClickUpFinishedStatus,
+  isClickUpInvoicedNotPaid,
   isClickUpSharePointField,
 } from '@theone/shared';
 import { query, withTransaction } from '../db.js';
@@ -126,6 +128,16 @@ async function candidatesFor(task: ReopenTask): Promise<{ id: string; wo_number:
   return r.rows;
 }
 
+/** Why this task's FM or Comp keeps it out of OBI; null = both are ticked. */
+async function untickedChoice(task: ReopenTask): Promise<string | null> {
+  const off = (await getConfig()).reopen_fms_off ?? [];
+  for (const filter of ['fm', 'comp'] as const) {
+    const choice = clickUpTaskChoice(filter, task.custom_fields);
+    if (off.includes(choice.id)) return `Not ticked in the ${CLICKUP_REOPEN_FILTERS[filter].label} list: ${choice.name}`;
+  }
+  return null;
+}
+
 /**
  * Follow one reopened task. `knownTaskId` is the work order the caller already
  * found (the sync's link, else custom id = our WO #). Never calls ClickUp.
@@ -144,11 +156,8 @@ export async function takeReopenedTask(
   const cuNow = (task.status?.status ?? '').trim() || move.to;
   if (isClickUpFinishedStatus(cuNow) || isClickUpBillingStatus(cuNow)) return skip(`ClickUp shows "${cuNow}" again`);
   // 0203 · only the FMs and Comps ticked in Admin › Integrations › ClickUp → OBI.
-  const off = (await getConfig()).reopen_fms_off ?? [];
-  for (const filter of ['fm', 'comp'] as const) {
-    const choice = clickUpTaskChoice(filter, task.custom_fields);
-    if (off.includes(choice.id)) return skip(`Not ticked in the ${CLICKUP_REOPEN_FILTERS[filter].label} list: ${choice.name}`);
-  }
+  const unticked = await untickedChoice(task);
+  if (unticked) return skip(unticked);
   const target = await obiStatusFor(cuNow);
   if (!target) return skip(`OBI has no status for ClickUp's "${cuNow}"`);
 
@@ -183,29 +192,39 @@ export async function takeReopenedTask(
 
 /**
  * Elise, 2026-12-15 · the task moved to Ready to Invoice, Invoiced Not Paid or
- * Invoiced on ClickUp: the work order takes that status. Never creates one, and
- * writes nothing but the status. `knownTaskId` as in takeReopenedTask.
+ * Invoiced on ClickUp: the work order takes that status, and nothing else is
+ * written on it. One OBI does not have is created, with every field the task
+ * holds, only when the task is at Invoiced Not Paid and its FM and Comp are
+ * ticked in Admin › Integrations › ClickUp → OBI. `knownTaskId` as in
+ * takeReopenedTask.
  */
 export async function takeBillingStatus(
   task: ReopenTask,
   move: { from: string | null; to: string },
   knownTaskId: string | null,
   actorId: string,
-): Promise<{ outcome: ReopenOutcome | 'not_ours'; taskId: string | null; detail: string | null }> {
+): Promise<{ outcome: ReopenOutcome | 'not_ours'; taskId: string | null; detail: string | null; created: boolean }> {
+  const skip = (detail: string, id: string | null) => ({ outcome: 'reopen_skipped' as const, taskId: id, detail, created: false });
   // What ClickUp shows now decides: it may have moved again since.
   const cuNow = (task.status?.status ?? '').trim() || move.to;
-  if (!isClickUpBillingStatus(cuNow)) return { outcome: 'reopen_skipped', taskId: knownTaskId, detail: `ClickUp shows "${cuNow}" now` };
+  if (!isClickUpBillingStatus(cuNow)) return skip(`ClickUp shows "${cuNow}" now`, knownTaskId);
+  const target = await obiStatusFor(cuNow);
   let taskId = knownTaskId;
   if (!taskId) {
-    const live = (await candidatesFor(task)).filter((f) => !f.deleted);
-    if (live.length > 1) {
-      return { outcome: 'reopen_skipped', taskId: null, detail: `Several work orders answer to this task (${live.map((f) => f.wo_number).join(', ')})` };
+    const found = await candidatesFor(task);
+    const live = found.filter((f) => !f.deleted);
+    if (live.length > 1) return skip(`Several work orders answer to this task (${live.map((f) => f.wo_number).join(', ')})`, null);
+    if (live.length === 1) taskId = live[0].id;
+    else {
+      if (!isClickUpInvoicedNotPaid(cuNow)) return { outcome: 'not_ours', taskId: null, detail: null, created: false };
+      if (found.length > 0) return skip(`${found[0].wo_number} is in Trash`, null);
+      const unticked = await untickedChoice(task);
+      if (unticked) return skip(unticked, null);
+      if (!target) return skip(`OBI has no status for ClickUp's "${cuNow}"`, null);
+      return createFromTask(task.id, task, target, { from: move.from ?? '', to: cuNow }, actorId);
     }
-    if (live.length === 0) return { outcome: 'not_ours', taskId: null, detail: null };
-    taskId = live[0].id;
   }
-  const target = await obiStatusFor(cuNow);
-  if (!target) return { outcome: 'reopen_skipped', taskId, detail: `OBI has no status for ClickUp's "${cuNow}"` };
+  if (!target) return skip(`OBI has no status for ClickUp's "${cuNow}"`, taskId);
   // A move made in OBI comes back as the status the work order already has, so
   // it changes nothing; anything else is ClickUp's news (no echo window).
   const moved = await moveStatus(taskId, target, actorId, move.from, false);
@@ -215,7 +234,7 @@ export async function takeBillingStatus(
     taskId,
     wantSig({ key: 'status', target: 'status', value: cuNow }),
   ]);
-  return { ...moved, taskId };
+  return { ...moved, taskId, created: false };
 }
 
 /** The work order takes ClickUp's status: one audited row `via: 'clickup'`. */
@@ -372,6 +391,24 @@ function titleOf(description: string | null, fallback: string): string {
   return line.length > 120 ? line.slice(0, 120) : line;
 }
 
+/** A job that arrives already invoiced brings its money and the fields the
+    sync's map leaves out; each still has to fit OBI's own field. */
+async function addInvoicedExtras(task: ReopenTask, bag: Record<string, unknown>, notes: string[]): Promise<void> {
+  const x = clickUpInvoicedExtras(task.custom_fields);
+  if (x.cost !== null) bag['34. Cost'] = x.cost;
+  if (x.totalInvoiced !== null) bag['Total Invoiced'] = x.totalInvoiced;
+  for (const [key, raw] of [['Portal ID', x.portalId], ['Sales Owner', x.salesOwner]] as const) {
+    if (raw === null || bag[key] !== undefined) continue;
+    try {
+      bag[key] = await normalizeFieldValue(await resolveField(`fields.${key}`), raw);
+      const at = notes.findIndex((n) => n.startsWith(`${key} left out`));
+      if (at >= 0) notes.splice(at, 1);
+    } catch (e) {
+      notes.push(`${key} left out: ${(e as Error).message}`.slice(0, 200));
+    }
+  }
+}
+
 /** OBI did not have it: the work order is made from the task. */
 async function createFromTask(
   cuTaskId: string,
@@ -387,6 +424,7 @@ async function createFromTask(
   if (!woNumber) return { outcome: 'reopen_skipped', taskId: null, detail: 'The task has no custom id and no name', created: false };
 
   const { bag, notes } = await bagFromTask(task);
+  if (isClickUpInvoicedNotPaid(move.to)) await addInvoicedExtras(task, bag, notes);
   if (typeof bag[ADDRESS_KEY] === 'string' && (bag[ADDRESS_KEY] as string).trim() !== '') {
     await fillFromAddress(bag, new Set(Object.keys(bag)));
   }

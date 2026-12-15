@@ -633,7 +633,8 @@ export async function handleClickUpDelivery(payload: unknown): Promise<{ outcome
       // 2026-12-02 · the task left a finished status for a live one: OBI
       // follows (the status, or the work order made when OBI lacks it).
       // 2026-12-15 · or it moved to Ready to Invoice / Invoiced Not Paid /
-      // Invoiced: a work order OBI has takes that status, none is created.
+      // Invoiced: a work order OBI has takes that status; one it lacks is
+      // created only at Invoiced Not Paid.
       const billing = clickUpBillingMove(items);
       const reopen = billing ? null : clickUpReopenMove(items);
       if (!costChanged && !reopen && !billing) {
@@ -650,6 +651,7 @@ export async function handleClickUpDelivery(payload: unknown): Promise<{ outcome
           taskId = r.taskId;
           reopened = r.outcome;
           detail = r.detail;
+          madeNow = r.created;
         } else if (reopen) {
           const { takeReopenedTask } = await import('./clickupReopen.js');
           const r = await takeReopenedTask(cuTaskId, task as ReopenTask, reopen, taskId, await clickUpSyncActorId());

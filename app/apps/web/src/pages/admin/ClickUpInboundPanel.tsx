@@ -251,7 +251,7 @@ function ReopenFilter({ filter, choices, canEdit }: { filter: ClickUpReopenFilte
   return (
     <details className="cu-details">
       <summary className="intg-note">
-        <b>{label}s to sync when a task is reopened</b>
+        <b>{label}s to sync when a task is reopened or invoiced not paid</b>
         {choices.length > 0 && ` · ${ticked === choices.length ? 'all' : `${ticked} of ${choices.length}`}`}
       </summary>
       {choices.length === 0 ? (
@@ -260,7 +260,8 @@ function ReopenFilter({ filter, choices, canEdit }: { filter: ClickUpReopenFilte
         <>
           <p className="intg-note">
             When a finished task is reopened in ClickUp, OBI takes its new status, or creates the work order if it is
-            missing, only when both its FM and its Comp are ticked. One added to ClickUp later starts ticked.
+            missing, only when both its FM and its Comp are ticked. A task moved to Invoiced Not Paid that OBI does not
+            have is created under the same ticks. One added to ClickUp later starts ticked.
           </p>
           <div className="cu-line">
             <button type="button" className="btn btn-sm" disabled={locked} onClick={() => setDraft([])}>
