@@ -5,7 +5,7 @@
 
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { fieldPermKey, permAllows } from '@theone/shared';
+import { fieldPermKey, onlyViewLevelFields, permAllows } from '@theone/shared';
 import { autoMapping } from '../apps/api/src/services/clickup.js';
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
@@ -29,6 +29,14 @@ describe('Invoices Not Paid Comment', () => {
     const role = { work_orders: { view: true, edit: true }, 'work_orders/fields/ar': { edit: false }, [PATH]: { view: true, edit: true } };
     expect(permAllows({ role, overrides: {} }, PATH, 'edit')).toBe(true);
     expect(permAllows({ role, overrides: {} }, fieldPermKey('fields.Admin Comment'), 'edit')).toBe(false);
+  });
+
+  it('AR, who only views work orders, edits it and nothing else with it (0240)', () => {
+    const mig = read('packages/db/migrations/0240_invoices_not_paid_comment_ar.sql');
+    expect(mig).toContain(`'${PATH}'`);
+    expect(mig).toContain(`WHERE code = 'ar'`);
+    expect(onlyViewLevelFields([KEY])).toBe(true);
+    expect(onlyViewLevelFields([KEY, 'fields.Admin Comment'])).toBe(false);
   });
 
   it('the seed carries the same row (keep in step)', () => {

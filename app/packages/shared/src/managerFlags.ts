@@ -92,9 +92,14 @@ export const QC_ROLE_CODE = 'qc';
 export const QC_DATE_KEY = 'QC Date';
 export const QC_OWNED_FIELD_KEYS = [QC_DATE_KEY] as const;
 
+// 0240 (Elise, 2026-12-15) · role `ar` only views work orders and writes this
+// comment; 0239 / 0240 set the field's grant for every role.
+export const INVOICES_NOT_PAID_COMMENT_KEY = 'Invoices Not Paid Comment';
+
 /** Fields a person with only `work_orders` view may still write when the
-    field's own grant allows it: the header flags and the QC-owned fields. */
-export const VIEW_LEVEL_FIELD_KEYS: readonly string[] = [...HEADER_FLAG_KEYS, ...QC_OWNED_FIELD_KEYS];
+    field's own grant allows it: the header flags, the QC-owned fields and the
+    Invoices Not Paid Comment. */
+export const VIEW_LEVEL_FIELD_KEYS: readonly string[] = [...HEADER_FLAG_KEYS, ...QC_OWNED_FIELD_KEYS, INVOICES_NOT_PAID_COMMENT_KEY];
 
 export function isViewLevelField(catalogueKey: string): boolean {
   return VIEW_LEVEL_FIELD_KEYS.includes(catalogueKey.replace(/^fields\./, ''));
