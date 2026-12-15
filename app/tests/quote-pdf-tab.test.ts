@@ -20,4 +20,12 @@ describe('PDF on the Quote tab', () => {
     const pdf = read('apps/web/src/pages/QuotePrintPage.tsx');
     expect(pdf.indexOf('await beforeStart()')).toBeLessThan(pdf.indexOf('setBusy(true);'));
   });
+
+  it("carries the client's WO #, never our id beside it", () => {
+    const pdf = read('apps/web/src/pages/QuotePrintPage.tsx');
+    expect(pdf).toContain('return wo?.ext_name?.trim() || quote.wo_number;');
+    expect(pdf).toContain("pdfFileName(quote.number ?? 'Quote', woNumber, fileSuffix)");
+    expect(pdf).not.toContain('Client ref');
+    expect(pdf).not.toContain('{quote.wo_number}<');
+  });
 });
