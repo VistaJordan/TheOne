@@ -2413,6 +2413,13 @@ tasks. An empty OBI field now clears ClickUp's only when the audit trail since
 the last push says a person emptied it (not a sync, rule, import or
 migration), and a work order back from the Trash sends only fields changed
 around then, never its old values.
+**An assignee goes on link when the task has none** (migration 0241, Elise
+2026-12-15; `assigneeOnLink` in `pushOne`, `tests/clickup-sync-rules.test.ts`):
+rule 4 took every value as already there when OBI linked to an existing task,
+so a dispatcher assigned just before the link never reached ClickUp. The task
+is now read first (before the link is saved) and OBI's assignee is sent when
+it has nobody; a task with people keeps them. 0241 resends the assignee of the
+12 open work orders that missed it.
 **The task is named by the client's number** (migration 0186, Elise
 2026-12-01; `tests/client-wo-number-on-create.test.ts`): the name is the
 Client WO # (`ext_name`), else our WO #, never the title. Add work order and a

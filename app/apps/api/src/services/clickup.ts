@@ -1143,13 +1143,23 @@ async function pushOne(
   // ClickUp itself first (exact, needs no copy of the space), then the copy.
   const existing = !id ? ((await findLive(t, cfg)) ?? (await findExisting(t))) : null;
   let createdNow = false;
+  // 2026-12-15: OBI has an assignee and the task found has none (read below).
+  let assigneeOnLink = false;
   // 2026-12-08: the values that still go when OBI links to an existing task.
   const sentOnLink = (w: Want): boolean =>
-    Boolean(w.source && CLICKUP_SENT_ON_LINK_SOURCES.has(w.source)) && w.value !== null && w.value !== undefined;
+    (Boolean(w.source && CLICKUP_SENT_ON_LINK_SOURCES.has(w.source)) || (assigneeOnLink && w.target === 'assignees')) && w.value !== null && w.value !== undefined;
   let linkedNow = false;
   if (existing) {
     id = existing.id;
     url = existing.url;
+    // 2026-12-15 (Elise): a dispatcher assigned in OBI before the link was made
+    // was taken as already on the task and never sent (17 Ecotrak work orders).
+    // ClickUp is asked before anything is saved, so a failed read links nothing;
+    // a task somebody is already assigned to keeps its people.
+    if (!(link.legacy && link.baseline) && live.some((w) => w.target === 'assignees' && Array.isArray(w.value) && w.value.length > 0)) {
+      const cu = await getTask<{ assignees?: unknown[] }>(id);
+      assigneeOnLink = Array.isArray(cu.assignees) && cu.assignees.length === 0;
+    }
     await query(
       `UPDATE clickup_link SET clickup_task_id = $2, clickup_url = $3, matched_existing = true, create_blocked = NULL,
               clickup_custom_id = COALESCE((SELECT r.custom_id FROM clickup_recent_task r WHERE r.cu_task_id = $2), clickup_custom_id)
@@ -1161,11 +1171,16 @@ async function pushOne(
     // (only what changed in OBI since goes, below); any other starts from
     // "everything is already in ClickUp" — nothing is written to the task now.
     // 2026-12-08 (Elise): except the received time, which goes now
-    // (CLICKUP_SENT_ON_LINK_SOURCES) — the update pass below sends only it.
+    // (CLICKUP_SENT_ON_LINK_SOURCES), and an assignee the task lacks — the
+    // update pass below sends only those.
     if (!(link.legacy && link.baseline)) {
       for (const w of all) if (w.value !== undefined && !sentOnLink(w)) pushed[w.key] = wantSig(w);
       pushed.__errors = {};
       if (!live.some(sentOnLink)) return { errors: [], pushed, id, url };
+      // Kept before the update below: if that fails, the next run still knows
+      // what was taken as already there and sends only what is left.
+      for (const w of live) if (sentOnLink(w)) delete pushed[w.key];
+      await query(`UPDATE clickup_link SET pushed = $2::jsonb WHERE task_id = $1`, [t.id, JSON.stringify(pushed)]);
       linkedNow = true;
     }
   } else if (!id) {
