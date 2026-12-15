@@ -192,20 +192,24 @@
   .apq-top.is-pinned { position: static; margin: 0; padding: 0; border-bottom: 0; }
 }
 
-/* Pinned lists (Elise, 2026-12-15): the page fills the canvas and only
+/* Pinned lists (Elise, 2026-12-15; Approvals and both tabs of Incoming): the page fills the canvas and only
    `.apq-list` scrolls, up and down and sideways. The cards inside must not be
    scrollers themselves (app.css `.table-wrap`), or their headers would pin to
    the card instead of the list. A type's title and column headers stay pinned
    while its rows pass, then the next type's card pushes them out. */
 .apq-page { display: flex; flex-direction: column; height: 100%; }
-.apq-page > * { flex: none; }
-.apq-page > .apq-list {
+.apq-rest { display: contents; } /* Approvals: the list and its pager sit in the page itself */
+.apq-page > *,
+.apq-rest > * { flex: none; }
+.apq-page > .apq-list,
+.apq-rest > .apq-list {
   flex: 0 1 auto;
   min-height: 120px;
   overflow: auto;
   scroll-padding-top: 80px; /* a row reached by Tab clears the pinned headers */
 }
-.apq-list .table-wrap {
+.apq-list .table-wrap,
+.apq-list .intake-list {
   overflow: visible;
   width: fit-content; /* as wide as its columns need, never narrower than the list */
   min-width: 100%;
@@ -224,10 +228,27 @@
 /* Collapsed borders scroll away under a pinned cell, so the line is a shadow. */
 .apq-list .ct thead th { z-index: 2; box-shadow: inset 0 -1px 0 var(--border); }
 .apq-list .apq-type-title + .ct thead th { top: 36px; }
+/* Incoming: Unassigned's heading pins over its column headers the same way. */
+.apq-list .intake-tbl { overflow: visible; }
+.apq-list .incoming-unassigned { width: fit-content; min-width: 100%; }
+.apq-list .incoming-section-head {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  height: 40px;
+  margin: 0;
+  align-items: center;
+  flex-wrap: nowrap;
+  white-space: nowrap;
+  background: var(--bg);
+}
+.apq-list .incoming-section-head .card-title { flex: none; }
+.apq-list .incoming-section-head ~ .intake-list .ct thead th { top: 40px; }
 /* A real cell, not the inline-flex box of payment.css: that one cannot pin and
    left the header row short of the buttons. */
 .apq-list .ct .payq-actions { display: table-cell; text-align: left; }
 @media (max-height: 560px) {
   .apq-page { height: auto; }
-  .apq-page > .apq-list { max-height: calc(100vh - 120px); }
+  .apq-page > .apq-list,
+  .apq-rest > .apq-list { max-height: calc(100vh - 120px); }
 }

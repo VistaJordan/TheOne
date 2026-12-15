@@ -1045,14 +1045,14 @@ export function ApprovalsPage({ mode = 'inbox' }: { mode?: ApprovalsMode } = {})
 
   return (
     <AppShell active={intake ? 'Incoming Work Orders' : 'Approvals'}>
-      {intake && <IncomingTabs tab="accept" />}
       {/* The summary, the sections, the lanes and the filters stay at the top of
           the page while the list scrolls (Elise, 2026-12-07). Approvals only;
-          Incoming scrolls as before. */}
-      {/* 2026-12-15 (Elise) · Approvals fills the screen and only the list
+          Incoming pins through `.apq-page`, below. */}
+      {/* 2026-12-15 (Elise) · The page fills the screen and only the list
           scrolls (`.apq-list`), so each type's title and column headers pin
           until the next type's arrive. */}
-      <div className={intake ? undefined : 'apq-page'}>
+      <div className="apq-page">
+      {intake && <IncomingTabs tab="accept" />}
       <div className={intake ? 'apq-top' : 'apq-top is-pinned'}>
       <div className={`page-head${intake ? ' intake-page-head' : ''}`}>
         <p className="page-sub">
@@ -1176,6 +1176,8 @@ export function ApprovalsPage({ mode = 'inbox' }: { mode?: ApprovalsMode } = {})
         </div>
       )}
 
+      {/* Incoming scrolls the queue, its pager and Unassigned as one list. */}
+      <div className={intake ? 'apq-list' : 'apq-rest'}>
       {!nteView && !approvalsQuery.isError && (
       // Keyed by what it lists, so another tab or page starts at its top.
       <div className={intake ? undefined : 'apq-list'} key={`${section}:${lane}:${offset}`}>
@@ -1265,10 +1267,11 @@ export function ApprovalsPage({ mode = 'inbox' }: { mode?: ApprovalsMode } = {})
           }}
         />
       )}
-      </div>
 
       {/* 2026-10-27 · Unassigned is part of this page, under the queue, not a tab. */}
       {intake && <UnassignedSection />}
+      </div>
+      </div>
 
       {pending?.kind === 'approve' &&
         pending.row.data.kind === 'task' &&

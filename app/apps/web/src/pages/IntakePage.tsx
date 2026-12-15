@@ -209,6 +209,8 @@ function DraftsList() {
 
   return (
     <AppShell active="Incoming Work Orders">
+      {/* 2026-12-15 (Elise) · only the list scrolls, under its pinned headers. */}
+      <div className="apq-page">
       <IncomingTabs tab="drafts" />
       <div className="page-head intake-page-head">
         <p className="page-sub">
@@ -276,6 +278,7 @@ function DraftsList() {
         </div>
       )}
       {!drafts.isError && (
+        <div className="apq-list">
         <div className="card intake-list">
           <div className="intake-tbl">
             <table className="ct">
@@ -399,7 +402,9 @@ function DraftsList() {
             </table>
           </div>
         </div>
+        </div>
       )}
+      </div>
     </AppShell>
   );
 }
