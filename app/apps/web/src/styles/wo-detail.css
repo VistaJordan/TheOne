@@ -376,6 +376,19 @@ a.chip-folder:hover { border-color: var(--accent); color: var(--accent-text); }
 
 :root[data-theme="night"] .wo-title { letter-spacing: 0.01em; }
 
+/* The name being edited (WoName.tsx). */
+.wo-name-edit {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+/* Always drawn: nobody hovers a title looking for a pencil. */
+.wohead .wo-name-pencil { opacity: 1; }
+
+.wo-name-edit .fld { width: 260px; max-width: 100%; }
+
 .extref {
   display: inline-flex;
   align-items: center;

@@ -2508,6 +2508,7 @@ export * from './woImport';
 export * from './clickupInbound';
 export * from './clickupChanges';
 export * from './clickupImport';
+export * from './woName';
 export * from './listStatusRequest';
 export * from './teams';
 export * from './groupOrder';

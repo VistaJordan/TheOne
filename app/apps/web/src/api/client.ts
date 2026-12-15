@@ -3014,6 +3014,17 @@ export function patchWorkOrderFields(
   });
 }
 
+/** PATCH /api/work-orders/:id/name — the Client WO # (OP Admin and above). */
+export function renameWorkOrder(
+  idOrNumber: string,
+  name: string,
+): Promise<{ changed: number; detail: WorkOrderDetailV2 }> {
+  return request(`/work-orders/${encodeURIComponent(idOrNumber)}/name`, {
+    method: 'PATCH',
+    body: JSON.stringify({ name }),
+  });
+}
+
 // ── Visits (0021) — check-in / check-out as a log ────────────────────────────
 
 export type { FmCicoMethod, VisitInput, WoVisit, WoVisitResponse, WoVisitsResponse };

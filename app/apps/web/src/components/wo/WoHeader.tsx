@@ -39,6 +39,7 @@ import { StatusChangeBanner } from './StatusChangeBanner';
 import { AcceptanceChip } from './AcceptanceChip';
 import { AssignDialog } from './AssignDialog';
 import { SharePointFolderChip } from '../SharePointFolderChip';
+import { WoName } from './WoName';
 import { WoCopyButtons } from './WoCopyButtons';
 import { ApprovalReminderButton } from './ApprovalReminderButton';
 import { OpsPendingLine } from './OpsPendingLine';
@@ -228,15 +229,12 @@ export function WoHeader({ wo, phase, inStatusDays, obligations, onClockClick, q
     </>
   );
 
-  const taskName = wo.ext_name?.trim() || wo.wo_number;
-
   return (
     <section className={`card wohead${collapsed ? ' is-collapsed' : ''}${emergency ? ' is-emergency' : ''}${escalated ? ' is-escalated' : ''}`}>
       <div className="wohead-top">
         <div className="wohead-idline">
           {/* Client WO # first (the ClickUp task name), then our WO # (the ClickUp task ID). */}
-          <h1 className="wo-title">{taskName}</h1>
-          <CopyButton value={taskName} label="Copy Client WO #" />
+          <WoName key={wo.id} wo={wo} />
           {emergency && <EmergencyBadge />}
           {escalated && <EscalatedBadge />}
           <span className="extref">

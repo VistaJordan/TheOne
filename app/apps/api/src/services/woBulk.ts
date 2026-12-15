@@ -18,7 +18,7 @@ import { Params, listCustomFields, resolveField } from './woFields.js';
 import { woScopeSql } from './woScope.js';
 import { changed, logTaskChanges, type TaskChange } from './woAudit.js';
 import { addressWritten, fillFromAddress } from './addressFill.js';
-import { CHECK_IN_REQUIRED_CODE, CHECK_OUT_REQUIRED_CODE, describeOnSiteMoveProblem, onSiteMoveProblem, ADDRESS_KEY, CLIENT_QUOTE_KEY, NO_CHARGE_KEY, noChargeClientQuote, CLIENT_PORTAL_TYPE_KEY, EMERGENCY_KEY, ESCALATED_KEY, RECALL_KEY, STATUS_ORDER_CODE, checkStatusOrder, flagTicked, statusOrderRefused } from '@theone/shared';
+import { WO_NAME_FORBIDDEN_CODE, WO_NAME_FORBIDDEN_SENTENCE, mayEditWoName, CHECK_IN_REQUIRED_CODE, CHECK_OUT_REQUIRED_CODE, describeOnSiteMoveProblem, onSiteMoveProblem, ADDRESS_KEY, CLIENT_QUOTE_KEY, NO_CHARGE_KEY, noChargeClientQuote, CLIENT_PORTAL_TYPE_KEY, EMERGENCY_KEY, ESCALATED_KEY, RECALL_KEY, STATUS_ORDER_CODE, checkStatusOrder, flagTicked, statusOrderRefused } from '@theone/shared';
 import { statusOrderError } from './statusOrder.js';
 import { dispatchAutomations } from './automations.js';
 import { raiseAcceptanceTasks } from './approvals.js';
@@ -732,6 +732,7 @@ export const IMPORT_CAP = 2000;
 interface ExistingRow {
   id: string;
   wo_number: string;
+  ext_name: string | null;
   fields: Record<string, unknown>;
   status_id: string;
   status_name: string;
@@ -869,6 +870,10 @@ export interface ImportGuardInput {
   routingRows?: string[];
   /** `work_orders/status` edit — may the actor set a status directly? */
   canSetStatus: boolean;
+  /** The rows that would change the Client WO # of a work order on file. */
+  nameRows?: string[];
+  /** `mayEditWoName` — OP Admin and above. */
+  canEditName?: boolean;
   isSuperAdmin: boolean;
 }
 
@@ -893,6 +898,21 @@ export function importRoutingRows(rows: ImportRow[], existing: ReadonlySet<strin
     .map((r, i) => ({ r, i }))
     .filter(({ r }) => (r.home_list ?? '').toString().trim() !== '')
     .filter(({ r }) => !existing.has((r.wo_number ?? '').toString().trim()))
+    .map(({ r, i }) => importRowName(r, i));
+}
+
+/** The rows whose Client WO # would change on a work order already on file
+    (2026-12-15: that is OP Admin and above, as with the header's pencil). */
+export function importNameRows(
+  rows: ImportRow[],
+  existing: ReadonlyMap<string, { ext_name: string | null }>,
+): string[] {
+  return rows
+    .map((r, i) => ({ r, i, match: existing.get((r.wo_number ?? '').toString().trim()) }))
+    .filter(({ r, match }) => {
+      const name = (r.ext_name ?? '').toString().trim();
+      return match !== undefined && name !== '' && name !== (match.ext_name ?? '').trim();
+    })
     .map(({ r, i }) => importRowName(r, i));
 }
 
@@ -923,6 +943,10 @@ export function importRefusal(g: ImportGuardInput): ApiError | null {
       'You cannot route work orders to a home list — remove the home list column, or clear it on these rows',
       { code: 'IMPORT_STATUS_PERMISSION', wo_numbers: routing, required_permission: 'work_orders/status:edit' },
     );
+  }
+  const named = g.nameRows ?? [];
+  if (!g.canEditName && named.length > 0) {
+    return new ApiError('FORBIDDEN', WO_NAME_FORBIDDEN_SENTENCE, { code: WO_NAME_FORBIDDEN_CODE, wo_numbers: named });
   }
   return null;
 }
@@ -1001,7 +1025,7 @@ export async function importWorkOrders(
     ? await query<ExistingRow>(
         // A row in Trash is matched too: its number is taken (createWorkOrder
         // refuses it the same way), but the plan skips it rather than write it.
-        `SELECT t.id, t.wo_number, t.fields, t.status_id, s.name AS status_name, s.status_group,
+        `SELECT t.id, t.wo_number, t.ext_name, t.fields, t.status_id, s.name AS status_name, s.status_group,
                 ${scope ?? 'TRUE'} AS in_scope,
                 (t.deleted_at IS NOT NULL) AS trashed
            FROM task t JOIN status s ON s.id = t.status_id
@@ -1019,6 +1043,9 @@ export async function importWorkOrders(
     outsideScope: existing.rows.filter((r) => !r.in_scope).map((r) => r.wo_number),
     statusRows: importStatusRows(rows),
     routingRows: importRoutingRows(rows, new Set(existingByNumber.keys())),
+    // "Only create" never writes a work order on file.
+    nameRows: opts.mode === 'upsert' ? importNameRows(rows, existingByNumber) : [],
+    canEditName: mayEditWoName(actor.role, actor.isSuperAdmin),
     canSetStatus: permAllows(actor.perms, 'work_orders/status', 'edit', actor.isSuperAdmin),
     isSuperAdmin: actor.isSuperAdmin,
   });

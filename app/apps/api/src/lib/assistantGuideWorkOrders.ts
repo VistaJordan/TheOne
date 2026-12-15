@@ -76,6 +76,7 @@ Elsewhere on the page (need \`work_orders\` edit):
 - **Add ETA** / **Change ETA**: **CICO** tab, the **ETA** card; set **Expected on site**, **Save ETA**.
 - There is no button to ask for a higher NTE any more. Requests already open are decided in Approvals › NTE increase requests (needs \`approvals/nte\` approve); the notification about one opens that list with its row picked out.
 - **Send reminder** in the work order's header (OM Under Probation, OM, Senior OM and OP Admin; shown only while something on the work order waits for a manager): pick the approval (a status change, a hold, a quote, a payment request, an NTE increase or a purchase request), add a note if you like, and click **Send reminder**. The managers who decide it get a notification. One reminder per approval per hour.
+- Change the work order's name (the big number at the top, the client's WO #): click the pencil beside it, type the new one, **Save**. Only an OP Admin, ATL, TL, AM, Admin or super admin has the pencil; a number another work order already has is refused, and the ClickUp task is renamed too. Our own WO # cannot be changed.
 - **Copy full** in the header copies the WO #, address, store, scope and the sign-off link; **Copy vague** copies street, city, ZIP and scope for a technician not hired yet.
 
 Visits (the **CICO** tab; needs \`work_orders\` edit and \`work_orders/fields/cico\` edit):

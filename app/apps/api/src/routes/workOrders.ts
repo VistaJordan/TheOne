@@ -63,6 +63,7 @@ import {
   actingPrincipalFromRequest,
 } from '../services/activity.js';
 import { updateWorkOrderFields, getFieldHistory } from '../services/woFieldValues.js';
+import { renameWorkOrder } from '../services/woName.js';
 import { planApprovedMove } from '../services/quotes.js';
 import { getFieldTimes } from '../services/woMetrics.js';
 import { getFeed } from '../services/feed.js';
@@ -857,6 +858,20 @@ export default async function workOrdersRoutes(app: FastifyInstance): Promise<vo
     const { p, allow } = acting(req);
     if (!(await resolveTaskId(id, p))) throw notFound('Work order not found');
     const res = await updateWorkOrderFields(id, values, actorId);
+    if (res.detail) redactWorkOrder(allow, res.detail);
+    return res;
+  });
+
+  // 2026-12-15 · the pencil beside the work order's name (Client WO #): OP
+  // Admin and above, asked in the service. Our own WO # is never edited.
+  app.patch('/work-orders/:id/name', async (req) => {
+    const { p, allow } = acting(req);
+    requirePerm(p, 'work_orders', 'view', 'You cannot view work orders');
+    const { id } = parse(idParamsSchema, req.params);
+    const { name } = parse(z.object({ name: z.string().max(500) }).strict(), req.body);
+    const taskId = await resolveTaskId(id, p);
+    if (!taskId) throw notFound('Work order not found');
+    const res = await renameWorkOrder(taskId, name, p);
     if (res.detail) redactWorkOrder(allow, res.detail);
     return res;
   });
