@@ -115,10 +115,15 @@ export async function openVisitTypes(q: Queryable, taskId: string): Promise<(str
  * matching type checked in and not checked out (409 CHECK_IN_REQUIRED); a move
  * anywhere else while a visit is still checked in needs its check-out first
  * (409 CHECK_OUT_REQUIRED). Everyone is asked: a person's move, a request and
- * its approval, bulk edit, Cancel. Not the automatic moves (see changeStatus).
+ * its approval, bulk edit, Cancel. Not the automatic moves (see changeStatus),
+ * nor On Site (Assessment) → On Site (Job), which is free (2026-12-15).
  */
 export async function assertOnSiteMove(q: Queryable, taskId: string, targetStatusName: string): Promise<void> {
-  const problem = onSiteMoveProblem(targetStatusName, await openVisitTypes(q, taskId));
+  const cur = await q.query<{ name: string }>(
+    `SELECT s.name FROM task t JOIN status s ON s.id = t.status_id WHERE t.id = $1`,
+    [taskId],
+  );
+  const problem = onSiteMoveProblem(targetStatusName, await openVisitTypes(q, taskId), cur.rows[0]?.name);
   const message = describeOnSiteMoveProblem(problem, targetStatusName);
   if (problem && message) {
     throw new ApiError('CONFLICT', message, {

@@ -1,4 +1,5 @@
-// ClickUp comments for parts requests (migration 0166, Elise 2026-11-30).
+// ClickUp comments for parts requests (migration 0166, Elise 2026-11-30) and
+// for No cost (migration 0242, Elise 2026-12-15).
 //
 // Asking for parts is announced on the work order's ClickUp task. When a save
 // of `Parts Required` adds or changes a POP request (`changedPopRequests`),
@@ -9,10 +10,14 @@
 // once the work order has its task: the screenshot goes up as a task
 // attachment, then the comment, which names the file.
 //
+// Ticking **No cost** on the Finances card queues one line the same way
+// (`queueNoCostComment`). A parts comment names the work order by the client's
+// WO # (Elise, 2026-12-15), which is the ClickUp task's name.
+//
 // Queued only while the ClickUp switch is on: a request made while it was
 // off is not sent later (0080's "off skips for good"). Never throws.
 
-import { PARTS_REQUIRED_KEY, changedPopRequests, parsePopRequests, popRequestCommentText, popScreenshotFileNames } from '@theone/shared';
+import { NO_COST_CLICKUP_COMMENT, NO_COST_KEY, PARTS_REQUIRED_KEY, changedPopRequests, flagTicked, parsePopRequests, popRequestCommentText, popScreenshotFileNames } from '@theone/shared';
 import { query } from '../db.js';
 import { ClickUpError, ClickUpRateLimited, postTaskComment, uploadTaskAttachment } from '../lib/clickupApi.js';
 import type { AutomationEvent } from './automations.js';
@@ -47,7 +52,8 @@ export async function queuePopRequestComments(event: AutomationEvent): Promise<v
 
     // The save behind it: the newest audit row on the field (or the creation).
     const act = await query<{ id: string; actor_id: string; actor_name: string; actor_kind: string; wo_number: string }>(
-      `SELECT a.id::text AS id, p.id::text AS actor_id, p.display_name AS actor_name, p.kind::text AS actor_kind, t.wo_number
+      `SELECT a.id::text AS id, p.id::text AS actor_id, p.display_name AS actor_name, p.kind::text AS actor_kind,
+              COALESCE(NULLIF(btrim(t.ext_name), ''), t.wo_number) AS wo_number
          FROM task t
          JOIN activity_log a ON a.entity_type = 'task' AND a.entity_id = t.id::text
                             AND (a.field = $2 OR a.action = 'created')
@@ -87,6 +93,29 @@ export async function queuePopRequestComments(event: AutomationEvent): Promise<v
     }
   } catch (e) {
     console.error('[clickupComments] could not queue the parts comment', (e as Error).message);
+  }
+}
+
+/** Elise, 2026-12-15 · No cost ticked: say so on the ClickUp task. Once per
+    tick (unticking says nothing). Never throws. */
+export async function queueNoCostComment(event: AutomationEvent): Promise<void> {
+  try {
+    const field = `fields.${NO_COST_KEY}`;
+    const c = (event.changes ?? []).find((x) => x.field === field);
+    if (!c || !flagTicked(c.after) || flagTicked(c.before)) return;
+    if (!(await clickUpOn())) return;
+    // Keyed by the audit row of the tick, so one click is one comment.
+    await query(
+      `INSERT INTO clickup_comment (task_id, kind, dedupe_key, body, created_by)
+       SELECT $1::uuid, 'no_cost', 'no_cost:' || a.entity_id || ':' || a.id, $4, a.actor_principal_id
+         FROM activity_log a
+        WHERE a.entity_type = 'task' AND a.entity_id = $2 AND a.field = $3
+        ORDER BY a.id DESC LIMIT 1
+       ON CONFLICT (dedupe_key) DO NOTHING`,
+      [event.taskId, event.taskId, field, NO_COST_CLICKUP_COMMENT],
+    );
+  } catch (e) {
+    console.error('[clickupComments] could not queue the no cost comment', (e as Error).message);
   }
 }
 

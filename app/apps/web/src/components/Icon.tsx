@@ -9,7 +9,7 @@ export type IconName =
   | 'copy' | 'check' | 'check-circle' | 'circle' | 'alert' | 'package'
   | 'phone' | 'pin' | 'lock' | 'globe' | 'send' | 'clip' | 'image'
   | 'camera' | 'dots' | 'swap' | 'snow' | 'flag' | 'list' | 'inbox'
-  | 'store' | 'ext' | 'plus'
+  | 'store' | 'ext' | 'plus' | 'minus'
   // S3 — Messages tab (ported verbatim from the approved messages comp)
   | 'msg' | 'phone-in' | 'phone-out' | 'radio' | 'briefcase' | 'zap'
   | 'chev-d' | 'check-check' | 'clock' | 'info'
@@ -93,6 +93,7 @@ export function IconSprite() {
         <symbol id="i-store" viewBox="0 0 24 24"><path d="M3 21h18" /><path d="M4.5 21V9.5" /><path d="M19.5 21V9.5" /><path d="M3.2 9.5 5 3.5h14l1.8 6a3 3 0 0 1-5.9.7 3 3 0 0 1-5.9 0 3 3 0 0 1-5.8-.7Z" /><rect x="9.8" y="14" width="4.4" height="7" /></symbol>
         <symbol id="i-ext" viewBox="0 0 24 24"><path d="M18 13.5V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h5.5" /><polyline points="15 3 21 3 21 9" /><line x1="10" y1="14" x2="21" y2="3" /></symbol>
         <symbol id="i-plus" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></symbol>
+        <symbol id="i-minus" viewBox="0 0 24 24"><line x1="5" y1="12" x2="19" y2="12" /></symbol>
         {/* ── S3 · Messages ─────────────────────────────────────────────── */}
         <symbol id="i-msg" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H8l-4 4V5a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2Z" /></symbol>
         <symbol id="i-phone-in" viewBox="0 0 24 24"><polyline points="16 2 16 8 22 8" /><line x1="23" y1="1" x2="16" y2="8" /><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2Z" /></symbol>

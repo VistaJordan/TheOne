@@ -328,6 +328,8 @@ export function quoteClientApprovalOwed(status: string | null | undefined, path:
     three pass. */
 export const NOT_FULLY_PAID_KEY = '1. Not Fully Paid';
 export const NO_COST_KEY = 'No Cost';
+/** What the ClickUp task is told when it is ticked (Elise, 2026-12-15). */
+export const NO_COST_CLICKUP_COMMENT = 'There is no cost on this work order';
 
 /** 0228 (Elise, 2026-12-09) · "No Charge" on the Finances card: we do not
     charge the client. Ticked, no status waits for a quote — every quote step

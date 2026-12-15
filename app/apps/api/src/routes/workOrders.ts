@@ -775,7 +775,8 @@ export default async function workOrdersRoutes(app: FastifyInstance): Promise<vo
     // internal, nothing changes for the client (Elise, 2026-10-22). OA moves
     // straight to Approved too (2026-11-04: "all OA+ positions can edit the
     // status to approved"). Assessment Sched → On Site (Job) is the path most
-    // jobs take, so it is direct too (2026-11-15). Anyone else without edit is
+    // jobs take, so it is direct too (2026-11-15), and On Site (Assessment)
+    // → On Site (Job) is free for everyone (2026-12-15). Anyone else without edit is
     // refused as before.
     if (!permAllows(p.perms, STATUS_PERM_KEY, 'edit', p.isSuperAdmin)) {
       const target = await query<{ name: string }>(`SELECT name FROM status WHERE id = $1 LIMIT 1`, [status_id]);

@@ -256,6 +256,8 @@ export function popScreenshotFileNames(line: string): string[] {
 
 /** The comment's text: who asked, then the ten lines as on the Parts tab. */
 export function popRequestCommentText(opts: {
+  /** The client's WO #, which names the ClickUp task (2026-12-15); ours when
+      the client gave none. */
   woNumber: string;
   index: number;
   total: number;
