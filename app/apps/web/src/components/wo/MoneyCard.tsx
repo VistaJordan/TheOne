@@ -7,7 +7,7 @@ import { DASH, FIELD, field, isCostOverNte, money, num, numericDate, str } from 
 import { resolveMoney } from '../../lib/woDerive';
 import { Icon } from '../Icon';
 import { InlineField } from './fieldEdit';
-import { NO_CHARGE_KEY, NO_COST_KEY, PROJECTED_COST_FIELD_KEY, markupPct } from '@theone/shared';
+import { INVOICES_NOT_PAID_COMMENT_KEY, NOT_FULLY_PAID_KEY, NO_CHARGE_KEY, NO_COST_KEY, PROJECTED_COST_FIELD_KEY, fieldPermKey, flagTicked, markupPct } from '@theone/shared';
 
 interface MoneyCardProps {
   wo: WorkOrderDetailV2;
@@ -22,6 +22,7 @@ interface MoneyCardProps {
     stored value edits in place (InlineField); the margin stays derived. The
     Client Quote moved to its own card beside this one (ClientQuoteCard). */
 export function MoneyCard({ wo }: MoneyCardProps) {
+  const { can } = useAuth();
   const m = resolveMoney(wo);
   const f = wo.fields ?? {};
   const comp = wo.billing_entity ?? str(field(f, FIELD.comp));
@@ -72,6 +73,14 @@ export function MoneyCard({ wo }: MoneyCardProps) {
             <InlineField wo={wo} fieldKey="fields.1. Not Fully Paid" label="Not fully paid" />
           </dd>
         </div>
+        {flagTicked(f[NOT_FULLY_PAID_KEY]) && can(fieldPermKey(`fields.${INVOICES_NOT_PAID_COMMENT_KEY}`), 'view') && (
+          <div className="kvrow">
+            <dt>Invoices not paid comment</dt>
+            <dd>
+              <InlineField wo={wo} fieldKey={`fields.${INVOICES_NOT_PAID_COMMENT_KEY}`} label="Invoices Not Paid Comment" />
+            </dd>
+          </div>
+        )}
         <div className="kvrow" title="Ticked: the work order can be Ops Completed with no payment">
           <dt>No cost</dt>
           <dd>

@@ -52,6 +52,7 @@ import {
   type WorkOrderDetailV2,
 } from '../../api/client';
 import { useAuth } from '../../auth/AuthProvider';
+import { withNotPaidComment, type FieldSave } from '../../lib/notPaidComment';
 import { useReorder } from '../../hooks/useReorder';
 import {
   COMP_FIELD_KEY,
@@ -226,8 +227,7 @@ export function AllFieldsPanel({ wo, detailKey }: AllFieldsPanelProps) {
 
   // ── Saving a value ─────────────────────────────────────────────────────────
   const save = useMutation({
-    mutationFn: (input: { key: string; value: unknown }) =>
-      patchWorkOrderFields(wo.id, { [input.key]: input.value }),
+    mutationFn: (input: FieldSave) => patchWorkOrderFields(wo.id, { [input.key]: input.value, ...input.also }),
     onSuccess: (res) => {
       qc.setQueryData(detailKey, res.detail);
       // The list page mirrors several of these values; the trail grew a row.
@@ -332,7 +332,7 @@ export function AllFieldsPanel({ wo, detailKey }: AllFieldsPanelProps) {
                   checked={bool(raw)}
                   disabled={!mayWrite(f) || savingField(f) || tickLocked(f, raw)}
                   title={tickLocked(f, raw) ? RECALL_CLEAR_SENTENCE : undefined}
-                  onChange={(e) => save.mutate({ key: f.key, value: e.target.checked })}
+                  onChange={(e) => withNotPaidComment(wo.id, { key: f.key, value: e.target.checked }, (i) => save.mutate(i))}
                 />
                 <span>{bool(raw) ? 'Yes' : 'No'}</span>
               </label>

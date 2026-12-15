@@ -158,7 +158,9 @@ function Panel({
   useEffect(() => {
     const close = () => closeRef.current();
     const outside = (t: EventTarget | null) =>
-      !(t instanceof Node && (panelRef.current?.contains(t) || anchor.current?.contains(t)));
+      // [data-over-cell]: the Not Fully Paid popup this cell opened.
+      !(t instanceof Node && (panelRef.current?.contains(t) || anchor.current?.contains(t))) &&
+      !(t instanceof Element && t.closest('[data-over-cell]'));
     const onDown = (e: MouseEvent) => { if (outside(e.target)) close(); };
     // The panel is fixed: when the list behind it scrolls, it would be left
     // pointing at another row.

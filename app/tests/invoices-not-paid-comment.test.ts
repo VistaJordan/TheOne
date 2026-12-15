@@ -5,7 +5,7 @@
 
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { fieldPermKey, onlyViewLevelFields, permAllows } from '@theone/shared';
+import { fieldPermKey, notFullyPaidProblem, onlyViewLevelFields, permAllows } from '@theone/shared';
 import { autoMapping } from '../apps/api/src/services/clickup.js';
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
@@ -37,6 +37,26 @@ describe('Invoices Not Paid Comment', () => {
     expect(mig).toContain(`WHERE code = 'ar'`);
     expect(onlyViewLevelFields([KEY])).toBe(true);
     expect(onlyViewLevelFields([KEY, 'fields.Admin Comment'])).toBe(false);
+  });
+
+  it('Not Fully Paid cannot be ticked without it, nor the comment emptied while ticked', () => {
+    const paid = '1. Not Fully Paid';
+    const comment = 'Invoices Not Paid Comment';
+    expect(notFullyPaidProblem({ [paid]: true }, [paid])).not.toBeNull();
+    expect(notFullyPaidProblem({ [paid]: 'true', [comment]: '  ' }, [`fields.${paid}`])).not.toBeNull();
+    expect(notFullyPaidProblem({ [paid]: true, [comment]: '' }, [comment])).not.toBeNull();
+    expect(notFullyPaidProblem({ [paid]: true, [comment]: 'Short paid by 200' }, [paid, comment])).toBeNull();
+    expect(notFullyPaidProblem({ [paid]: false }, [paid])).toBeNull();
+    // Already ticked before the rule: another field still saves.
+    expect(notFullyPaidProblem({ [paid]: true }, ['Store'])).toBeNull();
+    expect(read('apps/api/src/services/woFieldValues.ts').match(/assertNotFullyPaidComment\(/g)?.length).toBe(2);
+    expect(read('apps/api/src/services/woBulk.ts')).toContain('assertNotFullyPaidComment(merged');
+  });
+
+  it('every checkbox save goes through the popup', () => {
+    expect(read('apps/web/src/components/wo/fieldEdit.tsx')).toContain('withNotPaidComment(woId, input');
+    expect(read('apps/web/src/components/wo/AllFieldsPanel.tsx')).toContain('withNotPaidComment(wo.id, { key: f.key, value: e.target.checked }');
+    expect(read('apps/web/src/components/AppShell.tsx')).toContain('<NotPaidCommentHost />');
   });
 
   it('the seed carries the same row (keep in step)', () => {

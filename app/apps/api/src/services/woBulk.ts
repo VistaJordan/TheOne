@@ -26,7 +26,7 @@ import { assertReadyToAssign, awaitingAcceptance } from './intakeGate.js';
 import { applyProfitFormula } from './money.js';
 import { stampDateCreated } from './dateCreated.js';
 import { assertNotVisitOwned } from './visits.js';
-import { assertCompletionAssignees, assertSupportTrainees, assertOaSeat, assertDateOrder, assertPenaltyDescription, assertDispatchers, assertMayClearEmergency, assertMayClearEscalation, assertMayClearRecall, assertNotHistoryField, canonicalClient, clientRecordNames } from './dataRules.js';
+import { assertCompletionAssignees, assertSupportTrainees, assertOaSeat, assertDateOrder, assertNotFullyPaidComment, assertPenaltyDescription, assertDispatchers, assertMayClearEmergency, assertMayClearEscalation, assertMayClearRecall, assertNotHistoryField, canonicalClient, clientRecordNames } from './dataRules.js';
 import { checkWriteValue } from './woFieldValues.js';
 import { assertMoneyNotLocked } from './moneySync.js';
 import { clickUpClientAlias } from '../lib/clickupValues.js';
@@ -498,6 +498,7 @@ export async function bulkUpdate(
           try {
             assertDateOrder(merged, changed.map((c) => c.key));
             assertPenaltyDescription(merged, changed.map((c) => c.key));
+            assertNotFullyPaidComment(merged, changed.map((c) => c.key));
           } catch (err) {
             if (err instanceof ApiError) err.message = `${row.wo_number}: ${err.message}`;
             throw err;

@@ -26,7 +26,7 @@ import { ACTOR_NAME_SQL } from '../lib/actorName.js';
 import type { ActivityEntry } from '@theone/shared';
 import { COMPLETION_ASSIGNEE_KEY, SUPPORT_TRAINEE_KEY, OA_SEAT_KEY, EMERGENCY_KEY, ESCALATED_KEY, RECALL_KEY, MONEY_MAX, VALIDATION_CODE, addedAssignees, flagTicked, isRealCalendarDate, notARealDateMessage, parseTypedNumber,
   twoDecimals, withinMoneyBound } from '@theone/shared';
-import { assertCompletionAssignees, assertSupportTrainees, assertOaSeat, assertDateOrder, assertDispatchers, assertMayClearEmergency, assertMayClearEscalation, assertMayClearRecall, assertNoDisabledAssignees, assertPenaltyDescription, assertNotHistoryField, checkFieldValue } from './dataRules.js';
+import { assertCompletionAssignees, assertSupportTrainees, assertOaSeat, assertDateOrder, assertNotFullyPaidComment, assertDispatchers, assertMayClearEmergency, assertMayClearEscalation, assertMayClearRecall, assertNoDisabledAssignees, assertPenaltyDescription, assertNotHistoryField, checkFieldValue } from './dataRules.js';
 import { addressWritten, fillFromAddress } from './addressFill.js';
 import { ADDRESS_KEY, CLIENT_QUOTE_KEY, NO_CHARGE_KEY, noChargeClientQuote } from '@theone/shared';
 import {
@@ -214,6 +214,7 @@ export async function validateBagValues(bag: Record<string, unknown>): Promise<R
   }
   assertDateOrder(out, Object.keys(out));
   assertPenaltyDescription(out, Object.keys(out));
+  assertNotFullyPaidComment(out, Object.keys(out));
   return out;
 }
 
@@ -443,6 +444,8 @@ export async function updateWorkOrderFields(
     // 2026-11-13 (Elise): a ticked penalty needs its explanation. A rule's
     // or the system's own write is not asked.
     if (!auto && !opts.system) assertPenaltyDescription(merged, log.map((c) => c.field.slice('fields.'.length)));
+    // 2026-12-15 (Elise): Not Fully Paid needs its comment, the same way.
+    if (!auto && !opts.system) assertNotFullyPaidComment(merged, log.map((c) => c.field.slice('fields.'.length)));
     // #22 / M22 (Wave D, D3): a name ADDED to the Assignee seat is an active
     // dispatcher. A rule's own write (auto) and the system's (opts.system)
     // are not a person picking — the rule / schedule is checked where it is saved.

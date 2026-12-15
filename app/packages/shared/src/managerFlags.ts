@@ -18,6 +18,7 @@
 // `fields.<key>`.
 
 import { isDispatcherRole } from './access';
+import { NOT_FULLY_PAID_KEY } from './statusGates';
 
 export const PROFITABILITY_EXCEPTION_KEY = 'Profitability Exception';
 export const PROFITABILITY_NOTES_KEY = 'Profitability Exception Notes';
@@ -173,4 +174,19 @@ export function penaltyDescriptionProblem(bag: Record<string, unknown>, touched:
   const d = bag[PENALTY_DESCRIPTION_KEY];
   if (typeof d === 'string' ? d.trim() !== '' : d != null && String(d).trim() !== '') return null;
   return 'A penalty needs its explanation: write the Manager description.';
+}
+
+// ── Not Fully Paid needs its comment (Elise, 2026-12-15) ────────────────────
+//
+// Ticking Not Fully Paid needs the Invoices Not Paid Comment, and the comment
+// cannot be emptied while the tick stays. Changing the comment is always fine.
+// Asked like a penalty: only of a save that touches one of the two keys.
+
+/** The sentence a refused save carries, or null when the save is fine. */
+export function notFullyPaidProblem(bag: Record<string, unknown>, touched: readonly string[]): string | null {
+  const keys = [NOT_FULLY_PAID_KEY, INVOICES_NOT_PAID_COMMENT_KEY];
+  if (!touched.some((k) => keys.includes(k.replace(/^fields\./, '')))) return null;
+  if (!flagTicked(bag[NOT_FULLY_PAID_KEY])) return null;
+  if (String(bag[INVOICES_NOT_PAID_COMMENT_KEY] ?? '').trim() !== '') return null;
+  return 'Not Fully Paid needs its comment: write the Invoices Not Paid Comment.';
 }

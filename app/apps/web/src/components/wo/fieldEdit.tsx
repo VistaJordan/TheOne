@@ -17,6 +17,7 @@ import {
 } from '../../api/client';
 import { useAuth } from '../../auth/AuthProvider';
 import { DASH, FIELD, bool, fieldValueToString, money, num, shortDate, shortDateTime } from '../../lib/fields';
+import { withNotPaidComment, type FieldSave } from '../../lib/notPaidComment';
 import { CopyButton } from '../CopyButton';
 import { Icon } from '../Icon';
 import { MessageLines } from '../MessageLines';
@@ -172,8 +173,7 @@ export function useWoFieldSave(woId: string, onSaved?: () => void) {
   const qc = useQueryClient();
   const [error, setError] = useState<string | null>(null);
   const mutation = useMutation({
-    mutationFn: (input: { key: string; value: unknown }) =>
-      patchWorkOrderFields(woId, { [input.key]: input.value }),
+    mutationFn: (input: FieldSave) => patchWorkOrderFields(woId, { [input.key]: input.value, ...input.also }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['work-orders'] });
       void qc.invalidateQueries({ queryKey: ['wo-activity'] });
@@ -186,7 +186,9 @@ export function useWoFieldSave(woId: string, onSaved?: () => void) {
       setError(err instanceof ApiRequestError ? err.message : 'Could not save this field');
     },
   });
-  return { mutate: mutation.mutate, isPending: mutation.isPending, error, clearError: () => setError(null) };
+  // Ticking Not Fully Paid asks for its comment first.
+  const mutate = (input: FieldSave) => withNotPaidComment(woId, input, (i) => mutation.mutate(i));
+  return { mutate, isPending: mutation.isPending, error, clearError: () => setError(null) };
 }
 
 /** A tick this person may set but not take off (2026-12-04: the recall tick, for

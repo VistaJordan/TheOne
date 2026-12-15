@@ -12,6 +12,7 @@ import { ActorSwitcher } from './ActorSwitcher';
 import { AfterHoursButton } from './AfterHoursToggle';
 import { GlobalSearch } from './GlobalSearch';
 import { PinnedWoBar } from './PinnedWoBar';
+import { NotPaidCommentHost } from './wo/NotPaidCommentDialog';
 import { ChangePasswordDialog } from './PasswordDialogs';
 import { AssistantButton } from './assistant/AssistantPanel';
 import { useAuth } from '../auth/AuthProvider';
@@ -656,6 +657,8 @@ export function AppShell({ children, total, breadcrumb, active = 'Work Orders', 
       <GuidedTour />
       {/* 0209 · what's new in OBI, until the person clicks OK. */}
       <AppUpdatesPopup />
+      {/* 2026-12-15 · ticking Not Fully Paid asks for its comment, on any screen. */}
+      <NotPaidCommentHost />
     </div>
   );
 }

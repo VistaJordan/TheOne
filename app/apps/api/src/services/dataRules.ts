@@ -66,6 +66,8 @@ import {
   mayClearEscalation,
   normalizeUsState,
   normalizeZip,
+  INVOICES_NOT_PAID_COMMENT_KEY,
+  notFullyPaidProblem,
   penaltyDescriptionProblem,
   PENALTY_DESCRIPTION_KEY,
   CLOSED_ENTITIES,
@@ -397,6 +399,12 @@ export async function checkFieldValue(f: ResolvedField, value: unknown, q: Query
 export function assertPenaltyDescription(merged: Record<string, unknown>, touched: readonly string[]): void {
   const p = penaltyDescriptionProblem(merged, touched);
   if (p) throw new ApiError('BAD_REQUEST', p, { code: VALIDATION_CODE, field: `fields.${PENALTY_DESCRIPTION_KEY}` });
+}
+
+/** 2026-12-15 (Elise): Not Fully Paid ticked needs the Invoices Not Paid Comment. */
+export function assertNotFullyPaidComment(merged: Record<string, unknown>, touched: readonly string[]): void {
+  const p = notFullyPaidProblem(merged, touched);
+  if (p) throw new ApiError('BAD_REQUEST', p, { code: VALIDATION_CODE, field: `fields.${INVOICES_NOT_PAID_COMMENT_KEY}` });
 }
 
 export function assertDateOrder(merged: Record<string, unknown>, touched: readonly string[]): void {
