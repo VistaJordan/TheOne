@@ -208,7 +208,14 @@ export async function takeBillingStatus(
   if (!target) return { outcome: 'reopen_skipped', taskId, detail: `OBI has no status for ClickUp's "${cuNow}"` };
   // A move made in OBI comes back as the status the work order already has, so
   // it changes nothing; anything else is ClickUp's news (no echo window).
-  return { ...(await moveStatus(taskId, target, actorId, move.from, false)), taskId };
+  const moved = await moveStatus(taskId, target, actorId, move.from, false);
+  // The outbound sync now knows ClickUp holds this status: it sends nothing
+  // back, and a later move in OBI is sent.
+  await query(`UPDATE clickup_link SET pushed = jsonb_set(COALESCE(pushed, '{}'::jsonb), '{status}', to_jsonb($2::text), true) WHERE task_id = $1`, [
+    taskId,
+    wantSig({ key: 'status', target: 'status', value: cuNow }),
+  ]);
+  return { ...moved, taskId };
 }
 
 /** The work order takes ClickUp's status: one audited row `via: 'clickup'`. */

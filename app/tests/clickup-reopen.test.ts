@@ -119,7 +119,9 @@ describe('invoicing statuses come to OBI (2026-12-15)', () => {
     const svc = read('apps/api/src/services/clickupReopen.ts');
     const fn = svc.slice(svc.indexOf('export async function takeBillingStatus'), svc.indexOf('export async function moveStatus'));
     expect(fn).toMatch(/await moveStatus\(/);
-    expect(fn).not.toMatch(/createFromTask|INSERT|UPDATE/);
+    expect(fn).not.toMatch(/createFromTask|INSERT|UPDATE task/);
+    // What ClickUp holds is noted, so nothing is sent back and a later OBI move is.
+    expect(fn).toMatch(/UPDATE clickup_link SET pushed = jsonb_set/);
     expect(read('apps/api/src/services/clickupInbound.ts')).toMatch(/const reopen = billing \? null : clickUpReopenMove\(items\)/);
   });
 });
