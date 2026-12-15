@@ -4518,6 +4518,10 @@ locked sections and earlier rounds stay) and **Save this quote**
 `quotes` edit; sharing (and managing a shared one) needs `quotes` approve;
 `mayManageQuoteTemplate` = owner, approver for a shared one, super admin.
 Audit `quote_template_created|updated|deleted` (entity `quote_template`).
+**On a quote that can no longer be edited** (Elise, 2026-12-15) the button reads
+**Save as template** (`saveOnly`, still `quotes` edit) and only saves:
+`lockedTemplateContentFrom`, the Incurred and the latest round's options, locked
+or not.
 
 **Send to client fills Client Quote** (Elise, 2026-12-02, no migration;
 `setClientQuoteFromSend` in `services/quotes.ts`, `tests/client-quote-on-send.test.ts`):

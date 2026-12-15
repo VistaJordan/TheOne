@@ -12,6 +12,9 @@
  *                      name. Private to whoever saved it; a quote approver may
  *                      tick "Share with everyone".
  *
+ * On a quote that can no longer be edited (Elise, 2026-12-15) the button reads
+ * Save as template and the dialog only saves: there is nothing to fill.
+ *
  * A template's owner (or a quote approver, for a shared one) may share /
  * stop sharing and delete it from its row. Every write is audited by the API.
  */
@@ -40,6 +43,7 @@ export function QuoteTemplatesButton({
   trade,
   hasContent,
   onApply,
+  saveOnly = false,
 }: {
   /** What Save would keep: the sections being typed, the specs, the note. */
   content: QuoteDraftBody;
@@ -47,7 +51,9 @@ export function QuoteTemplatesButton({
   trade: string | null;
   /** The quote already has lines or scope typed: Use asks before replacing. */
   hasContent: boolean;
-  onApply: (body: QuoteDraftBody) => void;
+  onApply?: (body: QuoteDraftBody) => void;
+  /** The quote can no longer be edited: save it as a template, nothing else. */
+  saveOnly?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   return (
@@ -56,10 +62,14 @@ export function QuoteTemplatesButton({
         type="button"
         className="btn btn-ghost btn-sm"
         onClick={() => setOpen(true)}
-        title="Start this quote from a saved template, or save this quote as a template"
+        title={
+          saveOnly
+            ? 'Save this quote as a template to start other quotes from'
+            : 'Start this quote from a saved template, or save this quote as a template'
+        }
       >
         <Icon name="copy" size={12} />
-        Templates
+        {saveOnly ? 'Save as template' : 'Templates'}
       </button>
       {open &&
         createPortal(
@@ -67,8 +77,9 @@ export function QuoteTemplatesButton({
             content={content}
             trade={trade}
             hasContent={hasContent}
+            saveOnly={saveOnly}
             onApply={(body) => {
-              onApply(body);
+              onApply?.(body);
               setOpen(false);
             }}
             onClose={() => setOpen(false)}
@@ -83,17 +94,20 @@ function TemplatesDialog({
   content,
   trade,
   hasContent,
+  saveOnly,
   onApply,
   onClose,
 }: {
   content: QuoteDraftBody;
   trade: string | null;
   hasContent: boolean;
+  saveOnly: boolean;
   onApply: (body: QuoteDraftBody) => void;
   onClose: () => void;
 }) {
   const qc = useQueryClient();
-  const [tab, setTab] = useState<Tab>('use');
+  const [tab, setTab] = useState<Tab>(saveOnly ? 'save' : 'use');
+  const [saved, setSaved] = useState(false);
   const q = useQuery({ queryKey: KEY, queryFn: listQuoteTemplates, retry: 0 });
   const setList = (data: QuoteTemplatesResponse) => qc.setQueryData(KEY, data);
 
@@ -110,18 +124,22 @@ function TemplatesDialog({
       <div className="sheet qtpl-sheet">
         <h2 className="sheet-t" id="qtplT">
           <Icon name="copy" size={18} />
-          Quote templates
+          {saveOnly ? 'Save as template' : 'Quote templates'}
         </h2>
-        <div className="seg qtpl-tabs" role="tablist" aria-label="Templates">
+        {!saveOnly && <div className="seg qtpl-tabs" role="tablist" aria-label="Templates">
           <button type="button" role="tab" aria-selected={tab === 'use'} className={`seg-btn${tab === 'use' ? ' is-on' : ''}`} onClick={() => setTab('use')}>
             Use a template
           </button>
           <button type="button" role="tab" aria-selected={tab === 'save'} className={`seg-btn${tab === 'save' ? ' is-on' : ''}`} onClick={() => setTab('save')}>
             Save this quote
           </button>
-        </div>
+        </div>}
 
-        {tab === 'use' ? (
+        {saved ? (
+          <p className="sheet-b" role="status">
+            Template saved. It is under Templates on any quote you can edit.
+          </p>
+        ) : tab === 'use' ? (
           <UseTab
             data={q.data}
             loading={q.isLoading}
@@ -138,7 +156,8 @@ function TemplatesDialog({
             canShare={q.data?.can_share ?? false}
             onSaved={(data) => {
               setList(data);
-              setTab('use');
+              if (saveOnly) setSaved(true);
+              else setTab('use');
             }}
           />
         )}

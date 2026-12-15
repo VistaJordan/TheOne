@@ -191,6 +191,12 @@ describe('quote templates (0145)', () => {
     const saved = templateContentFrom(draft);
     expect(saved.sections).toHaveLength(1);
     expect(saved.sections[0].name).toBe('Typed');
+    // 2026-12-15 · a quote nobody can edit: the Incurred and the latest round,
+    // locked or not; an earlier round stays out.
+    const { lockedTemplateContentFrom } = await import('../apps/web/src/lib/quoteDraft');
+    const sealed = { ...draft, sections: draft.sections.map((s) => ({ ...s, locked: true })) };
+    expect(templateContentFrom(sealed).sections).toHaveLength(0);
+    expect(lockedTemplateContentFrom(sealed).sections.map((s) => s.name)).toEqual(['Work already performed', 'Typed']);
     // 0146 · an older template's quote-wide specs land on the Incurred section it brings.
     const open = { ...draft, sections: [{ ...draft.sections[0], locked: false }, draft.sections[2]] };
     const withInc = { ...body(2), specs: 'template specs', sections: [{ ...body(2).sections[0], kind: 'incurred' as const }] };
@@ -201,5 +207,7 @@ describe('quote templates (0145)', () => {
     const page = read('apps/web/src/pages/QuoteBuilderPage.tsx');
     expect(page).toMatch(/\{editable && draft && \(\s*<QuoteTemplatesButton/);
     expect(page).toContain('update(applyTemplate(draft, body))');
+    // 2026-12-15 · read-only: Save as template only.
+    expect(page).toMatch(/\{!editable && canEdit && draft && \(\s*<QuoteTemplatesButton\s+saveOnly/);
   });
 });

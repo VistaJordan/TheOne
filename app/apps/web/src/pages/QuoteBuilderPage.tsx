@@ -98,6 +98,7 @@ import {
   replaceAt,
   resetDraft,
   applyTemplate,
+  lockedTemplateContentFrom,
   templateContentFrom,
   toUpdateInput,
   writeLocalDraft,
@@ -1040,6 +1041,16 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
             setDayShown({});
             update(applyTemplate(draft, body));
           }}
+        />
+      )}
+      {/* 2026-12-15 (Elise) · a quote that can no longer be edited can still be
+          kept as a template (the API asks quotes edit). */}
+      {!editable && canEdit && draft && (
+        <QuoteTemplatesButton
+          saveOnly
+          content={lockedTemplateContentFrom(draft)}
+          trade={woQuery.data?.trade ?? null}
+          hasContent
         />
       )}
       {/* 2026-12-03 (Elise) · the client's document as a PDF for everyone who
