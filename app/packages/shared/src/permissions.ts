@@ -271,6 +271,7 @@ export const FIELD_SECTIONS: FieldSectionDef[] = [
       // 0125 · ClickUp's INV/COLL checkbox; admins only for now (view false
       // for every other role).
       'fields.INV/COLL',
+      'fields.Invoices Not Paid Comment', // 0239 · the dispatchers and above edit it
     ],
   },
   {

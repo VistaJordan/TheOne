@@ -508,6 +508,8 @@ const CURATED_FIELDS: CuratedField[] = [
   { key: 'Original WO',              label: 'Original WO',          type: 'short_text' },
   // 0125 · INV/COLL (AR, admins only — the grant is in the migration). Keep in step.
   { key: 'INV/COLL',                 label: 'INV/COLL',             type: 'checkbox' },
+  // 0239 · ClickUp's field, same name (AR; the grants are in the migration). Keep in step.
+  { key: 'Invoices Not Paid Comment', label: 'Invoices Not Paid Comment', type: 'long_text' },
   { key: 'Zip Code',                 label: 'Zip Code',             type: 'short_text' },
   { key: 'Trade',                    label: 'Trade',                type: 'dropdown', options: null },
   // System field, kept OUT of the founder's curated order: the dispatcher
