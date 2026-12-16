@@ -8,28 +8,20 @@
 -- 2. quote.tax_basis: the rule a quote is held to. NULL = it follows its
 --    client's box. Send to client writes it, so a quote the client has seen
 --    never changes its tax, whatever round or correction comes after.
--- 3. Every quote already shared with a client once (sent, decided, or taken
---    back since), and every quote on a job that is Ops Completed or later,
---    is held to the old rule: every line.
--- The statuses are OPS_OR_LATER_STATUS_NAMES (shared statusGates.ts).
+-- 3. Every quote already on file is held to the old rule, every line (Elise,
+--    2026-12-16: "make the change live for new quotes"; she names later which
+--    older ones follow the box: those get tax_basis = NULL). Only quotes
+--    created from now on follow their client's box.
 -- The seed truncates neither client nor needs a twin: both columns default.
 
 ALTER TABLE client ADD COLUMN tax_materials_only boolean NOT NULL DEFAULT false;
 
-ALTER TABLE quote ADD COLUMN tax_basis text
+-- The default fills every quote on file without an UPDATE (quote_touch would
+-- stamp them all as just changed); dropped at once, so a new quote starts NULL.
+ALTER TABLE quote ADD COLUMN tax_basis text DEFAULT 'all'
   CONSTRAINT quote_tax_basis_check CHECK (tax_basis IN ('all', 'material'));
 
-UPDATE quote q
-   SET tax_basis = 'all'
- WHERE q.status::text IN ('sent', 'client_approved', 'client_declined')
-    OR q.sent_at IS NOT NULL
-    OR q.client_decided_at IS NOT NULL
-    OR EXISTS (SELECT 1 FROM quote_revision_snapshot r WHERE r.quote_id = q.id)
-    OR EXISTS (SELECT 1 FROM activity_log a
-                WHERE a.entity_type = 'task' AND a.entity_id = q.task_id::text AND a.action = 'quote_sent')
-    OR EXISTS (SELECT 1 FROM task t JOIN status s ON s.id = t.status_id
-                WHERE t.id = q.task_id
-                  AND lower(s.name) IN ('ops completed', 'ready to invoice', 'invoiced not paid', 'invoiced'));
+ALTER TABLE quote ALTER COLUMN tax_basis DROP DEFAULT;
 
 INSERT INTO principal (kind, display_name, role, initials)
 SELECT 'service', 'Client merge', 'service', 'CM'
@@ -49,13 +41,9 @@ SELECT (SELECT id FROM principal WHERE kind = 'service' AND display_name = 'Clie
   FROM ticked;
 
 DO $$
-DECLARE c int; held int; moved int;
+DECLARE c int; held int;
 BEGIN
   SELECT count(*) INTO c FROM client WHERE tax_materials_only;
   SELECT count(*) INTO held FROM quote WHERE tax_basis = 'all';
-  SELECT count(*) INTO moved
-    FROM quote q JOIN task t ON t.id = q.task_id
-    JOIN client k ON k.deleted_at IS NULL AND k.tax_materials_only AND lower(btrim(k.name)) = lower(btrim(t.client))
-   WHERE q.tax_basis IS NULL;
-  RAISE NOTICE '0245: % client(s) ticked; % quote(s) keep the old tax; % quote(s) now taxed on material only', c, held, moved;
+  RAISE NOTICE '0245: % client(s) ticked; % quote(s) on file keep the tax on every line', c, held;
 END $$;

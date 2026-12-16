@@ -4594,9 +4594,10 @@ taxed amount. `quote.tax_basis` (`all` | `material`) holds a quote to a rule;
 NULL = the client's box, read live (`quoteTaxBasisSql` in `quotes.ts`, every
 reader and the invoice prefill). The first Send to client stamps it for good, so
 a new round or a correction of a shared quote never changes its tax. 0245 stamped
-`all` on every quote ever shared and every one on a job Ops Completed or later
-(`OPS_OR_LATER_STATUS_NAMES`); flipping the box stamps the latter with the rule
-they had. The tax reads "Sales tax (8.25% on material)" in the builder, the client
+`all` on EVERY quote then on file (Elise: live for new quotes only; she names
+later which older ones follow the box, by setting their `tax_basis` to NULL).
+Flipping the box first stamps the unshared quotes on jobs Ops Completed or later
+(`OPS_OR_LATER_STATUS_NAMES`) with the rule they had. The tax reads "Sales tax (8.25% on material)" in the builder, the client
 text and the printed quote. Snapshots carry `tax_basis`; one without it = `all`.
 
 **The quote at the top of the builder** (no migration, Elise 2026-10-28). The

@@ -92,7 +92,9 @@ describe('a shared quote keeps its tax', () => {
   it('Send fixes the rule, and the box leaves Ops Completed jobs alone', () => {
     expect(read('apps/api/src/services/quotes.ts')).toContain('tax_basis = COALESCE(tax_basis, $5)');
     const sql = read('packages/db/migrations/0245_client_tax_materials_only.sql');
-    for (const s of OPS_OR_LATER_STATUS_NAMES) expect(sql).toContain(`'${s.toLowerCase()}'`);
+    // Every quote on file on 2026-12-16 keeps its tax; only new ones follow the box.
+    expect(sql).toContain("ADD COLUMN tax_basis text DEFAULT 'all'");
+    expect(sql).toContain('ALTER COLUMN tax_basis DROP DEFAULT');
     expect([...OPS_OR_LATER_STATUS_NAMES].sort()).toEqual(['Invoiced', 'Invoiced Not Paid', 'Ops Completed', 'Ready to Invoice']);
     expect(read('apps/api/src/services/portfolioExtras.ts')).toContain('q.tax_basis IS NULL');
   });
