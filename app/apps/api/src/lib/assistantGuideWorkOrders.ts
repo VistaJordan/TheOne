@@ -33,7 +33,7 @@ Needs \`work_orders\` view. A person limited to their own work orders sees a "Yo
 2. Optionally pick **Start from a template…**.
 3. Type the **WO #** (required; a number already in use, even in the trash, is refused).
 4. Optionally pick a **Site** and an **Asset**; the site fills in the client, store and address.
-5. Fill the sections; fields marked * are required, and the footer lists what is **Still needs …**. The first section, Client, holds Comp, Client and Client Portal. Under People, AM, TL, ATL and Sales Owner fill in by themselves from the client's **Account team** for that Comp (they can still be changed); the **Dispatcher** is always picked by hand, with **Who’s available?** beside it.
+5. Fill the sections; fields marked * are required, and the footer lists what is **Still needs …**. The first section, Client, holds Comp, Client and Client Portal. Under People, AM, TL, ATL, OP Admin (one or more) and Sales Owner fill in by themselves from the client's **Account team** for that Comp (they can still be changed); the **Dispatcher** is always picked by hand, with **Who’s available?** beside it.
 6. Under Flags, tick **Emergency** or **Escalated** when the job already is one (a role that cannot set the field sees the tick locked).
 7. Optionally add files under **Photos and files**.
 8. Click **Create work order**. If a required field is still empty, the click turns every missing field red and nothing is created; hover the button to see the list of what is still needed. The red goes as each field is filled.

@@ -17,7 +17,11 @@
  * is written as typed, never guessed into someone else's account.
  */
 
-/** The bag keys the team fills on a new work order, and where each comes from. */
+import { OA_SEAT_KEY } from './dataQuality';
+
+/** The bag keys the team fills on a new work order, and where each comes from.
+    The Operations Admins (0243) fill `OP Admin` beside these: a list, so it is
+    its own line in `clientTeamValues`. */
 export const CLIENT_TEAM_FIELDS: readonly { key: string; from: 'am' | 'tl' | 'atl' }[] = [
   { key: 'AM', from: 'am' },
   { key: 'TL', from: 'tl' },
@@ -46,7 +50,27 @@ export function seatNames(people: readonly { name: string; role: string | null }
 
 /** Who a team name may resolve to: one list for every seat, or one per seat
     (`seatNames`), so "Mary" in the TL column only ever means a TL. */
-export type TeamNames = readonly string[] | Readonly<Record<'am' | 'tl' | 'atl', readonly string[]>>;
+export type TeamNames =
+  | readonly string[]
+  | (Readonly<Record<'am' | 'tl' | 'atl', readonly string[]>> & { readonly oa?: readonly string[] });
+
+/** The people each seat offers; `oa` (0243) is absent on an older API. */
+export type PeopleBySeat = Record<'am' | 'tl' | 'atl', string[]> & { oa?: string[] };
+
+/**
+ * 0243 (Elise, 2026-12-16) · the client's Operations Admins as the work
+ * order's OP Admin seat holds them: "Dean Benson, Tom Riley". Only names that
+ * stand for one active OP Admin are written — the seat refuses any other name,
+ * so one who has left must not stop a work order from being created.
+ */
+export function opsAdminSeat(opsAdmins: readonly string[] | null | undefined, pool: readonly string[]): string | null {
+  const out: string[] = [];
+  for (const raw of opsAdmins ?? []) {
+    const name = resolvePersonName(raw, pool);
+    if (name && !out.includes(name)) out.push(name);
+  }
+  return out.length > 0 ? out.join(', ') : null;
+}
 
 /** The salesperson column's "nobody in particular". */
 export const CLIENT_TEAM_HOUSE = 'House';
@@ -82,6 +106,8 @@ export interface ClientTeam {
   atl: string | null;
   sales: string | null;
   am: string | null;
+  /** 0243 · the Operations Admins, one or more (active `oa` accounts). */
+  ops_admins?: string[];
   updated_at: string;
 }
 
@@ -99,7 +125,7 @@ export interface ClientTeamsOverview {
       (the same vocabulary as ClientTeamsResponse). Absent on an older API. */
   billing_entities?: string[];
   people?: string[];
-  people_by_seat?: Record<'am' | 'tl' | 'atl', string[]>;
+  people_by_seat?: PeopleBySeat;
   /** 2026-10-28 · the Sales column's dropdown: the Sales Owner options. */
   salespeople?: string[];
   can_edit?: boolean;
@@ -111,6 +137,8 @@ export interface ClientTeamInput {
   atl?: string | null;
   sales?: string | null;
   am?: string | null;
+  /** 0243 · left out = the Operations Admins stay as they are. */
+  ops_admins?: string[];
 }
 
 export interface ClientTeamsResponse {
@@ -121,7 +149,7 @@ export interface ClientTeamsResponse {
   people: string[];
   /** The active people holding each seat's role (`CLIENT_TEAM_SEAT_ROLE`):
       what the AM / TL / ATL columns suggest and resolve against. */
-  people_by_seat: Record<'am' | 'tl' | 'atl', string[]>;
+  people_by_seat: PeopleBySeat;
   /** 2026-10-28 (Elise) · what the Sales column offers: the Sales Owner
       dropdown's options, "House" included. A team saved with a name the list
       lacks adds it there (`addSalesperson`), so the list grows from here or
@@ -170,7 +198,7 @@ export function resolvePersonName(raw: string | null | undefined, names: readonl
 }
 
 /**
- * What a team writes on a work order: AM, TL and ATL — the account's
+ * What a team writes on a work order: AM, TL, ATL and OP Admin — the account's
  * display name when the team's name resolves to one, else the name exactly as
  * the team has it (Elise, 2026-10-27: the leads must show on the work order
  * even before they have an account). The ones written as typed are listed in
@@ -178,7 +206,7 @@ export function resolvePersonName(raw: string | null | undefined, names: readonl
  * never written.
  */
 export function clientTeamValues(
-  team: Pick<ClientTeam, 'am' | 'tl' | 'atl'> | null,
+  team: Pick<ClientTeam, 'am' | 'tl' | 'atl' | 'ops_admins'> | null,
   names: TeamNames,
 ): { values: Record<string, string>; unmatched: Record<string, string> } {
   const values: Record<string, string> = {};
@@ -195,6 +223,8 @@ export function clientTeamValues(
       unmatched[key] = raw;
     }
   }
+  const oa = opsAdminSeat(team.ops_admins, isNameList(names) ? names : (names.oa ?? []));
+  if (oa) values[OA_SEAT_KEY] = oa;
   return { values, unmatched };
 }
 
@@ -219,7 +249,7 @@ const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() !=
  * team, as on the form. Pure: `bag` is the bag as the save leaves it and is
  * changed in place; the changes are returned for the audit trail.
  */
-export function refillFromClientTeam<T extends { client?: string; billing_entity: string; am: string | null; tl: string | null; atl: string | null; sales?: string | null }>(
+export function refillFromClientTeam<T extends { client?: string; billing_entity: string; am: string | null; tl: string | null; atl: string | null; sales?: string | null; ops_admins?: string[] }>(
   before: { client: unknown; comp: unknown },
   bag: Record<string, unknown>,
   explicit: ReadonlySet<string>,
@@ -239,7 +269,7 @@ export function refillFromClientTeam<T extends { client?: string; billing_entity
   if (newTeam === oldTeam) return changes;
   const was = clientTeamValues(oldTeam, names).values;
   const now = clientTeamValues(newTeam, names).values;
-  const seats = CLIENT_TEAM_FIELDS.map((f) => f.key);
+  const seats = [...CLIENT_TEAM_FIELDS.map((f) => f.key), OA_SEAT_KEY];
   if (salesOptions) {
     const oldSales = salesOwnerFromTeam(oldTeam ? { sales: oldTeam.sales ?? null } : null, salesOptions);
     const newSales = salesOwnerFromTeam(newTeam ? { sales: newTeam.sales ?? null } : null, salesOptions);

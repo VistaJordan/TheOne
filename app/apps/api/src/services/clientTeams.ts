@@ -1,5 +1,6 @@
 // 0096 · The account team per client and billing entity: Team Lead,
-// Associate Team Lead, salesperson, Account Manager — one row per (client,
+// Associate Team Lead, salesperson, Account Manager and (0243) the Operations
+// Admins, one or more — one row per (client,
 // Comp), edited on Clients › a client › Account team. "Add work order" reads
 // every team (`teamsForForm`) and fills AM / TL / ATL from the one matching
 // its Client and Comp; `createWorkOrder` fills the same three again when the
@@ -13,6 +14,7 @@
 import {
   CLIENT_TEAM_HOUSE,
   CLIENTS_PERM_KEY,
+  OA_ROLE_CODE,
   SALES_OWNER_KEY,
   clientTeamValues,
   permAllows,
@@ -36,7 +38,8 @@ const clean = (v: string | null | undefined): string | null => {
   return s === '' ? null : s;
 };
 
-type TeamRow = { id: string; billing_entity: string; tl: string | null; atl: string | null; sales: string | null; am: string | null; updated_at: Date };
+type TeamRow = { id: string; billing_entity: string; tl: string | null; atl: string | null; sales: string | null; am: string | null; ops_admins: string[]; updated_at: Date };
+const TEAM_COLS = 'id::text AS id, billing_entity, tl, atl, sales, am, ops_admins, updated_at';
 const mapTeam = (r: TeamRow): ClientTeam => ({
   id: r.id,
   billing_entity: r.billing_entity,
@@ -44,9 +47,10 @@ const mapTeam = (r: TeamRow): ClientTeam => ({
   atl: r.atl,
   sales: r.sales,
   am: r.am,
+  ops_admins: r.ops_admins,
   updated_at: r.updated_at.toISOString(),
 });
-const snap = (t: ClientTeam) => ({ billing_entity: t.billing_entity, tl: t.tl, atl: t.atl, sales: t.sales, am: t.am });
+const snap = (t: ClientTeam) => ({ billing_entity: t.billing_entity, tl: t.tl, atl: t.atl, sales: t.sales, am: t.am, ops_admins: (t.ops_admins ?? []).join(', ') || null });
 
 /** The Comp values a team may be filed under: the field's own options. */
 export async function billingEntities(): Promise<string[]> {
@@ -121,7 +125,26 @@ const bySeat = (people: { name: string; role: string | null }[]): ClientTeamsRes
   am: seatNames(people, 'am'),
   tl: seatNames(people, 'tl'),
   atl: seatNames(people, 'atl'),
+  oa: people.filter((p) => p.role === OA_ROLE_CODE).map((p) => p.name),
 });
+
+/**
+ * 0243 · the Operations Admins as they will be stored: each an active OP Admin
+ * account, in its display name's spelling, once. One already on the team is
+ * kept even if that person has since left the role.
+ */
+export function cleanOpsAdmins(input: readonly string[], before: readonly string[], active: readonly string[]): string[] {
+  const out: string[] = [];
+  for (const raw of input) {
+    const name = clean(raw);
+    if (!name) continue;
+    const same = (n: string) => n.toLowerCase() === name.toLowerCase();
+    const found = active.find(same) ?? before.find(same);
+    if (!found) throw badRequest(`"${name}" is not an active Operations Admin`, { field: 'ops_admins' });
+    if (!out.includes(found)) out.push(found);
+  }
+  return out;
+}
 
 async function clientName(id: string): Promise<string> {
   if (!UUID_RE.test(id)) throw notFound('Client not found');
@@ -132,7 +155,7 @@ async function clientName(id: string): Promise<string> {
 
 async function loadTeams(clientId: string): Promise<ClientTeam[]> {
   const r = await query<TeamRow>(
-    `SELECT id::text AS id, billing_entity, tl, atl, sales, am, updated_at
+    `SELECT ${TEAM_COLS}
        FROM client_team WHERE client_id = $1 ORDER BY upper(billing_entity)`,
     [clientId],
   );
@@ -154,7 +177,7 @@ export async function listClientTeams(clientId: string, actor: ActingPrincipal):
   };
 }
 
-function cleanInput(input: ClientTeamInput): Required<ClientTeamInput> {
+function cleanInput(input: ClientTeamInput): Required<Omit<ClientTeamInput, 'ops_admins'>> {
   const entity = clean(input.billing_entity)?.toUpperCase() ?? null;
   if (!entity) throw badRequest('Pick the company (Comp) this team works under', { field: 'billing_entity' });
   return { billing_entity: entity, tl: clean(input.tl), atl: clean(input.atl), sales: clean(input.sales), am: clean(input.am) };
@@ -172,6 +195,7 @@ export async function saveClientTeam(
   const v = cleanInput(input);
   assertEntityAllowed(actor, v.billing_entity, 'change account teams');
   if (teamId !== null && !UUID_RE.test(teamId)) throw notFound('Team not found');
+  const activeOas = bySeat(await activePeople()).oa ?? [];
   const { before, after } = await withTransaction(async (tx) => {
     const clash = await tx.query<{ id: string }>(
       `SELECT id::text AS id FROM client_team WHERE client_id = $1 AND upper(btrim(billing_entity)) = $2 AND ($3::uuid IS NULL OR id <> $3::uuid)`,
@@ -181,22 +205,25 @@ export async function saveClientTeam(
     let prev: ClientTeam | null = null;
     if (teamId) {
       const cur = await tx.query<TeamRow>(
-        `SELECT id::text AS id, billing_entity, tl, atl, sales, am, updated_at FROM client_team WHERE id = $1 AND client_id = $2 FOR UPDATE`,
+        `SELECT ${TEAM_COLS} FROM client_team WHERE id = $1 AND client_id = $2 FOR UPDATE`,
         [teamId, clientId],
       );
       if (!cur.rows[0]) throw notFound('Team not found');
       prev = mapTeam(cur.rows[0]);
+      // Left out (an older tab) = unchanged.
+      const had = prev.ops_admins ?? [];
+      const oas = input.ops_admins === undefined ? had : cleanOpsAdmins(input.ops_admins, had, activeOas);
       const r = await tx.query<TeamRow>(
-        `UPDATE client_team SET billing_entity = $2, tl = $3, atl = $4, sales = $5, am = $6, updated_at = now(), updated_by = $7
-          WHERE id = $1 RETURNING id::text AS id, billing_entity, tl, atl, sales, am, updated_at`,
-        [teamId, v.billing_entity, v.tl, v.atl, v.sales, v.am, actor.id],
+        `UPDATE client_team SET billing_entity = $2, tl = $3, atl = $4, sales = $5, am = $6, updated_at = now(), updated_by = $7, ops_admins = $8::text[]
+          WHERE id = $1 RETURNING ${TEAM_COLS}`,
+        [teamId, v.billing_entity, v.tl, v.atl, v.sales, v.am, actor.id, oas],
       );
       return { before: prev, after: mapTeam(r.rows[0]) };
     }
     const r = await tx.query<TeamRow>(
-      `INSERT INTO client_team (client_id, billing_entity, tl, atl, sales, am, updated_by)
-       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id::text AS id, billing_entity, tl, atl, sales, am, updated_at`,
-      [clientId, v.billing_entity, v.tl, v.atl, v.sales, v.am, actor.id],
+      `INSERT INTO client_team (client_id, billing_entity, tl, atl, sales, am, updated_by, ops_admins)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8::text[]) RETURNING ${TEAM_COLS}`,
+      [clientId, v.billing_entity, v.tl, v.atl, v.sales, v.am, actor.id, cleanOpsAdmins(input.ops_admins ?? [], [], activeOas)],
     );
     return { before: prev, after: mapTeam(r.rows[0]) };
   });
@@ -222,7 +249,7 @@ export async function deleteClientTeam(clientId: string, teamId: string, actor: 
   const name = await clientName(clientId);
   if (!UUID_RE.test(teamId)) throw notFound('Team not found');
   const r = await query<TeamRow>(
-    `DELETE FROM client_team WHERE id = $1 AND client_id = $2 RETURNING id::text AS id, billing_entity, tl, atl, sales, am, updated_at`,
+    `DELETE FROM client_team WHERE id = $1 AND client_id = $2 RETURNING ${TEAM_COLS}`,
     [teamId, clientId],
   );
   if (!r.rows[0]) throw notFound('Team not found');
@@ -243,7 +270,7 @@ export async function teamsOverview(actor: ActingPrincipal): Promise<ClientTeams
   requirePerm(actor, CLIENTS_PERM_KEY, 'view', 'You cannot open Clients');
   try {
     const r = await query<ClientTeamsOverview['teams'][number]>(
-      `SELECT t.id::text AS id, t.client_id::text AS client_id, t.billing_entity, t.tl, t.atl, t.sales, t.am
+      `SELECT t.id::text AS id, t.client_id::text AS client_id, t.billing_entity, t.tl, t.atl, t.sales, t.am, t.ops_admins
          FROM client_team t JOIN client c ON c.id = t.client_id
         WHERE c.deleted_at IS NULL
         ORDER BY upper(t.billing_entity)`,
@@ -272,7 +299,7 @@ export async function teamsOverview(actor: ActingPrincipal): Promise<ClientTeams
 export async function teamsForForm(): Promise<ClientTeamForForm[]> {
   try {
     const r = await query<ClientTeamForForm>(
-      `SELECT c.name AS client, t.billing_entity, t.tl, t.atl, t.sales, t.am
+      `SELECT c.name AS client, t.billing_entity, t.tl, t.atl, t.sales, t.am, t.ops_admins
          FROM client_team t JOIN client c ON c.id = t.client_id
         WHERE c.deleted_at IS NULL AND c.is_active
         ORDER BY lower(c.name), upper(t.billing_entity)`,
@@ -286,7 +313,7 @@ export async function teamsForForm(): Promise<ClientTeamForForm[]> {
 }
 
 /**
- * `createWorkOrder`'s half: AM, TL and ATL the form left empty are filled
+ * `createWorkOrder`'s half: AM, TL, ATL and OP Admin the form left empty are filled
  * from the client's team for the Comp (or its only team): the account the
  * name resolves to, else the name as the team has it. A value the bag already
  * holds is never touched.

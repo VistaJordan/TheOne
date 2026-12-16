@@ -201,6 +201,7 @@ export const CREATE_FILLABLE_FIELD_KEYS = [
   'fields.AM',
   'fields.TL',
   'fields.ATL',
+  'fields.OP Admin',
   'fields.Sales Owner',
   // 2026-11-16 (0151): OM Under Probation is view-only on the Dates, but
   // still types the three Add work order asks for when raising one.

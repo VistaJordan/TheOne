@@ -26,7 +26,7 @@ const idParams = z.object({ id: z.string().max(40) });
 const teamParams = z.object({ id: z.string().max(40), teamId: z.string().max(40) });
 const name = z.string().max(120).nullable().optional();
 const teamBody = z
-  .object({ billing_entity: z.string().min(1).max(40), tl: name, atl: name, sales: name, am: name })
+  .object({ billing_entity: z.string().min(1).max(40), tl: name, atl: name, sales: name, am: name, ops_admins: z.array(z.string().max(120)).max(20).optional() })
   .strict();
 const cicoParams = z.object({ id: z.string().max(40), rowId: z.string().max(40) });
 const cicoBody = z

@@ -180,10 +180,11 @@
 .client-team-cell-btn:hover { background: var(--chip); }
 .client-team-cell-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .client-teams-cell .client-team-input { height: 26px; padding: 2px 6px; font-size: 12.5px; width: 120px; min-width: 0; }
+.client-teams-cell .client-team-input.ssel-btn { width: 170px; }
 .client-team-add { display: block; margin-top: 4px; font-size: 12px; }
 .client-team-err { display: block; margin-top: 4px; max-width: 220px; white-space: normal; font-size: 11.5px; color: var(--danger); }
 
-/* Add a client: the first team, one line of five. */
-.client-new-team { display: grid; grid-template-columns: 110px repeat(4, minmax(0, 1fr)); gap: 8px; }
+/* Add a client: the first team, two lines of three. */
+.client-new-team { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .client-new-team .lbl { font-size: 11.5px; }
 @media (max-width: 640px) { .client-new-team { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

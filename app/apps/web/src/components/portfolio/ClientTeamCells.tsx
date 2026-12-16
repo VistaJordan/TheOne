@@ -1,5 +1,5 @@
 /* 2026-10-27 (Elise) · the account team edited straight from the Clients list:
-   Comp, AM, TL, ATL and Sales are click-to-change cells, one line per Comp,
+   Comp, AM, TL, ATL, Operations Admin and Sales are click-to-change cells, one line per Comp,
    and "+ Comp" adds a team. Every change is the Account team card's own save
    (POST / PATCH /clients/:id/teams), so it is checked, logged on the client
    and read by Add work order exactly as an edit made on the client's page. */
@@ -9,15 +9,16 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { CLIENT_TEAM_HOUSE } from '@theone/shared';
 import type { ClientTeamInput, ClientTeamsOverview } from '@theone/shared';
 import { saveClientTeam } from '../../api/client';
+import { PeopleMulti } from '../ui/PeopleMulti';
 import { errText } from './PortfolioParts';
 
 type Line = ClientTeamsOverview['teams'][number];
 type Seat = 'am' | 'tl' | 'atl' | 'sales';
-type Col = 'billing_entity' | Seat;
+type Col = 'billing_entity' | Seat | 'ops_admins';
 type Editing = { teamId: string | 'new'; col: Col; old: string };
 
-const COLS: readonly Col[] = ['billing_entity', 'am', 'tl', 'atl', 'sales'];
-const LABEL: Record<Col, string> = { billing_entity: 'Comp', am: 'AM', tl: 'TL', atl: 'ATL', sales: 'Sales' };
+const COLS: readonly Col[] = ['billing_entity', 'am', 'tl', 'atl', 'ops_admins', 'sales'];
+const LABEL: Record<Col, string> = { billing_entity: 'Comp', am: 'AM', tl: 'TL', atl: 'ATL', ops_admins: 'Operations Admin', sales: 'Sales' };
 
 const ADD = '__add__';
 
@@ -110,7 +111,7 @@ export function ClientTeamDatalists({ vocab }: { vocab: ClientTeamsOverview | un
 /** The Sales dropdown's names; an older API without the list offers House. */
 export const salespeopleOf = (v: { salespeople?: string[] } | undefined): string[] => v?.salespeople ?? [CLIENT_TEAM_HOUSE];
 
-/** The five team cells of one client's row. */
+/** The six team cells of one client's row. */
 export function ClientTeamCells({ clientId, teams, vocab }: {
   clientId: string;
   teams: readonly Line[];
@@ -138,6 +139,7 @@ export function ClientTeamCells({ clientId, teams, vocab }: {
         am: team?.am ?? null,
       };
       if (col === 'billing_entity') input.billing_entity = value;
+      else if (col === 'ops_admins') input.ops_admins = value.split(',').map((n) => n.trim()).filter(Boolean);
       else input[col] = value === '' ? null : value;
       return saveClientTeam(clientId, team ? team.id : null, input);
     },
@@ -191,6 +193,19 @@ export function ClientTeamCells({ clientId, teams, vocab }: {
     );
   };
 
+  // 0243 · one or more people; closing the list saves.
+  const opsAdminsInput = (names: readonly string[]) => (
+    <PeopleMulti
+      className="fld fld-sm client-team-input"
+      defaultOpen
+      value={names}
+      options={vocab?.people_by_seat?.oa ?? []}
+      label="Operations Admin"
+      onDone={(next) => commit(next.join(', '))}
+      onCancel={() => setEditing(null)}
+    />
+  );
+
   const nameInput = (col: Seat) => col === 'sales' ? (
     <SalesSelect
       className="fld fld-sm client-team-input"
@@ -228,11 +243,11 @@ export function ClientTeamCells({ clientId, teams, vocab }: {
       {COLS.map((col) => (
         <td key={col} className="client-teams-cell">
           {teams.map((t) => {
-            const raw = t[col];
+            const raw = col === 'ops_admins' ? (t.ops_admins ?? []).join(', ') : t[col];
             return (
               <span key={t.id} className="client-teams-line">
                 {isEditing(t.id, col) ? (
-                  col === 'billing_entity' ? compSelect(t.id, raw ?? '') : nameInput(col)
+                  col === 'billing_entity' ? compSelect(t.id, raw ?? '') : col === 'ops_admins' ? opsAdminsInput(t.ops_admins ?? []) : nameInput(col)
                 ) : canEdit ? (
                   <button
                     type="button"

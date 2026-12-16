@@ -4084,6 +4084,19 @@ stored but writes no work-order field (the `Sales Owner` dropdown is
 separate). A draft’s Submit fills them the same way (Elise, 2026-12-14,
 `tests/intake-submit-team.test.ts`), as do the email intake, the Ecotrak sync
 and the ClickUp import; the CSV import does not.
+**Operations Admins** (migration 0243, Elise 2026-12-16;
+`tests/client-ops-admins.test.ts`): a team also has `client_team.ops_admins`
+(text[], one or more active `oa` accounts, `cleanOpsAdmins`; left out of a save
+= unchanged; optional on Add client), drawn as Operations Admin in the Clients
+list, its filter, the Account team card and Add client with
+`components/ui/PeopleMulti.tsx`. It fills the work order's `OP Admin` (0161)
+wherever the team fills AM / TL / ATL, comma-joined (`opsAdminSeat`: only names
+that are active OP Admins, so a create is never refused for one who left). The
+work order's own editor ticks several and saves on Done; a filter on OP Admin
+matches any of the names. 0243 set Dean Benson on the Josh + Fady clients and
+Tom Riley on the Charles + Lucas ones and filled the empty OP Admin of their
+work orders (`via: 'migration'`). Changing a client's later does not change
+work orders on file, as for TL and ATL.
 
 **AM / TL / ATL list only their role; check-in method per client and Comp**
 (migration 0100, Elise 2026-10-27; `packages/shared/src/clientCico.ts`,

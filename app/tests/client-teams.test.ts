@@ -73,7 +73,7 @@ describe('the create form', () => {
     expect(keys('where')).toEqual(['17. Address', 'Street Address', 'City', 'State', 'Zip Code']);
     expect(WO_CREATE_DEFAULT_KEYS).not.toContain('22. FM');
     expect(WO_CREATE_REQUIRED_KEYS).not.toContain('22. FM');
-    expect(keys('people')).toEqual(['AM', 'TL', 'ATL', 'Sales Owner', 'Assignee']);
+    expect(keys('people')).toEqual(['AM', 'TL', 'ATL', 'OP Admin', 'Sales Owner', 'Assignee']);
     expect(keys('flags')).toEqual(['Emergency', 'Escalated']);
     expect(keys('money')).toEqual(['16. Client NTE 🔴']);
   });

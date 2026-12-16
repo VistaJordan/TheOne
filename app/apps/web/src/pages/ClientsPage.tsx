@@ -31,6 +31,7 @@ import { ClientCicoCard } from '../components/portfolio/ClientCicoCard';
 import { ClientTeamCard } from '../components/portfolio/ClientTeamCard';
 import { ClientTeamCells, ClientTeamDatalists, SalesSelect, salespeopleOf, teamListId } from '../components/portfolio/ClientTeamCells';
 import { useEscape } from '../lib/useEscape';
+import { PeopleMulti } from '../components/ui/PeopleMulti';
 import { SearchSelect } from '../components/ui/SearchSelect';
 
 export function ClientsPage() {
@@ -80,13 +81,15 @@ export function ClientsPage() {
   const allTeams = teamsQ.data?.teams ?? [];
   const seatValues = (k: 'billing_entity' | 'am' | 'tl' | 'atl' | 'sales') => distinctValues(allTeams.map((t) => t[k]));
   const teamMatches = (t: (typeof allTeams)[number]) =>
-    (['comp', 'am', 'tl', 'atl', 'sales'] as const).every((k) => {
+    (['comp', 'am', 'tl', 'atl', 'oa', 'sales'] as const).every((k) => {
       const want = f(k);
       if (want === '') return true;
+      // 0243 · a team may have several Operations Admins: any of them matches.
+      if (k === 'oa') return want === NOT_SET ? !t.ops_admins?.length : (t.ops_admins ?? []).some((n) => sameText(n, want));
       const have = t[k === 'comp' ? 'billing_entity' : k];
       return want === NOT_SET ? !have?.trim() : sameText(have, want);
     });
-  const teamFilterOn = (['comp', 'am', 'tl', 'atl', 'sales'] as const).some((k) => f(k) !== '');
+  const teamFilterOn = (['comp', 'am', 'tl', 'atl', 'oa', 'sales'] as const).some((k) => f(k) !== '');
   const shown = rows.filter((c) => {
     if (teamFilterOn) {
       const teams = teamsBy.get(c.id) ?? [];
@@ -106,7 +109,7 @@ export function ClientsPage() {
     if (missing === 'team' && (teamsBy.get(c.id) ?? []).length > 0) return false;
     return true;
   });
-  const seatFilter = (k: 'comp' | 'am' | 'tl' | 'atl' | 'sales', label: string, values: string[]) => (
+  const seatFilter = (k: 'comp' | 'am' | 'tl' | 'atl' | 'oa' | 'sales', label: string, values: string[]) => (
     <SearchSelect className="fld" value={f(k)} onChange={(e) => set({ [k]: e.target.value || null })} aria-label={`Filter by ${label}`}>
       <option value="">{k === 'comp' ? 'Every Comp' : `Any ${label}`}</option>
       {k !== 'comp' && <option value={NOT_SET}>No {label}</option>}
@@ -147,6 +150,7 @@ export function ClientsPage() {
                 {seatFilter('am', 'AM', seatValues('am'))}
                 {seatFilter('tl', 'TL', seatValues('tl'))}
                 {seatFilter('atl', 'ATL', seatValues('atl'))}
+                {seatFilter('oa', 'Operations Admin', distinctValues(allTeams.flatMap((t) => t.ops_admins ?? [])))}
                 {seatFilter('sales', 'Sales', seatValues('sales'))}
               </>
             )}
@@ -187,6 +191,7 @@ export function ClientsPage() {
                         <th>AM</th>
                         <th>TL</th>
                         <th>ATL</th>
+                        <th>Operations Admin</th>
                         <th>Sales</th>
                       </>
                     )}
@@ -304,7 +309,7 @@ function ClientPortalCell({ clientId, value, canEdit }: { clientId: string; valu
 
 // ── The list's filters ─────────────────────────────────────────────────────
 
-const CLIENT_FILTER_KEYS = ['comp', 'am', 'tl', 'atl', 'sales', 'portal', 'open', 'missing'] as const;
+const CLIENT_FILTER_KEYS = ['comp', 'am', 'tl', 'atl', 'oa', 'sales', 'portal', 'open', 'missing'] as const;
 type ClientFilterKey = (typeof CLIENT_FILTER_KEYS)[number];
 /** The "No AM" / "No portal" pick: a seat or field left empty. */
 const NOT_SET = '__none';
@@ -364,7 +369,9 @@ function ClientFormDialog({ client, meta, onClose, onSaved }: {
   // from the list.
   const vocab = useQuery({ queryKey: ['client-teams-overview'], queryFn: getClientTeamsOverview, staleTime: 60_000, enabled: client === null });
   const [team, setTeam] = useState<Record<'billing_entity' | 'am' | 'tl' | 'atl' | 'sales', string>>({ billing_entity: '', am: '', tl: '', atl: '', sales: '' });
-  const teamNamed = team.am.trim() !== '' || team.tl.trim() !== '' || team.atl.trim() !== '' || team.sales.trim() !== '';
+  // 0243 · its Operations Admins, one or more; not required.
+  const [opsAdmins, setOpsAdmins] = useState<string[]>([]);
+  const teamNamed = opsAdmins.length > 0 || team.am.trim() !== '' || team.tl.trim() !== '' || team.atl.trim() !== '' || team.sales.trim() !== '';
   // The client is saved but its team was refused: the dialog stays open to say so.
   const [created, setCreated] = useState<ClientDetail | null>(null);
   const txt = (k: keyof Draft) => (d[k] as string).trim() || null;
@@ -401,7 +408,7 @@ function ClientFormDialog({ client, meta, onClose, onSaved }: {
       return createClient(input).then(async (res) => {
         if (!team.billing_entity) return res;
         const t = (k: 'am' | 'tl' | 'atl' | 'sales') => team[k].trim() || null;
-        const teamInput: ClientTeamInput = { billing_entity: team.billing_entity, am: t('am'), tl: t('tl'), atl: t('atl'), sales: t('sales') };
+        const teamInput: ClientTeamInput = { billing_entity: team.billing_entity, am: t('am'), tl: t('tl'), atl: t('atl'), sales: t('sales'), ops_admins: opsAdmins };
         try {
           await saveClientTeam(res.client.id, null, teamInput);
         } catch (e) {
@@ -463,8 +470,12 @@ function ClientFormDialog({ client, meta, onClose, onSaved }: {
                     )}
                   </label>
                 ))}
+                <div>
+                  <span className="lbl">Operations Admin</span>
+                  <PeopleMulti value={opsAdmins} options={vocab.data?.people_by_seat?.oa ?? []} onChange={setOpsAdmins} label="Operations Admin" />
+                </div>
               </div>
-              <span className="hint">Required. Another Comp’s team can be added on the client’s page or from the list.</span>
+              <span className="hint">Required, except the Operations Admin (tick one or more). Another Comp’s team can be added on the client’s page or from the list.</span>
             </div>
           )}
           {field('Code', <input className="fld mono" value={d.code} onChange={(e) => set('code', e.target.value)} />)}
@@ -554,7 +565,7 @@ function ClientFormDialog({ client, meta, onClose, onSaved }: {
   );
 }
 
-/** The account team inside the edit dialog: Comp · AM · TL · ATL · Sales. */
+/** The account team inside the edit dialog: Comp · AM · TL · ATL · Operations Admin · Sales. */
 function ClientTeamSummary({ clientId }: { clientId: string | null }) {
   const q = useQuery({ queryKey: ['client-teams', clientId], queryFn: () => getClientTeams(clientId as string), enabled: clientId !== null });
   const teams = q.data?.teams ?? [];
@@ -574,7 +585,7 @@ function ClientTeamSummary({ clientId }: { clientId: string | null }) {
         <>
           <div className="vend-wrap client-team-summary">
             <table className="vend-table">
-              <thead><tr><th>Comp</th><th>AM</th><th>TL</th><th>ATL</th><th>Sales</th></tr></thead>
+              <thead><tr><th>Comp</th><th>AM</th><th>TL</th><th>ATL</th><th>Operations Admin</th><th>Sales</th></tr></thead>
               <tbody>
                 {teams.map((t) => (
                   <tr key={t.id}>
@@ -582,6 +593,7 @@ function ClientTeamSummary({ clientId }: { clientId: string | null }) {
                     <td>{cell(t.am)}</td>
                     <td>{cell(t.tl)}</td>
                     <td>{cell(t.atl)}</td>
+                    <td>{cell((t.ops_admins ?? []).join(', ') || null)}</td>
                     <td>{cell(t.sales, true)}</td>
                   </tr>
                 ))}
