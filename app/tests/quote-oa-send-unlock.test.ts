@@ -69,14 +69,16 @@ describe('managers unlock quotes', () => {
   it('the builder draws it in every locked state', () => {
     const src = read('apps/web/src/pages/QuoteBuilderPage.tsx');
     expect(src.match(/\{unlockButton\(\)\}/g)).toHaveLength(5);
+    expect(src).toContain("status === 'draft' && unlockButton()");
   });
   it('unlockQuote goes to draft as a new revision and is routed', () => {
     const src = read('apps/api/src/services/quotes.ts');
-    const fn = src.slice(src.indexOf('export async function unlockQuote'), src.indexOf('export async function unlockQuote') + 3000);
+    expect(src).toContain("cur.status === 'draft' && (await getQuote(taskId, actor))?.sections.some(sectionHeld)");
+    const fn = src.slice(src.indexOf('export async function unlockQuote'), src.indexOf('export async function unlockQuote') + 3800);
     expect(fn).toContain("'draft'");
     expect(fn).toContain("'quote_unlocked'");
     expect(fn).toContain('rev = rev + 1');
-    expect(fn).toContain('openCurrentRound(tx, quoteId, actor.id)');
+    expect(fn).toContain('openWholeQuote(tx, quoteId, actor.id)');
     expect(fn).toContain('mayUnlockQuote(actor.role, actor.isSuperAdmin)');
     expect(read('apps/api/src/routes/quotes.ts')).toContain("lifecycle('unlock', unlockQuote)");
   });

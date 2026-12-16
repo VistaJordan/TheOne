@@ -1088,8 +1088,9 @@ export interface QuotePermissions {
   /** 2026-12-10 (Elise) · Send to client: the quote-approve grant, or OP Admin
       (`maySendQuote`: OA, TL, ATL and above). Absent on an older API. */
   can_send?: boolean;
-  /** 2026-12-10 (Elise) · a TL, ATL or above may take a locked quote (waiting
-      for approval, corrected, sent) back to draft (POST …/quote/unlock). */
+  /** 2026-12-10, 2026-12-16 (Elise) · a TL, ATL or above may unlock the quote
+      (POST …/quote/unlock): any status but draft, and a draft whose earlier
+      work is locked. */
   can_unlock?: boolean;
 }
 

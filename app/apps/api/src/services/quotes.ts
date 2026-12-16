@@ -1127,12 +1127,19 @@ function totalsFor(q: QuoteRow, sections: QuoteSection[]): QuoteTotals {
   });
 }
 
+/** A section a draft cannot change: locked, or the Incurred part / an approved
+    option once a later round is open. */
+function sectionHeld(s: QuoteSection, _i: number, all: QuoteSection[]): boolean {
+  return s.locked || s.approved_at !== null || (s.kind === 'incurred' && currentRoundOf(all) > 1);
+}
+
 function permissionsFor(
   actor: ActingPrincipal,
   snap: WoStatusSnapshot | null,
   q: { maker_id: string | null; nte: number | null; status: QuoteStatus; wo_bfi?: boolean | null },
   grandTotal: number,
   sendLimit: number | null = null,
+  heldSections = false,
 ): QuotePermissions {
   return {
     can_edit: canEditQuote(actor),
@@ -1163,7 +1170,7 @@ function permissionsFor(
     over_send_limit: quoteOverSendLimit(grandTotal, sendLimit),
     card_rates_locked: cardRatesLockedFor(actor.role, actor.isSuperAdmin),
     can_send: canSendQuote(actor),
-    can_unlock: QUOTE_UNLOCKABLE_STATUSES.includes(q.status) && mayUnlockQuote(actor.role, actor.isSuperAdmin),
+    can_unlock: (QUOTE_UNLOCKABLE_STATUSES.includes(q.status) || (q.status === 'draft' && heldSections)) && mayUnlockQuote(actor.role, actor.isSuperAdmin),
   };
 }
 
@@ -1299,7 +1306,7 @@ export async function getQuote(taskId: string, actor: ActingPrincipal): Promise<
     sections,
     totals,
     summary,
-    permissions: permissionsFor(actor, snap, q, quoteTotalForNte(totals), await actorQuoteSendLimit(actor)),
+    permissions: permissionsFor(actor, snap, q, quoteTotalForNte(totals), await actorQuoteSendLimit(actor), sections.some(sectionHeld)),
     nte_override_open: nteOverride !== null,
     wo_actions: quoteActionsFor(snap.actions, mayUnlockQuote(actor.role, actor.isSuperAdmin)),
     labor_rate: laborRate,
@@ -2960,6 +2967,14 @@ export async function unlockQuote(taskId: string, actor: ActingPrincipal): Promi
   await assertQuoteAllows(taskId, 'quote.edit', actor);
   const cur = await currentStatus(taskId);
   if (!cur) throw new ApiError('NOT_FOUND', 'No quote on this work order');
+  // A draft whose earlier work is locked (a later round): that part is opened.
+  // Nothing was submitted, so the statuses and Quote Check stay as they are.
+  if (cur.status === 'draft' && (await getQuote(taskId, actor))?.sections.some(sectionHeld)) {
+    return transition(taskId, ['draft'], 'draft', 'quote_unlocked', actor, async (tx, quoteId) => {
+      await openWholeQuote(tx, quoteId, actor.id);
+      await addComment(tx, actor.id, taskId, 'Quote unlocked: the incurred part can be edited again.', false);
+    }, 'rev = rev + 1');
+  }
   if (!QUOTE_UNLOCKABLE_STATUSES.includes(cur.status)) {
     throw conflict('This quote is not locked', { code: 'QUOTE_NOT_LOCKED', status: cur.status });
   }
@@ -2977,7 +2992,7 @@ export async function unlockQuote(taskId: string, actor: ActingPrincipal): Promi
         await addComment(tx, actor.id, taskId, 'Quote withdrawn — a revised quote will follow.', true, { quote_id: quoteId });
         await enqueueOutbox(tx, 'quote.cancelled', 'quote', quoteId, { task_id: taskId });
       }
-      await openCurrentRound(tx, quoteId, actor.id);
+      await openWholeQuote(tx, quoteId, actor.id);
       await addComment(tx, actor.id, taskId, 'Quote unlocked and back to draft to edit.', false);
     },
     `rev = rev + 1, approved_by = NULL, submitted_by = NULL, submitted_at = NULL, sent_by = NULL, sent_at = NULL, correction_path = NULL${
@@ -2991,26 +3006,29 @@ export async function unlockQuote(taskId: string, actor: ActingPrincipal): Promi
   return moved.status_move?.moved ? moved : afterOpsCheck(taskId, moved, actor);
 }
 
-/** Unlock's sections: what the quote is now written in can be edited. An option
-    of the current round approved before approvals moved into Incurred is moved
-    there first (as the approval does today), which may leave an earlier round
-    the current one, hence the loop. */
-async function openCurrentRound(tx: Queryable, quoteId: string, actorId: string): Promise<void> {
-  const current = `(SELECT max(s2.round) FROM quote_section s2 WHERE s2.quote_id = $1 AND s2.deleted_at IS NULL)`;
-  for (;;) {
-    const opt = await tx.query<{ id: string }>(
-      `SELECT id::text AS id FROM quote_section
-        WHERE quote_id = $1 AND kind = 'option' AND approved_at IS NOT NULL AND deleted_at IS NULL AND round = ${current}
-        ORDER BY position LIMIT 1`,
-      [quoteId],
-    );
-    if (!opt.rows[0]) break;
-    await foldOptionIntoIncurred(tx, quoteId, opt.rows[0].id, actorId, false);
-  }
-  await tx.query(
-    `UPDATE quote_section SET locked = false WHERE quote_id = $1 AND deleted_at IS NULL AND round = ${current}`,
+/** Unlock's sections: the whole quote is written in one round again, Incurred
+    included (WOT2066771, Elise 2026-12-16: Add proposed work had locked it).
+    What the client approved in any round is moved into Incurred first, as an
+    approval does today; an earlier round's options that were not approved come
+    off (they stay in the quote's history); the current round's stay proposed. */
+async function openWholeQuote(tx: Queryable, quoteId: string, actorId: string): Promise<void> {
+  const top = await tx.query<{ round: number }>(
+    `SELECT COALESCE(max(round), 1)::int AS round FROM quote_section WHERE quote_id = $1 AND deleted_at IS NULL`,
     [quoteId],
   );
+  const approved = await tx.query<{ id: string }>(
+    `SELECT id::text AS id FROM quote_section
+      WHERE quote_id = $1 AND kind = 'option' AND approved_at IS NOT NULL AND deleted_at IS NULL
+      ORDER BY round, position`,
+    [quoteId],
+  );
+  for (const o of approved.rows) await foldOptionIntoIncurred(tx, quoteId, o.id, actorId, false);
+  await tx.query(
+    `UPDATE quote_section SET deleted_at = now()
+      WHERE quote_id = $1 AND kind = 'option' AND round < $2 AND deleted_at IS NULL`,
+    [quoteId, top.rows[0]?.round ?? 1],
+  );
+  await tx.query(`UPDATE quote_section SET locked = false, round = 1 WHERE quote_id = $1 AND deleted_at IS NULL`, [quoteId]);
 }
 
 /** The statuses the submitter may take a quote back from (2026-11-10). */

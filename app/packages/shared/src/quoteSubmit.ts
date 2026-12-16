@@ -149,7 +149,8 @@ export function mayUnlockQuote(role: string | null | undefined, isSuperAdmin = f
   return isSuperAdmin || QUOTE_UNLOCK_ROLES.includes(role ?? '');
 }
 /** The statuses Unlock takes a quote back to draft from: every one but a draft,
-    which is open already (Elise, 2026-12-16: "available always", a quote the
+    which is open already unless a later round locked its incurred part
+    (`can_unlock` says so) (Elise, 2026-12-16: "available always", a quote the
     client has answered included). */
 export const QUOTE_UNLOCKABLE_STATUSES: readonly string[] = [
   'pending_correction',
@@ -166,6 +167,9 @@ export function quoteUnlockConfirmText(status: string, bfi = false): string {
   }
   if (status === 'client_approved') {
     return 'Unlock this quote? The client already approved it. It goes back to draft to edit, and has to be submitted and marked as correct again. The client is not told, and the NTE stays as it is.';
+  }
+  if (status === 'draft') {
+    return 'Unlock this quote? The incurred part can be edited again, together with the proposed work.';
   }
   return 'Unlock this quote? It goes back to draft to edit.';
 }

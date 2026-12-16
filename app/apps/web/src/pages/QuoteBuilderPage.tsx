@@ -555,7 +555,7 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
   const cancelMutation = useMutation({ mutationFn: () => runAction(() => cancelQuoteSubmission(woNumber)) });
   // 2026-11-10 (Elise) · the submitter takes the quote back to draft to edit.
   const retractMutation = useMutation({ mutationFn: () => runAction(() => retractQuote(woNumber)) });
-  const unlockMutation = useMutation({ mutationFn: () => runAction(() => unlockQuote(woNumber)) });
+  const unlockMutation = useMutation({ mutationFn: () => flushThen(() => unlockQuote(woNumber)) });
   const newRoundMutation = useMutation({ mutationFn: () => runAction(() => startQuoteRound(woNumber)) });
   const rejectMutation = useMutation({
     // 2026-11-15 · a manager's corrections are saved before it goes back.
@@ -1227,6 +1227,7 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
 
             {/* 2026-12-03 (Elise) · a manager marks the quote as correct; sending
                 it to the client is the next click, and only above the NTE. */}
+            {status === 'draft' && unlockButton()}
             {status === 'draft' &&
               (canApprove
                 ? markCorrect()
