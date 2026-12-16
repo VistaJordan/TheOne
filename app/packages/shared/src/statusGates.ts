@@ -176,28 +176,6 @@ export function isDoneOrLaterStatus(statusName: string | null | undefined): bool
   return lowerIn(DONE_OR_LATER_STATUS_NAMES, statusName);
 }
 
-/** Elise, 2026-12-15: a finished or billed job may need another visit. From
-    Done or any status after it, up to Invoiced, the work order can go to
-    Return Trip Needed on every portal, whatever its map says. */
-export const RETURN_TRIP_STATUS_NAME = 'Return Trip Needed';
-
-export function isReturnTripFromDone(from: string | null | undefined, to: string | null | undefined): boolean {
-  return (to ?? '').trim().toLowerCase() === RETURN_TRIP_STATUS_NAME.toLowerCase() && isDoneOrLaterStatus(from);
-}
-
-/** Who makes that move directly though their role must request status changes:
-    OP Admin. TL, ATL, AM and Admin move every status directly; the
-    dispatchers request it. */
-export const RETURN_TRIP_DIRECT_ROLES: readonly string[] = ['oa'];
-
-export function mayMoveToReturnTripDirectly(
-  role: string | null | undefined,
-  from: string | null | undefined,
-  to: string | null | undefined,
-): boolean {
-  return !!role && RETURN_TRIP_DIRECT_ROLES.includes(role) && isReturnTripFromDone(from, to);
-}
-
 /** Ops Completed or a billing status: everything has been filled. */
 export function isOpsOrLaterStatus(statusName: string | null | undefined): boolean {
   return isDoneOrLaterStatus(statusName) && !isPreOpsStatus(statusName);

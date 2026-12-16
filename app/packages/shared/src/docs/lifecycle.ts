@@ -292,7 +292,6 @@ export const LIFECYCLE: LifecycleModel = {
     { from: 'Dispatcher Completed', to: 'Ops Completed', label: 'quote corrected', kind: 'system' },
     { from: 'BFI', to: 'Ops Completed', label: 'quote · before photo · sign-off', kind: 'main' },
     { from: 'Ops Completed', to: 'Ready to Invoice', label: 'AR audit clean', kind: 'main' },
-    { from: 'Done', to: 'Return Trip Needed', label: 'another visit needed (also from any status after Done)', kind: 'exception' },
     { from: 'Ready to Invoice', to: 'Invoiced Not Paid', label: 'invoice sent', kind: 'main' },
     { from: 'Invoiced Not Paid', to: 'Invoiced', label: 'paid', kind: 'main' },
     { from: 'Open', to: 'Cancelled / Postponed', label: 'rejected on Incoming', kind: 'exception' },

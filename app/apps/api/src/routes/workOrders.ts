@@ -46,7 +46,6 @@ import {
   STATUS_REASON_CODE,
   STATUS_REASON_MIN,
   mayMoveToApprovedDirectly,
-  mayMoveToReturnTripDirectly,
   tabPermKey,
 } from '@theone/shared';
 import { ApiError, parse, notFound, badRequest } from '../errors.js';
@@ -794,8 +793,6 @@ export default async function workOrdersRoutes(app: FastifyInstance): Promise<vo
       const direct =
         (permAllows(p.perms, STATUS_PERM_KEY, 'create', p.isSuperAdmin) && statusMoveNeedsNoApproval(name, from)) ||
         (statusApprovalNeedsNote(name) && mayMoveToApprovedDirectly(p.role)) ||
-        // 2026-12-15 · an OP Admin sends a finished or billed job back for a return trip.
-        mayMoveToReturnTripDirectly(p.role, from, name) ||
         // 2026-11-19 · an OP Admin on the job, while OBI → Ecotrak is off.
         (await oaInterimFor(p, scoped));
       if (!direct) {

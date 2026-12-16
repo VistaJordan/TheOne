@@ -9,8 +9,6 @@ import {
   NO_COST_CLICKUP_COMMENT,
   allowedNextStatusNames,
   checkStatusOrder,
-  DONE_OR_LATER_STATUS_NAMES,
-  mayMoveToReturnTripDirectly,
   onSiteMoveProblem,
   statusMoveNeedsNoApproval,
   statusOrderRefused,
@@ -48,32 +46,6 @@ describe('assessment ongoing → job ongoing is free', () => {
     expect(read('apps/api/src/services/statusGates.ts')).toContain('await openVisitTypes(q, taskId), cur.rows[0]?.name)');
     expect(read('apps/api/src/services/woBulk.ts')).toContain('?? [], r.status_name)');
     expect(read('apps/web/src/components/StatusChangeMenu.tsx')).toMatch(/onSiteMoveProblem\(s\.name, .*current\.name\)/);
-  });
-});
-
-describe('a finished or billed job can go back for a return trip', () => {
-  const R = 'Return Trip Needed';
-
-  it('is offered from Done and every status after it, on every portal', () => {
-    for (const p of ['Ecotrak', 'Corrigo', 'ServiceChannel']) {
-      for (const from of DONE_OR_LATER_STATUS_NAMES) {
-        expect(statusOrderRefused(checkStatusOrder(p, from, R)), `${p} ${from}`).toBe(false);
-      }
-      expect(allowedNextStatusNames(p, 'Ready to Invoice'), p).toContain(R);
-      expect(statusOrderRefused(checkStatusOrder(p, 'Quote Ready', R)), p).toBe(true);
-    }
-  });
-
-  it('OP Admin moves it directly, a dispatcher requests it', () => {
-    for (const from of DONE_OR_LATER_STATUS_NAMES) {
-      expect(mayMoveToReturnTripDirectly('oa', from, R), from).toBe(true);
-      for (const r of ['om', 'senior_om', 'om_probation', null]) expect(mayMoveToReturnTripDirectly(r, from, R)).toBe(false);
-      expect(statusMoveNeedsNoApproval(R, from), from).toBe(false);
-    }
-    expect(mayMoveToReturnTripDirectly('oa', 'On Site (Job)', R)).toBe(false);
-    expect(mayMoveToReturnTripDirectly('oa', 'Invoiced', 'Open')).toBe(false);
-    expect(read('apps/api/src/routes/workOrders.ts')).toContain('mayMoveToReturnTripDirectly(p.role, from, name)');
-    expect(read('apps/web/src/components/StatusChangeMenu.tsx')).toContain('mayMoveToReturnTripDirectly(role, current.name, name)');
   });
 });
 
