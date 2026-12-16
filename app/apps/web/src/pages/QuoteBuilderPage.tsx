@@ -47,6 +47,7 @@ import {
   QUOTE_NOT_CORRECTED_TEXT,
   QUOTE_UNDER_NTE_TEXT,
   QUOTE_UNLOCK_LABEL,
+  quoteUnlockConfirmText,
   QUOTE_SEND_ONLY_OA_TEXT,
   effectiveQuotePath,
   quotePathFor,
@@ -837,7 +838,8 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
     ) : null;
 
   // 2026-12-10 (Elise) · a TL, ATL or above unlocks a locked quote: back to
-  // draft to edit (a sent one is withdrawn from the client first).
+  // draft to edit (a sent one is withdrawn from the client first). 2026-12-16:
+  // on every quote but a draft, whatever the work order's status.
   const unlockButton = () =>
     permissions?.can_unlock && allows('quote.edit') ? (
       <button
@@ -845,10 +847,7 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
         className="btn btn-lg"
         disabled={busy}
         onClick={() => {
-          const msg = status === 'sent'
-            ? 'Unlock this quote? It is withdrawn from the client and goes back to draft to edit.'
-            : 'Unlock this quote? It goes back to draft to edit.';
-          if (window.confirm(msg)) unlockMutation.mutate();
+          if (window.confirm(quoteUnlockConfirmText(status, bfiJob))) unlockMutation.mutate();
         }}
         title="Take the quote back to draft so it can be edited"
       >
@@ -1236,7 +1235,7 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
             {(status === 'pending_correction' || status === 'pending_approval') && (
               <>
                 {retractButton()}
-                {status === 'pending_approval' && unlockButton()}
+                {unlockButton()}
                 {sendBack()}
                 {markCorrect()}
               </>
@@ -1258,6 +1257,7 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
             {status === 'sent' && bfiJob && (
               <>
                 {retractButton()}
+                {unlockButton()}
                 {sendBack()}
                 {markCorrect()}
               </>
@@ -1318,6 +1318,7 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
             )}
             {(status === 'client_approved' || status === 'client_declined') && (
               <>
+                {unlockButton()}
                 <span className={`chip ${status === 'client_approved' ? 'chip-accent' : 'chip-danger'}`}>
                   <Icon name={status === 'client_approved' ? 'check-circle' : 'x'} size={12} />
                   {status === 'client_approved'

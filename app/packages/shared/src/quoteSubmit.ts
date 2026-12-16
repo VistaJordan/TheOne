@@ -148,9 +148,26 @@ export const QUOTE_UNLOCK_ROLES: readonly string[] = ['atl', 'tl', 'am', 'admin'
 export function mayUnlockQuote(role: string | null | undefined, isSuperAdmin = false): boolean {
   return isSuperAdmin || QUOTE_UNLOCK_ROLES.includes(role ?? '');
 }
-/** The statuses Unlock takes a quote back to draft from: waiting for approval,
-    corrected, or sent and waiting for the client's answer. A quote the client
-    has decided is reopened with Add proposed work / Re-quote. */
-export const QUOTE_UNLOCKABLE_STATUSES: readonly string[] = ['pending_approval', 'approved', 'sent'];
+/** The statuses Unlock takes a quote back to draft from: every one but a draft,
+    which is open already (Elise, 2026-12-16: "available always", a quote the
+    client has answered included). */
+export const QUOTE_UNLOCKABLE_STATUSES: readonly string[] = [
+  'pending_correction',
+  'pending_approval',
+  'approved',
+  'sent',
+  'client_approved',
+  'client_declined',
+];
+/** What the confirm says before the click, by the quote's status. */
+export function quoteUnlockConfirmText(status: string, bfi = false): string {
+  if (status === 'sent' && !bfi) {
+    return 'Unlock this quote? It is withdrawn from the client and goes back to draft to edit.';
+  }
+  if (status === 'client_approved') {
+    return 'Unlock this quote? The client already approved it. It goes back to draft to edit, and has to be submitted and marked as correct again. The client is not told, and the NTE stays as it is.';
+  }
+  return 'Unlock this quote? It goes back to draft to edit.';
+}
 export const QUOTE_UNLOCK_LABEL = 'Unlock quote';
 export const QUOTE_UNLOCK_FORBIDDEN_TEXT = 'Only a TL, ATL, AM or Admin can unlock a quote';

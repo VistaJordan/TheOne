@@ -853,6 +853,24 @@ export function allowedWoActions(statusName: string, phase: Phase | null): WoAct
   return map;
 }
 
+/** What a person who may unlock quotes (`mayUnlockQuote`) does on an existing
+    quote whatever the work order's status, so an unlocked quote can be edited
+    and taken through its steps again (Elise, 2026-12-16). Starting a quote and
+    Add proposed work still follow the status. */
+export const QUOTE_UNLOCKER_ACTIONS: readonly WoAction[] = [
+  'quote.edit',
+  'quote.submit',
+  'quote.approve',
+  'quote.send',
+  'quote.client_decide',
+];
+export function quoteActionsFor(actions: WoActionMap, mayUnlock: boolean): WoActionMap {
+  if (!mayUnlock) return actions;
+  const map = { ...actions };
+  for (const a of QUOTE_UNLOCKER_ACTIONS) map[a] = { allowed: true, reason: null };
+  return map;
+}
+
 // ── Principals (S4.1 · "Viewing as" switcher) ────────────────────────────────
 // GET /api/principals is the pre-auth read surface behind the role switcher:
 // until S5 there is nothing to log into, so the client picks the acting
