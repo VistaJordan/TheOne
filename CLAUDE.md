@@ -1960,7 +1960,7 @@ case-insensitive; its spelling names the folder) so a typo never forks the
 live tree; `WO#` takes `ext_name` for `ECO-` numbers and strips a `WO-`
 prefix otherwise; the year is `date_received`'s, else `created_at`'s.
 Folders along the way are created when missing; an existing folder is
-reused; nothing is ever deleted or renamed in SharePoint. Header chip on
+reused; nothing is renamed in SharePoint, and only a removed file's copy is deleted (0244, below). Header chip on
 the work order and on the client record (`GET/POST …/sharepoint-folder`,
 POST = make it now, whatever the switch says; `work_orders/attachments`
 create / `clients` edit). The work order's header draws only the link,
@@ -1969,6 +1969,18 @@ no pending state, no Retry there — Admin › Settings lists failures; the
 client record no longer draws one (Elise 2026-12-08: its folder name is in the details). Audit: `sharepoint_folder_created` (entity task
 or client), `sharepoint_file_copied`. Not built: deleting or renaming
 folders, backfilling old records, per-Comp site overrides.
+**A removed file leaves SharePoint too** (migration 0244, Elise 2026-12-16;
+`recycleFiledCopy` in `services/sharepoint.ts`, `recycleItem` in
+`lib/graphDrive.ts`, `tests/sharepoint-file-removal.test.ts`): Remove on the
+Drive tab (`removeAttachment`) stamps `sharepoint_file.removal_requested_at/_by`
+in the same transaction as the delete, then Graph's DELETE sends the copy OBI
+made (`item_id`, written only by our upload) to SharePoint's recycle bin.
+Failures stay on the row (`removal_attempts`, `error`) and the 10-minute run
+retries them, whatever the three filing switches say; the Integrations switch
+off = waits until it is on. A file removed while its copy is going up is
+recycled right after (`recycleIfRemovedMeanwhile`). Logged
+`sharepoint_file_removed`. Not touched: files removed before 0244, files people
+put in the folder, and a work order deleted from Trash (its folder stays).
 
 **Sales: one dashboard, counted over their clients** (migration 0072,
 `services/woScope.ts`, `services/users.ts`, the `sales` board in
@@ -4084,6 +4096,19 @@ stored but writes no work-order field (the `Sales Owner` dropdown is
 separate). A draft’s Submit fills them the same way (Elise, 2026-12-14,
 `tests/intake-submit-team.test.ts`), as do the email intake, the Ecotrak sync
 and the ClickUp import; the CSV import does not.
+**Operations Admins** (migration 0243, Elise 2026-12-16;
+`tests/client-ops-admins.test.ts`): a team also has `client_team.ops_admins`
+(text[], one or more active `oa` accounts, `cleanOpsAdmins`; left out of a save
+= unchanged; optional on Add client), drawn as Operations Admin in the Clients
+list, its filter, the Account team card and Add client with
+`components/ui/PeopleMulti.tsx`. It fills the work order's `OP Admin` (0161)
+wherever the team fills AM / TL / ATL, comma-joined (`opsAdminSeat`: only names
+that are active OP Admins, so a create is never refused for one who left). The
+work order's own editor ticks several and saves on Done; a filter on OP Admin
+matches any of the names. 0243 set Dean Benson on the Josh + Fady clients and
+Tom Riley on the Charles + Lucas ones and filled the empty OP Admin of their
+work orders (`via: 'migration'`). Changing a client's later does not change
+work orders on file, as for TL and ATL.
 
 **AM / TL / ATL list only their role; check-in method per client and Comp**
 (migration 0100, Elise 2026-10-27; `packages/shared/src/clientCico.ts`,
@@ -4233,7 +4258,10 @@ narrowing: Only theirs (unset, the rule above), Every work order (view), or By
 entity (approve, the Comps ticked underneath; none = nothing) — read at its
 exact path, always inside Work orders › Which work orders; acceptances and
 their own requests always show; notifications are not widened. 0237 puts OP
-Admin on Every work order. **After hours** is the on-call person's header button since 0155
+Admin on Every work order; their **For me** lane and badge are what waits on the
+work orders whose OP Admin field names them, decided by them or not (Elise,
+2026-12-16; `inForMeLane` in shared `dataQuality.ts`, `opAdminWaiting`,
+`tests/oa-for-me-lane.test.ts`). **After hours** is the on-call person's header button since 0155
 (next paragraph); the per-page switch and `?after_hours=1` are gone. **Quotes due:** `raiseQuoteDueNotifications` (on inbox reads
 every 5 min, and the hourly client-updates cron) finds work orders in Waiting
 for Quote with no quote on its way (none, a draft or a declined one), due =

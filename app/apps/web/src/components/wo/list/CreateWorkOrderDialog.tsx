@@ -46,6 +46,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import {
   CLIENT_TEAM_FIELDS,
+  OA_ROLE_CODE,
+  OA_SEAT_KEY,
+  assigneeNames,
   SALES_OWNER_KEY,
   fieldPermKey,
   salesOwnerFromTeam,
@@ -110,6 +113,7 @@ import { AddressInput } from '../../AddressInput';
 import { uploadDraftFile, uploadFile } from '../../../lib/upload';
 import { Icon } from '../../Icon';
 import { AssetStatusChip, ConditionChip, SitePicker, WarrantyChip } from '../../portfolio/PortfolioParts';
+import { PeopleMulti } from '../../ui/PeopleMulti';
 import { AssigneeSelect } from '../AssigneeAvailability';
 import { useWoCatalogue } from '../fieldEdit';
 
@@ -449,7 +453,10 @@ export function CreateWorkOrderDialog({ onClose }: CreateWorkOrderDialogProps) {
   // people whose role is that seat's (AM → AM, TL → TL, ATL → ATL).
   const seatPeople = useMemo(() => {
     const humans = (people.data?.items ?? []).filter((p) => p.kind === 'human');
-    return { am: seatNames(humans, 'am'), tl: seatNames(humans, 'tl'), atl: seatNames(humans, 'atl') };
+    return {
+      am: seatNames(humans, 'am'), tl: seatNames(humans, 'tl'), atl: seatNames(humans, 'atl'),
+      oa: humans.filter((p) => p.role === OA_ROLE_CODE).map((p) => p.name),
+    };
   }, [people.data]);
   const team = useMemo(
     () => pickClientTeam(configured.client_teams ?? [], values['Client'], values[COMP_KEY]),
@@ -481,7 +488,7 @@ export function CreateWorkOrderDialog({ onClose }: CreateWorkOrderDialogProps) {
         put(COMP_KEY, team.billing_entity);
         teamFilled.current[COMP_KEY] = team.billing_entity;
       }
-      for (const { key } of CLIENT_TEAM_FIELDS) {
+      for (const key of [...CLIENT_TEAM_FIELDS.map((s) => s.key), OA_SEAT_KEY]) {
         const incoming = teamFill.values[key] ?? '';
         put(key, incoming);
         teamFilled.current[key] = incoming;
@@ -802,6 +809,18 @@ export function CreateWorkOrderDialog({ onClose }: CreateWorkOrderDialogProps) {
             <span className="hint">
               From the {team.billing_entity} account team{unmatched && val === unmatched ? ' · no account with this name yet' : ''}
             </span>
+          )}
+        </>
+      );
+    }
+
+    // 0243 · the OP Admins, filled from the account team; one or more.
+    if (f.key === OA_SEAT_KEY) {
+      return (
+        <>
+          <PeopleMulti id={domId} value={assigneeNames(val)} options={seatPeople.oa} onChange={(names) => set(f.key, names.join(', '))} disabled={busy} label={f.label} />
+          {team && val !== '' && val === (teamFilled.current[f.key] ?? '') && (
+            <span className="hint">From the {team.billing_entity} account team</span>
           )}
         </>
       );

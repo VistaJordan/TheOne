@@ -275,3 +275,8 @@ input:checked + .sw-track::after { transform: translateX(15px); background: var(
   width: auto; max-width: min(440px, calc(100vw - 16px));
 }
 .ssel-pop .fpick-item:disabled { opacity: .5; cursor: default; }
+/* PeopleMulti: the same list with a tick per person and Done at the foot. */
+.pmulti-item { box-sizing: border-box; }
+.pmulti-item:hover { background: var(--chip); }
+.pmulti-item input { flex: none; margin: 0; }
+.pmulti-foot { flex: none; display: flex; justify-content: flex-end; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--row-border); }

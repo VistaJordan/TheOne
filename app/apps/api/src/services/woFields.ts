@@ -19,7 +19,7 @@ import { AGE_BANDS, RELATIVE_DATE_RE, STATUS_GROUPING_ORDER } from '@theone/shar
 import { query } from '../db.js';
 import { ApiError } from '../errors.js';
 import { findOptionFor } from '../lib/clickupValues.js';
-import { CLIENT_FIELD_KEY, DISPATCHER_ROLE_CODES, ROLE_LIMITED_PERSON_FIELDS, SCREEN_HIDDEN_FIELD_KEYS, defaultClientSafe, seatRoleForField } from '@theone/shared';
+import { CLIENT_FIELD_KEY, DISPATCHER_ROLE_CODES, OA_SEAT_KEY, ROLE_LIMITED_PERSON_FIELDS, SCREEN_HIDDEN_FIELD_KEYS, defaultClientSafe, seatRoleForField } from '@theone/shared';
 
 export type FieldType = 'text' | 'number' | 'money' | 'date' | 'datetime' | 'select' | 'boolean';
 
@@ -800,6 +800,17 @@ function compileRule(f: ResolvedField, rule: FilterRule, p: Params): string {
     }
     const e = f.type === 'date' || f.type === 'datetime' ? dateExpr(f, p) : exprFor(f, p);
     return `${e} BETWEEN ${p.add(coerce(f, pair[0]))} AND ${p.add(coerce(f, pair[1]))}`;
+  }
+
+  // 0243 · OP Admin often holds several names ("Dean Benson, Tom Riley"):
+  // "is Dean Benson" means he is one of them, not the only one.
+  if (f.jsonKey === OA_SEAT_KEY && ['eq', 'neq', 'in', 'not_in'].includes(rule.op)) {
+    const vals = toList(rule.value).map((v) => String(v).trim().toLowerCase()).filter((v) => v !== '');
+    const no = rule.op === 'neq' || rule.op === 'not_in';
+    if (vals.length === 0) return no ? 'TRUE' : 'FALSE';
+    const e = exprFor(f, p, true);
+    const named = `EXISTS (SELECT 1 FROM unnest(string_to_array(COALESCE(${e}, ''), ',')) AS oa(n) WHERE lower(btrim(oa.n)) = ANY(${p.add(vals)}::text[]))`;
+    return no ? `NOT ${named}` : named;
   }
 
   if (rule.op === 'in' || rule.op === 'not_in') {

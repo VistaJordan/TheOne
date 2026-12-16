@@ -76,7 +76,8 @@ describe('the API honours it', () => {
   });
 
   it('the inbox badge counts quotes waiting for correction too', () => {
-    expect(src('apps/api/src/services/approvals.ts')).toContain("q.status IN ('pending_approval', 'pending_correction')");
+    expect(src('apps/api/src/lib/quoteWaitingSql.ts')).toContain("q.status IN ('pending_approval', 'pending_correction')");
+    expect(src('apps/api/src/services/approvals.ts')).toContain('${QUOTE_WAITING_SQL}');
   });
 });
 

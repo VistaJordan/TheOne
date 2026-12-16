@@ -1,6 +1,7 @@
 /* 0096 · Clients › a client › Account team: who leads this client under each
    of our companies (Comp) — Team Lead, Associate Team Lead, salesperson,
-   Account Manager. "Add work order" fills AM, TL and ATL from the row that
+   Account Manager, and the Operations Admins (one or more, 0243). "Add work
+   order" fills AM, TL, ATL and OP Admin from the row that
    matches its Client and Comp. Names are kept as typed (the team sheet uses
    first names; "House" = no salesperson); a name that matches one active
    person is shown with the account it stands for, so a typo shows here before
@@ -14,9 +15,10 @@ import { deleteClientTeam, getClientTeams, saveClientTeam } from '../../api/clie
 import { Icon } from '../Icon';
 import { errText } from './PortfolioParts';
 import { SalesSelect, salespeopleOf } from './ClientTeamCells';
+import { PeopleMulti } from '../ui/PeopleMulti';
 
-type Draft = Record<'billing_entity' | 'tl' | 'atl' | 'sales' | 'am', string>;
-const COLS: { key: Exclude<keyof Draft, 'billing_entity'>; label: string }[] = [
+type Draft = Record<'billing_entity' | 'tl' | 'atl' | 'sales' | 'am', string> & { ops_admins: string[] };
+const COLS: { key: Exclude<keyof Draft, 'billing_entity' | 'ops_admins'>; label: string }[] = [
   { key: 'tl', label: 'Team Lead' },
   { key: 'atl', label: 'Associate Team Lead' },
   { key: 'sales', label: 'Sales' },
@@ -30,6 +32,7 @@ const toDraft =(t: ClientTeam | null): Draft => ({
   atl: t?.atl ?? '',
   sales: t?.sales ?? '',
   am: t?.am ?? '',
+  ops_admins: t?.ops_admins ?? [],
 });
 
 export function ClientTeamCard({ clientId }: { clientId: string }) {
@@ -56,6 +59,7 @@ export function ClientTeamCard({ clientId }: { clientId: string }) {
         atl: draft.atl || null,
         sales: draft.sales || null,
         am: draft.am || null,
+        ops_admins: draft.ops_admins,
       };
       return saveClientTeam(clientId, open === 'new' ? null : open, input);
     },
@@ -116,6 +120,9 @@ export function ClientTeamCard({ clientId }: { clientId: string }) {
           )}
         </td>
       ))}
+      <td>
+        <PeopleMulti value={draft.ops_admins} options={data?.people_by_seat?.oa ?? []} onChange={(v) => setDraft((d) => ({ ...d, ops_admins: v }))} disabled={busy} label="Operations Admin" />
+      </td>
       <td className="client-team-acts">
         <button type="button" className="btn btn-sm btn-primary" disabled={busy || draft.billing_entity === ''} onClick={() => save.mutate()}>
           {save.isPending ? 'Saving…' : 'Save'}
@@ -136,7 +143,7 @@ export function ClientTeamCard({ clientId }: { clientId: string }) {
           </button>
         )}
       </div>
-      <p className="hint client-team-hint">Add work order fills AM, TL and ATL from the row for the work order’s Comp. The dispatcher is always picked by hand.</p>
+      <p className="hint client-team-hint">Add work order fills AM, TL, ATL and OP Admin from the row for the work order’s Comp. The dispatcher is always picked by hand.</p>
       {q.isLoading ? (
         <div className="empty-flat">Loading…</div>
       ) : q.isError ? (
@@ -147,7 +154,7 @@ export function ClientTeamCard({ clientId }: { clientId: string }) {
         <div className="vend-wrap">
           <table className="vend-table client-team-table">
             <thead>
-              <tr><th>Comp</th>{COLS.map((c) => <th key={c.key}>{c.label}</th>)}<th aria-label="Actions" /></tr>
+              <tr><th>Comp</th>{COLS.map((c) => <th key={c.key}>{c.label}</th>)}<th>Operations Admin</th><th aria-label="Actions" /></tr>
             </thead>
             <tbody>
               {teams.map((t) =>
@@ -155,6 +162,7 @@ export function ClientTeamCard({ clientId }: { clientId: string }) {
                   <tr key={t.id}>
                     <td className="mono"><b>{t.billing_entity}</b></td>
                     {COLS.map((c) => <td key={c.key}>{shown(t[c.key], c.key)}</td>)}
+                    <td>{t.ops_admins?.length ? t.ops_admins.join(', ') : <span className="pf-muted">—</span>}</td>
                     <td className="client-team-acts">
                       {data?.can_edit && open === null && (
                         <>

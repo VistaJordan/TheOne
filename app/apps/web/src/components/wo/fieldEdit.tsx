@@ -4,10 +4,11 @@
 // and get the same typed editors, the same permission gate
 // (can.edit_wo_fields — enforced again server-side) and the same save path.
 
-import { easternInput, twoDecimals } from '@theone/shared';
+import { OA_SEAT_KEY, assigneeNames, easternInput, twoDecimals } from '@theone/shared';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AddressInput } from '../AddressInput';
+import { PeopleMulti } from '../ui/PeopleMulti';
 import { ADDRESS_KEY, ADDRESS_ZIP_KEY, CLICKUP_OWNED_FIELD_KEYS, COMPUTED_KEYS, DUE_DATE_KEY, HISTORY_FIELD_KEYS, RECALL_CLEAR_SENTENCE, RECALL_KEY, clientOptionsForComp, mayClearRecall, nearDayWord, numericInputValue, zipInputValue, SYSTEM_MONEY_KEYS, VISIT_OWNED_KEYS, fieldPermKey, isViewLevelField, type WoFieldDescriptor } from '@theone/shared';
 import {
   ApiRequestError,
@@ -47,6 +48,10 @@ export function woCompForPicker(wo: WorkOrderDetailV2): string | null {
   if (typeof bag === 'string' && bag.trim() !== '') return bag;
   return wo.billing_entity ?? null;
 }
+
+/** 0243 · a work order may have several OP Admins: ticked, and saved when the
+    list closes (Done), where every other dropdown saves on the pick. */
+export const isMultiPeopleField = (fieldKey: string): boolean => fieldKey === `fields.${OA_SEAT_KEY}`;
 
 const isUrlValue = (s: string) => /^https?:\/\//i.test(s);
 
@@ -278,7 +283,7 @@ export function InlineField({ wo, fieldKey, children, label, className, copyText
           error={save.error}
         />
         {/* A dropdown draws the refusal inside its open list (it would cover this line). */}
-        {save.error && f.type !== 'select' && (
+        {save.error && (f.type !== 'select' || isMultiPeopleField(fieldKey)) && (
           <span className="ife-err" role="alert"><MessageLines text={save.error} /></span>
         )}
       </span>
@@ -337,7 +342,26 @@ export function FieldEditor({
   };
 
   let input: ReactNode;
-  if (field.type === 'select') {
+  const multi = isMultiPeopleField(field.key);
+  const [began] = useState(() => assigneeNames(draft));
+  if (multi) {
+    input = (
+      <PeopleMulti
+        value={assigneeNames(draft)}
+        options={(field.options ?? []).map((o) => o.value)}
+        onChange={(names) => onDraft(names.join(', '))}
+        onDone={(names) => {
+          const same = names.length === began.length && names.every((n) => began.includes(n));
+          if (same) onCancel();
+          else onPick(names.join(', '));
+        }}
+        onCancel={onCancel}
+        disabled={saving}
+        label={field.label}
+        defaultOpen
+      />
+    );
+  } else if (field.type === 'select') {
     input = (
       <ComboSelect
         options={
@@ -400,14 +424,17 @@ export function FieldEditor({
   return (
     <span className="afp-editor">
       {input}
-      {field.type !== 'select' && (
+      {field.type !== 'select' && !multi && (
         <button type="button" className="afp-act is-save" title="Save" onClick={onSave} disabled={saving}>
           <Icon name="check" size={12} />
         </button>
       )}
-      <button type="button" className="afp-act" title="Cancel" onClick={onCancel} disabled={saving}>
-        <Icon name="x" size={12} />
-      </button>
+      {/* The ticked list closes itself; ✕ is only the way out of a refusal. */}
+      {(!multi || error) && (
+        <button type="button" className="afp-act" title="Cancel" onClick={onCancel} disabled={saving}>
+          <Icon name="x" size={12} />
+        </button>
+      )}
     </span>
   );
 }

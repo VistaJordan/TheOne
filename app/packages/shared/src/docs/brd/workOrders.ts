@@ -333,7 +333,7 @@ export const WORK_ORDERS_PART: DocPart = {
       features: [
         {
           name: 'Sections, lanes and filters',
-          what: 'Sections All · NTE override (cost over NTE) · NTE increase requests (the manual Increase NTE asks, 0064 — UAT Wave D M25; Approve writes the new NTE, Reject needs a reason) · Status changes · Rate changes · Manager reviews (shown once a task exists) · Quotes · Payments; lanes For me · Open · Done · My requests; filters Entity / Client / Trade / For; a Columns menu (Client, Waiting for, NTE, Cost, WO Due Date, For, Raised, Status, Decision); pagination; up to 500 rows, open first then newest, escalated rows pinned above the waiting lanes. A scoped viewer sees tasks on their own work orders plus their own requests; My requests needs no section grant. Acceptances are never shown here (Incoming Work Orders is their page). Empty states: "Nothing is waiting on you." / "Nothing is waiting for a decision." / "Nothing has been decided yet."',
+          what: 'Sections All · NTE override (cost over NTE) · NTE increase requests (the manual Increase NTE asks, 0064 — UAT Wave D M25; Approve writes the new NTE, Reject needs a reason) · Status changes · Rate changes · Manager reviews (shown once a task exists) · Quotes · Payments; lanes For me · Open · Done · My requests; filters Entity / Client / Trade / For; a Columns menu (Client, Waiting for, NTE, Cost, WO Due Date, For, Raised, Status, Decision); pagination; up to 500 rows, open first then newest, escalated rows pinned above the waiting lanes. A scoped viewer sees tasks on their own work orders plus their own requests; My requests needs no section grant. Acceptances are never shown here (Incoming Work Orders is their page). For me is what waits on the viewer to decide; for an Operations Admin (2026-12-16) it is everything waiting on the work orders whose OP Admin field names them, whether or not they decide it. Empty states: "Nothing is waiting on you." / "Nothing is waiting for a decision." / "Nothing has been decided yet."',
           value: 'One inbox, each person seeing only the decisions that are theirs.',
           permissions: ['approvals view', 'approvals/nte | status | reviews approve', 'quotes approve + approvals/quotes view', 'payments approve + approvals/payments view'],
           brd: ['7.2.2', '7.2.3', '7.3.3'],
@@ -354,7 +354,7 @@ export const WORK_ORDERS_PART: DocPart = {
         },
         {
           name: 'Badge and counts',
-          what: 'The tab\'s badge = to decide (open tasks in sections the viewer may approve, plus quotes pending approval and payment requests in requested when the viewer may approve those) + to acknowledge (own decided requests); the Incoming badge carries to accept separately.',
+          what: 'The tab\'s badge = to decide (open tasks in sections the viewer may approve, plus quotes pending approval and payment requests in requested when the viewer may approve those) + to acknowledge (own decided requests); an Operations Admin\'s first figure is their For me lane; the Incoming badge carries to accept separately.',
           value: 'The manager knows from any page.',
         },
       ],

@@ -20,7 +20,7 @@
 // trail, the inbox and the Finances card can never disagree about whether an
 // override was granted.
 
-import { bfiJobSql } from '../lib/bfiJobSql.js';
+import { QUOTE_WAITING_SQL } from '../lib/quoteWaitingSql.js';
 import { query, withTransaction } from '../db.js';
 import type {
   AcceptanceDetail,
@@ -29,6 +29,7 @@ import type {
   ApprovalCounts,
   ApprovalListItem,
   ApprovalListResponse,
+  ApprovalSectionKey,
   ApprovalTask,
   ApprovalTaskStatus,
   ApprovalTaskType,
@@ -54,6 +55,8 @@ import {
   describeEcotrakRefusal,
   ecotrakTransitionRefused,
   OVER_QUOTE_DECIDER_CODE,
+  OA_ROLE_CODE,
+  OA_SEAT_KEY,
   SELF_APPROVAL_CODE,
   mayDecideOverQuote,
   selfApprovalMessage,
@@ -75,7 +78,7 @@ import {
 import { ApiError, badRequest, conflict, forbidden } from '../errors.js';
 import type { ActingPrincipal } from './activity.js';
 import { Params } from './woFields.js';
-import { approvalsJobSql, entityOnlyScope, seesAllApprovals, woScopeSql } from './woScope.js';
+import { approvalsJobSql, assignedToSql, entityOnlyScope, seesAllApprovals, woScopeSql } from './woScope.js';
 import { assertDispatchers } from './dataRules.js';
 import { allowFor, canViewField, requirePerm } from './permissions.js';
 import { K_COST } from './money.js';
@@ -153,6 +156,7 @@ interface Row {
   wo_paid: number | string | null;
   wo_emergency: boolean | null;
   wo_escalated: boolean | null;
+  wo_op_admin: string | null;
   /** Rule 11.1.1 (the intake gate): the bag's intake keys plus the three
       promoted columns, so the list can say what is still empty. */
   wo_description: string | null;
@@ -204,6 +208,7 @@ const SELECT_SQL = `
            WHERE vb.task_id = t.id AND vb.status = 'paid') AS wo_paid,
          COALESCE(t.fields->'Emergency' = 'true'::jsonb, false) AS wo_emergency,
          COALESCE(t.fields->'Escalated' = 'true'::jsonb, false) AS wo_escalated,
+         t.fields->>'OP Admin' AS wo_op_admin,
          t.description            AS wo_description,
          t.date_received::text    AS wo_received,
          ${INTAKE_FIELDS_SQL}     AS intake_fields,
@@ -289,6 +294,7 @@ function mapListItem(r: Row): ApprovalListItem {
     wo_paid: num(r.wo_paid),
     wo_emergency: Boolean(r.wo_emergency),
     wo_escalated: Boolean(r.wo_escalated),
+    wo_op_admin: r.wo_op_admin ?? null,
     // Rule 11.1.1: only an acceptance row asks; everything else reads [].
     intake_missing:
       r.type === 'wo_acceptance'
@@ -1829,6 +1835,38 @@ export async function withdrawApprovalTask(id: string, actor: ActingPrincipal): 
   return getApprovalTask(id);
 }
 
+/** What waits on the work orders this Operations Admin holds (the OP Admin
+    field): the approvals, quotes and payment requests of the sections they may
+    see — what their For me lane lists. */
+async function opAdminWaiting(viewer: ActingPrincipal, allow: ReturnType<typeof allowFor>): Promise<number> {
+  const sees = (s: ApprovalSectionKey) => allow(approvalSectionPermKey(s), 'view');
+  const count = async (from: (p: Params) => string): Promise<number> => {
+    const p = new Params();
+    const sql = from(p);
+    const scope = woScopeSql(viewer, p);
+    const seat = assignedToSql(p.add(viewer.name), 't', [OA_SEAT_KEY]);
+    const res = await query<{ n: number | string }>(
+      `SELECT count(*)::int AS n ${sql} AND t.deleted_at IS NULL AND ${seat} ${scope ? `AND ${scope}` : ''}`,
+      p.values,
+    );
+    return Number(res.rows[0]?.n ?? 0);
+  };
+  const types = INBOX_TASK_TYPES.filter((t) => t !== 'wo_acceptance' && sees(approvalSectionOf(t)));
+  let n = 0;
+  if (types.length) {
+    n += await count((p) => `FROM approval_task a JOIN task t ON t.id = a.task_id WHERE a.status = 'open' AND a.type = ANY(${p.add(types)}::text[])`);
+  }
+  if (allow('quotes', 'view') && sees('quotes')) {
+    n += await count(() => `FROM quote q JOIN task t ON t.id = q.task_id WHERE ${QUOTE_WAITING_SQL}`);
+  }
+  if (allow('payments', 'view') && sees('payments')) {
+    n += await count(() => `FROM payment_request pr JOIN task t ON t.id = pr.task_id WHERE pr.status = 'requested' AND pr.deleted_at IS NULL`);
+  }
+  return n;
+}
+
+const INBOX_TASK_TYPES = ['wo_acceptance', 'nte_override', 'over_quote', 'bill_over_owed', 'status_change', 'snooze_request', 'rate_change', 'manager_review'] as ApprovalTaskType[];
+
 /**
  * The sidebar badge: what waits on this person. Approvers count the open
  * tasks in the sections they may decide; requesters count their own decided
@@ -1837,7 +1875,7 @@ export async function withdrawApprovalTask(id: string, actor: ActingPrincipal): 
  */
 export async function approvalCounts(viewer: ActingPrincipal): Promise<ApprovalCounts> {
   const allow = allowFor(viewer);
-  const decideTypes = (['wo_acceptance', 'nte_override', 'over_quote', 'bill_over_owed', 'status_change', 'snooze_request', 'rate_change', 'manager_review'] as ApprovalTaskType[]).filter(
+  const decideTypes = INBOX_TASK_TYPES.filter(
     (t) => allow(approvalSectionPermKey(approvalSectionOf(t)), 'approve'),
   );
   const p = new Params();
@@ -1865,6 +1903,11 @@ export async function approvalCounts(viewer: ActingPrincipal): Promise<ApprovalC
     } else if (r.status === 'open' && decideTypes.includes(r.type)) to_decide += n;
     if ((r.status === 'approved' || r.status === 'rejected') && r.mine && !r.acked) to_acknowledge += n;
   }
+  // Elise, 2026-12-16 · an Operations Admin's For me lane is everything waiting
+  // on the work orders they are OP Admin of (`inForMeLane`); so is their badge.
+  if (viewer.role === OA_ROLE_CODE && !viewer.isSuperAdmin) {
+    return { to_decide: await opAdminWaiting(viewer, allow), to_accept, to_acknowledge };
+  }
   // The inbox's "For me" lane also holds the quotes and technician payments
   // waiting on this person; the badge counts what that lane shows.
   // These two statements get their OWN parameters: the list above binds the
@@ -1879,10 +1922,7 @@ export async function approvalCounts(viewer: ActingPrincipal): Promise<ApprovalC
   if (allow('quotes', 'approve') && allow(approvalSectionPermKey('quotes'), 'view')) {
     const q = await query<{ n: number | string }>(
       `SELECT count(*)::int AS n FROM quote q JOIN task t ON t.id = q.task_id
-        WHERE (q.status IN ('pending_approval', 'pending_correction')
-               OR (q.status = 'approved' AND q.correction_path IN ('ios', 'off_site') AND NOT ${bfiJobSql('t')})
-               -- 2026-12-14 · a BFI job's quote sent before it became BFI waits for the manager.
-               OR (q.status = 'sent' AND ${bfiJobSql('t')}))
+        WHERE ${QUOTE_WAITING_SQL}
           AND t.deleted_at IS NULL ${only}`,
       qp.values,
     );

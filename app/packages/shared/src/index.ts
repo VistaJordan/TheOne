@@ -1349,6 +1349,9 @@ export interface PaymentListItem extends PaymentRequest {
   wo_emergency: boolean;
   /** Rules 7.3.x: the work order is flagged Escalated. */
   wo_escalated: boolean;
+  /** Elise, 2026-12-16: who holds the OP Admin field (comma-joined names), so
+      an Operations Admin's For me lane lists their own work orders. */
+  wo_op_admin: string | null;
 }
 
 /** GET /api/payments — every request across work orders, filtered and paged. */
@@ -1940,6 +1943,9 @@ export interface ApprovalListItem extends ApprovalTask {
   wo_emergency: boolean;
   /** Rules 7.3.x: the work order is flagged Escalated — the inbox pins it. */
   wo_escalated: boolean;
+  /** Elise, 2026-12-16: who holds the OP Admin field (comma-joined names), so
+      an Operations Admin's For me lane lists their own work orders. */
+  wo_op_admin: string | null;
   /** Rule 2.6.4: the work order's current Ecotrak status (the `Ecotrak
       Status` bag key, null when not linked), so the inbox can tag a status
       request Ecotrak would refuse before the manager approves it. */

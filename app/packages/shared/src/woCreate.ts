@@ -84,6 +84,8 @@ export const WO_CREATE_DEFAULT_KEYS: readonly string[] = [
   // 0096 · the account team, filled from the client's team for its Comp.
   'TL',
   'ATL',
+  // 0243 (Elise, 2026-12-16) · the client's Operations Admins, the same way.
+  'OP Admin',
   'Assignee',
   // 0104 (Elise, 2026-10-27) · the salesperson, filled from the account team,
   // and the two flags, ticked at intake.
@@ -172,7 +174,7 @@ export const WO_CREATE_SECTIONS: readonly WoCreateSection[] = [
   {
     id: 'people',
     title: 'People',
-    keys: ['AM', 'TL', 'ATL', 'Sales Owner', 'Assignee'],
+    keys: ['AM', 'TL', 'ATL', 'OP Admin', 'Sales Owner', 'Assignee'],
   },
 ];
 
