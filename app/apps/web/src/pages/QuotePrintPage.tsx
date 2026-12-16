@@ -29,7 +29,7 @@
 import { easternDay } from '@theone/shared';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { lineBillsOt, optionDisplayLabel, scopeToPrint, signoffLayoutFor } from '@theone/shared';
+import { lineBillsOt, optionDisplayLabel, salesTaxLabel, scopeToPrint, signoffLayoutFor, taxableAmount, type QuoteTaxBasis } from '@theone/shared';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { QUOTE_DOCUMENT_TYPE_LABELS, type QuoteSection } from '@theone/shared';
@@ -244,6 +244,7 @@ export function QuoteDocument({ quote, wo, tpl }: { quote: Quote; wo: WoDetail |
     ) / 100;
   const yoda = quote.totals.total_rule !== 'options_only';
   const sectionTaxPct = yoda && quote.tax_applies !== false ? quote.totals.sales_tax_pct : 0;
+  const taxBasis = quote.tax_basis ?? 'all';
   const priced = quote.totals.option_totals.find((o) => o.section_id === quote.totals.priced_section_id) ?? null;
   const offered = quote.totals.option_totals.filter((o) => o.include_in_summary && options.some((s) => s.id === o.section_id));
   const brand = quoteBrandFor(entity);
@@ -304,7 +305,7 @@ export function QuoteDocument({ quote, wo, tpl }: { quote: Quote; wo: WoDetail |
         </section>
       )}
       {incurred && !quote.no_incurred_charges && incurred.lines.length > 0 && (
-        <LinesBlock num={nextNo()} section={incurred} heading={dayed ? 'Work performed — Day 0' : 'Work performed'} note="Billed with the work order" taxPct={sectionTaxPct} />
+        <LinesBlock num={nextNo()} section={incurred} heading={dayed ? 'Work performed — Day 0' : 'Work performed'} note="Billed with the work order" taxPct={sectionTaxPct} taxBasis={taxBasis} />
       )}
       {incurred && !quote.no_incurred_charges && incurred.lines.length === 0 && (incurred.note_to_customer?.trim() || incurred.specs?.trim()) && (
         <section className="qdoc-note">
@@ -329,7 +330,7 @@ export function QuoteDocument({ quote, wo, tpl }: { quote: Quote; wo: WoDetail |
           section={s}
           heading={`Day ${idx + 1} — ${s.name?.trim() || 'Approved work'}`}
           note="Billed with the work order"
-          taxPct={sectionTaxPct}
+          taxPct={sectionTaxPct} taxBasis={taxBasis}
         />
       ))}
 
@@ -340,7 +341,7 @@ export function QuoteDocument({ quote, wo, tpl }: { quote: Quote; wo: WoDetail |
           num={nextNo()}
           section={s}
           heading={options.length > 1 ? `${s.label}${s.name ? ` — ${s.name}` : ''}` : 'Proposed work'}
-          taxPct={sectionTaxPct}
+          taxPct={sectionTaxPct} taxBasis={taxBasis}
         />
       ))}
 
@@ -363,7 +364,7 @@ export function QuoteDocument({ quote, wo, tpl }: { quote: Quote; wo: WoDetail |
               <tr><th>Tax</th><td>{usd(quote.totals.line_tax)}</td></tr>
             )}
             {quote.totals.sales_tax > 0 && (
-              <tr><th>Sales tax ({quote.totals.sales_tax_pct}%)</th><td>{usd(quote.totals.sales_tax)}</td></tr>
+              <tr><th>{salesTaxLabel(quote.totals.sales_tax_pct, taxBasis)}</th><td>{usd(quote.totals.sales_tax)}</td></tr>
             )}
             <tr className="qdoc-grand">
               <th>Total{yoda && priced && offered.length > 1 ? ` — ${priced.label}` : ''}</th>
@@ -479,8 +480,8 @@ function BrandFoot({ brand }: { brand: QuoteBrand }) {
 
 /** 2026-11-16 (UAT #27) · each section prints its sales tax in dollars under
     its subtotal: the section's lines × the quote's %. */
-function LinesBlock({ section, heading, note, taxPct = 0, num }: { section: QuoteSection; heading: string; note?: string; taxPct?: number; num?: string }) {
-  const salesTax = taxPct > 0 ? Math.round(section.subtotal * taxPct) / 100 : 0;
+function LinesBlock({ section, heading, note, taxPct = 0, taxBasis = 'all', num }: { section: QuoteSection; heading: string; note?: string; taxPct?: number; taxBasis?: QuoteTaxBasis; num?: string }) {
+  const salesTax = taxPct > 0 ? Math.round(taxableAmount(section.lines, taxBasis) * taxPct) / 100 : 0;
   const anyTax = section.lines.some((l) => l.tax > 0);
   // M27 (UAT Wave D): the markup is ours, not the client's — the printed
   // quote has no Markup column; the unit price is the marked-up price, so
@@ -533,7 +534,7 @@ function LinesBlock({ section, heading, note, taxPct = 0, num }: { section: Quot
           </tr>
           {salesTax > 0 && (
             <tr>
-              <th colSpan={anyTax ? 4 : 3}>Sales tax ({taxPct}%)</th>
+              <th colSpan={anyTax ? 4 : 3}>{salesTaxLabel(taxPct, taxBasis)}</th>
               <td className="num">{usd(salesTax)}</td>
             </tr>
           )}

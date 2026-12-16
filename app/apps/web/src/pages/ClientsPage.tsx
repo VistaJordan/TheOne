@@ -343,7 +343,7 @@ function newClientMissing(d: Draft, team: Record<'billing_entity' | 'am' | 'tl' 
   return need.filter(([, v]) => v.trim() === '').map(([k]) => k);
 }
 
-type Draft = Record<'name' | 'code' | 'billing_entity' | 'contact_name' | 'contact_email' | 'contact_phone' | 'billing_email' | 'address' | 'portal_type' | 'payment_terms' | 'notes' | 'sharepoint_folder' | 'clickup_name' | 'email_intake_match', string> & { is_active: boolean };
+type Draft = Record<'name' | 'code' | 'billing_entity' | 'contact_name' | 'contact_email' | 'contact_phone' | 'billing_email' | 'address' | 'portal_type' | 'payment_terms' | 'notes' | 'sharepoint_folder' | 'clickup_name' | 'email_intake_match', string> & { is_active: boolean; tax_materials_only: boolean };
 
 function ClientFormDialog({ client, meta, onClose, onSaved }: {
   client: ClientDetail | null;
@@ -361,6 +361,7 @@ function ClientFormDialog({ client, meta, onClose, onSaved }: {
     clickup_name: client?.clickup_name ?? '',
     email_intake_match: client?.email_intake_match ?? '',
     is_active: client?.is_active ?? true,
+    tax_materials_only: client?.tax_materials_only ?? false,
   });
   const [problem, setProblem] = useState<string | null>(null);
   const set = (k: keyof Draft, v: string | boolean) => setD((cur) => ({ ...cur, [k]: v }));
@@ -401,6 +402,7 @@ function ClientFormDialog({ client, meta, onClose, onSaved }: {
         address: txt('address'), portal_type: txt('portal_type'), payment_terms: txt('payment_terms'), notes: txt('notes'), is_active: d.is_active,
         sharepoint_folder: txt('sharepoint_folder'),
         clickup_name: txt('clickup_name'),
+        tax_materials_only: d.tax_materials_only,
         // The source is the Client portal (the API reads it from there too).
         email_intake_match: intakeSource ? txt('email_intake_match') : null,
       };
@@ -544,6 +546,18 @@ function ClientFormDialog({ client, meta, onClose, onSaved }: {
               true,
             )}
           {field('Notes', <textarea className="fld" rows={3} value={d.notes} onChange={(e) => set('notes', e.target.value)} />, true, undefined, true)}
+          {/* 0245 (Elise, 2026-12-16) · what the quote's tax % is charged on. */}
+          <div className="pf-field is-wide">
+            <span className="lbl">Sales tax on quotes</span>
+            <label className="tmap-check">
+              <input type="checkbox" checked={d.tax_materials_only} onChange={(e) => set('tax_materials_only', e.target.checked)} />
+              <span>Tax material and equipment only</span>
+            </label>
+            <span className="hint">
+              Ticked, the quote’s tax % is charged on its Material lines only (enter equipment as Material). Not ticked, it is charged on everything.
+              Quotes already shared with the client, and jobs that are Ops Completed or later, keep the tax they have.
+            </span>
+          </div>
           {client && (
             <label className="tmap-check pf-field">
               <input type="checkbox" checked={d.is_active} onChange={(e) => set('is_active', e.target.checked)} />
@@ -662,6 +676,7 @@ export function ClientDetailPage() {
     ['Billing address', c.address],
     ['SharePoint folder', c.sharepoint_folder],
     ['ClickUp FM name', c.clickup_name],
+    ['Sales tax on quotes', c.tax_materials_only ? 'Material and equipment only' : 'Everything'],
     ...((s) => (s ? [[EMAIL_INTAKE_MATCH_LABEL[s], c.email_intake_match] as [string, string | null]] : []))(intakeSourceForPortal(c.portal_type) ?? c.email_intake_source),
     ['Notes', c.notes],
   ];

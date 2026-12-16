@@ -499,6 +499,8 @@ export interface ClientRow {
   /** 2026-12-08 · its SharePoint folder and its ClickUp "22. FM" name, shown on the list. */
   sharepoint_folder: string | null;
   clickup_name: string | null;
+  /** 0245 · its quotes' sales tax is charged on Material lines only. */
+  tax_materials_only: boolean;
   is_active: boolean;
   sites: number;
   assets: number;
@@ -549,6 +551,7 @@ export interface ClientInput {
   clickup_name?: string | null;
   /** The source is not sent: it is the Client portal (0217). */
   email_intake_match?: string | null;
+  tax_materials_only?: boolean;
   is_active?: boolean;
 }
 

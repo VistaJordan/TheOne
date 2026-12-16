@@ -5,6 +5,7 @@
    tax%), so each option row shows ITS client price and the caption names which
    option the Grand Total is. RULE B keeps its original caption. */
 
+import { salesTaxLabel } from '@theone/shared';
 import type { QuoteRates } from '@theone/shared';
 import type { QuoteTotals } from '../../lib/quoteTotals';
 import { NTE_WARN_PCT, OT_MULTIPLIER, parseTax, usd, usd0 } from '../../lib/quoteTotals';
@@ -139,7 +140,7 @@ export function MoneyRail({
         {/* 2026-11-16 (Elise, UAT #27) · the % is typed in the Sales tax bar at
             the top of the builder; here it is the total it adds. */}
         <div className="kvrow is-muted">
-          <dt>Sales tax{totals.salesTaxPct > 0 ? ` (${totals.salesTaxPct}%)` : ''}</dt>
+          <dt>{totals.salesTaxPct > 0 ? salesTaxLabel(totals.salesTaxPct, totals.taxBasis) : 'Sales tax'}</dt>
           <dd>{usd(totals.salesTax)}</dd>
         </div>
 
@@ -228,7 +229,7 @@ export function MoneyRail({
 
       <p className="money-cap">
         {yoda
-          ? `Each option is priced as incurred work + that option${taxApplies ? ', plus sales tax' : ''}. Grand Total is the approved option’s price — or the first included option’s until the client decides.`
+          ? `Each option is priced as incurred work + that option${taxApplies ? (totals.taxBasis === 'material' ? ', plus sales tax on their Material lines' : ', plus sales tax') : ''}. Grand Total is the approved option’s price — or the first included option’s until the client decides.`
           : 'Grand Total is the price of the options included in the summary. Incurred lines are already on the WO and bill with the job — they are shown here for context, not added twice.'}
       </p>
     </section>

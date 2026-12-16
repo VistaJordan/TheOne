@@ -4583,6 +4583,22 @@ tax (PPH-825-064, 2026-12-01). The import now fills every `MIRROR_BY_JSON_KEY`
 column the file did not name, and migration 0183 filled the empty columns on
 file from their fields (`tests/import-mirror-columns.test.ts`).
 
+**Tax on material only, per client** (migration 0245, Elise 2026-12-16;
+`QuoteTaxBasis` / `lineIsTaxed` / `taxableAmount` / `salesTaxLabel` in shared
+`quoteTax.ts`, `tests/quote-tax-material.test.ts`). Clients › Edit has **Tax
+material and equipment only** (`client.tax_materials_only`, 0245 ticks 7-Eleven
+alone). Ticked, the quote's sales tax % (and a line's own tax) is charged on
+Material lines only (`part` counts as Material). There is no Equipment type:
+equipment is entered as Material (Elise's call); a Discount does not lower the
+taxed amount. `quote.tax_basis` (`all` | `material`) holds a quote to a rule;
+NULL = the client's box, read live (`quoteTaxBasisSql` in `quotes.ts`, every
+reader and the invoice prefill). The first Send to client stamps it for good, so
+a new round or a correction of a shared quote never changes its tax. 0245 stamped
+`all` on every quote ever shared and every one on a job Ops Completed or later
+(`OPS_OR_LATER_STATUS_NAMES`); flipping the box stamps the latter with the rule
+they had. The tax reads "Sales tax (8.25% on material)" in the builder, the client
+text and the printed quote. Snapshots carry `tax_basis`; one without it = `all`.
+
 **The quote at the top of the builder** (no migration, Elise 2026-10-28). The
 quote builder (its page and the work order's Quotes tab) opens with a **Quote**
 card drawn from the SAVED quote, so it follows each autosave ("Updating after

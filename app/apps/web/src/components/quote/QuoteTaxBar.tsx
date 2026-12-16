@@ -6,6 +6,7 @@
    one. Only SFM quotes carry tax: the bar is not drawn otherwise. */
 
 import type { ReactNode } from 'react';
+import type { QuoteTaxBasis } from '@theone/shared';
 import type { SalesTaxLookup } from '../../api/client';
 import { TaxRatePicker } from '../../pages/admin/FinanceSetupCards';
 import { parsePct } from '../../lib/quoteTotals';
@@ -17,17 +18,19 @@ interface QuoteTaxBarProps {
   /** The derived rate for this work order, when the lookup has answered. */
   derived?: SalesTaxLookup | null;
   onChange: (v: string) => void;
+  /** 2026-12-16 · 'material' = the client's quotes are taxed on Material lines only. */
+  basis?: QuoteTaxBasis;
   /** Drawn at the end of the row: the "No incurred charges" tick (0229). */
   extra?: ReactNode;
 }
 
-/** A section's sales tax in dollars: its lines' total × the quote's %. */
+/** A section's sales tax in dollars: its taxed lines' total × the quote's %. */
 export function sectionTax(linesTotal: number, pct: number): number {
   if (!Number.isFinite(pct) || pct <= 0 || !Number.isFinite(linesTotal)) return 0;
   return Math.round(linesTotal * pct) / 100;
 }
 
-export function QuoteTaxBar({ salesTaxPct, editable, derived, onChange, extra }: QuoteTaxBarProps) {
+export function QuoteTaxBar({ salesTaxPct, editable, derived, onChange, basis = 'all', extra }: QuoteTaxBarProps) {
   const pct = parsePct(salesTaxPct);
   const err = Number.isNaN(pct);
   const differs = derived && derived.required && !err && Math.abs(derived.pct - (pct || 0)) > 0.0005;
@@ -60,6 +63,7 @@ export function QuoteTaxBar({ salesTaxPct, editable, derived, onChange, extra }:
               ? `Derived ${derived.pct}%${derived.zip ? ` · ZIP ${derived.zip}` : ''}`
               : 'No sales tax required for this Comp × FM × Trade'
             : 'Added in dollars under Incurred and each option'}
+          {basis === 'material' && ' · On Material lines only (enter equipment as Material)'}
         </span>
         {editable && differs && (
           <button type="button" className="linkbtn" onClick={() => onChange(String(derived.pct))}>

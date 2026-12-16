@@ -181,6 +181,9 @@ export function isOpsOrLaterStatus(statusName: string | null | undefined): boole
   return isDoneOrLaterStatus(statusName) && !isPreOpsStatus(statusName);
 }
 
+/** The same, as a list (the quotes a client's tax box leaves alone, 0245). */
+export const OPS_OR_LATER_STATUS_NAMES: readonly string[] = DONE_OR_LATER_STATUS_NAMES.filter((n) => !isPreOpsStatus(n));
+
 /** Which gate, if any, stands in front of a status. Names compare
     case-insensitively so a re-capitalised status keeps its rule.
     `currentStatusName` (when the caller knows it) opens the billing statuses

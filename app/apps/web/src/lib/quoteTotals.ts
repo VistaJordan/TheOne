@@ -10,7 +10,7 @@
    debounced autosave has round-tripped — and because it can price a draft the
    server would reject, so it also decides which lines are excluded and why. */
 
-import { isLabelledLineType, lineBillsOt, optionDisplayLabel } from '@theone/shared';
+import { isLabelledLineType, lineBillsOt, lineIsTaxed, optionDisplayLabel, type QuoteTaxBasis } from '@theone/shared';
 import type { DraftLine, DraftQuote, DraftSection } from './quoteDraft';
 
 /** Overtime multiplier — the HOUSE default, ×1.5 on the line rate
@@ -140,8 +140,11 @@ export function sumLines(
   lines: DraftLine[],
   otMultiplier: number = OT_MULTIPLIER,
   taxApplies: boolean = true,
-): { total: number; tax: number; excluded: number[] } {
+  /** 2026-12-16 · 'material' = only Material lines are taxed. */
+  basis: QuoteTaxBasis = 'all',
+): { total: number; taxable: number; tax: number; excluded: number[] } {
   let total = 0;
+  let taxable = 0;
   let tax = 0;
   const excluded: number[] = [];
   lines.forEach((line, i) => {
@@ -149,10 +152,12 @@ export function sumLines(
     if (amt == null || hasLineError(line)) excluded.push(i + 1);
     else {
       total = round2(total + amt);
+      if (!lineIsTaxed(line.line_type, basis)) return;
+      taxable = round2(taxable + amt);
       if (taxApplies) tax = round2(tax + (lineTax(line, otMultiplier) ?? 0));
     }
   });
-  return { total, tax, excluded };
+  return { total, taxable, tax, excluded };
 }
 
 /** "Line 5 is excluded from the subtotal until it is complete." — the comp's
@@ -195,6 +200,7 @@ export interface QuoteTotals {
   /** Sum of the option sections with include_in_summary = true (RULE B basis). */
   includedOptions: number;
   salesTaxPct: number;
+  taxBasis: QuoteTaxBasis;
   /** Computed $ tax inside grandTotal. */
   salesTax: number;
   /** 0048 · the per-line taxes of the included options. */
@@ -231,6 +237,8 @@ export function computeQuoteTotals(
   otMultiplier: number = OT_MULTIPLIER,
   /** 2026-11-04 · false = no tax at all (quoteTaxApplies: SFM only), as on the server. */
   taxApplies: boolean = true,
+  /** 2026-12-16 · what the % is charged on (quote.tax_basis), as on the server. */
+  basis: QuoteTaxBasis = 'all',
 ): QuoteTotals {
   const mult = otMultiplier > 0 ? otMultiplier : OT_MULTIPLIER;
   const yoda = draft.total_rule !== 'options_only';
@@ -242,11 +250,13 @@ export function computeQuoteTotals(
     (s) => s.kind === 'incurred' || (s.kind === 'option' && s.approved && s.round < draft.current_round),
   );
   let incurredSubtotal = 0;
+  let incurredTaxable = 0;
   let incurredLineTax = 0;
   const incurredExcluded: number[] = [];
   for (const s of incurredLike) {
-    const sum = sumLines(s.lines, mult, taxApplies);
+    const sum = sumLines(s.lines, mult, taxApplies, basis);
     incurredSubtotal = round2(incurredSubtotal + sum.total);
+    incurredTaxable = round2(incurredTaxable + sum.taxable);
     incurredLineTax = round2(incurredLineTax + sum.tax);
     if (s.kind === 'incurred') incurredExcluded.push(...sum.excluded);
   }
@@ -255,10 +265,10 @@ export function computeQuoteTotals(
   const roundOptions = draft.sections.filter((s) => s.kind === 'option' && s.round === draft.current_round);
   const options: OptionTotal[] = roundOptions
     .map((opt, i) => {
-      const sum = sumLines(opt.lines, mult, taxApplies);
+      const sum = sumLines(opt.lines, mult, taxApplies, basis);
       optionLineTax.set(opt.key, sum.tax);
       const base = yoda ? round2(incurredSubtotal + sum.total) : sum.total;
-      const tax = taxOn(base);
+      const tax = taxOn(yoda ? round2(incurredTaxable + sum.taxable) : sum.taxable);
       const ownLineTax = yoda ? round2(incurredLineTax + sum.tax) : sum.tax;
       return {
         key: opt.key,
@@ -291,7 +301,7 @@ export function computeQuoteTotals(
       lineTax = round2(incurredLineTax + (optionLineTax.get(priced.key) ?? 0));
       pricedKey = priced.key;
     } else {
-      salesTax = taxOn(incurredSubtotal);
+      salesTax = taxOn(incurredTaxable);
       lineTax = incurredLineTax;
       grandTotal = round2(incurredSubtotal + salesTax + lineTax);
     }
@@ -314,6 +324,7 @@ export function computeQuoteTotals(
     options,
     includedOptions,
     salesTaxPct: pct,
+    taxBasis: basis,
     salesTax,
     lineTax,
     grandTotal,

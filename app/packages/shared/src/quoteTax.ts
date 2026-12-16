@@ -11,3 +11,33 @@ export const QUOTE_TAX_ENTITY = 'SFM';
 export function quoteTaxApplies(billingEntity: string | null | undefined): boolean {
   return (billingEntity ?? '').trim().toUpperCase() === QUOTE_TAX_ENTITY;
 }
+
+// ── What the % is charged on (Elise, 2026-12-16) ────────────────────────────
+//
+// A client's quotes are taxed on every line, or (Clients › Edit › "Tax material
+// and equipment only") on the Material lines alone. Equipment has no type of
+// its own: it is entered as Material. A Discount never lowers the taxed amount
+// under the material rule. A quote keeps the rule it was first shared with
+// (`quote.tax_basis`, stamped by Send to client); until then it follows the
+// client's box.
+
+export type QuoteTaxBasis = 'all' | 'material';
+
+/** Is this line's amount taxed? `part` is the old name of Material (0150). */
+export function lineIsTaxed(lineType: string | null | undefined, basis: QuoteTaxBasis): boolean {
+  return basis !== 'material' || lineType === 'material' || lineType === 'part';
+}
+
+/** The part of a section the sales tax % is charged on. */
+export function taxableAmount(
+  lines: readonly { line_type?: string | null; amount: number }[],
+  basis: QuoteTaxBasis,
+): number {
+  const cents = lines.reduce((sum, l) => sum + (lineIsTaxed(l.line_type, basis) ? Math.round(l.amount * 100) : 0), 0);
+  return cents / 100;
+}
+
+/** "Sales tax (8.25%)", or "Sales tax (8.25% on material)". */
+export function salesTaxLabel(pct: string | number, basis: QuoteTaxBasis | undefined): string {
+  return `Sales tax (${String(pct).replace(/%$/, '')}%${basis === 'material' ? ' on material' : ''})`;
+}

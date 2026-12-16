@@ -78,6 +78,7 @@ import { WO_TABS_ASIDE_ID } from '../lib/woTabsAside';
 import { useWoTabActive } from '../lib/woTabActive';
 import { LineItemsTable, AddLineButton, linesCarryTax, linesSpanDays } from '../components/quote/LineItemsTable';
 import { MoneyRail } from '../components/quote/MoneyRail';
+import { salesTaxLabel } from '@theone/shared';
 import { NoIncurredChargesToggle, QuoteTaxBar, sectionTax } from '../components/quote/QuoteTaxBar';
 import { OptionCard } from '../components/quote/OptionCard';
 import { QuotePipeline } from '../components/quote/QuoteStatusPill';
@@ -320,14 +321,15 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
   const otMult = quote?.rates?.ot_multiplier ?? 1.5;
   // 2026-11-04 · only an SFM work order's quote carries tax (quoteTaxApplies).
   const taxApplies = quote?.tax_applies !== false;
+  const taxBasis = quote?.tax_basis ?? 'all';
   const totals = useMemo(
     () => {
       if (!draft) return null;
       const typed = draftTotalCost(draft);
       const cost = draft.is_cost_tbd ? null : typed === undefined ? totalCost : typed;
-      return computeQuoteTotals(draft, cost, otMult, taxApplies);
+      return computeQuoteTotals(draft, cost, otMult, taxApplies, taxBasis);
     },
-    [draft, totalCost, otMult, taxApplies],
+    [draft, totalCost, otMult, taxApplies, taxBasis],
   );
   // 2026-12-03 (Elise) · the Total Cost is required too, while it can be typed.
   const costMissing = !!draft && editable && totalCostMissing(draft);
@@ -779,7 +781,7 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
       return m;
     }, new Map<number, typeof allOptions>()),
   ).sort((a, b) => a[0] - b[0]);
-  const incurredTotals = sumLines(incurred.lines, otMult, taxApplies);
+  const incurredTotals = sumLines(incurred.lines, otMult, taxApplies, taxBasis);
   const approvedTotals = approvedWork.map((x) => sumLines(x.s.lines, otMult, taxApplies).total);
   const incurredCardTotal = approvedTotals.reduce((sum, t) => sum + t, incurredTotals.total);
   const daysShown = approvedWork.length > 0;
@@ -1604,6 +1606,7 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
               salesTaxPct={draft.sales_tax_pct}
               editable={editable}
               derived={taxQuery.data ?? null}
+              basis={taxBasis}
               onChange={(sales_tax_pct) => update({ ...draft, sales_tax_pct })}
               extra={noIncurredToggle}
             />
@@ -1713,8 +1716,8 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
                 {daysShown ? 'Day 0 lines' : 'Incurred lines'} <b className="num">{usd(incurredTotals.total)}</b>
               </span>
               {taxApplies && taxPct > 0 && (
-                <span className="subtotal-chip" title="The incurred lines × the sales tax at the top">
-                  Sales tax ({taxPct}%) <b className="num">{usd(sectionTax(incurredTotals.total, taxPct))}</b>
+                <span className="subtotal-chip" title={taxBasis === 'material' ? 'The incurred Material lines × the sales tax at the top' : 'The incurred lines × the sales tax at the top'}>
+                  {salesTaxLabel(taxPct, taxBasis)} <b className="num">{usd(sectionTax(incurredTotals.taxable, taxPct))}</b>
                 </span>
               )}
             </div>
@@ -1828,6 +1831,7 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
                 otMultiplier={otMult}
                 taxApplies={taxApplies}
                 salesTaxPct={taxPct}
+                taxBasis={taxBasis}
                 showDay={dayShown[dayKey(s)] === true}
                 onToggleDay={(on) => setDayFor(s, on)}
                 onChange={(next) => setSection(i, next)}

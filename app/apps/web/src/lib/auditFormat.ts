@@ -597,6 +597,8 @@ const SNAPSHOT_KEYS: Record<string, string> = {
   criteria: 'Criteria',
   // Quote snapshots (quotes.ts snapshotQuote).
   sales_tax: 'Sales tax',
+  tax_basis: 'Taxed on',
+  tax_materials_only: 'Tax material and equipment only',
   total_cost: 'Our cost',
   specs: 'Specs',
   note_to_customer: 'Note to customer',

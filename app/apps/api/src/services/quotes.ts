@@ -116,11 +116,15 @@ import {
   QUOTE_SEND_LIMIT_CODE,
   quoteTotalForNte,
   quoteTaxApplies,
+  lineIsTaxed,
+  salesTaxLabel,
+  taxableAmount,
   reportedSentence,
   visibleScopeLines,
   incurredScopeToPrint,
 } from '@theone/shared';
 import { ApiError, badRequest, conflict, forbidden } from '../errors.js';
+import type { QuoteTaxBasis } from '@theone/shared';
 import { QUOTE_TOTAL_MAX, QUOTE_TOTAL_MAX_CODE, quoteTotalMaxSentence } from '@theone/shared';
 import type { ActingPrincipal } from './activity.js';
 import type { AutomationEvent } from './automations.js';
@@ -190,6 +194,19 @@ export interface TotalsInput {
   /** 2026-11-04 · false = no tax at all, sales or per line (quoteTaxApplies:
       only an SFM work order's quote carries tax). Absent = true. */
   tax_applies?: boolean;
+  /** 2026-12-16 · 'material' = the % (and a line's own tax) is charged on
+      Material lines only. Absent = every line. */
+  tax_basis?: QuoteTaxBasis;
+}
+
+/** 0245 · the quote's tax basis: the one it was first shared with, else what
+    its client's box says now. `q` and `t` are the quote's and the work order's
+    SQL names. */
+export function quoteTaxBasisSql(q: string, t: string): string {
+  return `COALESCE(${q}.tax_basis, CASE WHEN EXISTS (
+            SELECT 1 FROM (VALUES (${t}.client)) k(client)
+              JOIN client tbc ON tbc.deleted_at IS NULL AND tbc.tax_materials_only
+               AND lower(btrim(tbc.name)) = lower(btrim(k.client))) THEN 'material' ELSE 'all' END)`;
 }
 
 /**
@@ -238,26 +255,32 @@ export function computeQuoteTotals(input: TotalsInput): QuoteTotals {
   const pct = taxed && Number.isFinite(input.sales_tax_pct) ? Math.max(0, input.sales_tax_pct) : 0;
   const yoda = input.total_rule !== 'options_only';
   const mult = input.ot_multiplier && input.ot_multiplier > 0 ? input.ot_multiplier : OT_MULTIPLIER;
+  const basis: QuoteTaxBasis = input.tax_basis ?? 'all';
+  const taxableOf = (lines: TotalsLineInput[]) =>
+    taxableAmount(lines.map((l) => ({ line_type: l.line_type, amount: computeLineAmount(l, mult) })), basis);
   const taxOn = (base: number) => (yoda ? round2((base * pct) / 100) : 0);
 
   let incurred_subtotal = 0;
+  let incurred_taxable = 0;
   let incurred_line_tax = 0;
-  const optionSections: { section: TotalsSectionInput; total: number; lineTax: number }[] = [];
+  const optionSections: { section: TotalsSectionInput; total: number; taxable: number; lineTax: number }[] = [];
 
   for (const section of input.sections) {
     const subtotal = round2(section.lines.reduce((sum, line) => sum + computeLineAmount(line, mult), 0));
-    const lineTax = taxed ? round2(section.lines.reduce((sum, line) => sum + computeLineTax(line, mult), 0)) : 0;
+    const lineTax = taxed ? round2(section.lines.reduce((sum, line) => sum + (lineIsTaxed(line.line_type, basis) ? computeLineTax(line, mult) : 0), 0)) : 0;
+    const taxable = taxableOf(section.lines);
     if ((section.priced_as ?? section.kind) === 'incurred') {
       incurred_subtotal = round2(incurred_subtotal + subtotal);
+      incurred_taxable = round2(incurred_taxable + taxable);
       incurred_line_tax = round2(incurred_line_tax + lineTax);
     } else {
-      optionSections.push({ section, total: subtotal, lineTax });
+      optionSections.push({ section, total: subtotal, taxable, lineTax });
     }
   }
 
-  const option_totals: QuoteOptionTotal[] = optionSections.map(({ section, total, lineTax }) => {
+  const option_totals: QuoteOptionTotal[] = optionSections.map(({ section, total, taxable, lineTax }) => {
     const base = yoda ? round2(incurred_subtotal + total) : total;
-    const tax = taxOn(base);
+    const tax = taxOn(yoda ? round2(incurred_taxable + taxable) : taxable);
     const ownLineTax = yoda ? round2(incurred_line_tax + lineTax) : lineTax;
     return {
       section_id: section.id,
@@ -287,7 +310,7 @@ export function computeQuoteTotals(input: TotalsInput): QuoteTotals {
       line_tax = round2(incurred_line_tax + lineTaxOf(priced.section_id));
       priced_section_id = priced.section_id;
     } else {
-      sales_tax = taxOn(incurred_subtotal);
+      sales_tax = taxOn(incurred_taxable);
       line_tax = incurred_line_tax;
       grand_total = round2(incurred_subtotal + sales_tax + line_tax);
     }
@@ -315,6 +338,8 @@ export function computeQuoteTotals(input: TotalsInput): QuoteTotals {
     sales_tax,
     line_tax,
     sales_tax_pct: pct,
+    tax_basis: basis,
+    incurred_taxable,
     priced_section_id,
     nte: input.nte === null ? null : round2(input.nte),
     total_cost,
@@ -453,6 +478,7 @@ export function buildAutoSummary(
 ): string {
   const out: string[] = [];
   const yoda = totals.total_rule !== 'options_only';
+  const taxLabel = salesTaxLabel(pctText(totals.sales_tax_pct), totals.tax_basis);
 
   // ── Header ────────────────────────────────────────────────────────────────
   // Any of client / store / city / state can be missing on a sparse WO, so the
@@ -522,15 +548,18 @@ export function buildAutoSummary(
     // 2026-11-25 (UAT #27) · the incurred work prints its own sales tax in
     // dollars, as the builder's Incurred card and the printed quote do.
     if (yoda && totals.sales_tax_pct > 0) {
+      const taxable = dayed
+        ? round2(incurredLike.reduce((sum, s) => sum + taxableAmount(s.lines, totals.tax_basis), 0))
+        : totals.incurred_taxable;
       out.push(
-        ...amountRows(`Sales tax (${pctText(totals.sales_tax_pct)})`, round2((incurredTotal * totals.sales_tax_pct) / 100)),
+        ...amountRows(taxLabel, round2((taxable * totals.sales_tax_pct) / 100)),
       );
     }
   }
   // Under the Yoda rule an option's tax is on incurred + option; the incurred
   // share prints above, so each option prints its own share (its grand total
   // is unchanged).
-  const incurredTax = yoda ? round2((totals.incurred_subtotal * totals.sales_tax_pct) / 100) : 0;
+  const incurredTax = yoda ? round2((totals.incurred_taxable * totals.sales_tax_pct) / 100) : 0;
 
   // ── Proposed options ──────────────────────────────────────────────────────
 
@@ -564,7 +593,7 @@ export function buildAutoSummary(
     if (yoda && total) {
       if (totals.sales_tax_pct > 0) {
         out.push(
-          ...amountRows(`Sales tax (${pctText(totals.sales_tax_pct)})`, round2(Math.max(0, total.tax - incurredTax))),
+          ...amountRows(taxLabel, round2(Math.max(0, total.tax - incurredTax))),
         );
       }
       out.push(...amountRows(optionCount > 1 ? `${section.label} grand total` : 'Grand total', total.grand_total));
@@ -585,7 +614,7 @@ export function buildAutoSummary(
       ),
     );
     if (totals.sales_tax_pct > 0 && !priced) {
-      out.push(...amountRows(`Sales tax (${pctText(totals.sales_tax_pct)})`, totals.sales_tax, ''));
+      out.push(...amountRows(taxLabel, totals.sales_tax, ''));
     }
   } else {
     out.push(...amountRows('GRAND TOTAL', totals.grand_total, ''));
@@ -717,6 +746,8 @@ interface QuoteRow {
   status: QuoteStatus;
   rev: number | string;
   sales_tax_pct: number | null;
+  /** 0245 · as it stands (quoteTaxBasisSql). */
+  tax_basis: QuoteTaxBasis;
   total_rule: QuoteTotalRule;
   bill_to: string | null;
   is_cost_tbd: boolean;
@@ -789,6 +820,7 @@ export const QUOTE_BASE_SQL = `
          q.task_id::text                  AS task_id,
          q.status, q.rev,
          q.sales_tax_pct::float8          AS sales_tax_pct,
+         ${quoteTaxBasisSql('q', 't')} AS tax_basis,
          q.total_rule, q.bill_to, q.is_cost_tbd, q.no_incurred_charges,
          q.total_cost::float8             AS total_cost,
          q.specs, q.note_to_customer, q.summary_pinned,
@@ -1088,6 +1120,7 @@ function totalsFor(q: QuoteRow, sections: QuoteSection[]): QuoteTotals {
     nte: q.nte === null ? null : Number(q.nte),
     ot_multiplier: multOf(q),
     tax_applies: quoteTaxApplies(q.billing_entity),
+    tax_basis: q.tax_basis,
   });
 }
 
@@ -1188,9 +1221,11 @@ export async function getQuote(taskId: string, actor: ActingPrincipal): Promise<
   // 2026-11-04 · a quote that carries no tax shows no per-line tax either
   // (the printed Tax column reads line.tax).
   const loaded = await loadSections(q.id, otMultiplier);
-  const sections = taxApplies
-    ? loaded
-    : loaded.map((s) => ({ ...s, lines: s.lines.map((l) => ({ ...l, tax: 0 })) }));
+  // … and under the material rule no line but a Material one shows any.
+  const sections = loaded.map((s) => ({
+    ...s,
+    lines: s.lines.map((l) => (taxApplies && lineIsTaxed(l.line_type, q.tax_basis) ? l : { ...l, tax: 0 })),
+  }));
   const totals = totalsFor({ ...q, ot_multiplier: otMultiplier }, sections);
   const snap = await woStatusSnapshot(taskId);
   const laborRate = await findLaborRate(q.billing_entity, q.client, q.trade);
@@ -1239,6 +1274,7 @@ export async function getQuote(taskId: string, actor: ActingPrincipal): Promise<
     total_rule: q.total_rule ?? 'incurred_plus_option',
     sales_tax_pct: Number(q.sales_tax_pct ?? 0),
     tax_applies: taxApplies,
+    tax_basis: q.tax_basis,
     bill_to: q.bill_to,
     is_cost_tbd: q.is_cost_tbd === true,
     no_incurred_charges: q.no_incurred_charges === true,
@@ -1298,7 +1334,7 @@ type SnapSection = {
 };
 
 /** An activity-log snapshot (snapshotQuote's shape) back into priced sections. */
-function sectionsFromSnapshot(entryId: string, snap: Record<string, unknown>, taxApplies: boolean): QuoteSection[] {
+function sectionsFromSnapshot(entryId: string, snap: Record<string, unknown>, taxApplies: boolean, basis: QuoteTaxBasis): QuoteSection[] {
   const mult = Number(snap.ot_multiplier ?? OT_MULTIPLIER) || OT_MULTIPLIER;
   const raw = Array.isArray(snap.sections) ? (snap.sections as SnapSection[]) : [];
   const letters = new Map<number, number>();
@@ -1333,7 +1369,7 @@ function sectionsFromSnapshot(entryId: string, snap: Record<string, unknown>, ta
         markup_pct: math.markup_pct ?? 0,
         position: j,
         amount: computeLineAmount(math, mult),
-        tax: taxApplies ? computeLineTax(math, mult) : 0,
+        tax: taxApplies && lineIsTaxed(math.line_type, basis) ? computeLineTax(math, mult) : 0,
       } as QuoteLine;
     });
     return {
@@ -1386,7 +1422,9 @@ export async function getQuoteHistory(taskId: string, actor: ActingPrincipal): P
     const snap = (a.after?.quote ?? null) as Record<string, unknown> | null;
     if (!snap) continue;
     const entryId = `a:${a.id}`;
-    const sections = sectionsFromSnapshot(entryId, snap, current.tax_applies);
+    // A version from before 2026-12-16 was taxed on every line.
+    const basis: QuoteTaxBasis = snap.tax_basis === 'material' ? 'material' : 'all';
+    const sections = sectionsFromSnapshot(entryId, snap, current.tax_applies, basis);
     const mult = Number(snap.ot_multiplier ?? OT_MULTIPLIER) || OT_MULTIPLIER;
     const salesTax = Number(snap.sales_tax_pct ?? 0);
     const rule = (snap.total_rule as QuoteTotalRule | undefined) ?? 'incurred_plus_option';
@@ -1399,6 +1437,7 @@ export async function getQuoteHistory(taskId: string, actor: ActingPrincipal): P
       nte: null,
       ot_multiplier: mult,
       tax_applies: current.tax_applies,
+      tax_basis: basis,
     });
     out.push({
       id: entryId,
@@ -1416,6 +1455,7 @@ export async function getQuoteHistory(taskId: string, actor: ActingPrincipal): P
         note_to_customer: (snap.note_to_customer as string | null | undefined) ?? null,
         no_incurred_charges: snap.no_incurred_charges === true,
         sales_tax_pct: salesTax,
+        tax_basis: basis,
         total_rule: rule,
         status: (a.after?.status as QuoteStatus | undefined) ?? current.status,
         current_round: currentRoundOf(sections),
@@ -1454,6 +1494,7 @@ export async function getQuoteHistory(taskId: string, actor: ActingPrincipal): P
         ...current,
         rev: Number(r.rev),
         status: r.status as QuoteStatus,
+        tax_basis: totals.tax_basis ?? 'all',
         current_round: currentRoundOf(sections),
         sections,
         totals,
@@ -2121,6 +2162,7 @@ interface QuoteSnapshot extends Record<string, unknown> {
   name: string;
   quote_id: string;
   sales_tax_pct: number;
+  tax_basis: QuoteTaxBasis;
   total_rule: QuoteTotalRule;
   total_cost: number | null;
   bill_to: string | null;
@@ -2149,7 +2191,8 @@ async function snapshotQuote(tx: Queryable, quoteId: string): Promise<QuoteSnaps
               bill_to, is_cost_tbd, no_incurred_charges, specs, note_to_customer, summary_pinned,
               approved_section_id::text AS approved_section_id,
               number, document_type, currency, ship_to, ot_multiplier::float8 AS ot_multiplier,
-              (SELECT t.billing_entity FROM task t WHERE t.id = quote.task_id) AS billing_entity
+              (SELECT t.billing_entity FROM task t WHERE t.id = quote.task_id) AS billing_entity,
+              (SELECT ${quoteTaxBasisSql('quote', 't')} FROM task t WHERE t.id = quote.task_id) AS tax_basis
          FROM quote WHERE id = $1`,
       [quoteId],
     )
@@ -2170,6 +2213,7 @@ async function snapshotQuote(tx: Queryable, quoteId: string): Promise<QuoteSnaps
     ship_to: string | null;
     ot_multiplier: number | null;
     billing_entity: string | null;
+    tax_basis: QuoteTaxBasis | null;
   };
   const mult = head ? multOf(head) : OT_MULTIPLIER;
   const secRows = (
@@ -2278,6 +2322,7 @@ async function snapshotQuote(tx: Queryable, quoteId: string): Promise<QuoteSnaps
     nte: null,
     ot_multiplier: mult,
     tax_applies: quoteTaxApplies(head?.billing_entity),
+    tax_basis: head?.tax_basis ?? 'all',
   });
 
   const snapshot: QuoteSnapshot = {
@@ -2288,6 +2333,7 @@ async function snapshotQuote(tx: Queryable, quoteId: string): Promise<QuoteSnaps
     ship_to: head?.ship_to ?? null,
     ot_multiplier: mult,
     sales_tax_pct,
+    tax_basis: head?.tax_basis ?? 'all',
     total_rule,
     total_cost,
     bill_to: head?.bill_to ?? null,
@@ -2731,8 +2777,9 @@ export async function sendQuote(taskId: string, actor: ActingPrincipal): Promise
       });
     },
     // 0213: a quote declined and re-quoted goes out as a new answer.
-    'sent_by = $3, sent_at = now(), correction_path = $4, client_decline_kind = NULL',
-    [actor.id, path],
+    // 0245: the first send fixes what the tax is charged on, for good.
+    'sent_by = $3, sent_at = now(), correction_path = $4, client_decline_kind = NULL, tax_basis = COALESCE(tax_basis, $5)',
+    [actor.id, path, pre.tax_basis],
   );
   await setClientQuoteFromSend(taskId, clientQuoteFieldText(pre.summary.pinned, pre.summary.auto), actor);
   return path === 'ios' ? sent : withStatusMove(taskId, sent, 'sent', actor);

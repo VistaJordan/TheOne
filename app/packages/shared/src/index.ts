@@ -1016,6 +1016,10 @@ export interface QuoteTotals {
       grand total beside the manual sales tax. 0 until a line carries a rate. */
   line_tax: number;
   sales_tax_pct: number;
+  /** 2026-12-16 · what the % is charged on, and the incurred amount it is
+      charged on (all of it, or its Material lines). */
+  tax_basis: import('./quoteTax').QuoteTaxBasis;
+  incurred_taxable: number;
   /** Which option `grand_total` prices (null when there is no option). */
   priced_section_id: string | null;
   nte: number | null;
@@ -1158,6 +1162,8 @@ export interface Quote {
   /** 2026-11-04 · only an SFM work order's quote carries tax (quoteTaxApplies);
       false = the sales tax % and line taxes are ignored and not drawn. */
   tax_applies: boolean;
+  /** 2026-12-16 · the % is charged on every line, or on Material lines only. */
+  tax_basis: import('./quoteTax').QuoteTaxBasis;
   is_cost_tbd: boolean;
   /** 0229 · the Incurred part charges nothing (Elise, 2026-12-09). */
   no_incurred_charges: boolean;

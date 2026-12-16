@@ -18,6 +18,7 @@ import {
   isClosedEntity,
   usPhoneProblem,
   sharePointSafeName,
+  OPS_OR_LATER_STATUS_NAMES,
   EMAIL_INTAKE_CLIENT_SOURCE_LABEL,
   intakeMatchProblem,
   intakeSourceForPortal,
@@ -113,6 +114,7 @@ type ClientSqlRow = {
   notes: string | null;
   sharepoint_folder: string | null;
   clickup_name: string | null;
+  tax_materials_only: boolean;
   email_intake_source: EmailIntakeClientSource | null;
   email_intake_match: string | null;
   updated_at: Date;
@@ -134,7 +136,7 @@ function clientSelect(a: ActingPrincipal, p: Params): string {
              WHERE x.deleted_at IS NULL AND s.deleted_at IS NULL AND ${same.replace('%s', 's.client')} ${mine}) AS assets,
            (SELECT count(*)::int FROM task t WHERE t.deleted_at IS NULL AND ${same.replace('%s', 't.client')} ${scope}) AS work_orders,
            (SELECT count(*)::int FROM task t WHERE ${OPEN_WO} AND ${same.replace('%s', 't.client')} ${scope}) AS open_work_orders,
-           c.created_at, c.billing_email, c.address, c.payment_terms, c.notes, c.sharepoint_folder, c.clickup_name,
+           c.created_at, c.billing_email, c.address, c.payment_terms, c.notes, c.sharepoint_folder, c.clickup_name, c.tax_materials_only,
            c.email_intake_source, c.email_intake_match, c.updated_at
       FROM client c
       LEFT JOIN principal m ON m.id = c.account_manager`;
@@ -153,6 +155,7 @@ function mapClient(r: ClientSqlRow): ClientRow {
     portal_type: r.portal_type,
     sharepoint_folder: r.sharepoint_folder,
     clickup_name: r.clickup_name,
+    tax_materials_only: r.tax_materials_only === true,
     is_active: r.is_active,
     sites: r.sites,
     assets: r.assets,
@@ -352,6 +355,7 @@ export async function createClient(input: ClientInput, actor: ActingPrincipal): 
   }
   if (input.sharepoint_folder) { cols.push('sharepoint_folder'); vals.push(input.sharepoint_folder); }
   if (input.account_manager) { cols.push('account_manager'); vals.push(input.account_manager); }
+  if (input.tax_materials_only) { cols.push('tax_materials_only'); vals.push(true); }
   const intake = await emailIntakeInput(input, null);
   if (intake?.source) { cols.push('email_intake_source', 'email_intake_match'); vals.push(intake.source, intake.match); }
   const ins = await query<{ id: string }>(
@@ -375,7 +379,7 @@ export async function createClient(input: ClientInput, actor: ActingPrincipal): 
 
 const CLIENT_DIFF: (keyof ClientDetail)[] = [
   'name', 'code', 'billing_entity', 'contact_name', 'contact_email', 'contact_phone', 'billing_email', 'address',
-  'portal_type', 'payment_terms', 'notes', 'sharepoint_folder', 'clickup_name', 'email_intake_source', 'email_intake_match', 'is_active',
+  'portal_type', 'payment_terms', 'notes', 'sharepoint_folder', 'clickup_name', 'email_intake_source', 'email_intake_match', 'tax_materials_only', 'is_active',
 ];
 
 /**
@@ -452,9 +456,25 @@ export async function updateClient(id: string, input: ClientInput, actor: Acting
     if (intake) { set('email_intake_source', intake.source); set('email_intake_match', intake.match); }
   }
   if (input.is_active !== undefined) set('is_active', input.is_active);
+  const taxFlips = input.tax_materials_only !== undefined && input.tax_materials_only !== before.tax_materials_only;
+  if (taxFlips) set('tax_materials_only', input.tax_materials_only);
   if (sets.length > 0) {
     vals.push(id);
-    await query(`UPDATE client SET ${sets.join(', ')} WHERE id = $${vals.length}`, vals);
+    await withTransaction(async (tx) => {
+      // 0245 (Elise, 2026-12-16): the tax box moves only quotes not yet shared
+      // (a shared one has its own tax_basis) on jobs before Ops Completed. The
+      // others keep the tax they have, whatever the box says from now on.
+      if (taxFlips) {
+        await tx.query(
+          `UPDATE quote q SET tax_basis = $1
+             FROM task t JOIN status s ON s.id = t.status_id
+            WHERE t.id = q.task_id AND q.tax_basis IS NULL
+              AND lower(btrim(t.client)) = lower(btrim($2)) AND lower(s.name) = ANY($3::text[])`,
+          [before.tax_materials_only ? 'material' : 'all', before.name, OPS_OR_LATER_STATUS_NAMES.map((n) => n.toLowerCase())],
+        );
+      }
+      await tx.query(`UPDATE client SET ${sets.join(', ')} WHERE id = $${vals.length}`, vals);
+    });
   }
   const after = await loadClient(id, actor);
   const b: Record<string, unknown> = {};

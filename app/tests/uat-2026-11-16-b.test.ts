@@ -115,8 +115,8 @@ describe('#27 — the tax bar', () => {
   it('sits at the top of the builder and each section shows its tax in dollars', () => {
     const page = read('apps/web/src/pages/QuoteBuilderPage.tsx');
     expect(page.indexOf('<QuoteTaxBar')).toBeLessThan(page.indexOf('{/* ── INCURRED ── */}'));
-    expect(page).toContain('sectionTax(incurredTotals.total, taxPct)');
-    expect(read('apps/web/src/components/quote/OptionCard.tsx')).toContain('sectionTax(totals.total, salesTaxPct)');
+    expect(page).toContain('sectionTax(incurredTotals.taxable, taxPct)');
+    expect(read('apps/web/src/components/quote/OptionCard.tsx')).toContain('sectionTax(totals.taxable, salesTaxPct)');
     expect(read('apps/web/src/components/quote/MoneyRail.tsx')).not.toContain('id="sales-tax"');
   });
 });

@@ -24,6 +24,7 @@ import { optionTag } from '../../lib/quoteDraft';
 import { excludedNote, sumLines, usd } from '../../lib/quoteTotals';
 import type { LaborRate } from '../../api/client';
 import { AddLineButton, LineItemsTable, linesCarryTax } from './LineItemsTable';
+import { salesTaxLabel, type QuoteTaxBasis } from '@theone/shared';
 import { sectionTax } from './QuoteTaxBar';
 import { ScopeList } from './ScopeList';
 import { SectionNotes } from './SectionNotes';
@@ -58,6 +59,8 @@ interface OptionCardProps {
   taxApplies?: boolean;
   /** 2026-11-16 (UAT #27) · the quote's sales tax %, shown in dollars at the foot. */
   salesTaxPct?: number;
+  /** 2026-12-16 · what that % is charged on. */
+  taxBasis?: QuoteTaxBasis;
 }
 
 export function OptionCard({
@@ -78,9 +81,10 @@ export function OptionCard({
   onToggleDay,
   taxApplies = true,
   salesTaxPct = 0,
+  taxBasis = 'all',
 }: OptionCardProps) {
   const label = optionDisplayLabel(`Option ${optionTag(index)}`, sole ? 1 : 2);
-  const totals = sumLines(section.lines, otMultiplier, taxApplies);
+  const totals = sumLines(section.lines, otMultiplier, taxApplies, taxBasis);
   const note = excludedNote(totals.excluded);
   const nameId = `opt-${section.key}-name`;
   const canEdit = editable && !section.locked;
@@ -245,8 +249,8 @@ export function OptionCard({
           {label} lines <b className="num">{usd(totals.total)}</b>
         </span>
         {taxApplies && salesTaxPct > 0 && (
-          <span className="subtotal-chip" title="This option's lines × the sales tax at the top">
-            Sales tax ({salesTaxPct}%) <b className="num">{usd(sectionTax(totals.total, salesTaxPct))}</b>
+          <span className="subtotal-chip" title={taxBasis === 'material' ? "This option's Material lines × the sales tax at the top" : "This option's lines × the sales tax at the top"}>
+            {salesTaxLabel(salesTaxPct, taxBasis)} <b className="num">{usd(sectionTax(totals.taxable, salesTaxPct))}</b>
           </span>
         )}
         {grandTotal != null && (

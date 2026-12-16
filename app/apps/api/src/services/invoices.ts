@@ -67,7 +67,8 @@ import { requirePerm } from './permissions.js';
 import { woScopeSql } from './woScope.js';
 import { Params } from './woFields.js';
 import type { ActingPrincipal } from './activity.js';
-import { OT_MULTIPLIER, computeLineAmount, computeQuoteTotals } from './quotes.js';
+import { lineIsTaxed, type QuoteTaxBasis } from '@theone/shared';
+import { OT_MULTIPLIER, computeLineAmount, computeQuoteTotals, quoteTaxBasisSql } from './quotes.js';
 import { contractForTask, hoursOnSite, taskVendor } from './contracts.js';
 import { assertTierAllows } from './approvalTiers.js';
 
@@ -300,6 +301,7 @@ interface QuoteLineRow {
   sales_tax_pct: string | number | null;
   total_rule: string | null;
   billing_entity: string | null;
+  tax_basis: QuoteTaxBasis;
 }
 
 /**
@@ -317,6 +319,7 @@ async function prefillFromQuote(taskId: string): Promise<{ lines: InvoiceLineInp
   const res = await query<QuoteLineRow>(
     `SELECT l.line_type, l.description, l.qty, l.rate, l.ot, l.tax_pct, l.markup_pct,
             q.ot_multiplier, q.sales_tax_pct, q.total_rule, t.billing_entity,
+            ${quoteTaxBasisSql('q', 't')} AS tax_basis,
             s.kind, s.include_in_summary, s.round, (s.approved_at IS NOT NULL) AS approved, l.position
        FROM quote q
        JOIN task t ON t.id = q.task_id
@@ -356,8 +359,10 @@ async function prefillFromQuote(taskId: string): Promise<{ lines: InvoiceLineInp
         markup_pct: n(r.markup_pct),
       };
       const amount = computeLineAmount(math, mult);
-      baseCents += Math.round(amount * 100);
-      if (taxed && math.tax_pct > 0) taxCents += Math.round((amount * math.tax_pct) / 100 * 100);
+      // 0245 · what the quote's tax is charged on: every line, or Material only.
+      const taxedLine = lineIsTaxed(r.line_type, r.tax_basis);
+      if (taxedLine) baseCents += Math.round(amount * 100);
+      if (taxed && taxedLine && math.tax_pct > 0) taxCents += Math.round((amount * math.tax_pct) / 100 * 100);
       // Unit price back out of the amount, so qty × unit price always equals
       // what the quote said — including the overtime multiplier and markup.
       const unit = qty === 0 ? 0 : Math.round((amount / qty) * 100) / 100;
