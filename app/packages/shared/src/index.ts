@@ -1978,6 +1978,12 @@ export interface ApprovalListItem extends ApprovalTask {
   /** The client's own number for the work order (`task.ext_name`), drawn
       under our WO # on Incoming Work Orders. */
   wo_ext_name: string | null;
+  /** Elise, 2026-12-16 · money holds only: who asked for the money — also
+      when the NTE rule raised the hold (lib/holdRequester.ts). */
+  requested_by_name: string | null;
+  /** A hold the NTE rule raised that nobody in OBI asked for (Cost came from
+      ClickUp, Ecotrak or an import): the dispatcher on the work order. */
+  wo_dispatcher: string | null;
   /** Rule 11.1.1, wo_acceptance rows only: the intake fields still empty on
       the work order (labels, in the rule's order). Accepting is refused
       until this is empty; the Incoming page locks the verb and lists them.

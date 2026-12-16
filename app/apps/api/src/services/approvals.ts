@@ -76,6 +76,7 @@ import {
   type VisitRequestDetail,
 } from '@theone/shared';
 import { ApiError, badRequest, conflict, forbidden } from '../errors.js';
+import { holdRequesterSql } from '../lib/holdRequester.js';
 import type { ActingPrincipal } from './activity.js';
 import { Params } from './woFields.js';
 import { approvalsJobSql, assignedToSql, entityOnlyScope, seesAllApprovals, woScopeSql } from './woScope.js';
@@ -165,6 +166,8 @@ interface Row {
   /** Rule 2.6.4: the work order's Ecotrak status, for the inbox's tag. */
   wo_ecotrak_status: string | null;
   wo_ext_name: string | null;
+  requested_by_name: string | null;
+  wo_dispatcher: string | null;
 }
 
 /** The intake keys as one small object off the bag — the list never ships
@@ -188,6 +191,7 @@ const SELECT_SQL = `
          a.source_automation_id::text AS source_automation_id,
          a.source_name,
          cb.id::text AS created_by_id, cb.display_name AS created_by_name, cb.kind::text AS created_by_kind,
+         ${holdRequesterSql('a')} AS requested_by_name,
          ${ISO('a.created_at')} AS created_at,
          ${ISO('a.updated_at')} AS updated_at,
          db.id::text AS decided_by_id, db.display_name AS decided_by_name, db.kind::text AS decided_by_kind,
@@ -209,6 +213,7 @@ const SELECT_SQL = `
          COALESCE(t.fields->'Emergency' = 'true'::jsonb, false) AS wo_emergency,
          COALESCE(t.fields->'Escalated' = 'true'::jsonb, false) AS wo_escalated,
          t.fields->>'OP Admin' AS wo_op_admin,
+         COALESCE(NULLIF(t.fields->>'Assignee', ''), NULLIF(t.fields->>'Assignee Name TXT', '')) AS wo_dispatcher,
          t.description            AS wo_description,
          t.date_received::text    AS wo_received,
          ${INTAKE_FIELDS_SQL}     AS intake_fields,
@@ -283,6 +288,11 @@ function mapListItem(r: Row): ApprovalListItem {
     ...mapTask(r),
     wo_ecotrak_status: r.wo_ecotrak_status,
     wo_ext_name: r.wo_ext_name,
+    requested_by_name: r.requested_by_name ?? null,
+    wo_dispatcher:
+      r.type === 'nte_override' && !r.requested_by_name && (r.source_automation_id || r.source_name)
+        ? (r.wo_dispatcher ?? null)
+        : null,
     wo_number: r.wo_number,
     wo_title: r.wo_title,
     client: r.client,

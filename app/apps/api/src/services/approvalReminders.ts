@@ -34,6 +34,7 @@ import {
 } from '@theone/shared';
 import { query } from '../db.js';
 import { ApiError, conflict, forbidden, notFound } from '../errors.js';
+import { holdRequesterSql } from '../lib/holdRequester.js';
 import type { ActingPrincipal } from './activity.js';
 import { notify } from './notices.js';
 
@@ -58,7 +59,7 @@ const QUOTE_STATUS_LABEL: Record<string, string> = {
 async function pendingRaw(taskId: string): Promise<Raw[]> {
   const [tasks, quotes, payments, ntes, purchases] = await Promise.all([
     query<{ id: string; type: string; title: string; who: string | null; at: Date }>(
-      `SELECT a.id::text AS id, a.type, a.title, p.display_name AS who, a.created_at AS at
+      `SELECT a.id::text AS id, a.type, a.title, COALESCE(${holdRequesterSql('a')}, p.display_name) AS who, a.created_at AS at
          FROM approval_task a LEFT JOIN principal p ON p.id = a.created_by
         WHERE a.task_id = $1 AND a.status = 'open' AND a.type <> 'wo_acceptance'
         ORDER BY a.created_at`,
