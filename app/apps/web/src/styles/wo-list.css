@@ -1528,6 +1528,9 @@
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
   white-space: normal;
 }
+/* A long text fills its bigger panel, so a whole quote can be read. */
+.cedit-panel.is-long .afp-editor { flex: 1; min-height: 0; align-items: flex-start; }
+.cedit-panel.is-long .afp-editor textarea { align-self: stretch; height: auto; resize: none; font-size: 14px; line-height: 1.5; }
 .cedit-label {
   font-size: 11px;
   font-weight: 600;

@@ -35,6 +35,17 @@ export function editableFieldKey(column: string): string | null {
 const PANEL_WIDTH = 320;
 /** Room kept under the panel for a dropdown's list. */
 const PANEL_ROOM = 340;
+/** Elise, 2026-12-16 · a long text (Client Quote, Last Update…) opens in a
+    panel big enough to read it; a short field keeps the small one. */
+const LONG_TEXT_WIDTH = 720;
+const LONG_TEXT_HEIGHT = 560;
+
+/** The panel's size for a field, never past the window's edges. */
+function panelSize(f: WoFieldDescriptor): { width: number; height: number | undefined; room: number } {
+  if (f.subtype !== 'long_text') return { width: PANEL_WIDTH, height: undefined, room: PANEL_ROOM };
+  const height = Math.min(LONG_TEXT_HEIGHT, window.innerHeight - 16);
+  return { width: Math.min(LONG_TEXT_WIDTH, window.innerWidth - 16), height, room: height + 8 };
+}
 
 interface CellEditProps {
   /** The work order's id (or WO #). */
@@ -89,9 +100,10 @@ export function CellEdit({ woId, fieldKey, field: f, raw, context, children, tri
     if (at) return setAt(null);
     const r = btnRef.current?.getBoundingClientRect();
     if (!r) return;
+    const size = panelSize(f);
     setAt({
-      left: Math.max(8, Math.min(r.left, window.innerWidth - PANEL_WIDTH - 8)),
-      top: Math.max(8, Math.min(r.bottom + 4, window.innerHeight - PANEL_ROOM)),
+      left: Math.max(8, Math.min(r.left, window.innerWidth - size.width - 8)),
+      top: Math.max(8, Math.min(r.bottom + 4, window.innerHeight - size.room)),
     });
   };
 
@@ -146,6 +158,7 @@ function Panel({
   const panelRef = useRef<HTMLDivElement>(null);
   const [draft, setDraft] = useState(() => draftOf(f, raw));
   const tickLock = useTickLock(fieldKey, raw);
+  const size = panelSize(f);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
   const save = useWoFieldSave(woId, () => {
@@ -181,10 +194,10 @@ function Panel({
   return (
     <div
       ref={panelRef}
-      className="cedit-panel"
+      className={`cedit-panel${f.subtype === 'long_text' ? ' is-long' : ''}`}
       role="dialog"
       aria-label={`Edit ${f.label}`}
-      style={{ top: at.top, left: at.left, width: PANEL_WIDTH }}
+      style={{ top: at.top, left: at.left, width: size.width, height: size.height }}
       {...quiet}
     >
       <span className="cedit-label">{f.label}</span>
