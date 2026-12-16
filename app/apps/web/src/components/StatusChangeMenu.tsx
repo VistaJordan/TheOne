@@ -191,7 +191,7 @@ export function StatusChangeMenu({
   };
 
   const mutation = useMutation({
-    mutationFn: async (s: { id: string; name: string; approval?: { note: string; section_id: string | null } }) => {
+    mutationFn: async (s: { id: string; name: string; approval?: { note: string; section_ids: string[] } }) => {
       // A status that needs no approval (Quote Ready — internal, nothing
       // changes for the client) moves directly even in request mode; the
       // API lets a create-only actor through for exactly those.
@@ -448,7 +448,7 @@ export function StatusChangeMenu({
           statusName={reasoning.name}
           busy={mutation.isPending}
           error={mutation.isError ? failText : null}
-          onConfirm={(reason) => mutation.mutate({ ...reasoning, approval: { note: reason, section_id: null } })}
+          onConfirm={(reason) => mutation.mutate({ ...reasoning, approval: { note: reason, section_ids: [] } })}
           onCancel={() => setReasoning(null)}
         />
       )}

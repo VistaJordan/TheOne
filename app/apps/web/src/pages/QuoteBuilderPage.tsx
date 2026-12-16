@@ -62,6 +62,7 @@ import {
   quoteTotalForNte,
   type QuoteDeclineKind,
   ADD_PROPOSED_WORK_LABEL,
+  mergePickedOptions,
   PROPOSED_MOVED_TO_INCURRED_TEXT,
   optionHasContent,
   shownWoNumber,
@@ -243,6 +244,8 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
   // the manager picks the one being done (its place in the round).
   const [pickOpen, setPickOpen] = useState(false);
   const [pickIndex, setPickIndex] = useState<number | null>(null);
+  // Elise, 2026-12-16 · the options the client approved (one or several).
+  const [approveKeys, setApproveKeys] = useState<string[]>([]);
   const [decisionNote, setDecisionNote] = useState('');
   const [decisionOnSite, setDecisionOnSite] = useState(false);
   // 0109 · a decline is Challenged (re-quote) or Bill for incurred only.
@@ -570,10 +573,11 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
       if (!decision || !draft) return;
       const section = draft.sections.find((s) => s.key === decision.sectionKey);
       if (decision.kind === 'approve') {
-        if (!section?.id) throw new Error('Pick the option the client approved');
+        const ids = draft.sections.filter((s) => approveKeys.includes(s.key) && s.id).map((s) => s.id as string);
+        if (ids.length === 0) throw new Error('Pick the option the client approved');
         await runAction(() =>
           clientApproveQuote(woNumber, {
-            section_id: section.id as string,
+            section_ids: ids,
             note: decisionNote.trim() || null,
             on_site: decisionOnSite,
             attachment_id: decisionFile || null,
@@ -980,6 +984,14 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
         ? { ok: false, sent: false, reason: blockedReason('quote.send') ?? 'Not allowed in this work-order status' }
         : { ok: true, sent: false, reason: '' };
 
+  // What the options ticked as approved come to together (the API's own sum).
+  const approvedTogether = (() => {
+    if (approveKeys.length < 2) return 0;
+    const sections = mergePickedOptions(draft.sections, (s) => approveKeys.includes(s.key));
+    const sum = computeQuoteTotals({ ...draft, sections }, null, otMult, taxApplies, taxBasis);
+    return sum.options.find((o) => approveKeys.includes(o.key))?.grandTotal ?? 0;
+  })();
+
   const decisionButton = (sectionKey: string | null, compact: boolean) =>
     !allows('quote.client_decide')
       ? lockedButton(CLIENT_DECISION_APPROVED, blockedReason('quote.client_decide') ?? '', `lockDecide-${sectionKey}`, 'sm')
@@ -991,6 +1003,7 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
             style={compact ? { alignSelf: 'flex-end', marginBottom: 4 } : undefined}
             onClick={() => {
               setDecision({ kind: 'approve', sectionKey });
+              setApproveKeys(sectionKey ? [sectionKey] : []);
               setDecisionNote('');
               setDecisionOnSite(false);
             }}
@@ -1470,7 +1483,7 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
                 </div>
               )}
               {options.length > 1 && !(decision.kind === 'decline' && declineKind === 'bfi') && (
-                <div className="radio-list" role="radiogroup" aria-label="Which option">
+                <div className="radio-list" role={decision.kind === 'approve' ? 'group' : 'radiogroup'} aria-label="Which option">
                   {decision.kind === 'decline' && (
                     <label className="ck">
                       <input
@@ -1485,10 +1498,14 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
                   {options.map(({ s }, i) => (
                     <label className="ck" key={s.key}>
                       <input
-                        type="radio"
+                        type={decision.kind === 'approve' ? 'checkbox' : 'radio'}
                         name="decision-opt"
-                        checked={decision.sectionKey === s.key}
-                        onChange={() => setDecision({ ...decision, sectionKey: s.key })}
+                        checked={decision.kind === 'approve' ? approveKeys.includes(s.key) : decision.sectionKey === s.key}
+                        onChange={(e) =>
+                          decision.kind === 'approve'
+                            ? setApproveKeys((keys) => (e.target.checked ? [...keys, s.key] : keys.filter((k) => k !== s.key)))
+                            : setDecision({ ...decision, sectionKey: s.key })
+                        }
                       />
                       <span>
                         Option {String.fromCharCode(65 + i)}{s.name ? ` — ${s.name}` : ''}
@@ -1496,6 +1513,13 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
                       </span>
                     </label>
                   ))}
+                  {decision.kind === 'approve' && (
+                    <span className="hint">
+                      {approveKeys.length > 1
+                        ? `Approved together: ${usd(approvedTogether)}, the incurred work and tax counted once. This becomes the NTE.`
+                        : 'Tick every option the client approved. The ones left unticked are removed.'}
+                    </span>
+                  )}
                 </div>
               )}
             </div>
@@ -1544,7 +1568,7 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
                 type="button"
                 className={`btn ${decision.kind === 'approve' ? 'btn-primary' : 'btn-danger'}${decisionMutation.isPending ? ' is-busy' : ''}`}
                 aria-disabled={
-                  (decision.kind === 'approve' && !decision.sectionKey) ||
+                  (decision.kind === 'approve' && approveKeys.length === 0) ||
                   (decision.kind === 'approve' && decisionNote.trim() === '' && !decisionFile) ||
                   (decision.kind === 'decline' && (decisionNote.trim() === '' || !declineKind)) ||
                   decisionMutation.isPending
@@ -1552,7 +1576,7 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
                     : undefined
                 }
                 onClick={() => {
-                  if (decision.kind === 'approve' && !decision.sectionKey) return;
+                  if (decision.kind === 'approve' && approveKeys.length === 0) return;
                   if (decision.kind === 'approve' && decisionNote.trim() === '' && !decisionFile) return;
                   if (decision.kind === 'decline' && (decisionNote.trim() === '' || !declineKind)) return;
                   decisionMutation.mutate();

@@ -70,6 +70,30 @@ export function mergeScopeLines(
   return [...out, ...adding];
 }
 
+/**
+ * Elise, 2026-12-16 · the client may approve several options of a round. They
+ * price as ONE option: the first picked one takes the lines of them all, the
+ * other picked ones drop out, so the total is incurred + all of them, taxed
+ * once. With one picked the sections come back as they were.
+ */
+export function mergePickedOptions<S extends { lines: readonly unknown[] }>(
+  sections: readonly S[],
+  picked: (section: S) => boolean,
+): S[] {
+  const chosen = sections.filter(picked);
+  if (chosen.length < 2) return [...sections];
+  const lines = chosen.flatMap((s) => [...s.lines]);
+  return sections
+    .filter((s) => s === chosen[0] || !chosen.includes(s))
+    .map((s) => (s === chosen[0] ? ({ ...s, lines } as S) : s));
+}
+
+/** "Option A", "Option A and Option B", "Option A, Option B and Option C". */
+export function joinOptionLabels(labels: readonly string[]): string {
+  if (labels.length < 2) return labels[0] ?? '';
+  return `${labels.slice(0, -1).join(', ')} and ${labels[labels.length - 1]}`;
+}
+
 /** Two free texts as one: both kept, on their own lines; a blank side drops
     out; the same text twice is kept once. Null when nothing is left. */
 export function joinSectionText(a: string | null | undefined, b: string | null | undefined): string | null {

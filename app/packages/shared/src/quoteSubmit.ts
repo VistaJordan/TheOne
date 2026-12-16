@@ -66,14 +66,14 @@ export type ApprovedMovePlan =
   | { kind: 'move' }
   /** A quote exists but has not reached the client: the move is refused. */
   | { kind: 'not_sent'; status: string }
-  /** A sent quote: the move records the client's approval of one option. */
+  /** A sent quote: the move records the client's approval of the option(s) picked. */
   | { kind: 'record'; options: { id: string; label: string }[] };
 
 export const QUOTE_NOT_SENT_CODE = 'QUOTE_NOT_SENT';
 export const QUOTE_OPTION_REQUIRED_CODE = 'QUOTE_OPTION_REQUIRED';
 export const QUOTE_NOT_SENT_TEXT =
   'The quote has not been sent to the client yet. Send it from the Quote tab first, then move the work order to Approved.';
-export const QUOTE_OPTION_REQUIRED_TEXT = 'Pick the option the client approved';
+export const QUOTE_OPTION_REQUIRED_TEXT = 'Pick the option the client approved (more than one if they approved several)';
 
 /** Pure: the plan for a work order's quote (null = no quote). Options are
     the current round's, as Record client decision offers them. */

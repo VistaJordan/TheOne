@@ -3,7 +3,7 @@
    The move IS the client's yes: on a sent quote it records the client's
    approval — the option locks and becomes incurred work for any later
    round, and the NTE takes its price (planApprovedMove on the API). So the
-   move asks how the client approved and, with several options, which one.
+   move asks how the client approved and, with several options, which one or ones.
    A quote that has not reached the client refuses the move (the API says
    the same); with no quote, or one already decided, the status just moves
    and only an optional confirmation is asked. */
@@ -20,20 +20,20 @@ interface Props {
   statusName: string;
   busy: boolean;
   error: string | null;
-  onConfirm: (approval: { note: string; section_id: string | null } | undefined) => void;
+  onConfirm: (approval: { note: string; section_ids: string[] } | undefined) => void;
   onCancel: () => void;
 }
 
 export function ApprovedMoveDialog({ woId, statusName, busy, error, onConfirm, onCancel }: Props) {
   const quoteQuery = useQuery({ queryKey: ['wo-quote', woId], queryFn: () => getWorkOrderQuote(woId) });
   const [note, setNote] = useState('');
-  const [sectionId, setSectionId] = useState<string | null>(null);
+  const [sectionIds, setSectionIds] = useState<string[]>([]);
 
   const plan = quoteQuery.data ? approvedMovePlan(quoteQuery.data.quote) : null;
   const options = plan?.kind === 'record' ? plan.options : [];
-  const picked = options.length === 1 ? options[0].id : sectionId;
+  const picked = options.length === 1 ? [options[0].id] : sectionIds;
   const ready =
-    plan?.kind === 'move' || (plan?.kind === 'record' && note.trim() !== '' && picked !== null);
+    plan?.kind === 'move' || (plan?.kind === 'record' && note.trim() !== '' && picked.length > 0);
 
   return (
     <div className="modal-scrim" onClick={() => !busy && onCancel()} role="presentation">
@@ -69,8 +69,8 @@ export function ApprovedMoveDialog({ woId, statusName, busy, error, onConfirm, o
           {plan?.kind === 'record' && (
             <>
               <p className="hint">
-                This records the client’s approval on the quote: the approved option is locked, becomes incurred work
-                for any additional quote, and the NTE is set to its price.
+                This records the client’s approval on the quote: the approved work becomes incurred work and
+                the NTE is set to its price.
               </p>
               {options.length > 1 && (
                 <div className="field">
@@ -80,10 +80,11 @@ export function ApprovedMoveDialog({ woId, statusName, busy, error, onConfirm, o
                   {options.map((o) => (
                     <label key={o.id} className="check-row">
                       <input
-                        type="radio"
-                        name="approved-option"
-                        checked={sectionId === o.id}
-                        onChange={() => setSectionId(o.id)}
+                        type="checkbox"
+                        checked={sectionIds.includes(o.id)}
+                        onChange={(e) =>
+                          setSectionIds((ids) => (e.target.checked ? [...ids, o.id] : ids.filter((id) => id !== o.id)))
+                        }
                       />
                       {o.label}
                     </label>
@@ -117,7 +118,7 @@ export function ApprovedMoveDialog({ woId, statusName, busy, error, onConfirm, o
             className="btn btn-primary"
             disabled={busy || !ready}
             onClick={() =>
-              onConfirm(plan?.kind === 'record' ? { note: note.trim(), section_id: picked } : undefined)
+              onConfirm(plan?.kind === 'record' ? { note: note.trim(), section_ids: picked } : undefined)
             }
           >
             {busy ? 'Moving…' : `Move to ${statusName}`}

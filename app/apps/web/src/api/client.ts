@@ -830,8 +830,8 @@ export function patchStatus(
   status_id: string,
   /** 2026-11-04: a move to Approved records the client's approval on a sent
       quote — how they approved (required then) and, with several options,
-      which one. */
-  approval?: { note: string; section_id: string | null },
+      which one or ones. */
+  approval?: { note: string; section_ids: string[] },
 ): Promise<WorkOrderDetail> {
   return request<WorkOrderDetail>(
     `/work-orders/${encodeURIComponent(idOrNumber)}/status`,
@@ -1457,10 +1457,10 @@ export function retractQuote(idOrNumber: string): Promise<QuoteResponse> {
   });
 }
 
-/** POST …/quote/client-approve — the client chose ONE option (Yoda Approval). */
+/** POST …/quote/client-approve — the client chose an option, or several. */
 export function clientApproveQuote(
   idOrNumber: string,
-  input: { section_id: string; note: string | null; on_site: boolean; attachment_id?: string | null },
+  input: { section_ids: string[]; note: string | null; on_site: boolean; attachment_id?: string | null },
 ): Promise<QuoteResponse> {
   return request<QuoteResponse>(quotePath(idOrNumber, '/client-approve'), {
     method: 'POST',

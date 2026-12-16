@@ -303,9 +303,10 @@ const idParamsSchema = z.object({ id: z.string().min(1) });
 const statusBodySchema = z.object({
   status_id: z.string().uuid(),
   // 2026-11-04: a move to Approved says how the client approved and, with
-  // several options, which one (planApprovedMove).
+  // several options, which one or ones (planApprovedMove).
   note: z.string().max(2000).nullish(),
   section_id: z.string().uuid().nullish(),
+  section_ids: z.array(z.string().uuid()).max(26).nullish(),
 });
 
 // S7 · inline field edit: values keyed by CATALOGUE key (`fields.<json key>`).
@@ -770,7 +771,7 @@ export default async function workOrdersRoutes(app: FastifyInstance): Promise<vo
   app.patch('/work-orders/:id/status', async (req) => {
     const { p } = acting(req);
     const { id } = parse(idParamsSchema, req.params);
-    const { status_id, note, section_id } = parse(statusBodySchema, req.body);
+    const { status_id, note, section_id, section_ids } = parse(statusBodySchema, req.body);
     // A request-mode person (status create without edit, rule 2.4.1) may
     // still move DIRECTLY to a status that needs no approval — Quote Ready,
     // internal, nothing changes for the client (Elise, 2026-10-22). OA moves
@@ -818,7 +819,7 @@ export default async function workOrdersRoutes(app: FastifyInstance): Promise<vo
     // before the move; the quote is decided right after it.
     const recordApproval =
       row && row.cur !== row.target && statusApprovalNeedsNote(row.target)
-        ? await planApprovedMove(taskId, { note, section_id }, p)
+        ? await planApprovedMove(taskId, { note, section_id, section_ids }, p)
         : null;
     // 2026-12-10 (Elise): a move into Invoiced Not Paid says why.
     const askReason = row && row.cur !== row.target && statusMoveNeedsReason(row.target);

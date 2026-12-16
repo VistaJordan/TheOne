@@ -88,7 +88,7 @@ describe('the status route', () => {
     expect(f).toContain('assertCanClientDecide(actor, snap)');
     // 2026-11-16 (Elise): the NTE override holds payments, never the quote.
     expect(f).not.toContain('assertNoOpenNteOverride(');
-    expect(f).toContain('clientApproveQuote(taskId, { section_id: sectionId, note }, actor)');
+    expect(f).toContain('clientApproveQuote(taskId, { section_ids: sectionIds, note }, actor)');
   });
   it('the status menu opens the dialog for Approved', () => {
     const menu = src('apps/web/src/components/StatusChangeMenu.tsx');

@@ -53,6 +53,8 @@ import {
   QUOTE_SUBMITTED_LOCKED_TEXT,
   QUOTE_SUBMITTED_STATUSES,
   approvedMovePlan,
+  joinOptionLabels,
+  mergePickedOptions,
   effectiveQuotePath,
   quotePathFor,
   QUOTE_EVENT_STATUS_NAME,
@@ -2302,6 +2304,14 @@ async function snapshotQuote(tx: Queryable, quoteId: string): Promise<QuoteSnaps
       });
     // Earlier rounds: an approved option prices as incurred, the rest are history.
     const earlier = s.kind === 'option' && round < currentRound;
+    // 2026-12-16 · several options approved together: the total prices the
+    // first as the option and the others beside it, so it holds them all.
+    const alsoApproved =
+      s.kind === 'option' &&
+      s.approved_at !== null &&
+      head?.total_rule !== 'options_only' &&
+      head?.approved_section_id != null &&
+      s.id !== head.approved_section_id;
     if (!earlier || s.approved_at !== null) {
       totalsSections.push({
         id: s.id,
@@ -2310,7 +2320,7 @@ async function snapshotQuote(tx: Queryable, quoteId: string): Promise<QuoteSnaps
         name: s.name,
         include_in_summary: s.include_in_summary === true,
         lines: own,
-        priced_as: earlier ? 'incurred' : s.kind,
+        priced_as: earlier || alsoApproved ? 'incurred' : s.kind,
       });
     }
     return {
@@ -3110,8 +3120,10 @@ export async function cancelSubmission(taskId: string, actor: ActingPrincipal): 
 }
 
 export interface ClientApproveInput {
-  /** The option section the client chose — must be a live option of the current round. */
-  section_id: string;
+  /** The option the client chose — a live option of the current round. */
+  section_id?: string | null;
+  /** Elise, 2026-12-16 · or the options, when the client approved several. */
+  section_ids?: readonly string[] | null;
   note?: string | null;
   /** Yoda SubmitOnSite path: the approval was given on site, not through the CMMS. */
   on_site?: boolean;
@@ -3120,11 +3132,30 @@ export interface ClientApproveInput {
   attachment_id?: string | null;
 }
 
+/** What the client pays for the options they approved together: incurred work
+    plus all of them, taxed once. One option = its own price. */
+function approvedOptionsTotal(quote: Quote, picked: readonly string[]): number {
+  const one = quote.totals.option_totals.find((o) => o.section_id === picked[0]);
+  if (picked.length < 2) return one ? one.grand_total : quote.totals.grand_total;
+  const merged = computeQuoteTotals({
+    sections: mergePickedOptions(totalsSections(quote.sections, quote.current_round), (s) => picked.includes(s.id)),
+    sales_tax_pct: quote.sales_tax_pct,
+    total_rule: quote.total_rule,
+    approved_section_id: picked[0],
+    total_cost: null,
+    nte: null,
+    ot_multiplier: quote.rates?.ot_multiplier,
+    tax_applies: quote.tax_applies,
+    tax_basis: quote.tax_basis,
+  });
+  return merged.option_totals.find((o) => o.section_id === picked[0])?.grand_total ?? merged.grand_total;
+}
+
 /**
  * sent → client_approved — Yoda ActionEngine.ApproveAsync + the
- * SwitchIsAdminApproved SQL: the chosen option is approved, every section of the
- * round is LOCKED, the unapproved sibling options are soft-deleted, and the
- * approved option's lines become INCURRED for any later round. Posts the
+ * SwitchIsAdminApproved SQL: the chosen option is approved (or several, Elise
+ * 2026-12-16), every section of the round is LOCKED, the unapproved sibling
+ * options are soft-deleted, and the approved lines become INCURRED. Posts the
  * client-visible approval, snapshots the revision, queues the Teams ✅ /
  * ClickUp comment.
  */
@@ -3140,15 +3171,18 @@ export async function clientApproveQuote(
 
   const pre = await getQuote(taskId, actor);
   if (!pre) throw new ApiError('NOT_FOUND', 'No quote on this work order');
-  const option = pre.sections.find(
-    (s) => s.id === input.section_id && s.kind === 'option' && s.round === pre.current_round,
-  );
-  if (!option) {
-    throw badRequest('section_id must be one of the current round’s proposed options', {
-      section_id: input.section_id,
-      options: pre.sections.filter((s) => s.kind === 'option' && s.round === pre.current_round).map((s) => s.id),
+  const asked = new Set(input.section_ids?.length ? input.section_ids : input.section_id ? [input.section_id] : []);
+  const roundOptions = pre.sections.filter((s) => s.kind === 'option' && s.round === pre.current_round);
+  // In the quote's own order, whatever order they were ticked in.
+  const picked = roundOptions.filter((s) => asked.has(s.id));
+  if (picked.length === 0 || picked.length !== asked.size) {
+    throw badRequest('Pick one or more of the current round’s proposed options', {
+      code: QUOTE_OPTION_REQUIRED_CODE,
+      section_ids: [...asked],
+      options: roundOptions.map((s) => s.id),
     });
   }
+  const pickedIds = picked.map((s) => s.id);
   // M6 (Wave C): the client's yes is recorded with its evidence — a note
   // (who approved, the PO number, how) or a file on this work order — like a
   // decline needs its reason.
@@ -3170,10 +3204,9 @@ export async function clientApproveQuote(
       code: CLIENT_APPROVAL_EVIDENCE_CODE,
     });
   }
-  const priced = pre.totals.option_totals.find((o) => o.section_id === option.id);
-  const amount = priced ? priced.grand_total : pre.totals.grand_total;
+  const amount = approvedOptionsTotal(pre, pickedIds);
   const noteText = `${evidenceNote ? ` — ${evidenceNote}` : ''}${evidenceFile ? ` (approval on file: ${evidenceFile.file_name})` : ''}`;
-  const body = `Client approved ${option.label}${option.name ? ` (${option.name})` : ''} for ${money(amount)}${input.on_site ? ' (on site)' : ''}${noteText}`;
+  const body = `Client approved ${joinOptionLabels(picked.map((o) => `${o.label}${o.name ? ` (${o.name})` : ''}`))} for ${money(amount)}${input.on_site ? ' (on site)' : ''}${noteText}`;
 
   const approved = await transition(
     taskId,
@@ -3183,8 +3216,8 @@ export async function clientApproveQuote(
     actor,
     async (tx, quoteId) => {
       await tx.query(
-        `UPDATE quote_section SET approved_at = now(), approved_by = $1, locked = true WHERE id = $2`,
-        [actor.id, option.id],
+        `UPDATE quote_section SET approved_at = now(), approved_by = $1, locked = true WHERE id = ANY($2::uuid[])`,
+        [actor.id, pickedIds],
       );
       await tx.query(
         `UPDATE quote_section SET locked = true WHERE quote_id = $1 AND round = $2 AND deleted_at IS NULL`,
@@ -3193,29 +3226,33 @@ export async function clientApproveQuote(
       // Yoda step 4 — soft-delete the OTHER unapproved options in the same round.
       await tx.query(
         `UPDATE quote_section SET deleted_at = now()
-          WHERE quote_id = $1 AND round = $2 AND kind = 'option' AND id <> $3 AND approved_at IS NULL AND deleted_at IS NULL`,
-        [quoteId, pre.current_round, option.id],
+          WHERE quote_id = $1 AND round = $2 AND kind = 'option' AND id <> ALL($3::uuid[]) AND approved_at IS NULL AND deleted_at IS NULL`,
+        [quoteId, pre.current_round, pickedIds],
       );
       await addComment(tx, actor.id, taskId, body, true, {
         quote_id: quoteId,
-        section_id: option.id,
+        section_id: pickedIds[0],
+        ...(pickedIds.length > 1 ? { section_ids: pickedIds } : {}),
         ...(evidenceFile ? { attachment_id: evidenceFile.id } : {}),
       });
       await snapshot(tx, pre, 'client_approved', actor.id);
       await enqueueOutbox(tx, 'quote.client_approved', 'quote', quoteId, {
         task_id: taskId,
         wo_number: pre.wo_number,
-        option: option.label,
+        option: joinOptionLabels(picked.map((o) => o.label)),
         grand_total: amount,
         approved_by: actor.name,
         on_site: input.on_site === true,
       });
     },
     'approved_section_id = $3, client_decided_at = now(), client_decided_by = $4, client_decision_note = $5, client_approved_on_site = $6, client_decision_attachment_id = $7',
-    [option.id, actor.id, evidenceNote, input.on_site === true, evidenceFile?.id ?? null],
+    [pickedIds[0], actor.id, evidenceNote, input.on_site === true, evidenceFile?.id ?? null],
     false,
-    // Elise, 2026-12-09 · the approved option becomes incurred work.
-    (tx, quoteId) => foldOptionIntoIncurred(tx, quoteId, option.id, actor.id, false),
+    // Elise, 2026-12-09 · the approved work becomes incurred work (each
+    // approved option in turn, 2026-12-16).
+    async (tx, quoteId) => {
+      for (const option of picked) await foldOptionIntoIncurred(tx, quoteId, option.id, actor.id, false);
+    },
   );
   await setNteFromApproval(taskId, amount, actor);
   return afterOpsCheck(taskId, await withStatusMove(taskId, approved, 'client_approved', actor), actor);
@@ -3261,14 +3298,14 @@ const QUOTE_NTE_KEY = '16. Client NTE 🔴';
  * client decision — approved does it (locked, incurred for later rounds, the
  * NTE set to its price). Asked BEFORE the status moves, so a refusal moves
  * nothing: a quote not yet sent is 409 QUOTE_NOT_SENT, the note ("how did
- * the client approve?") is required, and with several options the one the
+ * the client approve?") is required, and with several options the one or ones the
  * client picked (400 QUOTE_OPTION_REQUIRED). Returns the step the route runs
  * after the move, or null when there is no quote to decide (none, or the
  * client already decided it).
  */
 export async function planApprovedMove(
   taskId: string,
-  input: { note?: string | null; section_id?: string | null },
+  input: { note?: string | null; section_id?: string | null; section_ids?: readonly string[] | null },
   actor: ActingPrincipal,
 ): Promise<(() => Promise<Quote>) | null> {
   const quote = await getQuote(taskId, actor);
@@ -3283,13 +3320,14 @@ export async function planApprovedMove(
       code: STATUS_APPROVAL_NOTE_CODE,
     });
   }
-  const sectionId = plan.options.length === 1 ? plan.options[0].id : (input.section_id ?? null);
-  if (!sectionId || !plan.options.some((o) => o.id === sectionId)) {
+  const asked = input.section_ids?.length ? input.section_ids : input.section_id ? [input.section_id] : [];
+  const sectionIds = plan.options.length === 1 ? [plan.options[0].id] : asked;
+  if (sectionIds.length === 0 || !sectionIds.every((id) => plan.options.some((o) => o.id === id))) {
     throw badRequest(QUOTE_OPTION_REQUIRED_TEXT, { code: QUOTE_OPTION_REQUIRED_CODE, options: plan.options });
   }
   const snap = await assertQuoteAllows(taskId, 'quote.client_decide', actor);
   assertCanClientDecide(actor, snap);
-  return () => clientApproveQuote(taskId, { section_id: sectionId, note }, actor);
+  return () => clientApproveQuote(taskId, { section_ids: sectionIds, note }, actor);
 }
 
 export interface ClientDeclineInput {

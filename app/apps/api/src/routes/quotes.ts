@@ -121,7 +121,10 @@ const updateSchema = z
 
 const rejectSchema = z.object({ note: z.string().trim().min(1).max(2000) });
 const clientApproveSchema = z.object({
-  section_id: z.string().uuid(),
+  // Elise, 2026-12-16: several options may be approved at once (section_ids);
+  // section_id alone is one option, as before.
+  section_id: z.string().uuid().optional(),
+  section_ids: z.array(z.string().uuid()).min(1).max(26).optional(),
   note: z.string().trim().max(2000).nullable().optional(),
   on_site: z.boolean().optional(),
   // M6 (0085): a note or a file on the work order is required (checked in the service).

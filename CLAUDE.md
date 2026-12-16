@@ -3889,6 +3889,17 @@ Approved directly although request-mode; the status menu offers it and opens
 edit, the import, automations and an approved status request still move to
 Approved without touching the quote.
 
+**The client may approve several options** (Elise, 2026-12-16, no migration;
+`mergePickedOptions` / `joinOptionLabels` in shared `quoteFold.ts`,
+`approvedOptionsTotal` in `services/quotes.ts`,
+`tests/quote-approve-several.test.ts`). Record client decision — approved and
+the move to Approved take `section_ids` (`section_id` still means one): the
+options are ticked, the one whose card was clicked first; each approved one is
+folded into Incurred in the quote's order, the rest of the round is removed, and
+the amount (message, NTE) is incurred + all of them, taxed once.
+`quote.approved_section_id` holds the first. Mark as correct under the NTE still
+takes one option.
+
 **The client's decline: Challenged or Bill for incurred only** (migration
 0109, Elise 2026-10-29; `QuoteDeclineKind` / `quoteDeclineEvent` in shared
 `workflow.ts`, `clientDeclineQuote` + `restoreBfiOptions` in
