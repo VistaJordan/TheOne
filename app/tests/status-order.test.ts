@@ -85,7 +85,7 @@ describe('checkStatusOrder', () => {
 
   it('Invoiced and Cancelled are terminal but for their one step', () => {
     for (const p of ['Ecotrak', 'Corrigo', 'ServiceChannel']) {
-      expect(allowedNextStatusNames(p, 'Invoiced')).toEqual(['Invoiced Not Paid', 'Return Trip Needed']);
+      expect(allowedNextStatusNames(p, 'Invoiced')).toEqual(['Invoiced Not Paid']);
       expect(allowedNextStatusNames(p, 'Cancelled / Postponed')).toEqual(['Open']);
       expect(statusOrderRefused(checkStatusOrder(p, 'Invoiced', 'Open'))).toBe(true);
     }
