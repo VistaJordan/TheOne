@@ -444,15 +444,11 @@ function holdReason(item: ApprovalListItem): string | null {
   return typeof r === 'string' && r.trim() !== '' ? r.trim() : null;
 }
 
-/** A rule-raised task names a person only when a payment's requester rode on it. */
-function holdRequesterFromDetail(item: ApprovalListItem): string | null {
-  const by = (item.detail as { requested_by?: unknown }).requested_by;
-  return typeof by === 'string' && by.trim() !== '' ? by : null;
-}
-
-function holdRequester(item: ApprovalListItem): string | null {
-  const by = (item.detail as { requested_by?: unknown }).requested_by;
-  return typeof by === 'string' && by.trim() !== '' ? by : (item.created_by?.display_name ?? null);
+/** Who asked. A money hold's requester is worked out by the API, also when the
+    NTE rule raised it (2026-12-16); any other task is its raiser's, and one a
+    rule raised was asked for by nobody. */
+function taskRequester(item: ApprovalListItem): string | null {
+  return item.requested_by_name ?? (item.source ? null : (item.created_by?.display_name ?? null));
 }
 
 function taskRow(
@@ -1494,12 +1490,12 @@ function facts(row: Row): { k: string; v: string }[] {
           ? [{ k: 'Requested by', v: row.data.item.created_by.display_name }]
           : []),
         ...(numbers ? [{ k: 'Numbers', v: numbers }] : []),
-        ...(holdReason(row.data.item)
-          ? [
-              { k: 'Requested by', v: holdRequester(row.data.item) ?? '—' },
-              { k: 'Reason', v: holdReason(row.data.item) as string },
-            ]
-          : []),
+        ...(!move && taskRequester(row.data.item)
+          ? [{ k: 'Requested by', v: taskRequester(row.data.item) as string }]
+          : row.data.item.wo_dispatcher
+            ? [{ k: 'Dispatcher', v: row.data.item.wo_dispatcher }]
+            : []),
+        ...(holdReason(row.data.item) ? [{ k: 'Reason', v: holdReason(row.data.item) as string }] : []),
         { k: 'Work order', v: wo },
       ];
     }
@@ -1688,7 +1684,7 @@ function Ask({ row }: { row: Row }) {
           )}
           {holdReason(d.item) && (
             <small>
-              {holdRequester(d.item) ? `${holdRequester(d.item)}: ` : 'Reason: '}“{holdReason(d.item)}”
+              {taskRequester(d.item) ? `${taskRequester(d.item)}: ` : 'Reason: '}“{holdReason(d.item)}”
             </small>
           )}
           {d.item.type === 'over_quote' && row.open && <small>ATL and above decide this</small>}
@@ -1755,11 +1751,11 @@ function InboxRow(props: RowProps) {
       ? PURCHASE_REQUESTS_HREF
       : `/work-orders/${encodeURIComponent(row.wo_number)}`;
   const when = numericDate(row.raised_at) ?? '—';
-  // Who raised it — a person's name only. A rule-raised task says nothing
-  // here: the kind chip already says what it is.
+  // Who asked for it. A manager review a rule raised says nothing here: the
+  // kind chip already says what it is.
   const raisedBy =
     row.data.kind === 'task'
-      ? (row.data.item.source ? holdRequesterFromDetail(row.data.item) : holdRequester(row.data.item))
+      ? taskRequester(row.data.item)
       : row.data.kind === 'payment'
         ? (row.data.item.requested_by?.display_name ?? null)
         : row.data.kind === 'purchase'
@@ -1867,7 +1863,17 @@ function InboxRow(props: RowProps) {
       case 'requester':
         return (
           <td key={k} className="col-requester">
-            {raisedBy ? <span className="apq-requester">{raisedBy}</span> : '—'}
+            {raisedBy ? (
+              <span className="apq-requester">{raisedBy}</span>
+            ) : row.data.kind === 'task' && row.data.item.wo_dispatcher ? (
+              // Nobody in OBI asked: the Cost came from ClickUp / Ecotrak.
+              <span title="The Cost went over the NTE without a payment request in OBI, so this is the dispatcher on the work order">
+                <span className="apq-requester">{row.data.item.wo_dispatcher}</span>
+                <small className="apq-dispatcher">Dispatcher</small>
+              </span>
+            ) : (
+              '—'
+            )}
           </td>
         );
       case 'raised':

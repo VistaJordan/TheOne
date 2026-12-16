@@ -35,6 +35,8 @@ import {
   maySendQuote,
   QUOTE_SEND_ONLY_OA_TEXT,
   mayUnlockQuote,
+  quoteActionsFor,
+  QUOTE_UNLOCKER_ACTIONS,
   QUOTE_UNLOCKABLE_STATUSES,
   QUOTE_UNLOCK_FORBIDDEN_TEXT,
   QUOTE_CORRECTION_PENDING_CODE,
@@ -125,6 +127,7 @@ import {
 } from '@theone/shared';
 import { ApiError, badRequest, conflict, forbidden } from '../errors.js';
 import type { QuoteTaxBasis } from '@theone/shared';
+import type { WoAction } from '@theone/shared';
 import { QUOTE_TOTAL_MAX, QUOTE_TOTAL_MAX_CODE, quoteTotalMaxSentence } from '@theone/shared';
 import type { ActingPrincipal } from './activity.js';
 import type { AutomationEvent } from './automations.js';
@@ -1124,12 +1127,19 @@ function totalsFor(q: QuoteRow, sections: QuoteSection[]): QuoteTotals {
   });
 }
 
+/** A section a draft cannot change: locked, or the Incurred part / an approved
+    option once a later round is open. */
+function sectionHeld(s: QuoteSection, _i: number, all: QuoteSection[]): boolean {
+  return s.locked || s.approved_at !== null || (s.kind === 'incurred' && currentRoundOf(all) > 1);
+}
+
 function permissionsFor(
   actor: ActingPrincipal,
   snap: WoStatusSnapshot | null,
   q: { maker_id: string | null; nte: number | null; status: QuoteStatus; wo_bfi?: boolean | null },
   grandTotal: number,
   sendLimit: number | null = null,
+  heldSections = false,
 ): QuotePermissions {
   return {
     can_edit: canEditQuote(actor),
@@ -1160,7 +1170,7 @@ function permissionsFor(
     over_send_limit: quoteOverSendLimit(grandTotal, sendLimit),
     card_rates_locked: cardRatesLockedFor(actor.role, actor.isSuperAdmin),
     can_send: canSendQuote(actor),
-    can_unlock: QUOTE_UNLOCKABLE_STATUSES.includes(q.status) && mayUnlockQuote(actor.role, actor.isSuperAdmin),
+    can_unlock: (QUOTE_UNLOCKABLE_STATUSES.includes(q.status) || (q.status === 'draft' && heldSections)) && mayUnlockQuote(actor.role, actor.isSuperAdmin),
   };
 }
 
@@ -1296,9 +1306,9 @@ export async function getQuote(taskId: string, actor: ActingPrincipal): Promise<
     sections,
     totals,
     summary,
-    permissions: permissionsFor(actor, snap, q, quoteTotalForNte(totals), await actorQuoteSendLimit(actor)),
+    permissions: permissionsFor(actor, snap, q, quoteTotalForNte(totals), await actorQuoteSendLimit(actor), sections.some(sectionHeld)),
     nte_override_open: nteOverride !== null,
-    wo_actions: snap.actions,
+    wo_actions: quoteActionsFor(snap.actions, mayUnlockQuote(actor.role, actor.isSuperAdmin)),
     labor_rate: laborRate,
     rate_change_request: await (await import('./quoteRateChange.js')).openRateChange(taskId),
   };
@@ -1791,6 +1801,16 @@ export interface QuoteUpdateInput {
   ship_to?: string | null;
 }
 
+/** assertWoAllows for a quote that exists: a TL, ATL or above goes on whatever
+    the work order's status, so a quote they unlock can be edited and taken
+    through its steps again (Elise, 2026-12-16, `quoteActionsFor`). */
+async function assertQuoteAllows(taskId: string, action: WoAction, actor: ActingPrincipal): Promise<WoStatusSnapshot> {
+  if (mayUnlockQuote(actor.role, actor.isSuperAdmin) && QUOTE_UNLOCKER_ACTIONS.includes(action)) {
+    return woStatusSnapshot(taskId);
+  }
+  return assertWoAllows(taskId, action);
+}
+
 /** Statuses a quote may still be edited in (§1: edits stop once approved).
     2026-11-04 (Elise): a draft; 2026-11-15 also pending correction, but only
     by a quote approver (`quoteEditableBy`). Pending approval stays locked; a
@@ -1962,7 +1982,7 @@ export async function updateQuote(
   input: QuoteUpdateInput,
   actor: ActingPrincipal,
 ): Promise<Quote> {
-  await assertWoAllows(taskId, 'quote.edit');
+  await assertQuoteAllows(taskId, 'quote.edit', actor);
   const cur = await currentStatus(taskId);
   if (!cur) throw new ApiError('NOT_FOUND', 'No quote on this work order');
   // A draft needs quotes:edit; a quote waiting for correction is edited by a
@@ -2612,7 +2632,7 @@ async function bfiJob(taskId: string): Promise<boolean> {
  */
 export async function submitQuote(taskId: string, actor: ActingPrincipal): Promise<Quote> {
   assertCanEdit(actor);
-  await assertWoAllows(taskId, 'quote.submit');
+  await assertQuoteAllows(taskId, 'quote.submit', actor);
   const cur = await currentStatus(taskId);
   if (!cur) throw new ApiError('NOT_FOUND', 'No quote on this work order');
   const from: QuoteSubmitFrom[] = ['draft', 'pending_correction'];
@@ -2650,7 +2670,7 @@ export async function approveQuote(
   optionIndex: number | null = null,
 ): Promise<Quote> {
   assertCanApprove(actor);
-  await assertWoAllows(taskId, 'quote.approve');
+  await assertQuoteAllows(taskId, 'quote.approve', actor);
   // 2026-11-16 (Elise): the NTE override (cost over NTE) holds the MONEY —
   // payments — not the quote. The quote is how the NTE gets raised: it goes
   // to the client above the NTE and the client's yes sets the new NTE, which
@@ -2728,7 +2748,7 @@ const QUOTE_APPROVABLE_FROM: QuoteStatus[] = ['draft', 'pending_correction', 'pe
 export async function sendQuote(taskId: string, actor: ActingPrincipal): Promise<Quote> {
   // 2026-12-10 (Elise): OP Admin sends too (a manager still marks it correct).
   assertCanSend(actor);
-  await assertWoAllows(taskId, 'quote.send');
+  await assertQuoteAllows(taskId, 'quote.send', actor);
   // No NTE-override hold on the quote since 2026-11-16 (see approveQuote).
   await assertWithinSendLimit(taskId, actor);
 
@@ -2904,7 +2924,7 @@ export async function rejectQuote(
   actor: ActingPrincipal,
 ): Promise<Quote> {
   assertCanApprove(actor);
-  await assertWoAllows(taskId, 'quote.approve');
+  await assertQuoteAllows(taskId, 'quote.approve', actor);
   // Elise, 2026-12-14 · on a BFI job a quote sent before the job became BFI
   // can be sent back to the dispatcher too: the client is not asked any more.
   const fromSent = await bfiJob(taskId);
@@ -2930,24 +2950,37 @@ export async function rejectQuote(
 }
 
 /**
- * pending_approval | approved | sent → draft (Elise, 2026-12-10): a TL, ATL or
- * above (`mayUnlockQuote`) unlocks a locked quote so it can be edited again.
+ * any locked status → draft (Elise, 2026-12-10; always, 2026-12-16): a TL, ATL
+ * or above (`mayUnlockQuote`) unlocks a quote so it can be edited again,
+ * whatever the work order's status and whether or not the client answered.
  * Like Send back to dispatcher with no note: a new revision, Quote Check
  * unticked, the work order back to Waiting for Quote. A quote already sent is
  * withdrawn from the client on the way (the client-visible "withdrawn" update
- * and the ClickUp clear, as Withdraw does).
+ * and the ClickUp clear, as Withdraw does). One the client had approved loses
+ * that decision (it stays in the history and the Logs): the client is not told
+ * and the NTE is left as it is.
  */
 export async function unlockQuote(taskId: string, actor: ActingPrincipal): Promise<Quote> {
   if (!mayUnlockQuote(actor.role, actor.isSuperAdmin)) {
     throw forbidden(QUOTE_UNLOCK_FORBIDDEN_TEXT, { code: 'QUOTE_UNLOCK_FORBIDDEN' });
   }
-  await assertWoAllows(taskId, 'quote.edit');
+  await assertQuoteAllows(taskId, 'quote.edit', actor);
   const cur = await currentStatus(taskId);
   if (!cur) throw new ApiError('NOT_FOUND', 'No quote on this work order');
+  // A draft whose earlier work is locked (a later round): that part is opened.
+  // Nothing was submitted, so the statuses and Quote Check stay as they are.
+  if (cur.status === 'draft' && (await getQuote(taskId, actor))?.sections.some(sectionHeld)) {
+    return transition(taskId, ['draft'], 'draft', 'quote_unlocked', actor, async (tx, quoteId) => {
+      await openWholeQuote(tx, quoteId, actor.id);
+      await addComment(tx, actor.id, taskId, 'Quote unlocked: the incurred part can be edited again.', false);
+    }, 'rev = rev + 1');
+  }
   if (!QUOTE_UNLOCKABLE_STATUSES.includes(cur.status)) {
     throw conflict('This quote is not locked', { code: 'QUOTE_NOT_LOCKED', status: cur.status });
   }
-  const wasSent = cur.status === 'sent';
+  // A BFI job's client is not asked any more, so nothing is withdrawn from them.
+  const wasSent = cur.status === 'sent' && !(await bfiJob(taskId));
+  const wasApproved = cur.status === 'client_approved';
   const quote = await transition(
     taskId,
     QUOTE_UNLOCKABLE_STATUSES as QuoteStatus[],
@@ -2959,13 +2992,43 @@ export async function unlockQuote(taskId: string, actor: ActingPrincipal): Promi
         await addComment(tx, actor.id, taskId, 'Quote withdrawn — a revised quote will follow.', true, { quote_id: quoteId });
         await enqueueOutbox(tx, 'quote.cancelled', 'quote', quoteId, { task_id: taskId });
       }
+      await openWholeQuote(tx, quoteId, actor.id);
       await addComment(tx, actor.id, taskId, 'Quote unlocked and back to draft to edit.', false);
     },
-    'rev = rev + 1, approved_by = NULL, submitted_by = NULL, submitted_at = NULL, sent_by = NULL, sent_at = NULL, correction_path = NULL',
+    `rev = rev + 1, approved_by = NULL, submitted_by = NULL, submitted_at = NULL, sent_by = NULL, sent_at = NULL, correction_path = NULL${
+      wasApproved
+        ? ', approved_section_id = NULL, client_decided_at = NULL, client_decided_by = NULL, client_decision_note = NULL, client_approved_on_site = false, client_decision_attachment_id = NULL'
+        : ''
+    }`,
   );
   await setQuoteCheck(taskId, false, actor);
   const moved = await withStatusMove(taskId, quote, 'manager_rejected', actor);
   return moved.status_move?.moved ? moved : afterOpsCheck(taskId, moved, actor);
+}
+
+/** Unlock's sections: the whole quote is written in one round again, Incurred
+    included (WOT2066771, Elise 2026-12-16: Add proposed work had locked it).
+    What the client approved in any round is moved into Incurred first, as an
+    approval does today; an earlier round's options that were not approved come
+    off (they stay in the quote's history); the current round's stay proposed. */
+async function openWholeQuote(tx: Queryable, quoteId: string, actorId: string): Promise<void> {
+  const top = await tx.query<{ round: number }>(
+    `SELECT COALESCE(max(round), 1)::int AS round FROM quote_section WHERE quote_id = $1 AND deleted_at IS NULL`,
+    [quoteId],
+  );
+  const approved = await tx.query<{ id: string }>(
+    `SELECT id::text AS id FROM quote_section
+      WHERE quote_id = $1 AND kind = 'option' AND approved_at IS NOT NULL AND deleted_at IS NULL
+      ORDER BY round, position`,
+    [quoteId],
+  );
+  for (const o of approved.rows) await foldOptionIntoIncurred(tx, quoteId, o.id, actorId, false);
+  await tx.query(
+    `UPDATE quote_section SET deleted_at = now()
+      WHERE quote_id = $1 AND kind = 'option' AND round < $2 AND deleted_at IS NULL`,
+    [quoteId, top.rows[0]?.round ?? 1],
+  );
+  await tx.query(`UPDATE quote_section SET locked = false, round = 1 WHERE quote_id = $1 AND deleted_at IS NULL`, [quoteId]);
 }
 
 /** The statuses the submitter may take a quote back from (2026-11-10). */
@@ -2984,7 +3047,7 @@ const QUOTE_BFI_RETRACTABLE_FROM: QuoteStatus[] = ['pending_correction', 'pendin
  */
 export async function retractQuote(taskId: string, actor: ActingPrincipal): Promise<Quote> {
   assertCanEdit(actor);
-  await assertWoAllows(taskId, 'quote.edit');
+  await assertQuoteAllows(taskId, 'quote.edit', actor);
   const head = await query<{ status: QuoteStatus; submitted_by: string | null }>(
     `SELECT status, submitted_by::text AS submitted_by FROM quote WHERE task_id = $1 LIMIT 1`,
     [taskId],
@@ -3031,7 +3094,7 @@ export async function retractQuote(taskId: string, actor: ActingPrincipal): Prom
  */
 export async function cancelSubmission(taskId: string, actor: ActingPrincipal): Promise<Quote> {
   assertCanApprove(actor);
-  await assertWoAllows(taskId, 'quote.send');
+  await assertQuoteAllows(taskId, 'quote.send', actor);
   return transition(
     taskId,
     ['sent'],
@@ -3070,7 +3133,7 @@ export async function clientApproveQuote(
   input: ClientApproveInput,
   actor: ActingPrincipal,
 ): Promise<Quote> {
-  const snap = await assertWoAllows(taskId, 'quote.client_decide');
+  const snap = await assertQuoteAllows(taskId, 'quote.client_decide', actor);
   assertCanClientDecide(actor, snap);
   // 2026-11-16 (Elise): no NTE-override hold here — the client's yes is what
   // raises the NTE (setNteFromApproval), which settles the override.
@@ -3224,7 +3287,7 @@ export async function planApprovedMove(
   if (!sectionId || !plan.options.some((o) => o.id === sectionId)) {
     throw badRequest(QUOTE_OPTION_REQUIRED_TEXT, { code: QUOTE_OPTION_REQUIRED_CODE, options: plan.options });
   }
-  const snap = await assertWoAllows(taskId, 'quote.client_decide');
+  const snap = await assertQuoteAllows(taskId, 'quote.client_decide', actor);
   assertCanClientDecide(actor, snap);
   return () => clientApproveQuote(taskId, { section_id: sectionId, note }, actor);
 }
@@ -3259,7 +3322,7 @@ export async function clientDeclineQuote(
   input: ClientDeclineInput,
   actor: ActingPrincipal,
 ): Promise<Quote> {
-  const snap = await assertWoAllows(taskId, 'quote.client_decide');
+  const snap = await assertQuoteAllows(taskId, 'quote.client_decide', actor);
   assertCanClientDecide(actor, snap);
 
   const pre = await getQuote(taskId, actor);
@@ -3379,7 +3442,7 @@ export async function restoreBfiOptions(taskId: string, actor: ActingPrincipal):
   if (!cur) throw new ApiError('NOT_FOUND', 'No quote on this work order');
   // 0213: back in draft, restoring is an edit (open in BFI); from
   // client_declined it opens a round.
-  await assertWoAllows(taskId, cur.status === 'draft' ? 'quote.edit' : 'quote.new_round');
+  await assertQuoteAllows(taskId, cur.status === 'draft' ? 'quote.edit' : 'quote.new_round', actor);
   const removed = await query<{ n: number }>(
     `SELECT count(*)::int AS n FROM quote_section
       WHERE quote_id = $1 AND bfi_removed_at IS NOT NULL AND deleted_at IS NOT NULL`,

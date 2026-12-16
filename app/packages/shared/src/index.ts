@@ -853,6 +853,24 @@ export function allowedWoActions(statusName: string, phase: Phase | null): WoAct
   return map;
 }
 
+/** What a person who may unlock quotes (`mayUnlockQuote`) does on an existing
+    quote whatever the work order's status, so an unlocked quote can be edited
+    and taken through its steps again (Elise, 2026-12-16). Starting a quote and
+    Add proposed work still follow the status. */
+export const QUOTE_UNLOCKER_ACTIONS: readonly WoAction[] = [
+  'quote.edit',
+  'quote.submit',
+  'quote.approve',
+  'quote.send',
+  'quote.client_decide',
+];
+export function quoteActionsFor(actions: WoActionMap, mayUnlock: boolean): WoActionMap {
+  if (!mayUnlock) return actions;
+  const map = { ...actions };
+  for (const a of QUOTE_UNLOCKER_ACTIONS) map[a] = { allowed: true, reason: null };
+  return map;
+}
+
 // ── Principals (S4.1 · "Viewing as" switcher) ────────────────────────────────
 // GET /api/principals is the pre-auth read surface behind the role switcher:
 // until S5 there is nothing to log into, so the client picks the acting
@@ -1070,8 +1088,9 @@ export interface QuotePermissions {
   /** 2026-12-10 (Elise) · Send to client: the quote-approve grant, or OP Admin
       (`maySendQuote`: OA, TL, ATL and above). Absent on an older API. */
   can_send?: boolean;
-  /** 2026-12-10 (Elise) · a TL, ATL or above may take a locked quote (waiting
-      for approval, corrected, sent) back to draft (POST …/quote/unlock). */
+  /** 2026-12-10, 2026-12-16 (Elise) · a TL, ATL or above may unlock the quote
+      (POST …/quote/unlock): any status but draft, and a draft whose earlier
+      work is locked. */
   can_unlock?: boolean;
 }
 
@@ -1959,6 +1978,12 @@ export interface ApprovalListItem extends ApprovalTask {
   /** The client's own number for the work order (`task.ext_name`), drawn
       under our WO # on Incoming Work Orders. */
   wo_ext_name: string | null;
+  /** Elise, 2026-12-16 · money holds only: who asked for the money — also
+      when the NTE rule raised the hold (lib/holdRequester.ts). */
+  requested_by_name: string | null;
+  /** A hold the NTE rule raised that nobody in OBI asked for (Cost came from
+      ClickUp, Ecotrak or an import): the dispatcher on the work order. */
+  wo_dispatcher: string | null;
   /** Rule 11.1.1, wo_acceptance rows only: the intake fields still empty on
       the work order (labels, in the rule's order). Accepting is refused
       until this is empty; the Incoming page locks the verb and lists them.

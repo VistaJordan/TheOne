@@ -34,6 +34,7 @@
 .ct .col-method { white-space: nowrap; }
 .ct .col-requester { white-space: nowrap; }
 .ct .apq-requester { font-weight: 600; color: var(--ink); }
+.ct .apq-dispatcher { display: block; color: var(--ink-3); }
 .ct .apq-method-manager { color: var(--warn); font-weight: 600; }
 
 /* Date cells on the Approvals, Payments and Quotes queues. NOT `.col-list`:
