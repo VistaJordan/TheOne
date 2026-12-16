@@ -664,9 +664,12 @@ export function ClientDetailPage() {
       </div>,
     );
   }
+  // Every field of the Edit form, in its order (Elise, 2026-12-16): a field added
+  // there needs its row here (tests/client-profile-fields.test.ts).
   const rows: [string, ReactNode][] = [
+    ['Name', c.name],
     ['Code', c.code],
-    ['Contact', c.contact_name],
+    ['Contact name', c.contact_name],
     ['Contact phone', c.contact_phone],
     ['Contact email', c.contact_email],
     ['Billing email', c.billing_email],
@@ -676,9 +679,10 @@ export function ClientDetailPage() {
     ['Billing address', c.address],
     ['SharePoint folder', c.sharepoint_folder],
     ['ClickUp FM name', c.clickup_name],
-    ['Sales tax on quotes', c.tax_materials_only ? 'Material and equipment only' : 'Everything'],
     ...((s) => (s ? [[EMAIL_INTAKE_MATCH_LABEL[s], c.email_intake_match] as [string, string | null]] : []))(intakeSourceForPortal(c.portal_type) ?? c.email_intake_source),
     ['Notes', c.notes],
+    ['Sales tax on quotes', c.tax_materials_only ? 'Tax material and equipment only' : 'Tax everything'],
+    ['Status', c.is_active ? 'Active' : 'Inactive'],
   ];
   return shell(
     <>
