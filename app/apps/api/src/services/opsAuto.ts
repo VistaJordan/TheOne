@@ -18,7 +18,10 @@
 //
 // Left alone: work orders in Done since before Ops Completed existed, and a
 // work order a PERSON moved out of the status this would move it to (their
-// decision is not undone every minute).
+// decision is not undone every minute). Not so in BFI (Elise, 2026-12-16): it
+// moves on as soon as it is ready, whatever status it was in before and
+// whoever put it in BFI (WOT2022518: a Done → BFI request approved after the
+// job had already reached Ops Completed kept it in BFI for five days).
 
 import {
   BFI_STATUS_NAME,
@@ -59,7 +62,8 @@ export function finishedStatusTarget(state: {
   current: string;
   missing: readonly OpsGateCheck[];
   quoteStatus: string | null;
-  /** The status a PERSON last moved it out of; this never moves it back there. */
+  /** The status a PERSON last moved it out of; this never moves it back there,
+      unless the work order is in BFI, which always moves on. */
   personLeft: string | null;
   /** Where Dispatcher Completed goes back to. */
   backTo: string;
@@ -67,7 +71,7 @@ export function finishedStatusTarget(state: {
   bfi?: boolean;
 }): string | null {
   const left = (state.personLeft ?? '').trim().toLowerCase();
-  const allowed = (target: string) => left !== target.toLowerCase();
+  const allowed = (target: string) => isBfiStatus(state.current) || left !== target.toLowerCase();
   if (state.missing.length === 0) return allowed(OPS_COMPLETED_STATUS_NAME) ? OPS_COMPLETED_STATUS_NAME : null;
   if (isDispatcherCompletedStatus(state.current)) {
     return (state.quoteStatus ?? 'draft') === 'draft' ? state.backTo : null;

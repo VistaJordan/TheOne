@@ -5640,7 +5640,9 @@ nothing is missing; → **Dispatcher Completed** when only the correction is
 missing and the quote is pending correction / approval; Dispatcher Completed →
 Ops Completed on the correction, or back to Done / BFI (the status it entered
 from) when the quote is back in draft. A move a PERSON made out of a status is
-never undone by the mover (`personLeft`; automatic and quote moves don't count).
+never undone by the mover (`personLeft`; automatic and quote moves don't count),
+except in BFI (Elise, 2026-12-16): a job in BFI moves on once ready, whatever
+status it was in before and whoever moved it there.
 **The BFI status is enough** (Elise, 2026-12-09, no migration; `isBfiJob` in
 shared `statusGates.ts`): `opsPendingFor` treats a work order as BFI when the
 Bill For Incurred box is ticked, OR it sits in BFI, OR it sits in Dispatcher

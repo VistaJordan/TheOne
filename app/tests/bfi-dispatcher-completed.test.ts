@@ -113,6 +113,9 @@ describe('Dispatcher Completed', () => {
   it('never undoes a person moving it back', () => {
     expect(finishedStatusTarget({ ...base, current: 'Done', missing: ['quote_corrected'], personLeft: 'Dispatcher Completed' })).toBeNull();
     expect(finishedStatusTarget({ ...base, current: 'Done', missing: [], personLeft: 'Ops Completed' })).toBeNull();
+    // Elise, 2026-12-16: BFI always moves on, whatever it was before.
+    expect(finishedStatusTarget({ ...base, current: 'BFI', missing: [], personLeft: 'Ops Completed' })).toBe('Ops Completed');
+    expect(finishedStatusTarget({ ...base, current: 'BFI', missing: ['quote_corrected'], personLeft: 'Dispatcher Completed' })).toBe('Dispatcher Completed');
   });
   it('the quote acts ask again', () => {
     const q = read('apps/api/src/services/quotes.ts');
