@@ -19,6 +19,7 @@
 // a pool read and their writes do not repeat the check.
 
 import { bfiJobSql } from '../lib/bfiJobSql.js';
+import { QUOTE_WAITING_SQL } from '../lib/quoteWaitingSql.js';
 import { query, withTransaction } from '../db.js';
 import { assertQuoteHeld } from './statusGates.js';
 import {
@@ -765,6 +766,7 @@ interface QuoteRow {
   wo_cost: string | null;
   wo_emergency: boolean | null;
   wo_escalated: boolean | null;
+  wo_op_admin: string | null;
   /** 0048 · the document fields. */
   number: string | null;
   document_type: string;
@@ -818,7 +820,8 @@ export const QUOTE_BASE_SQL = `
          t.fields ->> 'Due Date'          AS wo_due,
          t.fields ->> '34. Cost'          AS wo_cost,
          COALESCE(t.fields->'Emergency' = 'true'::jsonb, false) AS wo_emergency,
-         COALESCE(t.fields->'Escalated' = 'true'::jsonb, false) AS wo_escalated
+         COALESCE(t.fields->'Escalated' = 'true'::jsonb, false) AS wo_escalated,
+         t.fields->>'OP Admin' AS wo_op_admin
     FROM quote q
     JOIN task t ON t.id = q.task_id
     LEFT JOIN status os ON os.id = t.status_id AND os.name IN ('On Site (Assessment)', 'On Site (Job)')
@@ -1589,6 +1592,7 @@ export interface QuoteListItem {
   wo_emergency: boolean;
   /** Rules 7.3.x: the work order is flagged Escalated. */
   wo_escalated: boolean;
+  wo_op_admin: string | null;
   /** UAT T5b (D2): who sent it for approval, else who created it — the one
       person whose Approve is drawn locked (quoteSelfApprovalLock). */
   submitted_by: string | null;
@@ -1643,11 +1647,14 @@ async function paidSoFarFor(taskIds: string[]): Promise<Map<string, number>> {
 export async function listQuotes(
   limit = 200,
   viewer?: ActingPrincipal,
+  /** Approvals: the quotes waiting lead, so an old one never falls past the
+      limit (Elise, 2026-12-16). */
+  opts: { waitingFirst?: boolean } = {},
 ): Promise<{ items: QuoteListItem[]; total: number }> {
   const p = new Params();
   const scope = viewer ? woScopeSql(viewer, p) : null;
   const res = await query<QuoteRow>(
-    quoteSql(`t.deleted_at IS NULL${scope ? ` AND ${scope}` : ''}`, `ORDER BY q.updated_at DESC LIMIT ${p.add(limit)}`),
+    quoteSql(`t.deleted_at IS NULL${scope ? ` AND ${scope}` : ''}`, `ORDER BY ${opts.waitingFirst ? `${QUOTE_WAITING_SQL} DESC, ` : ''}q.updated_at DESC LIMIT ${p.add(limit)}`),
     p.values,
   );
 
@@ -1681,6 +1688,7 @@ export async function listQuotes(
       wo_paid: paidByTask.get(r.task_id) ?? 0,
       wo_emergency: Boolean(r.wo_emergency),
       wo_escalated: Boolean(r.wo_escalated),
+      wo_op_admin: r.wo_op_admin ?? null,
       submitted_by: r.maker_id,
       submitted_by_name: r.maker_name ?? null,
       client_decline_kind: r.client_decline_kind ?? null,

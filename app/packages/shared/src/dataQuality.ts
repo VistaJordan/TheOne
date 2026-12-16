@@ -130,6 +130,21 @@ export function seatNamesInclude(value: string | null | undefined, name: string 
     .includes(me);
 }
 
+/**
+ * Elise, 2026-12-16 · Approvals › For me. Most people: what waits on them to
+ * decide (`mine`). An Operations Admin: everything waiting on the work orders
+ * whose OP Admin field names them, whether or not they decide it — their
+ * Approvals page shows every work order, so this lane is how they find theirs.
+ */
+export function inForMeLane(row: {
+  open: boolean;
+  mine: boolean;
+  op_admin: string | null | undefined;
+}, viewer: { role: string | null | undefined; name: string | null | undefined; super_admin: boolean }): boolean {
+  if (viewer.super_admin || viewer.role !== OA_ROLE_CODE) return row.mine;
+  return row.open && seatNamesInclude(row.op_admin, viewer.name);
+}
+
 /** Person fields whose picker lists one role only (besides the AM / TL / ATL
     seats, `seatRoleForField`): bag key → role code. */
 export const ROLE_LIMITED_PERSON_FIELDS: Readonly<Record<string, string>> = {

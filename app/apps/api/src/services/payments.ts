@@ -198,6 +198,7 @@ interface PaymentRow {
   wo_bills: number | string | null;
   wo_emergency: boolean | null;
   wo_escalated: boolean | null;
+  wo_op_admin: string | null;
   /** 0083: the largest cost an approved NTE override lets through. */
   nte_covers: number | string | null;
   over_quote_open: boolean;
@@ -262,6 +263,7 @@ const SELECT_SQL = `
                             AS wo_bills,
          COALESCE(t.fields->'Emergency' = 'true'::jsonb, false) AS wo_emergency,
          COALESCE(t.fields->'Escalated' = 'true'::jsonb, false) AS wo_escalated,
+         t.fields->>'OP Admin' AS wo_op_admin,
          EXISTS (SELECT 1 FROM approval_task a
                   WHERE a.task_id = pr.task_id AND a.type = 'nte_override' AND a.status = 'open')
                             AS nte_override_open,
@@ -562,6 +564,7 @@ function mapListItem(r: PaymentRow, opts?: MapOpts, quotes?: QuoteFigures): Paym
     wo_paid: moneyNum(r.wo_paid),
     wo_emergency: Boolean(r.wo_emergency),
     wo_escalated: Boolean(r.wo_escalated),
+    wo_op_admin: r.wo_op_admin ?? null,
   };
 }
 

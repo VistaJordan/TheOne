@@ -11,7 +11,8 @@
      Payments          technician payment requests sitting in "requested"
 
    The section switcher narrows the list; "All" is the unified queue. Three
-   lanes cut across the sections: For me (open, and mine to decide), Open
+   lanes cut across the sections: For me (open, and mine to decide; for an
+   Operations Admin, open on the work orders they are OP Admin of), Open
    (everything waiting) and Done. Open rows sort OLDEST first (rule 7.2.2),
    with the rows of an ESCALATED work order pinned above the rest (rule
    7.3.3 — this inbox is the manager's unified to-do list; lib/inboxOrder.ts);
@@ -45,6 +46,7 @@ import {
   ACCEPTANCE_SOURCE_LABEL,
   APPROVALS_PERM_KEY,
   APPROVAL_TASK_LABEL,
+  OA_ROLE_CODE,
   PR_STATUS_LABELS,
   PURCHASING_PERM,
   STATUS_PERM_KEY,
@@ -55,6 +57,7 @@ import {
   describeEcotrakRefusal,
   describeIntakeGate,
   ecotrakTransitionRefused,
+  inForMeLane,
   isDispatcherRole,
   mayApproveOverNtePayment,
   overNteApproverLabel,
@@ -735,6 +738,7 @@ export function ApprovalsPage({ mode = 'inbox' }: { mode?: ApprovalsMode } = {})
   const requestMode = can(STATUS_PERM_KEY, 'create') && !can(STATUS_PERM_KEY, 'edit');
   const myId = actingAs?.id ?? null;
   const myRole = actingAs?.role ?? null;
+  const myName = actingAs?.name ?? null;
   const mySuper = actingAs?.is_super_admin === true;
 
   const [section, setSection] = useState<Section>('all');
@@ -821,9 +825,17 @@ export function ApprovalsPage({ mode = 'inbox' }: { mode?: ApprovalsMode } = {})
     for (const p of purchasesQuery.data?.items ?? []) out.push(purchaseRow(p, canApprovePurchases));
     // Intake is its own page (Incoming Work Orders): the inbox never shows
     // it, and the intake page shows nothing else.
-    return out.filter((r) => (r.section === 'intake') === intake);
+    const shown = out.filter((r) => (r.section === 'intake') === intake);
+    if (intake) return shown;
+    // Elise, 2026-12-16 · an Operations Admin's For me lane is the work orders
+    // they are OP Admin of, whoever decides there.
+    const me = { role: myRole, name: myName, super_admin: mySuper };
+    return shown.map((r) => ({
+      ...r,
+      mine: inForMeLane({ open: r.open, mine: r.mine, op_admin: r.data.kind === 'purchase' ? null : r.data.item.wo_op_admin }, me),
+    }));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- canDecideTask closes over `can`
-  }, [approvalsQuery.data, quotesQuery.data, paymentsQuery.data, purchasesQuery.data, myId, myRole, mySuper, canApproveQuotes, canApprovePayments, canApprovePurchases, can, intake]);
+  }, [approvalsQuery.data, quotesQuery.data, paymentsQuery.data, purchasesQuery.data, myId, myRole, myName, mySuper, canApproveQuotes, canApprovePayments, canApprovePurchases, can, intake]);
 
   const inLane = (r: Row, l: Lane) =>
     l === 'requests' ? r.requester : l === 'mine' ? r.mine : l === 'open' ? r.open : !r.open;
@@ -1019,7 +1031,9 @@ export function ApprovalsPage({ mode = 'inbox' }: { mode?: ApprovalsMode } = {})
     : lane === 'requests'
       ? 'No requests of yours are waiting or undecided — you are up to date.'
     : lane === 'mine'
-      ? 'Nothing is waiting on you.'
+      ? myRole === OA_ROLE_CODE && !mySuper
+        ? 'Nothing is waiting on the work orders you are OP Admin of.'
+        : 'Nothing is waiting on you.'
       : lane === 'open'
         ? section === 'all'
           ? 'Nothing is waiting for a decision.'

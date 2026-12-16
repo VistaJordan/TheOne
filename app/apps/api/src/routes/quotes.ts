@@ -215,6 +215,10 @@ export default async function quoteRoutes(app: FastifyInstance): Promise<void> {
   app.get('/quotes', async (req) => {
     const viewer = actingPrincipalFromRequest(req);
     requirePerm(viewer, 'quotes', 'view', 'You cannot view quotes');
+    // The Approvals page asks with inbox=1: what waits leads the list.
+    if ((req.query as { inbox?: string }).inbox === '1') {
+      return listQuotes(undefined, withAssignedOnly(viewer, req.query), { waitingFirst: true });
+    }
     return listQuotes(undefined, withAssignedOnly(viewer, req.query));
   });
 

@@ -4258,7 +4258,10 @@ narrowing: Only theirs (unset, the rule above), Every work order (view), or By
 entity (approve, the Comps ticked underneath; none = nothing) — read at its
 exact path, always inside Work orders › Which work orders; acceptances and
 their own requests always show; notifications are not widened. 0237 puts OP
-Admin on Every work order. **After hours** is the on-call person's header button since 0155
+Admin on Every work order; their **For me** lane and badge are what waits on the
+work orders whose OP Admin field names them, decided by them or not (Elise,
+2026-12-16; `inForMeLane` in shared `dataQuality.ts`, `opAdminWaiting`,
+`tests/oa-for-me-lane.test.ts`). **After hours** is the on-call person's header button since 0155
 (next paragraph); the per-page switch and `?after_hours=1` are gone. **Quotes due:** `raiseQuoteDueNotifications` (on inbox reads
 every 5 min, and the hourly client-updates cron) finds work orders in Waiting
 for Quote with no quote on its way (none, a draft or a declined one), due =

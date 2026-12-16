@@ -534,6 +534,9 @@ export interface QuoteListItem {
   wo_emergency: boolean;
   /** Rules 7.3.x: the work order is flagged Escalated. */
   wo_escalated: boolean;
+  /** Elise, 2026-12-16: who holds the OP Admin field (comma-joined names), so
+      an Operations Admin's For me lane lists their own work orders. */
+  wo_op_admin: string | null;
   /** UAT T5b (D2): who submitted it (else who created it) — their Approve is
       drawn locked (quoteSelfApprovalLock). */
   submitted_by: string | null;
@@ -1041,7 +1044,7 @@ export function listQuotes(): Promise<QuoteListResponse> {
 /** The Approvals page's quote lane: the work orders the person is on, or
     every one while After hours is on. */
 export function listQuotesForInbox(allWorkOrders: boolean): Promise<QuoteListResponse> {
-  return request<QuoteListResponse>(allWorkOrders ? `/quotes` : `/quotes?assigned=1`);
+  return request<QuoteListResponse>(allWorkOrders ? `/quotes?inbox=1` : `/quotes?inbox=1&assigned=1`);
 }
 
 // ── S4 — payment requests ────────────────────────────────────────────────────
