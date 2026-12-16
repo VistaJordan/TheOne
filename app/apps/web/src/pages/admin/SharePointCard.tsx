@@ -124,7 +124,8 @@ export function SharePointCard() {
         One folder per client under its billing entity, one per work order under the client, and the approved
         files of a work order copied into its folder — the tree the team already keeps:{' '}
         <code>Documents / General / Work Orders - 2026 / 2026 - SFM / Bashas / WO#345437406, Phoenix, AZ</code>.
-        Each switch files only what is created after it is turned on. Nothing is ever deleted or renamed in SharePoint.
+        Each switch files only what is created after it is turned on. A file removed from a work order's Drive tab sends its copy to the SharePoint recycle bin;
+        nothing else is deleted or renamed there.
       </p>
 
       {q.isLoading && <div className="empty-flat">Loading…</div>}
@@ -212,7 +213,7 @@ export function SharePointCard() {
                   ? 'Nothing to do — every switch is off.'
                   : run.skipped === 'not_ready'
                     ? 'Nothing ran — SharePoint is not connected yet.'
-                    : `Folders: ${run.folders_created} made of ${run.folders_tried} tried · Files: ${run.files_copied} copied of ${run.files_tried} tried.`}
+                    : `Folders: ${run.folders_created} made of ${run.folders_tried} tried · Files: ${run.files_copied} copied of ${run.files_tried} tried${run.files_removed ? `, ${run.files_removed} removed` : ''}.`}
               </span>
             </div>
           )}
@@ -251,6 +252,13 @@ export function SharePointCard() {
                     <td className="num">{files.pending}</td>
                     <td className={`num${files.failed ? ' is-warn' : ''}`}>{files.failed}</td>
                     <td className="num">{files.skipped}</td>
+                  </tr>
+                  <tr>
+                    <td><b>Files removed</b></td>
+                    <td className="num">{o.removals.removed}</td>
+                    <td className="num">{o.removals.pending}</td>
+                    <td className={`num${o.removals.failed ? ' is-warn' : ''}`}>{o.removals.failed}</td>
+                    <td className="num">0</td>
                   </tr>
                 </tbody>
               </table>

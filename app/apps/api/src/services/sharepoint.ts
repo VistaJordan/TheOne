@@ -25,8 +25,10 @@
 //     folder is the record's SharePoint folder name, else one found under the
 //     entity folder by name (remembered on the record), and a near-miss stops
 //     the filing until a person names the folder (resolveClientFolder).
-//   - Nothing here deletes or renames in SharePoint. A deleted work order
-//     keeps its folder; a renamed client keeps its old folder.
+//   - 2026-12-16 (Elise) · a file removed from the Drive tab sends the copy OBI
+//     made to SharePoint's recycle bin (recycleFiledCopy, 0244). Nothing else
+//     is deleted or renamed: a deleted work order keeps its folder and files; a
+//     renamed client keeps its old folder.
 //
 // The paths are pure (packages/shared/src/sharepoint.ts); the Graph calls are
 // lib/graphDrive.ts.
@@ -59,7 +61,7 @@ import {
 import { SHAREPOINT_LINK_FIELD_KEY } from '@theone/shared';
 import { query, withTransaction } from '../db.js';
 import { ApiError, conflict } from '../errors.js';
-import { ensureFolderPath, forgetDrives, getItemByPath, graphConfigured, itemFromLink, listFolderNames, resolveDrive, uploadFile, type ResolvedDrive } from '../lib/graphDrive.js';
+import { ensureFolderPath, forgetDrives, getItemByPath, graphConfigured, itemFromLink, listFolderNames, recycleItem, resolveDrive, uploadFile, type ResolvedDrive } from '../lib/graphDrive.js';
 import type { ActingPrincipal } from './activity.js';
 import { logAdminEvent } from './adminAudit.js';
 import { integrationOn, integrationOnSince } from './integrations.js';
@@ -780,8 +782,83 @@ async function attemptFile(s: SharePointSettings, row: FileRow, a: AttachmentByt
        VALUES ($1, 'task', $2, 'sharepoint_file_copied', $3, NULL, $4::jsonb)`,
       [actorId ?? (await serviceActorId('SharePoint', 'SP')), a.task_id, `attachment:${a.id}`, JSON.stringify({ file_name: item.name, path: `${into}/${item.name}`, web_url: item.webUrl })],
     );
+    await recycleIfRemovedMeanwhile(row.attachment_id);
   } catch (e) {
     await mark('failed', errText(e));
+  }
+}
+
+// ── Removed from the Drive tab (0244) ────────────────────────────────────────
+
+/** The file was removed while its copy was still going up: the copy goes too.
+    A work order deleted for good keeps its files, so the task must be there. */
+async function recycleIfRemovedMeanwhile(attachmentId: string): Promise<void> {
+  const res = await query(
+    `UPDATE sharepoint_file f SET removal_requested_at = COALESCE(f.removal_requested_at, now())
+      WHERE f.attachment_id = $1::uuid AND f.removed_at IS NULL
+        AND (f.removal_requested_at IS NOT NULL
+             OR (NOT EXISTS (SELECT 1 FROM attachment a WHERE a.id = f.attachment_id)
+                 AND EXISTS (SELECT 1 FROM task t WHERE t.id = f.task_id)))`,
+    [attachmentId],
+  );
+  if ((res.rowCount ?? 0) > 0) await recycleFiledCopy(attachmentId);
+}
+
+/**
+ * Send the copy OBI made of a removed file to SharePoint's recycle bin. Acts
+ * only on a row whose removal was asked for (written with the removal itself,
+ * services/attachments.ts) and that holds the id the upload gave back, so a
+ * file a person put in the folder is never touched. Never throws: a failure is
+ * kept on the row and the 10-minute run tries again.
+ */
+export async function recycleFiledCopy(attachmentId: string): Promise<boolean> {
+  try {
+    if (!integrationOn('sharepoint')) return false; // done once it is back on
+    const s = await getSharePointSettings();
+    if (!connectionOf(s).ready) return false;
+    const row = (
+      await query<{ task_id: string; file_name: string; path: string | null; item_id: string; by: string | null }>(
+        `SELECT task_id::text AS task_id, file_name, path, item_id, removal_requested_by::text AS by
+           FROM sharepoint_file
+          WHERE attachment_id = $1::uuid AND removal_requested_at IS NOT NULL AND removed_at IS NULL
+            AND item_id IS NOT NULL`,
+        [attachmentId],
+      )
+    ).rows[0];
+    if (!row) return false;
+    let outcome: 'recycled' | 'gone';
+    try {
+      const { driveId } = await driveFor(s);
+      outcome = await recycleItem(driveId, row.item_id);
+    } catch (e) {
+      await query(
+        `UPDATE sharepoint_file SET removal_attempts = removal_attempts + 1, error = $2
+          WHERE attachment_id = $1::uuid AND removed_at IS NULL`,
+        [attachmentId, errText(e)],
+      );
+      return false;
+    }
+    const done = await query(
+      `UPDATE sharepoint_file SET removed_at = now(), removal_attempts = removal_attempts + 1, error = NULL
+        WHERE attachment_id = $1::uuid AND removed_at IS NULL`,
+      [attachmentId],
+    );
+    if ((done.rowCount ?? 0) === 0) return false; // another run finished it
+    await query(
+      `INSERT INTO activity_log (actor_principal_id, entity_type, entity_id, action, field, before, after)
+       VALUES ($1, 'task', $2, 'sharepoint_file_removed', $3, $4::jsonb, $5::jsonb)`,
+      [
+        row.by ?? (await serviceActorId('SharePoint', 'SP')),
+        row.task_id,
+        `attachment:${attachmentId}`,
+        JSON.stringify({ file_name: row.file_name, path: row.path }),
+        JSON.stringify({ outcome: outcome === 'recycled' ? 'Moved to the SharePoint recycle bin' : 'Was no longer in SharePoint' }),
+      ],
+    );
+    return true;
+  } catch (e) {
+    console.error('[sharepoint] recycleFiledCopy failed', attachmentId, e);
+    return false;
   }
 }
 
@@ -792,6 +869,8 @@ export interface SweepResult {
   folders_created: number;
   files_tried: number;
   files_copied: number;
+  /** Copies of removed files sent to the recycle bin (0244). */
+  files_removed: number;
   skipped: 'off' | 'not_ready' | null;
 }
 
@@ -800,8 +879,21 @@ export interface SweepResult {
  * what the switches cover but nothing has filed yet. Bounded per run.
  */
 export async function sweepSharePoint(actorId: string | null = null): Promise<SweepResult> {
-  const out: SweepResult = { folders_tried: 0, folders_created: 0, files_tried: 0, files_copied: 0, skipped: null };
+  const out: SweepResult = { folders_tried: 0, folders_created: 0, files_tried: 0, files_copied: 0, files_removed: 0, skipped: null };
   const s = await getSharePointSettings();
+  // 0244 · removals still owed, whatever the three filing switches say. The
+  // cron leaves a fresh one to the request that asked for it.
+  if (integrationOn('sharepoint') && connectionOf(s).ready) {
+    const owed = await query<{ id: string }>(
+      `SELECT attachment_id::text AS id FROM sharepoint_file
+        WHERE removal_requested_at IS NOT NULL AND removed_at IS NULL AND item_id IS NOT NULL
+          AND removal_attempts < $1
+          AND ($3::boolean OR updated_at < now() - interval '5 minutes')
+        ORDER BY updated_at LIMIT $2`,
+      [MAX_ATTEMPTS, SWEEP_BATCH, actorId !== null],
+    );
+    for (const r of owed.rows) if (await recycleFiledCopy(r.id)) out.files_removed++;
+  }
   // 0074 · the master switch in Admin › Integrations outranks the three here.
   if (!integrationOn('sharepoint') || (!s.client_folders && !s.wo_folders && !s.copy_files)) {
     out.skipped = 'off';
@@ -915,7 +1007,7 @@ export async function sweepSharePoint(actorId: string | null = null): Promise<Sw
     );
     const failed = await query<{ id: string }>(
       `SELECT attachment_id::text AS id FROM sharepoint_file
-        WHERE status IN ('pending', 'failed') AND attempts < $1
+        WHERE status IN ('pending', 'failed') AND attempts < $1 AND removal_requested_at IS NULL
           AND ($3::boolean OR status = 'failed' OR updated_at < now() - interval '5 minutes')
         ORDER BY requested DESC, updated_at LIMIT $2`,
       [MAX_ATTEMPTS, SWEEP_BATCH, actorId !== null],
@@ -938,7 +1030,8 @@ export async function sweepSharePoint(actorId: string | null = null): Promise<Sw
 export async function retrySharePoint(actor: ActingPrincipal): Promise<SweepResult> {
   requirePerm(actor, 'admin/settings', 'edit', 'You cannot run the SharePoint filing');
   const folders = await query(`UPDATE sharepoint_folder SET attempts = 0, status = 'pending' WHERE status = 'failed'`);
-  const files = await query(`UPDATE sharepoint_file SET attempts = 0, status = 'pending' WHERE status = 'failed'`);
+  const files = await query(`UPDATE sharepoint_file SET attempts = 0, status = 'pending' WHERE status = 'failed' AND removal_requested_at IS NULL`);
+  await query(`UPDATE sharepoint_file SET removal_attempts = 0 WHERE removal_requested_at IS NOT NULL AND removed_at IS NULL`);
   // Rule 1.2.1: the Run now button, with how many failed rows it gave back
   // their attempts (`reset` = folders + files; 0 still logs — the sweep ran).
   const resetFolders = folders.rowCount ?? 0;
@@ -967,14 +1060,21 @@ export async function sharePointOverview(actor: ActingPrincipal): Promise<ShareP
   );
   for (const r of c.rows) counts[r.kind][r.status] = Number(r.n);
   const files: SharePointOverview['files'] = { pending: 0, copied: 0, failed: 0, skipped: 0 };
-  const f = await query<{ status: SharePointFileStatus; n: number }>(`SELECT status, count(*)::int AS n FROM sharepoint_file GROUP BY status`);
+  const f = await query<{ status: SharePointFileStatus; n: number }>(`SELECT status, count(*)::int AS n FROM sharepoint_file WHERE removal_requested_at IS NULL GROUP BY status`);
   for (const r of f.rows) files[r.status] = Number(r.n);
+  const rem = await query<{ removed: number; pending: number; failed: number }>(
+    `SELECT count(*) FILTER (WHERE removed_at IS NOT NULL)::int AS removed,
+            count(*) FILTER (WHERE removed_at IS NULL AND removal_attempts = 0)::int AS pending,
+            count(*) FILTER (WHERE removed_at IS NULL AND removal_attempts > 0)::int AS failed
+       FROM sharepoint_file WHERE removal_requested_at IS NOT NULL AND item_id IS NOT NULL`,
+  );
   const recent = await query<FolderRow>(`${FOLDER_SELECT} WHERE status IN ('failed', 'skipped') ORDER BY updated_at DESC LIMIT 12`);
   return {
     settings,
     connection: connectionOf(settings),
     counts,
     files,
+    removals: rem.rows[0] ?? { removed: 0, pending: 0, failed: 0 },
     recent_failures: recent.rows.map(mapFolder),
     can_edit: allowFor(actor)('admin/settings', 'edit'),
   };

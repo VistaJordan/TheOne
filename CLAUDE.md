@@ -1960,7 +1960,7 @@ case-insensitive; its spelling names the folder) so a typo never forks the
 live tree; `WO#` takes `ext_name` for `ECO-` numbers and strips a `WO-`
 prefix otherwise; the year is `date_received`'s, else `created_at`'s.
 Folders along the way are created when missing; an existing folder is
-reused; nothing is ever deleted or renamed in SharePoint. Header chip on
+reused; nothing is renamed in SharePoint, and only a removed file's copy is deleted (0244, below). Header chip on
 the work order and on the client record (`GET/POST …/sharepoint-folder`,
 POST = make it now, whatever the switch says; `work_orders/attachments`
 create / `clients` edit). The work order's header draws only the link,
@@ -1969,6 +1969,18 @@ no pending state, no Retry there — Admin › Settings lists failures; the
 client record no longer draws one (Elise 2026-12-08: its folder name is in the details). Audit: `sharepoint_folder_created` (entity task
 or client), `sharepoint_file_copied`. Not built: deleting or renaming
 folders, backfilling old records, per-Comp site overrides.
+**A removed file leaves SharePoint too** (migration 0244, Elise 2026-12-16;
+`recycleFiledCopy` in `services/sharepoint.ts`, `recycleItem` in
+`lib/graphDrive.ts`, `tests/sharepoint-file-removal.test.ts`): Remove on the
+Drive tab (`removeAttachment`) stamps `sharepoint_file.removal_requested_at/_by`
+in the same transaction as the delete, then Graph's DELETE sends the copy OBI
+made (`item_id`, written only by our upload) to SharePoint's recycle bin.
+Failures stay on the row (`removal_attempts`, `error`) and the 10-minute run
+retries them, whatever the three filing switches say; the Integrations switch
+off = waits until it is on. A file removed while its copy is going up is
+recycled right after (`recycleIfRemovedMeanwhile`). Logged
+`sharepoint_file_removed`. Not touched: files removed before 0244, files people
+put in the folder, and a work order deleted from Trash (its folder stays).
 
 **Sales: one dashboard, counted over their clients** (migration 0072,
 `services/woScope.ts`, `services/users.ts`, the `sales` board in

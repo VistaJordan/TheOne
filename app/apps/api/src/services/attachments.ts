@@ -773,6 +773,27 @@ export async function removeAttachment(
   const row = res.rows[0];
   if (!row || !visibleTo(row, actor)) throw notFound('No such file');
 
+  // 0244 (Elise, 2026-12-16) · the copy OBI made in SharePoint is asked for in
+  // the same commit as the removal, so one never happens without the other.
+  await withTransaction(async (tx) => {
+    await tx.query(
+      `UPDATE sharepoint_file SET removal_requested_at = now(), removal_requested_by = $2::uuid
+        WHERE attachment_id = $1::uuid AND removal_requested_at IS NULL`,
+      [attachmentId, actor.id],
+    );
+    await tx.query(`DELETE FROM attachment WHERE id = $1`, [attachmentId]);
+    await tx.query(
+      `INSERT INTO activity_log (actor_principal_id, entity_type, entity_id, action, field, before, after)
+       VALUES ($1, 'task', $2, 'attachment_removed', $3, $4::jsonb, NULL)`,
+      [
+        actor.id,
+        taskId,
+        `attachment:${attachmentId}`,
+        JSON.stringify({ file_name: row.file_name, content_type: row.content_type }),
+      ],
+    );
+  });
+
   // The row goes whatever happens to the blob: a file left in storage costs
   // pennies, but a row pointing at nothing makes the card lie.
   if (row.storage_key && storageReady()) {
@@ -782,16 +803,8 @@ export async function removeAttachment(
       /* already gone, or storage is unreachable — the row still goes */
     }
   }
-  await query(`DELETE FROM attachment WHERE id = $1`, [attachmentId]);
 
-  await query(
-    `INSERT INTO activity_log (actor_principal_id, entity_type, entity_id, action, field, before, after)
-     VALUES ($1, 'task', $2, 'attachment_removed', $3, $4::jsonb, NULL)`,
-    [
-      actor.id,
-      taskId,
-      `attachment:${attachmentId}`,
-      JSON.stringify({ file_name: row.file_name, content_type: row.content_type }),
-    ],
-  );
+  // To SharePoint's recycle bin. Bounded, never throws; retried every 10 minutes.
+  const { recycleFiledCopy } = await import('./sharepoint.js');
+  await recycleFiledCopy(attachmentId);
 }

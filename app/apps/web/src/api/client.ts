@@ -4143,6 +4143,7 @@ export interface SharePointRunResult {
   folders_created: number;
   files_tried: number;
   files_copied: number;
+  files_removed: number;
   skipped: 'off' | 'not_ready' | null;
 }
 

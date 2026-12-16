@@ -65,7 +65,7 @@ interface GraphError {
 }
 
 async function call<T>(
-  method: 'GET' | 'POST' | 'PUT',
+  method: 'GET' | 'POST' | 'PUT' | 'DELETE',
   url: string,
   body?: unknown,
   headers: Record<string, string> = {},
@@ -328,6 +328,19 @@ export async function uploadFile(
   const json = (await res.json().catch(() => ({}))) as DriveItem & GraphError;
   if (res.status === 200 || res.status === 201) return json;
   throw fail(`Uploading "${fileName}"`, res.status, json);
+}
+
+/**
+ * Send one file to SharePoint's recycle bin: Graph's DELETE on a drive item
+ * never erases it, a person can restore it from the bin. 'gone' = nothing with
+ * that id is there any more (somebody removed it first).
+ */
+export async function recycleItem(driveId: string, itemId: string): Promise<'recycled' | 'gone'> {
+  if (itemId.trim() === '') throw new Error('No SharePoint file to remove');
+  const res = await call<object>('DELETE', `${GRAPH}/drives/${driveId}/items/${encodeURIComponent(itemId)}`);
+  if (res.status === 204 || res.status === 200) return 'recycled';
+  if (res.status === 404) return 'gone';
+  throw fail('Removing the file', res.status, res.json);
 }
 
 /** For tests and the Settings card: forget the cached drive. */

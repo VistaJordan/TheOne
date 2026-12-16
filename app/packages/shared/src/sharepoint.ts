@@ -357,6 +357,8 @@ export interface SharePointOverview {
   connection: SharePointConnection;
   counts: Record<SharePointFolderKind, Record<SharePointFolderStatus, number>>;
   files: Record<SharePointFileStatus, number>;
+  /** Copies of files removed from a Drive tab, sent to the recycle bin (0244). */
+  removals: { removed: number; pending: number; failed: number };
   recent_failures: SharePointFolderRef[];
   can_edit: boolean;
 }
