@@ -75,7 +75,7 @@ export function ScheduledDateDialog({ statusName, request = false, count = 1, cu
           </div>
           {error && <p className="composer-err" role="alert"><MessageLines text={error} /></p>}
         </div>
-        <div className="sheet-f">
+        <div className="modal-foot">
           <button type="button" className="btn" disabled={busy} onClick={onCancel}>
             Cancel
           </button>
