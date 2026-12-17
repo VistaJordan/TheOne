@@ -23,6 +23,7 @@ import {
   statusMoveNeedsNoApproval,
   statusApprovalNeedsNote,
   statusMoveNeedsReason,
+  statusMoveNeedsScheduledDate,
   mayMoveToApprovedDirectly,
   STATUS_ORDER_PORTAL_LABEL,
   checkStatusOrder,
@@ -37,6 +38,7 @@ import { ApiRequestError, getStatuses, patchStatus, requestStatusChange } from '
 import { useActingRole, useAuth } from '../auth/AuthProvider';
 import { ApprovedMoveDialog } from './ApprovedMoveDialog';
 import { StatusReasonDialog } from './StatusReasonDialog';
+import { ScheduledDateDialog } from './ScheduledDateDialog';
 import { useInvalidateObligations } from '../hooks/useObligations';
 import { bucketStatuses, useStatusGroups } from '../lib/statusGroups';
 import { StatusCircle } from './StatusCircle';
@@ -89,6 +91,8 @@ interface StatusChangeMenuProps {
       Only the statuses its portal's steps allow are offered; no portal (or
       not passed) = every status, and the API is still the judge. */
   portalType?: unknown;
+  /** The Scheduled Date on file, when the caller has it. */
+  scheduledDate?: unknown;
 }
 
 export interface GateHints {
@@ -137,6 +141,7 @@ export function StatusChangeMenu({
   ecotrakStatus,
   gateHints,
   portalType,
+  scheduledDate,
   forceDirect = false,
 }: StatusChangeMenuProps) {
   // 2026-11-19 · an OP Admin on the job moves the status directly while
@@ -156,6 +161,8 @@ export function StatusChangeMenu({
   const [approving, setApproving] = useState<{ id: string; name: string } | null>(null);
   // 2026-12-10 (Elise): a move into Invoiced Not Paid asks why first.
   const [reasoning, setReasoning] = useState<{ id: string; name: string } | null>(null);
+  // 2026-12-17 (Elise): Assessment Sched / Job Sched ask when, request or not.
+  const [scheduling, setScheduling] = useState<{ id: string; name: string } | null>(null);
   /** A move that goes straight through, no request: Quote Ready (and
       Assessment Sched or On Site (Assessment) → On Site (Job)) for anyone in request mode, Approved
       for OA (managers move everything directly). */
@@ -191,21 +198,22 @@ export function StatusChangeMenu({
   };
 
   const mutation = useMutation({
-    mutationFn: async (s: { id: string; name: string; approval?: { note: string; section_ids: string[] } }) => {
+    mutationFn: async (s: { id: string; name: string; approval?: { note: string; section_ids: string[] }; scheduled_date?: string }) => {
       // A status that needs no approval (Quote Ready — internal, nothing
       // changes for the client) moves directly even in request mode; the
       // API lets a create-only actor through for exactly those.
       if (!movesDirectly(s.name)) {
-        await requestStatusChange(woId, s.id);
+        await requestStatusChange(woId, s.id, s.scheduled_date);
         return s.name;
       }
-      await patchStatus(woId, s.id, s.approval);
+      await patchStatus(woId, s.id, s.approval, s.scheduled_date);
       return null;
     },
     onSuccess: (askedFor) => {
       invalidate();
       setApproving(null);
       setReasoning(null);
+      setScheduling(null);
       // A move to Approved may have decided the quote and set the NTE.
       qc.invalidateQueries({ queryKey: ['wo-quote'] });
       if (askedFor) {
@@ -386,6 +394,12 @@ export function StatusChangeMenu({
                           setOpen(false);
                           return;
                         }
+                        if (statusMoveNeedsScheduledDate(s.name)) {
+                          mutation.reset();
+                          setScheduling({ id: s.id, name: s.name });
+                          setOpen(false);
+                          return;
+                        }
                         if (statusMoveNeedsReason(s.name) && movesDirectly(s.name)) {
                           mutation.reset();
                           setReasoning({ id: s.id, name: s.name });
@@ -441,6 +455,17 @@ export function StatusChangeMenu({
           error={mutation.isError ? failText : null}
           onConfirm={(approval) => mutation.mutate({ ...approving, approval })}
           onCancel={() => setApproving(null)}
+        />
+      )}
+      {scheduling && (
+        <ScheduledDateDialog
+          statusName={scheduling.name}
+          request={!movesDirectly(scheduling.name)}
+          current={scheduledDate}
+          busy={mutation.isPending}
+          error={mutation.isError ? failText : null}
+          onConfirm={(scheduled_date) => mutation.mutate({ ...scheduling, scheduled_date })}
+          onCancel={() => setScheduling(null)}
         />
       )}
       {reasoning && (

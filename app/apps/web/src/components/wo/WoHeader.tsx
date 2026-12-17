@@ -8,6 +8,7 @@ import {
   NOT_FULLY_PAID_KEY,
   ECOTRAK_STATUS_KEY,
   CLIENT_PORTAL_TYPE_KEY,
+  SCHEDULED_DATE_KEY,
   FINAL_COST_KEY,
   PARTS_REQUIRED_KEY,
   TECH_BUYS_PARTS_KEY,
@@ -265,6 +266,7 @@ export function WoHeader({ wo, phase, inStatusDays, obligations, onClockClick, q
             align="right"
             ecotrakStatus={f[ECOTRAK_STATUS_KEY]}
             portalType={f[CLIENT_PORTAL_TYPE_KEY]}
+            scheduledDate={f[SCHEDULED_DATE_KEY]}
             gateHints={{
               quoteFilled: quoteFilled ?? null,
               quoteStatus,

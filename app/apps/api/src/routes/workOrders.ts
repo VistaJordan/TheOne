@@ -42,6 +42,8 @@ import {
   statusMoveNeedsNoApproval,
   statusApprovalNeedsNote,
   statusMoveNeedsReason,
+  statusMoveNeedsScheduledDate,
+  SCHEDULED_DATE_KEY,
   statusReasonMessage,
   STATUS_REASON_CODE,
   STATUS_REASON_MIN,
@@ -82,6 +84,7 @@ import { evaluateForTask } from '../services/obligations.js';
 import { listWorkOrderNotices } from '../services/notices.js';
 import { listPendingApprovals, sendApprovalReminder } from '../services/approvalReminders.js';
 import { opsPendingFor } from '../services/statusGates.js';
+import { scheduledDateForMove, writeScheduledDate } from '../services/scheduledDate.js';
 import { assertAllIncoming, bulkDelete, bulkUpdate, exportCsv, importWorkOrders, IMPORT_CAP } from '../services/woBulk.js';
 import { assertIdsInScope } from '../services/woScope.js';
 import { boardViewer, requireBoardView } from '../services/dashboards.js';
@@ -307,6 +310,8 @@ const statusBodySchema = z.object({
   note: z.string().max(2000).nullish(),
   section_id: z.string().uuid().nullish(),
   section_ids: z.array(z.string().uuid()).max(26).nullish(),
+  // 2026-12-17: a move to Assessment Sched / Job Sched says when.
+  scheduled_date: z.string().max(40).nullish(),
 });
 
 // S7 · inline field edit: values keyed by CATALOGUE key (`fields.<json key>`).
@@ -510,7 +515,16 @@ export default async function workOrdersRoutes(app: FastifyInstance): Promise<vo
     if (patch.status_id !== undefined || patch.home_list_id !== undefined) {
       requirePerm(p, 'work_orders/status', 'edit', 'You cannot change work-order status');
     }
-    const keys = patchKeys(patch);
+    // 2026-12-17: a bulk move to Assessment Sched / Job Sched says when, and
+    // that date comes with the move: it asks no edit on the Dates of its own.
+    const dateKey = `fields.${SCHEDULED_DATE_KEY}`;
+    let dateWithMove = false;
+    if (patch.status_id) {
+      const target = await query<{ name: string }>(`SELECT name FROM status WHERE id = $1 LIMIT 1`, [patch.status_id]);
+      dateWithMove = statusMoveNeedsScheduledDate(target.rows[0]?.name);
+      await scheduledDateForMove(target.rows[0]?.name, patch.fields?.[dateKey]);
+    }
+    const keys = patchKeys(patch).filter((k) => !(dateWithMove && k === dateKey));
     if (keys.length > 0) requireFieldEdit(req, keys);
     await assertIdsInScope(p, ids);
     return bulkUpdate(ids, patch, actorIdFromRequest(req));
@@ -771,7 +785,7 @@ export default async function workOrdersRoutes(app: FastifyInstance): Promise<vo
   app.patch('/work-orders/:id/status', async (req) => {
     const { p } = acting(req);
     const { id } = parse(idParamsSchema, req.params);
-    const { status_id, note, section_id, section_ids } = parse(statusBodySchema, req.body);
+    const { status_id, note, section_id, section_ids, scheduled_date } = parse(statusBodySchema, req.body);
     // A request-mode person (status create without edit, rule 2.4.1) may
     // still move DIRECTLY to a status that needs no approval — Quote Ready,
     // internal, nothing changes for the client (Elise, 2026-10-22). OA moves
@@ -829,7 +843,14 @@ export default async function workOrdersRoutes(app: FastifyInstance): Promise<vo
         field: 'note',
       });
     }
+    // 2026-12-17 (Elise): a move to Assessment Sched / Job Sched says when.
+    // Checked before the move, written once the status has moved.
+    const scheduled = row && row.cur !== row.target ? await scheduledDateForMove(row.target, scheduled_date) : null;
     const detail = await changeStatus(id, status_id, actorIdFromRequest(req), undefined, undefined, askReason ? note : null);
+    if (scheduled) {
+      await writeScheduledDate(taskId, scheduled, actorIdFromRequest(req));
+      return (await getWorkOrderDetail(id)) ?? detail;
+    }
     if (!recordApproval) return detail;
     await recordApproval();
     return (await getWorkOrderDetail(id)) ?? detail;
@@ -841,11 +862,11 @@ export default async function workOrdersRoutes(app: FastifyInstance): Promise<vo
   app.post('/work-orders/:id/status-request', async (req, reply) => {
     const { p } = acting(req);
     const { id } = parse(idParamsSchema, req.params);
-    const { status_id } = parse(statusBodySchema, req.body);
+    const { status_id, scheduled_date } = parse(statusBodySchema, req.body);
     const taskId = await resolveTaskId(id, p);
     if (!taskId) throw notFound('Work order not found');
     const { requestStatusChange } = await import('../services/approvals.js');
-    const { item, created } = await requestStatusChange(taskId, status_id, p);
+    const { item, created } = await requestStatusChange(taskId, status_id, p, scheduled_date);
     reply.code(created ? 201 : 200);
     return { item, created };
   });

@@ -135,7 +135,7 @@ import { ColumnsMenu, type ColumnChoice } from '../components/wo/list/ColumnsMen
 import { PAYMENT_STATUS_LABEL, payeeLabel } from '../components/payments/PaymentsTable';
 import { useAuth } from '../auth/AuthProvider';
 import { usd } from '../lib/quoteTotals';
-import { isCostOverNte, numericDate } from '../lib/fields';
+import { isCostOverNte, numericDate, shortDateTime } from '../lib/fields';
 import { SearchSelect } from '../components/ui/SearchSelect';
 
 // ── Vocabulary ───────────────────────────────────────────────────────────────
@@ -1486,6 +1486,7 @@ function facts(row: Row): { k: string; v: string }[] {
         move
           ? { k: 'Status', v: `${move.from_status_name ?? '?'} → ${move.to_status_name ?? '?'}` }
           : { k: 'Task', v: row.data.item.title },
+        ...(move?.scheduled_date ? [{ k: 'Scheduled Date', v: shortDateTime(move.scheduled_date) ?? move.scheduled_date }] : []),
         ...(move && row.data.item.created_by
           ? [{ k: 'Requested by', v: row.data.item.created_by.display_name }]
           : []),
@@ -1664,6 +1665,7 @@ function Ask({ row }: { row: Row }) {
                 <span>{move.from_status_name ?? '?'}</span>
                 <span className="apq-arrow" aria-hidden="true">→</span>
                 <b>{move.to_status_name ?? '?'}</b>
+                {move.scheduled_date && <small>for {shortDateTime(move.scheduled_date)}</small>}
                 {ecotrakNote && (
                   <span className="status-menu-ecotrak" title={ecotrakNote} aria-label={ecotrakNote}>
                     Ecotrak
@@ -1926,6 +1928,7 @@ function InboxRow(props: RowProps) {
                   <b>{mv.to_status_name ?? '?'}</b>
                 </>
               )}
+              {mv.scheduled_date && <small>for {shortDateTime(mv.scheduled_date)}</small>}
               {note && (
                 <span className="status-menu-ecotrak" title={note} aria-label={note}>Ecotrak</span>
               )}

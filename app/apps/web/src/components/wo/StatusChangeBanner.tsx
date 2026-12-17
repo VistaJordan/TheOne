@@ -31,7 +31,7 @@ import {
   withdrawApprovalTask,
 } from '../../api/client';
 import { useAuth } from '../../auth/AuthProvider';
-import { numericDate } from '../../lib/fields';
+import { numericDate, shortDateTime } from '../../lib/fields';
 import { Icon } from '../Icon';
 
 export function StatusChangeBanner({
@@ -111,7 +111,10 @@ export function StatusChangeBanner({
       {state.moves && <> → {state.to_status.name}</>}
     </>
   ) : (
-    <b>→ {state.to_status.name}</b>
+    <>
+      <b>→ {state.to_status.name}</b>
+      {state.scheduled_date && <> · for {shortDateTime(state.scheduled_date)}</>}
+    </>
   );
   const askLabel = state.visit_label ? 'request' : 'status change';
 

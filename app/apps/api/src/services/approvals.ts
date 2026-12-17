@@ -481,6 +481,8 @@ export interface RaiseInput {
   cause?: { field_label: string; value: string } | null;
   /** For 'status_change': the status asked for (rule 2.4.1). */
   toStatusId?: string | null;
+  /** For 'status_change': the Scheduled Date it carries (2026-12-17). */
+  scheduledDate?: string | null;
   /** For 'wo_acceptance': what created the work order (rule 7.1.1). */
   acceptanceSource?: AcceptanceSource | null;
   /** 0083 (D1b): a money hold names its own title and numbers — the
@@ -496,6 +498,7 @@ async function describe(
   if (input.preset) return { title: input.preset.title, detail: { ...input.preset.detail } };
   if (input.type === 'status_change') {
     const d = await statusChangeDetail(input.taskId, input.toStatusId ?? null);
+    if (input.scheduledDate) d.scheduled_date = input.scheduledDate;
     return { title: `Status change requested: ${d.from_status_name} → ${d.to_status_name}`, detail: { ...d } };
   }
   if (input.type === 'wo_acceptance') {
@@ -961,6 +964,13 @@ async function decide(
   if (moveTo !== null) {
     const { changeStatus } = await import('./workOrders.js');
     await changeStatus(cur.task_id, moveTo, actor.id, undefined, { kind: 'approval_task', id });
+    // 2026-12-17: the date asked with the move. A request raised before that
+    // carries none and only moves the status.
+    const scheduled = cur.type === 'status_change' ? (cur.detail as Partial<StatusChangeDetail>).scheduled_date : undefined;
+    if (scheduled) {
+      const { writeScheduledDate } = await import('./scheduledDate.js');
+      await writeScheduledDate(cur.task_id, scheduled, actor.id);
+    }
   }
   if (visitToApply?.action === 'check_out') {
     const { followIncreaseAfterCheckOut } = await import('./quotes.js');
@@ -1659,6 +1669,8 @@ export async function requestStatusChange(
   taskId: string,
   toStatusId: string,
   actor: ActingPrincipal,
+  /** 2026-12-17 · required for Assessment Sched / Job Sched. */
+  scheduledDate?: string | null,
 ): Promise<{ item: ApprovalTask; created: boolean }> {
   requirePerm(actor, STATUS_PERM_KEY, 'create', 'You cannot request status changes');
   await assertNoOtherVisitRequest(taskId, null);
@@ -1687,11 +1699,13 @@ export async function requestStatusChange(
     // BRD 2.7: a move the portal's steps refuse is refused up front.
     await assertStatusOrder({ query }, taskId, to.rows[0].name);
   }
+  const { scheduledDateForMove } = await import('./scheduledDate.js');
   const raised = await createApprovalTask({
     taskId,
     type: 'status_change',
     actorId: actor.id,
     toStatusId,
+    scheduledDate: await scheduledDateForMove(to.rows[0]?.name, scheduledDate),
   });
   // 2026-12-01 (Elise): the work order's TL, ATL and AM hear about the ask.
   const { notifyStatusRequested } = await import('./requestNotices.js');

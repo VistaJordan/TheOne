@@ -93,6 +93,6 @@ describe('the status route', () => {
   it('the status menu opens the dialog for Approved', () => {
     const menu = src('apps/web/src/components/StatusChangeMenu.tsx');
     expect(menu).toContain('<ApprovedMoveDialog');
-    expect(menu).toContain('patchStatus(woId, s.id, s.approval)');
+    expect(menu).toContain('patchStatus(woId, s.id, s.approval');
   });
 });

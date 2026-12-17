@@ -834,8 +834,10 @@ export function patchStatus(
   approval?: { note: string; section_ids: string[] },
 ): Promise<WorkOrderDetail> {
   return request<WorkOrderDetail>(
+  /** 2026-12-17: required for Assessment Sched / Job Sched. */
+  scheduled_date?: string,
     `/work-orders/${encodeURIComponent(idOrNumber)}/status`,
-    { method: 'PATCH', body: JSON.stringify({ status_id, ...(approval ?? {}) }) },
+    { method: 'PATCH', body: JSON.stringify({ status_id, ...(approval ?? {}), scheduled_date }) },
   );
 }
 
@@ -1603,8 +1605,9 @@ export function requestStatusChange(
   status_id: string,
 ): Promise<{ item: ApprovalTask; created: boolean }> {
   return request<{ item: ApprovalTask; created: boolean }>(
+  scheduled_date?: string,
     `/work-orders/${encodeURIComponent(idOrNumber)}/status-request`,
-    { method: 'POST', body: JSON.stringify({ status_id }) },
+    { method: 'POST', body: JSON.stringify({ status_id, scheduled_date }) },
   );
 }
 

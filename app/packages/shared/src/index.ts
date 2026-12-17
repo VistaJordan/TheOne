@@ -1846,6 +1846,9 @@ export interface StatusChangeDetail {
   visit?: import('./visitStatus').VisitRequestDetail;
 }
 
+  /** 2026-12-17 · the date asked with a move to Assessment Sched / Job Sched;
+      fills Scheduled Date when the request is approved. */
+  scheduled_date?: string;
 /**
  * The status change waiting on (or just decided for) a work order, carried on
  * the detail payload so the header can draw it before any click: open =
@@ -1871,6 +1874,8 @@ export interface StatusChangeState {
   moves: boolean;
 }
 
+  /** 2026-12-17 · the Scheduled Date the request carries; null for the rest. */
+  scheduled_date: string | null;
 /** 0123 · Hold on a status change request: who held it, when, and the
     optional note. A held request is still open and still decidable. */
 export interface ApprovalHold {

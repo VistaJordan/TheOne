@@ -773,6 +773,7 @@ async function pendingStatusChange(taskId: string): Promise<StatusChangeState | 
         : null,
     visit_label: visitAsk ? visitRequestLabel(visitAsk) : null,
     moves: !visitAsk || r.detail?.to_status_id !== r.detail?.from_status_id,
+    scheduled_date: r.detail?.scheduled_date ?? null,
   };
 }
 

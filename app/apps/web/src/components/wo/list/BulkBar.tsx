@@ -18,7 +18,8 @@ import { bucketStatuses, useStatusGroups } from '../../../lib/statusGroups';
 import { Popover } from './Popover';
 import { FieldPicker } from './FieldPicker';
 import { useWoPins, type WoPin } from '../../../lib/woPins';
-import { ADDRESS_ZIP_KEY, numericInputValue, zipInputValue } from '@theone/shared';
+import { ADDRESS_ZIP_KEY, SCHEDULED_DATE_KEY, numericInputValue, statusMoveNeedsScheduledDate, zipInputValue } from '@theone/shared';
+import { ScheduledDateDialog } from '../../ScheduledDateDialog';
 
 interface BulkBarProps {
   ids: string[];
@@ -58,6 +59,8 @@ export function BulkBar({
   const [result, setResult] = useState<BulkUpdateResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  // 2026-12-17 (Elise): Assessment Sched / Job Sched ask when first.
+  const [scheduling, setScheduling] = useState<{ id: string; name: string } | null>(null);
   const [enrollNote, setEnrollNote] = useState<{ text: string; ok: boolean } | null>(null);
 
   const invalidate = () => {
@@ -101,7 +104,27 @@ export function BulkBar({
       {can('work_orders/status', 'edit') && (
         <BulkStatusMenu
           disabled={busy}
-          onPick={(status_id) => apply.mutate({ status_id })}
+          onPick={(s) => {
+            if (statusMoveNeedsScheduledDate(s.name)) {
+              setError(null);
+              setScheduling(s);
+            } else apply.mutate({ status_id: s.id });
+          }}
+        />
+      )}
+      {scheduling && (
+        <ScheduledDateDialog
+          statusName={scheduling.name}
+          count={ids.length}
+          busy={apply.isPending}
+          error={error}
+          onConfirm={(date) =>
+            apply.mutate(
+              { status_id: scheduling.id, fields: { [`fields.${SCHEDULED_DATE_KEY}`]: date } },
+              { onSuccess: () => setScheduling(null) },
+            )
+          }
+          onCancel={() => setScheduling(null)}
         />
       )}
 
@@ -302,7 +325,7 @@ function BulkStatusMenu({
   onPick,
   disabled,
 }: {
-  onPick: (statusId: string) => void;
+  onPick: (status: { id: string; name: string }) => void;
   disabled?: boolean;
 }) {
   const statuses = useQuery({
@@ -345,7 +368,7 @@ function BulkStatusMenu({
                   key={s.id}
                   className="status-menu-item"
                   onClick={() => {
-                    onPick(s.id);
+                    onPick({ id: s.id, name: s.name });
                     close();
                   }}
                 >

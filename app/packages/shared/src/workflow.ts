@@ -90,6 +90,25 @@ export function statusReasonMessage(statusName: string): string {
   return `Give the reason for moving to ${statusName}.`;
 }
 
+// ── A move that asks when (Elise, 2026-12-17) ──────────────────────────────
+// Moving a work order INTO one of these, or requesting it, asks for the
+// Scheduled Date first: the status menu and the bulk bar open a box, the API
+// refuses the move without one (400 SCHEDULED_DATE_REQUIRED) and the date
+// fills the field once the status moved (on approval, for a request). Only a
+// person's pick is asked: automations, imports and syncs are not.
+export const SCHEDULED_DATE_STATUS_NAMES = ['Assessment Sched', 'Job Sched'] as const;
+export const SCHEDULED_DATE_REQUIRED_CODE = 'SCHEDULED_DATE_REQUIRED';
+
+export function statusMoveNeedsScheduledDate(statusName: string | null | undefined): boolean {
+  if (typeof statusName !== 'string') return false;
+  const n = statusName.trim().toLowerCase();
+  return (SCHEDULED_DATE_STATUS_NAMES as readonly string[]).some((s) => s.toLowerCase() === n);
+}
+
+export function scheduledDateMessage(statusName: string): string {
+  return `Give the Scheduled Date for moving to ${statusName}.`;
+}
+
 // ── Statuses a dispatcher may not even request (Elise, 2026-10-22) ──────────
 // The statuses ClickUp marks "!!" are a manager's call, never a dispatcher's
 // ask. `status.request_hidden` (migration 0091) carries the flag per status
