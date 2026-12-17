@@ -7,6 +7,7 @@
  */
 
 import { useState } from 'react';
+import { askText } from '../../lib/appDialogs';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { CREDIT_NOTE_STATUS_LABELS, creditNoteProblem, type VendorBill } from '@theone/shared';
 import { addVendorCreditNote, decideVendorCreditNote } from '../../api/client';
@@ -96,7 +97,7 @@ export function BillCredits({ bill }: { bill: VendorBill }) {
               <b className="num">−{usd(c.amount)}</b>
               {c.status === 'pending' && canApprove && <button type="button" className="link-btn" disabled={decide.isPending} onClick={() => decide.mutate({ id: c.id, decision: 'approve' })}>Approve</button>}
               {c.status !== 'void' && canApprove && (
-                <button type="button" className="link-btn" disabled={decide.isPending} onClick={() => { const note = window.prompt(`Why is ${c.credit_number} void?`); if (note && note.trim()) decide.mutate({ id: c.id, decision: 'void', note: note.trim() }); }}>Void</button>
+                <button type="button" className="link-btn" disabled={decide.isPending} onClick={() => { void askText({ title: `Void ${c.credit_number}?`, label: 'Why is it void?', confirmLabel: 'Void credit note', danger: true }).then((note) => { if (note) decide.mutate({ id: c.id, decision: 'void', note }); }); }}>Void</button>
               )}
             </li>
           ))}

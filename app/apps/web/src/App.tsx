@@ -1,4 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query';
+import { AppDialogs } from './components/AppDialogs';
 import { queryClient } from './lib/queryClient';
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom';
 import { Suspense, lazy, type ReactNode } from 'react';
@@ -170,6 +171,7 @@ export function App() {
       <QueryClientProvider client={queryClient}>
         <BrowserRouter>
           <AuthProvider>
+            <AppDialogs />
             <Routes>
               {/* Outside the guard: sign-in, and a client's read-only tracker
                   link (0055) — its token is the credential, no session. */}

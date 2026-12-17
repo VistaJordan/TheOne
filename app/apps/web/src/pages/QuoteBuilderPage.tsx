@@ -15,6 +15,7 @@
 */
 
 import { MessageLines } from '../components/MessageLines';
+import { askConfirm } from '../lib/appDialogs';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FocusEvent, ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
@@ -802,12 +803,24 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
     <NoIncurredChargesToggle
       checked={noIncurred}
       disabled={!incurredEditable}
-      onChange={(on) => {
-        if (on && incurred.lines.length > 0 && !window.confirm('Remove the incurred lines? The Incurred part will read "No Incurred Charges".')) return;
+      onChange={async (on) => {
+        if (
+          on &&
+          incurred.lines.length > 0 &&
+          !(await askConfirm({
+            title: 'Remove the incurred lines?',
+            message: 'The Incurred part will read "No Incurred Charges".',
+            confirmLabel: 'Remove lines',
+            danger: true,
+          }))
+        )
+          return;
+        // Read after the answer: a save may have refreshed the draft meanwhile.
+        const now = draftRef.current ?? draft;
         update({
-          ...draft,
+          ...now,
           no_incurred_charges: on,
-          sections: on ? draft.sections.map((s, i) => (i === 0 ? { ...s, lines: [] } : s)) : draft.sections,
+          sections: on ? now.sections.map((s, i) => (i === 0 ? { ...s, lines: [] } : s)) : now.sections,
         });
       }}
     />
@@ -850,8 +863,9 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
         type="button"
         className="btn btn-lg"
         disabled={busy}
-        onClick={() => {
-          if (window.confirm(quoteUnlockConfirmText(status, bfiJob))) unlockMutation.mutate();
+        onClick={async () => {
+          const message = quoteUnlockConfirmText(status, bfiJob).replace(/^Unlock this quote\? /, '');
+          if (await askConfirm({ title: 'Unlock this quote?', message, confirmLabel: QUOTE_UNLOCK_LABEL })) unlockMutation.mutate();
         }}
         title="Take the quote back to draft so it can be edited"
       >

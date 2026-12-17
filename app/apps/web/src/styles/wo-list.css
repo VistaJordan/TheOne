@@ -1108,6 +1108,11 @@
   background: rgba(0, 0, 0, 0.5);
 }
 
+/* lib/appDialogs.ts: asked from anywhere, so above every panel and dialog. */
+.modal-scrim.app-dialog {
+  z-index: 3500;
+}
+
 .modal {
   display: flex;
   flex-direction: column;

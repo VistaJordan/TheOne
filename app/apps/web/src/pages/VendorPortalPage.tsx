@@ -10,6 +10,7 @@
  */
 
 import { easternDate } from '@theone/shared';
+import { askText } from '../lib/appDialogs';
 import { OBI_TIME_ZONE, easternInput } from '@theone/shared';
 import { useState, type ReactNode } from 'react';
 import { useParams } from 'react-router-dom';
@@ -94,7 +95,7 @@ function Jobs({ token, view }: { token: string; view: PortalView }) {
               <p className="vp-deadline">{o.expires_at ? `Please answer by ${when(o.expires_at)}. After that it is offered to another company.` : 'Please answer as soon as you can.'}</p>
               <div className="vp-actions">
                 <button type="button" className="btn btn-primary" disabled={answer.isPending} onClick={() => answer.mutate({ id: o.id, answer: 'accept' })}>Accept this job</button>
-                <button type="button" className="btn" disabled={answer.isPending} onClick={() => { const note = window.prompt('Why not? (optional)') ?? undefined; answer.mutate({ id: o.id, answer: 'decline', note: note?.trim() || undefined }); }}>Decline</button>
+                <button type="button" className="btn" disabled={answer.isPending} onClick={() => { void askText({ title: 'Decline this job?', label: 'Why not? (optional)', optional: true, confirmLabel: 'Decline' }).then((note) => { if (note !== null) answer.mutate({ id: o.id, answer: 'decline', note: note || undefined }); }); }}>Decline</button>
               </div>
             </article>
           ))}

@@ -2,6 +2,7 @@
 // post an update to everyone or to some roles, correct one, remove one.
 
 import { useState } from 'react';
+import { askConfirm } from '../../lib/appDialogs';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { APP_UPDATE_BODY_MAX, APP_UPDATE_TITLE_MAX, appUpdateProblem, type AdminAppUpdate, type AppUpdateInput } from '@theone/shared';
 import { Icon } from '../../components/Icon';
@@ -62,7 +63,9 @@ function Card() {
                     type="button"
                     className="linkbtn"
                     disabled={remove.isPending}
-                    onClick={() => window.confirm(`Remove "${u.title}"? Nobody will see it any more.`) && remove.mutate(u.id)}
+                    onClick={async () => {
+                      if (await askConfirm({ title: 'Remove this update?', message: `Nobody will see "${u.title}" any more.`, confirmLabel: 'Remove', danger: true })) remove.mutate(u.id);
+                    }}
                   >
                     Remove
                   </button>

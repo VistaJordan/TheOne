@@ -9,6 +9,7 @@
  * role's "Technician map" rows in Admin › Roles (and per person from Adjust). */
 
 import { useEffect, useState } from 'react';
+import { askText } from '../../lib/appDialogs';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { SUGGEST_MAX_SIZE, SUGGEST_SIGNALS, US_STATE_CODES, adminPermKey } from '@theone/shared';
@@ -503,9 +504,9 @@ function ListCard({ list, title, note, items, canEdit, withColor, noRename }: {
                     className="icon-btn"
                     aria-label={`Rename ${it.label}`}
                     title="Rename"
-                    onClick={() => {
-                      const next = window.prompt('New name', it.label);
-                      if (next && next.trim() && next.trim() !== it.label) patch.mutate({ key: it.key, input: { label: next.trim() } });
+                    onClick={async () => {
+                      const next = await askText({ title: `Rename ${it.label}`, label: 'New name', initial: it.label, confirmLabel: 'Rename' });
+                      if (next && next !== it.label) patch.mutate({ key: it.key, input: { label: next } });
                     }}
                   >
                     <Icon name="pencil" size={12} />

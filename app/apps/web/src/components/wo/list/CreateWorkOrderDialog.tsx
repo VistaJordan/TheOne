@@ -42,6 +42,7 @@ import { easternDay, easternInput,
   mayAddFromClient,
 } from '@theone/shared';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { tell } from '../../../lib/appDialogs';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -600,7 +601,10 @@ export function CreateWorkOrderDialog({ onClose }: CreateWorkOrderDialogProps) {
       setUploading(null);
       const to = `/work-orders/${encodeURIComponent(res.wo_number)}`;
       if (failed.length > 0) {
-        window.alert(`${res.wo_number} was created, but ${failed.length === 1 ? 'one file' : `${failed.length} files`} could not be uploaded: ${failed.join(', ')}. Add ${failed.length === 1 ? 'it' : 'them'} from the Drive tab.`);
+        void tell({
+          title: `${res.wo_number} was created`,
+          message: `${failed.length === 1 ? 'One file' : `${failed.length} files`} could not be uploaded: ${failed.join(', ')}. Add ${failed.length === 1 ? 'it' : 'them'} from the Drive tab.`,
+        });
         navigate(`${to}?tab=drive`);
       } else {
         navigate(files.length > 0 ? `${to}?tab=drive` : to);
@@ -686,7 +690,10 @@ export function CreateWorkOrderDialog({ onClose }: CreateWorkOrderDialogProps) {
       void qc.invalidateQueries({ queryKey: ['intake-drafts'] });
       onClose();
       if (failed.length > 0) {
-        window.alert(`The draft was saved, but ${failed.length === 1 ? 'one file' : `${failed.length} files`} could not be uploaded: ${failed.join(', ')}. Add ${failed.length === 1 ? 'it' : 'them'} on the draft.`);
+        void tell({
+          title: 'The draft was saved',
+          message: `${failed.length === 1 ? 'One file' : `${failed.length} files`} could not be uploaded: ${failed.join(', ')}. Add ${failed.length === 1 ? 'it' : 'them'} on the draft.`,
+        });
         navigate(`/incoming/drafts/${id}`);
         return;
       }

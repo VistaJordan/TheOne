@@ -5777,6 +5777,8 @@ page size and scroll per view + query string (sessionStorage) and restores them 
 
 **Approvals: who asked, also on a hold a rule raised** (Elise, 2026-12-16, no migration; `lib/holdRequester.ts`, `tests/nte-hold-keeps-requester.test.ts`). The NTE rule raises an `nte_override` itself when Cost goes above the NTE, so it named nobody. `ApprovalListItem.requested_by_name` (and the Send reminder list) is read off the records at read time for the three money holds: the name on the hold, else its payment's requester or its vendor bill's recorder, else, when the Cost change behind an NTE hold was a payment made in OBI, that payment's requester. Cost from ClickUp (Yoda's comment never says who asked), Ecotrak or an import = `wo_dispatcher`, the work order's Assignee, drawn with **Dispatcher** under the name, never as the requester. A manager review a rule raised still shows a dash; every other section already names its requester.
 
+**Scheduled statuses ask when** (Elise, 2026-12-17, no migration; `statusMoveNeedsScheduledDate` in shared `workflow.ts`, `services/scheduledDate.ts`, `components/ScheduledDateDialog.tsx`, `tests/scheduled-date-on-move.test.ts`). Picking Assessment Sched or Job Sched in the status menu (header or list row) or the bulk bar's Set status opens a box for the **Scheduled Date** (date and time, required), pre-filled in the header only while the one on file is still to come. The API refuses the move, the status request and the bulk move without it (400 `SCHEDULED_DATE_REQUIRED`). It comes with the move, so no edit on the Dates is asked (the dispatchers are view-only there): checked before the move, written after it through `updateWorkOrderFields`. A request keeps it in `detail.scheduled_date` (shown in Approvals and on the header chip), written when approved, signed by the approver; a request raised earlier carries none and just moves. Not asked: automations, the CSV import, syncs, PM Sched.
+
 ## Verify
 
 **Updates of 2026-12-03** (Elise, no migration; `tests/updates-2026-12-03.test.ts`).
@@ -5864,6 +5866,12 @@ curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:5174/api/work-orders   #
   installed app always loads the latest deploy. `ThemeProvider` sets the
   `theme-color` meta to `--topbar-bg`, the installed window's title bar. The Work
   Orders shortcut is `/` (`/work-orders` only redirects there).
+- **Pop-ups are OBI's own** (Elise, 2026-12-17; `lib/appDialogs.ts`,
+  `components/AppDialogs.tsx`, `tests/app-dialogs.test.ts`): never
+  `window.confirm` / `prompt` / `alert` (the test fails on one). Use
+  `await askConfirm({title, message, confirmLabel, danger?})`,
+  `askText({…, label})` (null = cancelled) or `tell({title, message})`. The one
+  the browser must draw itself is "Leave site?" on Add work order.
 - Motion is always inside `@media (prefers-reduced-motion: no-preference)` or
   disabled under `reduce`.
 - Files are CRLF on disk (`core.autocrlf=true`, no `.gitattributes`); the

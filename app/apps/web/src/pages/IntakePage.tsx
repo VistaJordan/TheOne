@@ -24,6 +24,7 @@
    the form and go onto the work order with the rest at Submit. */
 
 import { OBI_TIME_ZONE, easternInput } from '@theone/shared';
+import { tell } from '../lib/appDialogs';
 import { useEffect, useMemo, useState, type MouseEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useLinkNav } from '../lib/linkNav';
@@ -509,7 +510,10 @@ function DraftForm({ id }: { id: string }) {
       invalidate();
       void qc.invalidateQueries({ queryKey: ['work-orders'] });
       if (res.files_failed?.length) {
-        window.alert(`${res.wo_number} was created, but ${res.files_failed.length === 1 ? 'one file' : `${res.files_failed.length} files`} could not be filed: ${res.files_failed.join(', ')}. Add ${res.files_failed.length === 1 ? 'it' : 'them'} from the Drive tab.`);
+        void tell({
+          title: `${res.wo_number} was created`,
+          message: `${res.files_failed.length === 1 ? 'One file' : `${res.files_failed.length} files`} could not be filed: ${res.files_failed.join(', ')}. Add ${res.files_failed.length === 1 ? 'it' : 'them'} from the Drive tab.`,
+        });
         navigate(`/work-orders/${encodeURIComponent(res.wo_number)}?tab=drive`);
         return;
       }
