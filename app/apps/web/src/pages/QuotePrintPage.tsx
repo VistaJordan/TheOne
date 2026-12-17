@@ -29,7 +29,7 @@
 import { easternDay } from '@theone/shared';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { lineBillsOt, optionDisplayLabel, salesTaxLabel, scopeToPrint, signoffLayoutFor, taxableAmount, type QuoteTaxBasis } from '@theone/shared';
+import { lineBillsOt, optionDisplayLabel, reportedSentence, salesTaxLabel, scopeToPrint, signoffLayoutFor, taxableAmount, type QuoteTaxBasis } from '@theone/shared';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { QUOTE_DOCUMENT_TYPE_LABELS, type QuoteSection } from '@theone/shared';
@@ -495,7 +495,7 @@ function LinesBlock({ section, heading, note, taxPct = 0, taxBasis = 'all', num 
         {heading}
         {note && <small> · {note}</small>}
       </h3>
-      {section.narrative_reported && <p className="qdoc-narr">{section.narrative_reported}</p>}
+      {section.narrative_reported && <p className="qdoc-narr">{reportedSentence(section.narrative_reported)}</p>}
       {scopeToPrint(section.scope_lines).length > 0 && (
         <div className="qdoc-narr">
           <b className="qdoc-note-label">Required is to:</b>
