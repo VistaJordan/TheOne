@@ -614,9 +614,7 @@ export function buildAutoSummary(
       if (!other || other.section_id === priced?.section_id) continue;
       out.push(...amountRows(`GRAND TOTAL — ${section.label.toUpperCase()}`, other.grand_total, ''));
     }
-    if (totals.sales_tax_pct > 0 && !priced) {
-      out.push(...amountRows(taxLabel, totals.sales_tax, ''));
-    }
+    // No sales tax line here: each section prints its own above (2026-12-17).
   } else {
     out.push(...amountRows('GRAND TOTAL', totals.grand_total, ''));
   }

@@ -49,6 +49,21 @@ describe('note to customer heading', () => {
     expect(order).toEqual([...order].sort((a, b) => a - b));
   });
 
+  it('prints the sales tax once when there is no proposed work (Elise, 2026-12-17)', () => {
+    const sections = [{
+      id: 'i', kind: 'incurred', label: 'Incurred', name: null, approved_at: null, locked: false, include_in_summary: true, subtotal: 100,
+      narrative_reported: null, scope_lines: [], specs: null, note_to_customer: null,
+      lines: [{ line_type: 'material', description: 'Relay', qty: 1, rate: 100, ot: false, day: 1, amount: 100, tax_pct: 0, markup_pct: 0 }],
+    }];
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const totals = computeQuoteTotals({ sections: sections as any, sales_tax_pct: 8.25, total_rule: 'incurred_plus_option', approved_section_id: null, nte: null, total_cost: null } as any);
+    const ctx = { client: null, store: null, city: null, state: null, ext_name: null, trade: null, title: null, note_to_customer: null };
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const text = buildAutoSummary(ctx as any, sections as any, totals);
+    expect(text.match(/Sales tax/g)).toHaveLength(1);
+    expect(text.trimEnd()).toMatch(/GRAND TOTAL +\$108\.25$/);
+  });
+
   it('heads the note on the printed quote', () => {
     const src = read('apps/web/src/pages/QuotePrintPage.tsx');
     expect(src).toContain('<b className="qdoc-note-label">Note to customer:</b>{section.note_to_customer}');
