@@ -503,6 +503,18 @@ function LinesBlock({ section, heading, note, taxPct = 0, taxBasis = 'all', num 
           ))}
         </ul>
       )}
+      {/* UAT #25 (2026-11-16) · the section's specs, then (0146) its note to the customer;
+          since 2026-12-17 (Elise) between "Required is to" and the priced lines. */}
+      {section.specs?.trim() && (
+        <p className="qdoc-narr qdoc-section-note qdoc-section-specs">
+          <b>Specs:</b> {section.specs}
+        </p>
+      )}
+      {section.note_to_customer?.trim() && (
+        <p className="qdoc-narr qdoc-section-note">
+          <b className="qdoc-note-label">Note to customer:</b>{section.note_to_customer}
+        </p>
+      )}
       <table className="qdoc-table">
         <thead>
           <tr>
@@ -540,17 +552,6 @@ function LinesBlock({ section, heading, note, taxPct = 0, taxBasis = 'all', num 
           )}
         </tfoot>
       </table>
-      {/* UAT #25 (2026-11-16) · the section's specs, then (0146) its note to the customer. */}
-      {section.specs?.trim() && (
-        <p className="qdoc-narr qdoc-section-note qdoc-section-specs">
-          <b>Specs:</b> {section.specs}
-        </p>
-      )}
-      {section.note_to_customer?.trim() && (
-        <p className="qdoc-narr qdoc-section-note">
-          <b className="qdoc-note-label">Note to customer:</b>{section.note_to_customer}
-        </p>
-      )}
     </section>
   );
 }

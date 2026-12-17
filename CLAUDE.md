@@ -5083,7 +5083,9 @@ split into one table per type (`SECTION_ORDER`). New columns: Paid so far
 (`wo_paid` on approvals, payments and quotes rows = paid payment requests +
 paid vendor bills; quotes read it batched, `paidSoFarFor`, because
 `QUOTE_BASE_SQL` takes no WHERE), Amount, Payee, Status change, Reason, Over
-NTE by. **Quote specs print (#25):** a section's specs print under it in the
+NTE by. **Quote specs print (#25):** (since 2026-12-17, Elise, in the order report · Required is to ·
+specs · note to customer · priced lines, in the text and the printed quote)
+a section's specs print under it in the
 text summary (`pushSpecs`, "Specs:") and on the printed quote (internal since
 0146 until now); leaving any text box in the builder saves at once
 (`saveOnLeave` on `onBlurCapture`) instead of waiting for the autosave pause.

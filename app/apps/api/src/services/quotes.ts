@@ -538,11 +538,12 @@ export function buildAutoSummary(
     }
     // 2026-11-09 (Elise): the Incurred card's own list prints here.
     if (section.kind === 'incurred') pushScope(out, incurredScopeToPrint(section.scope_lines));
+    // 2026-12-17 (Elise) · specs and the note come before the priced lines.
+    pushSpecs(out, section.specs);
+    pushNote(out, section.note_to_customer);
     if (section.lines.length > 0) out.push('');
     // 2026-11-10 (Elise) · incurred work is never split into days.
     out.push(...lineRows(section.lines, false));
-    pushSpecs(out, section.specs);
-    pushNote(out, section.note_to_customer);
   }
   // 0229 · with only the uncharged incurred part there is no total to print.
   if (incurredLike.length > 0 && !(ctx.no_incurred_charges && !dayed)) {
@@ -584,6 +585,8 @@ export function buildAutoSummary(
     }
 
     pushScope(out, incurredScopeToPrint(section.scope_lines));
+    pushSpecs(out, section.specs);
+    pushNote(out, section.note_to_customer);
 
     if (section.lines.length > 0) out.push('');
     out.push(...lineRows(section.lines, laborSpansDays(section)));
@@ -603,8 +606,6 @@ export function buildAutoSummary(
       }
       out.push(...amountRows(optionCount > 1 ? `${section.label} grand total` : 'Grand total', total.grand_total));
     }
-    pushSpecs(out, section.specs);
-    pushNote(out, section.note_to_customer);
   }
 
   // ── Totals ────────────────────────────────────────────────────────────────
@@ -636,7 +637,7 @@ export function buildAutoSummary(
 }
 
 /** UAT #25 (Elise, 2026-11-16): a section's equipment & part specs print
-    under it, after a blank line, headed "Specs:". */
+    under its "Required is to:" list, before the priced lines, headed "Specs:". */
 function pushSpecs(out: string[], specs: string | null | undefined): void {
   if (!specs || specs.trim() === '') return;
   out.push('', 'Specs:');
