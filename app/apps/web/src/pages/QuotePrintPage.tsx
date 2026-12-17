@@ -310,14 +310,14 @@ export function QuoteDocument({ quote, wo, tpl }: { quote: Quote; wo: WoDetail |
       {incurred && !quote.no_incurred_charges && incurred.lines.length === 0 && (incurred.note_to_customer?.trim() || incurred.specs?.trim()) && (
         <section className="qdoc-note">
           <h3>Work performed</h3>
-          {incurred.specs?.trim() && (
-            <p>
-              <b>Specs:</b> {incurred.specs}
-            </p>
-          )}
           {incurred.note_to_customer?.trim() && (
             <p>
               <b className="qdoc-note-label">Note to customer:</b>{incurred.note_to_customer}
+            </p>
+          )}
+          {incurred.specs?.trim() && (
+            <p>
+              <b>Specs:</b> {incurred.specs}
             </p>
           )}
         </section>
@@ -497,22 +497,25 @@ function LinesBlock({ section, heading, note, taxPct = 0, taxBasis = 'all', num 
       </h3>
       {section.narrative_reported && <p className="qdoc-narr">{section.narrative_reported}</p>}
       {scopeToPrint(section.scope_lines).length > 0 && (
-        <ul className="qdoc-scope">
-          {scopeToPrint(section.scope_lines).map((s, i) => (
-            <li key={i}>{s}</li>
-          ))}
-        </ul>
+        <div className="qdoc-narr">
+          <b className="qdoc-note-label">Required is to:</b>
+          <ol className="qdoc-scope">
+            {scopeToPrint(section.scope_lines).map((s, i) => (
+              <li key={i}>{s}</li>
+            ))}
+          </ol>
+        </div>
       )}
-      {/* UAT #25 (2026-11-16) · the section's specs, then (0146) its note to the customer;
+      {/* UAT #25 (2026-11-16) · (0146) the section's note to the customer, then its specs;
           since 2026-12-17 (Elise) between "Required is to" and the priced lines. */}
-      {section.specs?.trim() && (
-        <p className="qdoc-narr qdoc-section-note qdoc-section-specs">
-          <b>Specs:</b> {section.specs}
-        </p>
-      )}
       {section.note_to_customer?.trim() && (
         <p className="qdoc-narr qdoc-section-note">
           <b className="qdoc-note-label">Note to customer:</b>{section.note_to_customer}
+        </p>
+      )}
+      {section.specs?.trim() && (
+        <p className="qdoc-narr qdoc-section-note qdoc-section-specs">
+          <b>Specs:</b> {section.specs}
         </p>
       )}
       <table className="qdoc-table">

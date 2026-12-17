@@ -466,9 +466,9 @@ function pushScope(out: string[], scope: string[]): void {
  *     INCURRED / PROPOSED — OPTION A / GRAND TOTAL / note to customer
  *
  * Only options flagged include_in_summary appear — the same set the totals
- * price. Under the Yoda rule each option prints ITS OWN grand total (incurred +
- * option + tax) so the client can read the price of choosing it; the closing
- * GRAND TOTAL is the approved option's (or the first included one's).
+ * price. The GRAND TOTAL (incurred + option + tax) prints once, at the end: the
+ * approved option's (or the first included one's). With several options each of
+ * the others has its own GRAND TOTAL line there (2026-12-17, Elise).
  *
  * Scope lines ("Required is to…"): each section prints its OWN list, the
  * Incurred card's under INCURRED and each option's under PROPOSED (2026-11-09,
@@ -528,6 +528,7 @@ export function buildAutoSummary(
     }
     if (section.narrative_reported) {
       out.push(
+        '',
         ...wrap(
           section.kind === 'incurred'
             ? reportedSentence(section.narrative_reported) // L1 (Wave D): never "Tech reported that Tech found…"
@@ -538,9 +539,9 @@ export function buildAutoSummary(
     }
     // 2026-11-09 (Elise): the Incurred card's own list prints here.
     if (section.kind === 'incurred') pushScope(out, incurredScopeToPrint(section.scope_lines));
-    // 2026-12-17 (Elise) · specs and the note come before the priced lines.
-    pushSpecs(out, section.specs);
+    // 2026-12-17 (Elise) · the note, then the specs, come before the priced lines.
     pushNote(out, section.note_to_customer);
+    pushSpecs(out, section.specs);
     if (section.lines.length > 0) out.push('');
     // 2026-11-10 (Elise) · incurred work is never split into days.
     out.push(...lineRows(section.lines, false));
@@ -550,7 +551,7 @@ export function buildAutoSummary(
     const incurredTotal = dayed
       ? round2(incurredLike.reduce((sum, s) => sum + s.subtotal, 0))
       : totals.incurred_subtotal;
-    out.push(...amountRows('Total incurred', incurredTotal));
+    out.push('', ...amountRows('Total incurred', incurredTotal));
     // 2026-11-25 (UAT #27) · the incurred work prints its own sales tax in
     // dollars, as the builder's Incurred card and the printed quote do.
     if (yoda && totals.sales_tax_pct > 0) {
@@ -585,14 +586,16 @@ export function buildAutoSummary(
     }
 
     pushScope(out, incurredScopeToPrint(section.scope_lines));
-    pushSpecs(out, section.specs);
     pushNote(out, section.note_to_customer);
+    pushSpecs(out, section.specs);
 
     if (section.lines.length > 0) out.push('');
     out.push(...lineRows(section.lines, laborSpansDays(section)));
     // 2026-11-30 (Elise) · the totals keep the team's names: Total incurred,
-    // Total additional, Grand total.
+    // Total additional, Grand total. The grand total prints once, at the end
+    // (2026-12-17).
     out.push(
+      '',
       ...amountRows(
         optionCount > 1 ? `Total additional — ${named(section.label)}` : 'Total additional',
         total ? total.total : 0,
@@ -604,7 +607,6 @@ export function buildAutoSummary(
           ...amountRows(taxLabel, round2(Math.max(0, total.tax - incurredTax))),
         );
       }
-      out.push(...amountRows(optionCount > 1 ? `${section.label} grand total` : 'Grand total', total.grand_total));
     }
   }
 
@@ -619,6 +621,12 @@ export function buildAutoSummary(
         '',
       ),
     );
+    // With a choice of options, the price of choosing each of the others.
+    for (const section of pricedOptions) {
+      const other = totals.option_totals.find((o) => o.section_id === section.id);
+      if (!other || other.section_id === priced?.section_id) continue;
+      out.push(...amountRows(`GRAND TOTAL — ${section.label.toUpperCase()}`, other.grand_total, ''));
+    }
     if (totals.sales_tax_pct > 0 && !priced) {
       out.push(...amountRows(taxLabel, totals.sales_tax, ''));
     }

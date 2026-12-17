@@ -77,7 +77,7 @@ describe('specs and the note to the customer per section (0146)', () => {
       totals as any,
     );
     expect(text.indexOf('incurred spec')).toBeGreaterThan(text.indexOf('INCURRED'));
-    expect(text.indexOf('incurred spec')).toBeLessThan(text.indexOf('Incurred note'));
+    expect(text.indexOf('incurred spec')).toBeGreaterThan(text.indexOf('Incurred note'));
     expect(text.indexOf('option spec')).toBeGreaterThan(text.indexOf('PROPOSED'));
     expect(text).toContain('Specs:');
     expect(text.indexOf('Incurred note')).toBeGreaterThan(text.indexOf('INCURRED'));

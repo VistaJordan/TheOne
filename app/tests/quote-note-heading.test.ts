@@ -24,7 +24,7 @@ describe('note to customer heading', () => {
     expect(text).toMatch(/Note to customer:\nOption note here/);
   });
 
-  it('prints report, scope, specs, note, then the priced lines (Elise, 2026-12-17)', () => {
+  it('prints report, scope, note, specs, then the priced lines, and one grand total (Elise, 2026-12-17)', () => {
     const line = (description: string) => ({ line_type: 'labor', description, qty: 1, rate: 100, ot: false, day: 1, amount: 100, tax_pct: 0, markup_pct: 0 });
     const section = (kind: string) => ({
       id: kind, kind, label: 'Option A', name: null, approved_at: null, locked: false, include_in_summary: true, subtotal: 100,
@@ -37,13 +37,14 @@ describe('note to customer heading', () => {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const text = buildAutoSummary(ctx as any, sections as any, totals);
     for (const kind of ['incurred', 'option']) {
-      const at = [`${kind} report`, `${kind} scope`, `${kind} spec`, `${kind} note`, `${kind} line`].map((s) => text.indexOf(s));
+      const at = [`${kind} report`, `${kind} scope`, `${kind} note`, `${kind} spec`, `${kind} line`].map((s) => text.indexOf(s));
       expect(at.every((n) => n >= 0)).toBe(true);
       expect(at).toEqual([...at].sort((a, b) => a - b));
     }
+    expect(text.match(/grand total/gi)).toHaveLength(1);
     const src = read('apps/web/src/pages/QuotePrintPage.tsx');
     const block = src.slice(src.indexOf('function LinesBlock'));
-    const order = ['section.narrative_reported &&', 'className="qdoc-scope"', '<b>Specs:</b>', 'Note to customer:</b>', 'className="qdoc-table"'].map((s) => block.indexOf(s));
+    const order = ['section.narrative_reported &&', 'className="qdoc-scope"', 'Note to customer:</b>', '<b>Specs:</b>', 'className="qdoc-table"'].map((s) => block.indexOf(s));
     expect(order.every((n) => n >= 0)).toBe(true);
     expect(order).toEqual([...order].sort((a, b) => a - b));
   });

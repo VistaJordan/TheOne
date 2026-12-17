@@ -5084,7 +5084,8 @@ split into one table per type (`SECTION_ORDER`). New columns: Paid so far
 paid vendor bills; quotes read it batched, `paidSoFarFor`, because
 `QUOTE_BASE_SQL` takes no WHERE), Amount, Payee, Status change, Reason, Over
 NTE by. **Quote specs print (#25):** (since 2026-12-17, Elise, in the order report · Required is to ·
-specs · note to customer · priced lines, in the text and the printed quote)
+note to customer · specs · priced lines, in the text and the printed quote;
+the text's GRAND TOTAL prints once, at the end, one line per other option)
 a section's specs print under it in the
 text summary (`pushSpecs`, "Specs:") and on the printed quote (internal since
 0146 until now); leaving any text box in the builder saves at once
