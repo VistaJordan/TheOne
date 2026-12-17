@@ -117,6 +117,7 @@ function normalizeBody(b: z.infer<typeof draftBodySchema>) {
       scope_lines: s.scope_lines ?? [],
       specs: s.specs ?? null,
       note_to_customer: s.note_to_customer ?? null,
+      day_notes: s.day_notes ?? [],
       include_in_summary: s.include_in_summary ?? true,
       lines: (s.lines ?? []).map((l) => ({
         line_type: l.line_type,

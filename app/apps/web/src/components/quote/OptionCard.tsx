@@ -20,14 +20,15 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { optionDisplayLabel } from '@theone/shared';
 import type { DraftLine, DraftSection } from '../../lib/quoteDraft';
-import { optionTag } from '../../lib/quoteDraft';
+import { moveDayNotes, optionTag } from '../../lib/quoteDraft';
 import { excludedNote, sumLines, usd } from '../../lib/quoteTotals';
 import type { LaborRate } from '../../api/client';
-import { AddLineButton, LineItemsTable, linesCarryTax } from './LineItemsTable';
+import { AddLineButton, LineItemsTable, linesCarryTax, linesSpanDays } from './LineItemsTable';
 import { salesTaxLabel, type QuoteTaxBasis } from '@theone/shared';
 import { sectionTax } from './QuoteTaxBar';
 import { ScopeList } from './ScopeList';
 import { SectionNotes } from './SectionNotes';
+import { DayNotes } from './DayNotes';
 import { SectionFoldButton } from './SectionFold';
 import { Icon } from '../Icon';
 
@@ -91,7 +92,9 @@ export function OptionCard({
   const nameErr = !sole && canEdit && showErrors && section.name.trim() === '';
   const declined = section.rejection_note !== null && !section.approved;
 
-  const setLines = (lines: DraftLine[]) => onChange({ ...section, lines });
+  const setLines = (lines: DraftLine[], days?: ReadonlyMap<number, number>) =>
+    onChange({ ...section, lines, day_notes: days ? moveDayNotes(section.day_notes, days) : section.day_notes });
+  const multiDay = showDay || linesSpanDays(section.lines);
 
   // "Tech reported that…" is one line that grows with its text, as on Incurred.
   const reportRef = useRef<HTMLTextAreaElement | null>(null);
@@ -234,6 +237,7 @@ export function OptionCard({
         />
         <SectionNotes section={section} editable={canEdit} onChange={onChange} />
         </div>
+        {multiDay && <DayNotes section={section} editable={canEdit} onChange={onChange} />}
       </div>
 
       <div className="opt-foot">

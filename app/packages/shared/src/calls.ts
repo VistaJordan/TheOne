@@ -142,6 +142,8 @@ export interface QuoteDraftSection {
       them on the body instead, see foldQuoteLevelNotes). */
   specs?: string | null;
   note_to_customer?: string | null;
+  /** 0246 · a multi-day job's note per day (item 0 = Day 1). */
+  day_notes?: string[];
   include_in_summary: boolean;
   lines: QuoteDraftLine[];
 }

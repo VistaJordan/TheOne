@@ -19,7 +19,7 @@ interface SectionNotesProps {
 }
 
 /** One line tall, taller as the text needs. */
-function GrowBox({ id, value, disabled, onChange }: { id: string; value: string; disabled: boolean; onChange: (v: string) => void }) {
+export function GrowBox({ id, value, disabled, maxLength, onChange }: { id: string; value: string; disabled: boolean; maxLength?: number; onChange: (v: string) => void }) {
   const ref = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => {
     const el = ref.current;
@@ -35,13 +35,14 @@ function GrowBox({ id, value, disabled, onChange }: { id: string; value: string;
       rows={1}
       value={value}
       disabled={disabled}
+      maxLength={maxLength}
       onChange={(e) => onChange(e.target.value)}
     />
   );
 }
 
-const ClientTag = () => (
-  <span className="sec-note-tag" title="Printed for the client under this section">
+export const ClientTag = ({ title = 'Printed for the client under this section' }: { title?: string }) => (
+  <span className="sec-note-tag" title={title}>
     <Icon name="globe" size={12} />
     Client-visible
   </span>

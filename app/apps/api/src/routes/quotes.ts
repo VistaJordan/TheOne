@@ -54,7 +54,7 @@ import {
 import { requirePerm } from '../services/permissions.js';
 import { withAssignedOnly } from '../services/afterHours.js';
 import { assertRawMoney, zMoney } from '../validation.js';
-import { PERCENT_MAX, QUOTE_TEMPLATE_DESCRIPTION_MAX, QUOTE_TEMPLATE_NAME_MAX, type QuoteDraftBody } from '@theone/shared';
+import { PERCENT_MAX, QUOTE_DAY_NOTE_MAX, QUOTE_TEMPLATE_DESCRIPTION_MAX, QUOTE_TEMPLATE_NAME_MAX, type QuoteDraftBody } from '@theone/shared';
 
 const idParamsSchema = z.object({ id: z.string().min(1) });
 
@@ -89,6 +89,8 @@ export const sectionSchema = z.object({
   // 0146 · each section's own specs (internal) and note to the customer.
   specs: z.string().max(8000).nullable().optional(),
   note_to_customer: z.string().max(8000).nullable().optional(),
+  // 0246 · a multi-day job's optional note per day (item 0 = Day 1).
+  day_notes: z.array(z.string().max(QUOTE_DAY_NOTE_MAX)).optional(),
   include_in_summary: z.boolean().optional(),
   lines: z.array(lineSchema).optional(),
 });
@@ -186,6 +188,9 @@ function templateContent(c: z.infer<typeof templateContentSchema>): QuoteDraftBo
       name: s.name ?? null,
       narrative_reported: s.narrative_reported ?? null,
       scope_lines: s.scope_lines ?? [],
+      specs: s.specs ?? null,
+      note_to_customer: s.note_to_customer ?? null,
+      day_notes: s.day_notes ?? [],
       include_in_summary: s.include_in_summary ?? true,
       lines: (s.lines ?? []).map((l) => ({
         line_type: l.line_type,

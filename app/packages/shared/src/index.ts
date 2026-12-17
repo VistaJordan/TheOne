@@ -986,6 +986,8 @@ export interface QuoteSection {
       printed) and its note to the customer (printed under the section). */
   specs: string | null;
   note_to_customer: string | null;
+  /** 0246 · a multi-day job's note per day (item 0 = Day 1). */
+  day_notes?: string[];
   include_in_summary: boolean;
   position: number;
   /** Submission round (Yoda: one QuoteSection per round). 1 = the first quote. */
@@ -1844,11 +1846,11 @@ export interface StatusChangeDetail {
       is stamped when it is approved, then the status moves (to_status may
       equal from_status when the work order is already there). */
   visit?: import('./visitStatus').VisitRequestDetail;
-}
-
   /** 2026-12-17 · the date asked with a move to Assessment Sched / Job Sched;
       fills Scheduled Date when the request is approved. */
   scheduled_date?: string;
+}
+
 /**
  * The status change waiting on (or just decided for) a work order, carried on
  * the detail payload so the header can draw it before any click: open =
@@ -1872,10 +1874,10 @@ export interface StatusChangeState {
   /** false when approving it moves no status (the work order is already
       where the visit leads). Always true for a plain status request. */
   moves: boolean;
-}
-
   /** 2026-12-17 · the Scheduled Date the request carries; null for the rest. */
   scheduled_date: string | null;
+}
+
 /** 0123 · Hold on a status change request: who held it, when, and the
     optional note. A held request is still open and still decidable. */
 export interface ApprovalHold {

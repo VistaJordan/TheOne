@@ -27,9 +27,9 @@
  * block (name, signature, date). Any other Comp prints as before. */
 
 import { easternDay } from '@theone/shared';
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { lineBillsOt, optionDisplayLabel, reportedSentence, salesTaxLabel, scopeToPrint, signoffLayoutFor, taxableAmount, type QuoteTaxBasis } from '@theone/shared';
+import { lineBillsOt, optionDisplayLabel, quoteDayGroups, reportedSentence, salesTaxLabel, scopeToPrint, signoffLayoutFor, taxableAmount, type QuoteTaxBasis } from '@theone/shared';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { QUOTE_DOCUMENT_TYPE_LABELS, type QuoteSection } from '@theone/shared';
@@ -341,6 +341,7 @@ export function QuoteDocument({ quote, wo, tpl }: { quote: Quote; wo: WoDetail |
           num={nextNo()}
           section={s}
           heading={options.length > 1 ? `${s.label}${s.name ? ` — ${s.name}` : ''}` : 'Proposed work'}
+          byDay
           taxPct={sectionTaxPct} taxBasis={taxBasis}
         />
       ))}
@@ -480,7 +481,7 @@ function BrandFoot({ brand }: { brand: QuoteBrand }) {
 
 /** 2026-11-16 (UAT #27) · each section prints its sales tax in dollars under
     its subtotal: the section's lines × the quote's %. */
-function LinesBlock({ section, heading, note, taxPct = 0, taxBasis = 'all', num }: { section: QuoteSection; heading: string; note?: string; taxPct?: number; taxBasis?: QuoteTaxBasis; num?: string }) {
+function LinesBlock({ section, heading, note, taxPct = 0, taxBasis = 'all', num, byDay = false }: { section: QuoteSection; heading: string; note?: string; taxPct?: number; taxBasis?: QuoteTaxBasis; num?: string; byDay?: boolean }) {
   const salesTax = taxPct > 0 ? Math.round(taxableAmount(section.lines, taxBasis) * taxPct) / 100 : 0;
   const anyTax = section.lines.some((l) => l.tax > 0);
   // M27 (UAT Wave D): the markup is ours, not the client's — the printed
@@ -488,6 +489,21 @@ function LinesBlock({ section, heading, note, taxPct = 0, taxBasis = 'all', num 
   // qty × unit price still reads as the amount (before overtime).
   const clientUnit = (l: { rate: number; markup_pct: number }) =>
     Math.round(l.rate * (1 + (l.markup_pct > 0 ? l.markup_pct / 100 : 0)) * 100) / 100;
+  const lineRow = (l: QuoteSection['lines'][number]) => (
+    <tr key={l.id}>
+      <td>
+        {l.description}
+        {lineBillsOt(l) && <small> (overtime)</small>}
+      </td>
+      <td className="num">{l.qty}</td>
+      <td className="num">{usd(clientUnit(l))}</td>
+      {anyTax && <td className="num">{l.tax > 0 ? usd(l.tax) : ''}</td>}
+      <td className="num">{usd(l.amount)}</td>
+    </tr>
+  );
+  // 0246 · a multi-day option prints its labor under each day, beside the
+  // day's note, then the other lines — as the client text does.
+  const groups = byDay ? quoteDayGroups(section.lines, section.day_notes) : null;
   return (
     <section className="qdoc-lines">
       <h3>
@@ -529,18 +545,30 @@ function LinesBlock({ section, heading, note, taxPct = 0, taxBasis = 'all', num 
           </tr>
         </thead>
         <tbody>
-          {section.lines.map((l) => (
-            <tr key={l.id}>
-              <td>
-                {l.description}
-                {lineBillsOt(l) && <small> (overtime)</small>}
-              </td>
-              <td className="num">{l.qty}</td>
-              <td className="num">{usd(clientUnit(l))}</td>
-              {anyTax && <td className="num">{l.tax > 0 ? usd(l.tax) : ''}</td>}
-              <td className="num">{usd(l.amount)}</td>
-            </tr>
-          ))}
+          {groups ? (
+            <>
+              {groups.days.map((d) => (
+                <Fragment key={`day-${d.day}`}>
+                  <tr>
+                    <td className="qdoc-day" colSpan={anyTax ? 5 : 4}>
+                      <b>Day {d.day}</b>{d.note && ` — ${d.note}`}
+                    </td>
+                  </tr>
+                  {d.lines.map(lineRow)}
+                </Fragment>
+              ))}
+              {groups.others.length > 0 && (
+                <tr>
+                  <td className="qdoc-day" colSpan={anyTax ? 5 : 4}>
+                    <b>Other items</b>
+                  </td>
+                </tr>
+              )}
+              {groups.others.map(lineRow)}
+            </>
+          ) : (
+            section.lines.map(lineRow)
+          )}
         </tbody>
         <tfoot>
           <tr>

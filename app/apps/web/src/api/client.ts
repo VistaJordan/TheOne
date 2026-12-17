@@ -479,6 +479,8 @@ export interface QuoteSectionInput {
   /** 0146 · the section's own specs (internal) and note to the customer. */
   specs: string | null;
   note_to_customer: string | null;
+  /** 0246 · a multi-day job's note per day (item 0 = Day 1). */
+  day_notes: string[];
   include_in_summary: boolean;
   lines: QuoteLineInput[];
 }
@@ -832,10 +834,10 @@ export function patchStatus(
       quote — how they approved (required then) and, with several options,
       which one or ones. */
   approval?: { note: string; section_ids: string[] },
-): Promise<WorkOrderDetail> {
-  return request<WorkOrderDetail>(
   /** 2026-12-17: required for Assessment Sched / Job Sched. */
   scheduled_date?: string,
+): Promise<WorkOrderDetail> {
+  return request<WorkOrderDetail>(
     `/work-orders/${encodeURIComponent(idOrNumber)}/status`,
     { method: 'PATCH', body: JSON.stringify({ status_id, ...(approval ?? {}), scheduled_date }) },
   );
@@ -1603,9 +1605,9 @@ export function getApprovalCounts(): Promise<ApprovalCounts> {
 export function requestStatusChange(
   idOrNumber: string,
   status_id: string,
+  scheduled_date?: string,
 ): Promise<{ item: ApprovalTask; created: boolean }> {
   return request<{ item: ApprovalTask; created: boolean }>(
-  scheduled_date?: string,
     `/work-orders/${encodeURIComponent(idOrNumber)}/status-request`,
     { method: 'POST', body: JSON.stringify({ status_id, scheduled_date }) },
   );

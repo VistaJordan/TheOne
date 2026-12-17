@@ -109,6 +109,7 @@ import {
   DEFAULT_OT_MULTIPLIER,
   QUOTE_DEFAULT_DAY,
   QUOTE_DEFAULT_TRIP_DESCRIPTION,
+  quoteDayGroups,
   summaryLineLabel,
   defaultScopeLines,
   optionDisplayLabel,
@@ -418,32 +419,18 @@ export const NO_INCURRED_CHARGES_TEXT = 'No Incurred Charges';
     (Yoda prints the prefix only when max Day > 1). Since 2026-11-10 (Elise)
     only LABOR lines sit under the days: the labor is grouped Day 1, Day 2, …
     and the trip, parts and every other line follow, ungrouped. */
-function lineRows(lines: QuoteLine[], multiDay: boolean): string[] {
-  if (!multiDay) return lines.flatMap((line) => amountRows(summaryLineLabel(line), line.amount, '  '));
+function lineRows(section: QuoteSection, multiDay: boolean): string[] {
+  const groups = multiDay ? quoteDayGroups(section.lines, section.day_notes) : null;
+  if (!groups) return section.lines.flatMap((line) => amountRows(summaryLineLabel(line), line.amount, '  '));
   const out: string[] = [];
-  const labor = lines
-    .map((line, i) => ({ line, i }))
-    .filter(({ line }) => line.line_type === 'labor')
-    .sort((a, b) => (a.line.day ?? 1) - (b.line.day ?? 1) || a.i - b.i)
-    .map(({ line }) => line);
-  const others = lines.filter((line) => line.line_type !== 'labor');
-  let lastDay: number | undefined;
-  for (const line of labor) {
-    const day = line.day ?? 1;
-    if (day !== lastDay) {
-      out.push(`  Day ${day}`);
-      lastDay = day;
-    }
-    out.push(...amountRows(summaryLineLabel(line), line.amount, '    '));
+  for (const { day, note, lines } of groups.days) {
+    // 0246 · the day's note, when written, says why the day is needed.
+    out.push(...wrap(note ? `Day ${day} — ${note}` : `Day ${day}`, SUMMARY_WIDTH, '  '));
+    for (const line of lines) out.push(...amountRows(summaryLineLabel(line), line.amount, '    '));
   }
-  if (labor.length > 0 && others.length > 0) out.push('');
-  for (const line of others) out.push(...amountRows(summaryLineLabel(line), line.amount, '  '));
+  if (groups.others.length > 0) out.push('');
+  for (const line of groups.others) out.push(...amountRows(summaryLineLabel(line), line.amount, '  '));
   return out;
-}
-
-/** A section is a multi-day job when one of its LABOR lines sits past Day 1. */
-function laborSpansDays(section: QuoteSection): boolean {
-  return section.lines.some((l) => l.line_type === 'labor' && (l.day ?? 1) > 1);
 }
 
 /** The numbered "Required is to:" block; nothing when the list is empty. */
@@ -544,7 +531,7 @@ export function buildAutoSummary(
     pushSpecs(out, section.specs);
     if (section.lines.length > 0) out.push('');
     // 2026-11-10 (Elise) · incurred work is never split into days.
-    out.push(...lineRows(section.lines, false));
+    out.push(...lineRows(section, false));
   }
   // 0229 · with only the uncharged incurred part there is no total to print.
   if (incurredLike.length > 0 && !(ctx.no_incurred_charges && !dayed)) {
@@ -590,7 +577,7 @@ export function buildAutoSummary(
     pushSpecs(out, section.specs);
 
     if (section.lines.length > 0) out.push('');
-    out.push(...lineRows(section.lines, laborSpansDays(section)));
+    out.push(...lineRows(section, true));
     // 2026-11-30 (Elise) · the totals keep the team's names: Total incurred,
     // Total additional, Grand total. The grand total prints once, at the end
     // (2026-12-17).
@@ -899,6 +886,7 @@ interface SectionRow {
   scope_lines: unknown;
   specs: string | null;
   note_to_customer: string | null;
+  day_notes: unknown;
   include_in_summary: boolean;
   position: number | string;
   round: number | string;
@@ -994,7 +982,7 @@ async function loadSectionsFor(
   if (quoteIds.length === 0) return out;
   const secRes = await query<SectionRow & { quote_id: string }>(
     `SELECT s.quote_id::text AS quote_id, s.id::text AS id, s.kind, s.name, s.narrative_reported, s.scope_lines,
-            s.specs, s.note_to_customer, s.include_in_summary, s.position, s.round, s.locked, s.rejection_note,
+            s.specs, s.note_to_customer, s.day_notes, s.include_in_summary, s.position, s.round, s.locked, s.rejection_note,
             ${ISO('s.approved_at')} AS approved_at,
             ab.id::text AS approved_by_id, ab.display_name AS approved_by_name, ab.kind::text AS approved_by_kind
        FROM quote_section s
@@ -1066,6 +1054,7 @@ async function loadSectionsFor(
       scope_lines: toStringArray(s.scope_lines),
       specs: s.specs,
       note_to_customer: s.note_to_customer,
+      day_notes: toStringArray(s.day_notes),
       include_in_summary: s.include_in_summary === true,
       position: Number(s.position),
       round,
@@ -1350,7 +1339,7 @@ const REVISION_EVENTS: Record<string, QuoteHistoryEvent> = {
 type SnapLine = { line_type?: QuoteLineType; description?: string; qty?: number; rate?: number; day?: number | null; ot?: boolean; uom?: string | null; tax_pct?: number; markup_pct?: number };
 type SnapSection = {
   kind?: 'incurred' | 'option'; round?: number; locked?: boolean; approved_at?: string | null; rejection_note?: string | null;
-  name?: string | null; narrative_reported?: string | null; scope_lines?: unknown; specs?: string | null; note_to_customer?: string | null;
+  name?: string | null; narrative_reported?: string | null; scope_lines?: unknown; specs?: string | null; note_to_customer?: string | null; day_notes?: unknown;
   include_in_summary?: boolean; lines?: SnapLine[];
 };
 
@@ -1402,6 +1391,7 @@ function sectionsFromSnapshot(entryId: string, snap: Record<string, unknown>, ta
       scope_lines: toStringArray(s.scope_lines),
       specs: s.specs ?? null,
       note_to_customer: s.note_to_customer ?? null,
+      day_notes: toStringArray(s.day_notes),
       include_in_summary: s.include_in_summary === true,
       position: i,
       round,
@@ -1502,6 +1492,7 @@ export async function getQuoteHistory(taskId: string, actor: ActingPrincipal): P
       scope_lines: toStringArray(s.scope_lines),
       specs: s.specs ?? null,
       note_to_customer: s.note_to_customer ?? null,
+      day_notes: toStringArray(s.day_notes),
       lines: (s.lines ?? []).map((l) => (current.tax_applies ? l : { ...l, tax: 0 })),
     }));
     const totals = (snap.totals as QuoteTotals | undefined) ?? current.totals;
@@ -1776,6 +1767,8 @@ export interface SectionInput {
   /** 0146 · the section's own specs and note to the customer. */
   specs?: string | null;
   note_to_customer?: string | null;
+  /** 0246 · a multi-day job's note per day (item 0 = Day 1). */
+  day_notes?: string[];
   include_in_summary?: boolean;
   lines?: LineInput[];
 }
@@ -2086,8 +2079,8 @@ export async function updateQuote(
         const secRes = await tx.query<{ id: string }>(
           `INSERT INTO quote_section
              (quote_id, kind, name, narrative_reported, scope_lines, include_in_summary, position, round,
-              specs, note_to_customer)
-           VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8, $9, $10)
+              specs, note_to_customer, day_notes)
+           VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8, $9, $10, $11::jsonb)
            RETURNING id::text AS id`,
           [
             cur.id,
@@ -2100,6 +2093,7 @@ export async function updateQuote(
             round,
             blankToNull(section.specs),
             blankToNull(section.note_to_customer),
+            JSON.stringify(section.day_notes ?? []),
           ],
         );
         const sectionId = secRes.rows[0].id;
@@ -2249,7 +2243,7 @@ async function snapshotQuote(tx: Queryable, quoteId: string): Promise<QuoteSnaps
   const mult = head ? multOf(head) : OT_MULTIPLIER;
   const secRows = (
     await tx.query(
-      `SELECT id::text AS id, kind, name, narrative_reported, scope_lines, specs, note_to_customer,
+      `SELECT id::text AS id, kind, name, narrative_reported, scope_lines, specs, note_to_customer, day_notes,
               include_in_summary, position, round, locked,
               ${ISO('approved_at')} AS approved_at, rejection_note
          FROM quote_section
@@ -2344,6 +2338,7 @@ async function snapshotQuote(tx: Queryable, quoteId: string): Promise<QuoteSnaps
       scope_lines: toStringArray(s.scope_lines),
       specs: s.specs ?? null,
       note_to_customer: s.note_to_customer ?? null,
+      day_notes: toStringArray(s.day_notes),
       include_in_summary: s.include_in_summary === true,
       lines: own,
     };

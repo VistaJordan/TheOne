@@ -24,7 +24,7 @@
 import { useEffect, useRef } from 'react';
 import { QUOTE_DEFAULT_TRIP_DESCRIPTION, RATE_CHANGE_HINT, lineTakesOt, numericInputValue } from '@theone/shared';
 import type { DraftLine } from '../../lib/quoteDraft';
-import { LEGACY_LINE_TYPES, LINE_TYPES, TRIP_LINE_TYPE, blankLine, cardRateFor, fillCardRates, dayChoices, isAutoLaborDescription, moveItem, nextLaborDescription, removeAt, renumberLaborLines, replaceAt } from '../../lib/quoteDraft';
+import { LEGACY_LINE_TYPES, LINE_TYPES, TRIP_LINE_TYPE, blankLine, cardRateFor, fillCardRates, dayChoices, dayGapMap, isAutoLaborDescription, moveItem, nextLaborDescription, removeAt, renumberLaborLines, replaceAt } from '../../lib/quoteDraft';
 import { OT_MULTIPLIER, lineAmount, lineErrors, lineFieldId, lineTax, usd } from '../../lib/quoteTotals';
 import { useReorder } from '../../hooks/useReorder';
 import type { LaborRate } from '../../api/client';
@@ -48,7 +48,9 @@ interface LineItemsTableProps {
   editable: boolean;
   /** Errors only paint once the operator has tried to submit. */
   showErrors: boolean;
-  onChange: (lines: DraftLine[]) => void;
+  /** `days` (old day → new) comes along when the edit renumbered the days, so
+      the day notes can follow (0246). */
+  onChange: (lines: DraftLine[], days?: ReadonlyMap<number, number>) => void;
   /** 0046 · the multiplier an OT line bills at; the house ×1.5 by default. */
   otMultiplier?: number;
   /** Draw the Day column (a multi-day job). Forced on when a line is past Day 1. */
@@ -76,13 +78,13 @@ export function LineItemsTable({
   lockCardRates = false,
 }: LineItemsTableProps) {
   // Every edit re-counts the "Labor tech N" names per day (2026-11-06).
-  const onChange = (next: DraftLine[]) => emit(renumberLaborLines(next));
+  const onChange = (next: DraftLine[]) => emit(renumberLaborLines(next), dayGapMap(next) ?? undefined);
   // …and lines already on the form (an older quote, a restored copy) are put
   // right as soon as they are drawn, not on the next edit.
   useEffect(() => {
     if (!editable) return;
     const fixed = renumberLaborLines(lines);
-    if (fixed !== lines) emit(fixed);
+    if (fixed !== lines) emit(fixed, dayGapMap(lines) ?? undefined);
   }, [lines, editable, emit]);
   // 2026-11-10 (Elise) · labor and trip rates follow Prices: once, when the
   // quote opens with the rate card known, a Labor / Trip line still at no

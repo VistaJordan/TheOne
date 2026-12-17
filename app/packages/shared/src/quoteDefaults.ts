@@ -108,6 +108,45 @@ export function optionDisplayLabel(label: string, optionCount: number): string {
     says otherwise (or the person asks for it). */
 export const QUOTE_DEFAULT_DAY = 1;
 
+/** The longest note a day takes. */
+export const QUOTE_DAY_NOTE_MAX = 2000;
+
+/** 0246 (Elise, 2026-12-17) · the notes as stored: one per day in use (item 0
+    = Day 1), the empty ones at the end dropped. [] = a one-day job. */
+export function dayNotesToSave(notes: readonly string[] | null | undefined, days: number): string[] {
+  if (days <= 1) return [];
+  const out = (notes ?? []).slice(0, days).map((n) => (n ?? '').trim());
+  while (out.length > 0 && out[out.length - 1] === '') out.pop();
+  return Array.from(out, (n) => n ?? '');
+}
+
+/** A multi-day section as it prints: its LABOR lines under their day, each day
+    with its note, then every other line. Null when the labor is all on Day 1
+    (the section prints as one list). A day with no labor prints only when it
+    has a note. */
+export function quoteDayGroups<L extends { line_type?: string | null; day?: number | null }>(
+  lines: readonly L[],
+  notes: readonly string[] | null | undefined,
+): { days: { day: number; note: string; lines: L[] }[]; others: L[] } | null {
+  const labor = lines.filter((l) => l.line_type === 'labor');
+  const last = labor.reduce((m, l) => Math.max(m, l.day ?? QUOTE_DEFAULT_DAY), QUOTE_DEFAULT_DAY);
+  if (last <= 1) return null;
+  const used = [...new Set(labor.map((l) => l.day ?? QUOTE_DEFAULT_DAY))];
+  (notes ?? []).forEach((n, i) => {
+    if ((n ?? '').trim() !== '' && i + 1 <= last && !used.includes(i + 1)) used.push(i + 1);
+  });
+  return {
+    days: used
+      .sort((a, b) => a - b)
+      .map((day) => ({
+        day,
+        note: (notes?.[day - 1] ?? '').trim(),
+        lines: labor.filter((l) => (l.day ?? QUOTE_DEFAULT_DAY) === day),
+      })),
+    others: lines.filter((l) => l.line_type !== 'labor'),
+  };
+}
+
 /** 2026-11-09 (Elise) · overtime is for labor only: a trip, a part, a material,
     a fee or a discount never bills at the OT multiplier. The builder draws the
     OT tick on Labor lines alone, the save stores `ot = false` on any other

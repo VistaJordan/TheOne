@@ -23,7 +23,7 @@ import type {
   QuoteUpdateInput,
 } from '../api/client';
 import type { QuoteDocumentType, QuoteDraftBody, QuoteDraftSection } from '@theone/shared';
-import { QUOTE_DEFAULT_DAY, QUOTE_DEFAULT_TRIP_DESCRIPTION, defaultScopeLines, foldQuoteLevelNotes, lineBillsOt, quoteCardRate } from '@theone/shared';
+import { QUOTE_DEFAULT_DAY, QUOTE_DEFAULT_TRIP_DESCRIPTION, dayNotesToSave, defaultScopeLines, foldQuoteLevelNotes, lineBillsOt, quoteCardRate } from '@theone/shared';
 import { parseLinePct, parseMoney, parsePct, parseTax } from './quoteTotals';
 
 // ── Vocabulary ────────────────────────────────────────────────────────────────────
@@ -102,6 +102,8 @@ export interface DraftSection {
       to the customer (printed under the section), as typed. */
   specs: string;
   note_to_customer: string;
+  /** 0246 · a multi-day job's note per day, as typed (item 0 = Day 1). */
+  day_notes: string[];
   include_in_summary: boolean;
   lines: DraftLine[];
   /** Yoda round. Sections of earlier rounds are history and render locked. */
@@ -266,15 +268,34 @@ export function renumberLaborLines(input: DraftLine[]): DraftLine[] {
   return changed ? next : input;
 }
 
+/** The latest day the lines use (1 = a one-day job). */
+export function lastDay(lines: readonly DraftLine[]): number {
+  return lines.reduce((m, l) => Math.max(m, Number(dayOf(l)) || 1), 1);
+}
+
+/** Old day → new day once the gaps are closed; null when there are none. */
+export function dayGapMap(lines: readonly DraftLine[]): Map<number, number> | null {
+  const used = [...new Set(lines.map((l) => Number(dayOf(l))))].filter((d) => d > 1).sort((a, b) => a - b);
+  if (used.every((d, i) => d === i + 2)) return null;
+  return new Map<number, number>(used.map((d, i) => [d, i + 2]));
+}
+
+/** 0246 · the notes follow their day when the days are renumbered: Day 2
+    removed, Day 3 becomes Day 2 and brings its own note. */
+export function moveDayNotes(notes: readonly string[], map: ReadonlyMap<number, number>): string[] {
+  const out = [notes[0] ?? ''];
+  for (const [from, to] of map) out[to - 1] = notes[from - 1] ?? '';
+  return out;
+}
+
 /** Days run 1, 2, 3 with no gaps (Elise 2026-11-06: "Day 2, Day 5" is a day
     picked wrong). The days the lines use are renumbered in order, Day 1
     always first — Day 1, Day 3, Day 5 become Day 1, Day 2, Day 3, so removing
     or re-dating a line closes the gap it left. Returns the same array when
     the days already run without one. */
 export function closeDayGaps(lines: DraftLine[]): DraftLine[] {
-  const used = [...new Set(lines.map((l) => Number(dayOf(l))))].filter((d) => d > 1).sort((a, b) => a - b);
-  const map = new Map<number, number>(used.map((d, i) => [d, i + 2]));
-  if (used.every((d, i) => d === i + 2)) return lines;
+  const map = dayGapMap(lines);
+  if (!map) return lines;
   return lines.map((l) => {
     const d = Number(dayOf(l));
     const to = map.get(d);
@@ -307,6 +328,7 @@ export function blankOption(round = 1): DraftSection {
     scope_lines: defaultScopeLines(),
     specs: '',
     note_to_customer: '',
+    day_notes: [],
     include_in_summary: true,
     lines: [],
     round,
@@ -326,6 +348,7 @@ function blankIncurred(tripRate?: number | null): DraftSection {
     scope_lines: defaultScopeLines(),
     specs: '',
     note_to_customer: '',
+    day_notes: [],
     include_in_summary: true,
     lines: [tripLine(tripRate)],
     round: 1,
@@ -378,6 +401,7 @@ function sectionToDraft(section: QuoteSection | QuoteDraftSection, currentRound:
       (section.scope_lines ?? []).length > 0 ? [...(section.scope_lines ?? [])] : locked ? [] : [''],
     specs: section.specs ?? '',
     note_to_customer: section.note_to_customer ?? '',
+    day_notes: [...(section.day_notes ?? [])],
     include_in_summary: section.include_in_summary ?? true,
     // An open section's "Labor tech N" names are re-counted per day on load,
     // so a quote saved before the per-day rule (2026-11-06) reads right; a
@@ -465,6 +489,8 @@ function sectionToInput(section: DraftSection): QuoteSectionInput {
     scope_lines: section.scope_lines.map((s) => s.trim()),
     specs: section.specs.trim() === '' ? null : section.specs,
     note_to_customer: section.note_to_customer.trim() === '' ? null : section.note_to_customer,
+    // Incurred work is one day; an option keeps a note for each day it uses.
+    day_notes: section.kind === 'option' ? dayNotesToSave(section.day_notes, lastDay(section.lines)) : [],
     include_in_summary: section.include_in_summary,
     // A line with no description CANNOT be saved: the route's Zod schema demands
     // description.min(1) and rejects the whole body otherwise. Sending the row
@@ -606,6 +632,7 @@ export function toDraftBody(draft: DraftQuote): QuoteDraftBody {
       scope_lines: s.scope_lines ?? [],
       specs: s.specs ?? null,
       note_to_customer: s.note_to_customer ?? null,
+      day_notes: s.day_notes,
       include_in_summary: s.include_in_summary ?? true,
       lines: (s.lines ?? []).map((l) => ({
         line_type: l.line_type,
@@ -676,6 +703,7 @@ function rekey(draft: DraftQuote): DraftQuote {
     sections: draft.sections.map((s) => ({
       ...s,
       key: uid(s.kind === 'incurred' ? 'inc' : 'opt'),
+      day_notes: s.day_notes ?? [],
       lines: s.lines.map((l) => ({ ...l, key: uid('line') })),
     })),
   };

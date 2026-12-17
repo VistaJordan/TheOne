@@ -5086,6 +5086,12 @@ paid vendor bills; quotes read it batched, `paidSoFarFor`, because
 NTE by. **Quote specs print (#25):** (since 2026-12-17, Elise, in the order report · Required is to ·
 note to customer · specs · priced lines, in the text and the printed quote;
 the text's GRAND TOTAL prints once, at the end, one line per other option)
+(**Day notes**, migration 0246, Elise 2026-12-17, `tests/quote-day-notes.test.ts`:
+a multi-day option has one optional client-visible box per day under its lines,
+`components/quote/DayNotes.tsx`, stored in `quote_section.day_notes` (item 0 =
+Day 1, only for the days in use; a renumbered day takes its note along,
+`moveDayNotes`); `quoteDayGroups` in shared `quoteDefaults.ts` prints it beside
+"Day N" in the text and on the printed quote, which now groups labor by day.)
 a section's specs print under it in the
 text summary (`pushSpecs`, "Specs:") and on the printed quote (internal since
 0146 until now); leaving any text box in the builder saves at once
