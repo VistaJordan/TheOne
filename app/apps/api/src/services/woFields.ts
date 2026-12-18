@@ -15,7 +15,7 @@
 // `t.fields->>$n` with the key BOUND AS A PARAMETER, so a field key containing
 // a quote is data, not syntax. Filter values are always parameters.
 
-import { AGE_BANDS, RELATIVE_DATE_RE, STATUS_GROUPING_ORDER } from '@theone/shared';
+import { AGE_BANDS, CLOSED_TAB_STATUS_NAMES, RELATIVE_DATE_RE, STATUS_GROUPING_ORDER } from '@theone/shared';
 import { query } from '../db.js';
 import { ApiError } from '../errors.js';
 import { findOptionFor } from '../lib/clickupValues.js';
@@ -761,7 +761,20 @@ function escapeLike(s: string): string {
 const TODAY_SQL = `(now() AT TIME ZONE 'America/New_York')::date`;
 
 /** Compile one rule into a boolean SQL fragment. */
+/** Elise, 2026-12-18 · "Status group is Closed" (the Closed tab) also lists
+    Ops Completed and the billing statuses (CLOSED_TAB_STATUS_NAMES), without
+    moving them out of their own group. Only `eq` / `in` widen: "is not
+    Closed" (the Sales board) still means not cancelled. */
 function compileRule(f: ResolvedField, rule: FilterRule, p: Params): string {
+  const base = compileRuleBase(f, rule, p);
+  if (f.key !== 'status_group' || (rule.op !== 'eq' && rule.op !== 'in')) return base;
+  const vals = rule.op === 'eq' ? [rule.value] : toList(rule.value);
+  if (!vals.some((v) => String(v ?? '').trim().toLowerCase() === 'closed')) return base;
+  const names = p.add(CLOSED_TAB_STATUS_NAMES.map((n) => n.toLowerCase()));
+  return `(${base}) OR t.status_id IN (SELECT cs.id FROM status cs WHERE lower(cs.name) = ANY(${names}::text[]))`;
+}
+
+function compileRuleBase(f: ResolvedField, rule: FilterRule, p: Params): string {
   const allowed = OPS_BY_TYPE[f.type];
   if (!allowed.includes(rule.op)) {
     throw new ApiError('BAD_REQUEST', `"${f.label}" does not support the "${rule.op}" test`, {
