@@ -1,6 +1,6 @@
 // Elise, 2026-12-18 · the Closed tab of Work Orders also lists Ops Completed,
-// Ready to Invoice, Invoiced and Invoiced Not Paid, without moving them out
-// of their own group (Done / Active still list them).
+// Ready to Invoice, Invoiced and Invoiced Not Paid, and Done / Active no
+// longer do; their stored group is unchanged.
 import { describe, expect, it } from 'vitest';
 import { CLOSED_TAB_STATUS_NAMES } from '@theone/shared';
 import { Params, compileFilters } from '../apps/api/src/services/woFields';
@@ -24,9 +24,14 @@ describe('Closed tab statuses', () => {
     }
   });
 
-  it('other groups and "is not Closed" are unchanged', async () => {
-    expect((await sql('eq', 'done')).out).not.toContain('SELECT cs.id');
-    expect((await sql('in', ['open', 'active'])).out).not.toContain('SELECT cs.id');
+  it('Done and Active leave them out', async () => {
+    for (const [op, value] of [['eq', 'done'], ['in', ['open', 'active']]] as const) {
+      const { out } = await sql(op, value);
+      expect(out).toContain('AND NOT t.status_id IN (SELECT cs.id FROM status cs');
+    }
+  });
+
+  it('"is not Closed" is unchanged', async () => {
     expect((await sql('not_in', ['closed'])).out).not.toContain('SELECT cs.id');
   });
 });

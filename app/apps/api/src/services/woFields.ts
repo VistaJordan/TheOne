@@ -761,17 +761,21 @@ function escapeLike(s: string): string {
 const TODAY_SQL = `(now() AT TIME ZONE 'America/New_York')::date`;
 
 /** Compile one rule into a boolean SQL fragment. */
-/** Elise, 2026-12-18 · "Status group is Closed" (the Closed tab) also lists
-    Ops Completed and the billing statuses (CLOSED_TAB_STATUS_NAMES), without
-    moving them out of their own group. Only `eq` / `in` widen: "is not
-    Closed" (the Sales board) still means not cancelled. */
+/** Elise, 2026-12-18 · Ops Completed and the billing statuses
+    (CLOSED_TAB_STATUS_NAMES) are filtered as Closed: "Status group is Closed"
+    (eq / in naming closed) lists them, and eq / in naming only other groups
+    (Done, Active) leaves them out. Their stored group is unchanged, so the
+    gates and money rules that read it are not touched; "is not Closed" (the
+    Sales board) still means not cancelled. */
 function compileRule(f: ResolvedField, rule: FilterRule, p: Params): string {
   const base = compileRuleBase(f, rule, p);
   if (f.key !== 'status_group' || (rule.op !== 'eq' && rule.op !== 'in')) return base;
   const vals = rule.op === 'eq' ? [rule.value] : toList(rule.value);
-  if (!vals.some((v) => String(v ?? '').trim().toLowerCase() === 'closed')) return base;
   const names = p.add(CLOSED_TAB_STATUS_NAMES.map((n) => n.toLowerCase()));
-  return `(${base}) OR t.status_id IN (SELECT cs.id FROM status cs WHERE lower(cs.name) = ANY(${names}::text[]))`;
+  const listed = `t.status_id IN (SELECT cs.id FROM status cs WHERE lower(cs.name) = ANY(${names}::text[]))`;
+  if (vals.some((v) => String(v ?? '').trim().toLowerCase() === 'closed')) return `(${base}) OR ${listed}`;
+  // Elise, same day · shown under Closed only: Done / Active leave them out.
+  return `(${base}) AND NOT ${listed}`;
 }
 
 function compileRuleBase(f: ResolvedField, rule: FilterRule, p: Params): string {

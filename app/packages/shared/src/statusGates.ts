@@ -151,11 +151,11 @@ export const STATUS_GATE_ERROR_CODE = 'STATUS_GATE';
 /** The billing statuses: entered from Ops Completed or from each other. */
 export const INVOICING_GATED_STATUS_NAMES: readonly string[] = ['Ready to Invoice', 'Invoiced Not Paid', 'Invoiced'];
 
-/** Elise, 2026-12-18 · the statuses the Closed tab of Work Orders also lists
-    (beside the closed group): the job is over for operations. A filter
-    `Status group is Closed` (eq / in) matches them too; their own group is
-    unchanged, so the Done / Active tab still lists them and "is not Closed"
-    keeps its meaning. */
+/** Elise, 2026-12-18 · the statuses the Closed tab of Work Orders lists
+    (beside the closed group), and only there: the job is over for
+    operations. A filter `Status group is` (eq / in) naming Closed matches
+    them; one naming only other groups (Done, Active) leaves them out. Their
+    stored group is unchanged, and "is not Closed" keeps its meaning. */
 export const CLOSED_TAB_STATUS_NAMES: readonly string[] = [OPS_COMPLETED_STATUS_NAME, ...INVOICING_GATED_STATUS_NAMES];
 
 /** The statuses of the Done and Invoiced phases (PHASE_BY_STATUS_NAME):
