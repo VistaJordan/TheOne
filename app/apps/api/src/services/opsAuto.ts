@@ -21,7 +21,9 @@
 // decision is not undone every minute). Not so in BFI (Elise, 2026-12-16): it
 // moves on as soon as it is ready, whatever status it was in before and
 // whoever put it in BFI (WOT2022518: a Done → BFI request approved after the
-// job had already reached Ops Completed kept it in BFI for five days).
+// job had already reached Ops Completed kept it in BFI for five days). Nor in
+// Done with Bill For Incurred ticked (Elise, 2026-12-18): that is a BFI job and
+// follows BFI's rules; Done with the box unticked keeps Done's.
 
 import {
   BFI_STATUS_NAME,
@@ -69,9 +71,12 @@ export function finishedStatusTarget(state: {
   backTo: string;
   /** A BFI job: a quote already sent also waits for the manager (2026-12-14). */
   bfi?: boolean;
+  /** The Bill For Incurred box is ticked (2026-12-18: Done then moves on like BFI). */
+  bfiTicked?: boolean;
 }): string | null {
   const left = (state.personLeft ?? '').trim().toLowerCase();
-  const allowed = (target: string) => isBfiStatus(state.current) || left !== target.toLowerCase();
+  const movesLikeBfi = isBfiStatus(state.current) || (isDoneStatus(state.current) && state.bfiTicked === true);
+  const allowed = (target: string) => movesLikeBfi || left !== target.toLowerCase();
   if (state.missing.length === 0) return allowed(OPS_COMPLETED_STATUS_NAME) ? OPS_COMPLETED_STATUS_NAME : null;
   if (isDispatcherCompletedStatus(state.current)) {
     return (state.quoteStatus ?? 'draft') === 'draft' ? state.backTo : null;
@@ -139,6 +144,7 @@ export async function autoFinishedStatus(taskId?: string): Promise<FinishedMove[
           personLeft: r.person_left,
           backTo: statusBeforeDispatcherCompleted(r.entered_dc_from, bfiTicked),
           bfi: pending.bfi === true,
+          bfiTicked,
         });
         const id = target ? statusId.get(target) : undefined;
         if (!target || !id || target === r.current) continue;
