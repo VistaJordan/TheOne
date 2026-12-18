@@ -38,7 +38,7 @@
    fields still empty, the Accept verb is locked with that list, and the
    line under the title says what to fill and where. */
 
-import { Fragment, useMemo, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
@@ -79,7 +79,7 @@ import {
   maySendQuote,
   QUOTE_SEND_ONLY_OA_TEXT,
 } from '@theone/shared';
-import { CellEdit } from '../components/wo/list/CellEdit';
+import { CellCopy, CellEdit } from '../components/wo/list/CellEdit';
 import { useWoCatalogue } from '../components/wo/fieldEdit';
 import { FIELD as WO_FIELD } from '../lib/fields';
 import type {
@@ -699,9 +699,26 @@ interface Filters {
   client: string;
   trade: string;
   owner: string;
+  /** Elise, 2026-12-18 · free text matched against the WO # (ours and the
+      client's), the work order's title and the client. */
+  wo: string;
 }
 
-const NO_FILTERS: Filters = { entity: '', client: '', trade: '', owner: '' };
+const NO_FILTERS: Filters = { entity: '', client: '', trade: '', owner: '', wo: '' };
+
+/** The client's own WO # on a row, when its payload carries one. */
+function rowExtName(row: Row): string | null {
+  const item = row.data.item as { wo_ext_name?: string | null };
+  return item.wo_ext_name?.trim() || null;
+}
+
+/** Elise, 2026-12-18 · the Work order search box: case, spaces and dashes ignored. */
+function rowMatchesWo(row: Row, text: string): boolean {
+  const fold = (v: string | null | undefined) => (v ?? '').toLowerCase().replace(/[\s-]+/g, '');
+  const needle = fold(text.trim());
+  if (!needle) return true;
+  return [row.wo_number, rowExtName(row), row.wo_title, row.client].some((v) => fold(v).includes(needle));
+}
 
 /** 'inbox' = /approvals (every section but intake); 'intake' = /incoming
     (Incoming Work Orders — the intake section alone, rule 7.1.1). */
@@ -759,8 +776,12 @@ export function ApprovalsPage({ mode = 'inbox' }: { mode?: ApprovalsMode } = {})
     setColumns(cols);
     saveColumns(cols);
   };
-  const [lane, setLane] = useState<Lane>(requestMode ? 'requests' : canDecideAnything ? 'mine' : 'open');
-  const [filters, setFilters] = useState<Filters>(NO_FILTERS);
+  // The top-bar search opens /approvals?q=<WO #> (Elise, 2026-12-18): the
+  // Work order box is filled and every open row is shown, not only "For me".
+  const searchedWo = searchParams.get('q') ?? '';
+  const landingLane: Lane = requestMode ? 'requests' : searchedWo ? 'open' : canDecideAnything ? 'mine' : 'open';
+  const [lane, setLane] = useState<Lane>(landingLane);
+  const [filters, setFilters] = useState<Filters>(() => ({ ...NO_FILTERS, wo: searchedWo }));
   const [pending, setPending] = useState<Pending | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -862,7 +883,8 @@ export function ApprovalsPage({ mode = 'inbox' }: { mode?: ApprovalsMode } = {})
         (!filters.entity || r.billing_entity === filters.entity) &&
         (!filters.client || r.client === filters.client) &&
         (!filters.trade || r.trade === filters.trade) &&
-        (!filters.owner || r.owner === filters.owner),
+        (!filters.owner || r.owner === filters.owner) &&
+        rowMatchesWo(r, filters.wo),
     );
     // Rule 7.2.2: what waits sorts oldest first; what is done, newest first.
     // Rule 7.3.3: escalated work orders pin to the top of the waiting lanes.
@@ -980,6 +1002,17 @@ export function ApprovalsPage({ mode = 'inbox' }: { mode?: ApprovalsMode } = {})
       if (err instanceof ApiRequestError && err.status === 409) invalidate();
     },
   });
+
+  // A second search from the top bar while this page is already open.
+  useEffect(() => {
+    if (!searchedWo) return;
+    setNteView(false);
+    setSection('all');
+    setLane(landingLane);
+    setFilters({ ...NO_FILTERS, wo: searchedWo });
+    setOffset(0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchedWo]);
 
   const notServed =
     approvalsQuery.error instanceof ApiRequestError && approvalsQuery.error.status === 404;
@@ -1142,6 +1175,18 @@ export function ApprovalsPage({ mode = 'inbox' }: { mode?: ApprovalsMode } = {})
           <FilterSelect label="Client" value={filters.client} options={options.client} onChange={(v) => setFilter('client', v)} />
           <FilterSelect label="Trade" value={filters.trade} options={options.trade} onChange={(v) => setFilter('trade', v)} />
           <FilterSelect label="For" value={filters.owner} options={options.owner} onChange={(v) => setFilter('owner', v)} />
+          <label className="apq-filter">
+            <span>Work order</span>
+            <input
+              type="search"
+              className="fld fld-sm"
+              placeholder="WO #, client…"
+              aria-label="Search a work order"
+              autoComplete="off"
+              value={filters.wo}
+              onChange={(e) => setFilter('wo', e.target.value)}
+            />
+          </label>
           {anyFilter && (
             <button type="button" className="linkbtn" onClick={() => setFilters(NO_FILTERS)}>
               Clear filters
@@ -1990,9 +2035,11 @@ function InboxRow(props: RowProps) {
       }
     >
       <td className="col-wo">
-        <Link className="wo-num wo-num-link" to={woHref}>
-          {shownWo(row)}
-        </Link>
+        <CellCopy text={shownWo(row)} label="WO #">
+          <Link className="wo-num wo-num-link" to={woHref}>
+            {shownWo(row)}
+          </Link>
+        </CellCopy>
         {row.emergency && <EmergencyBadge compact />}
         {row.escalated && <EscalatedBadge compact />}
       </td>

@@ -10,7 +10,17 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { listAdminUsers, listQuotes, listWorkOrders } from '../api/client';
+import {
+  listAdminUsers,
+  listApprovals,
+  listPayments,
+  listQuotes,
+  listQuotesForInbox,
+  listWorkOrders,
+} from '../api/client';
+import { APPROVAL_TASK_LABEL, approvalSectionPermKey } from '@theone/shared';
+import { useAfterHours } from './AfterHoursToggle';
+import { usd } from '../lib/quoteTotals';
 import { useAuth } from '../auth/AuthProvider';
 import { useDebounced } from '../hooks/useDebounced';
 import { ADMIN_SECTIONS } from '../lib/adminSections';
@@ -22,7 +32,7 @@ import type { IconName } from './Icon';
 import { EmergencyBadge } from './EmergencyBadge';
 import { EscalatedBadge } from './EscalatedBadge';
 
-type Group = 'Pages' | 'Work orders' | 'Quotes' | 'People';
+type Group = 'Pages' | 'Work orders' | 'Approvals' | 'Quotes' | 'People';
 
 interface Hit {
   key: string;
@@ -72,7 +82,11 @@ const DESTINATIONS: Destination[] = [
 
 const MAX_PER_GROUP = 5;
 const ASSIGNEE_COLUMN = `fields.${FIELD.assignee}`;
-const GROUP_ORDER: Group[] = ['Pages', 'Work orders', 'Quotes', 'People'];
+const GROUP_ORDER: Group[] = ['Pages', 'Work orders', 'Approvals', 'Quotes', 'People'];
+
+/** Elise, 2026-12-18 · an Approvals hit opens the inbox with its Work order
+    box filled; the page matches our WO # and the client's alike. */
+const approvalsLink = (wo: string) => `/approvals?q=${encodeURIComponent(wo)}`;
 
 // Cmd/Ctrl+K still opens the search (listener below); the on-screen hint was
 // removed from the bar at Elise's request (2026-09-09).
@@ -90,6 +104,13 @@ export function GlobalSearch() {
   // it; a role without work orders (sales) otherwise searches into 403s.
   const canWo = can('work_orders', 'view');
   const canQuotes = can('quotes', 'view');
+  // Elise, 2026-12-18 · the Approvals group reads what the inbox reads, for
+  // whoever has the inbox, and each section only with its own grant.
+  const afterHours = useAfterHours();
+  const canApprovals = can('approvals', 'view');
+  const canApprovalQuotes = canApprovals && canQuotes && can(approvalSectionPermKey('quotes'), 'view');
+  const canApprovalPayments =
+    canApprovals && can('payments', 'view') && can(approvalSectionPermKey('payments'), 'view');
 
   const [q, setQ] = useState('');
   const [open, setOpen] = useState(false);
@@ -114,6 +135,28 @@ export function GlobalSearch() {
     queryKey: ['quotes'],
     queryFn: listQuotes,
     enabled: open && remote && canQuotes,
+    retry: 0,
+    staleTime: 60_000,
+  });
+  // Same query keys as the Approvals page, so each warms the other.
+  const approvalsQuery = useQuery({
+    queryKey: ['approvals', afterHours ? 'all' : 'mine'],
+    queryFn: listApprovals,
+    enabled: open && remote && canApprovals,
+    retry: 0,
+    staleTime: 60_000,
+  });
+  const inboxQuotesQuery = useQuery({
+    queryKey: ['quotes', 'inbox', afterHours ? 'all' : 'mine'],
+    queryFn: () => listQuotesForInbox(afterHours),
+    enabled: open && remote && canApprovalQuotes,
+    retry: 0,
+    staleTime: 60_000,
+  });
+  const inboxPaymentsQuery = useQuery({
+    queryKey: ['payments', 'inbox', afterHours ? 'all' : 'mine'],
+    queryFn: () => listPayments({ status: 'requested', page_size: 500, ...(afterHours ? {} : { assigned: '1' as const }) }),
+    enabled: open && remote && canApprovalPayments,
     retry: 0,
     staleTime: 60_000,
   });
@@ -168,6 +211,55 @@ export function GlobalSearch() {
         to: `/work-orders/${encodeURIComponent(qt.wo_number)}/quote`,
       }));
 
+    // What waits in Approvals: open tasks (not new work orders, which are
+    // Incoming's), quotes waiting for a manager, payment requests.
+    const approvals: Hit[] = [
+      ...(approvalsQuery.data?.items ?? [])
+        .filter((t) => t.status === 'open' && t.type !== 'wo_acceptance')
+        .filter((t) => matches(needle, t.wo_number, t.wo_ext_name, t.wo_title, t.client, t.title))
+        .map((t) => {
+          const wo = t.wo_ext_name?.trim() || t.wo_number;
+          return {
+            key: `approval:${t.id}`,
+            group: 'Approvals' as const,
+            icon: 'check' as const,
+            label: `${APPROVAL_TASK_LABEL[t.type] ?? 'Approval'} · ${wo}`,
+            meta: [t.client, t.title].filter(Boolean).join(' · ') || undefined,
+            emergency: t.wo_emergency,
+            escalated: t.wo_escalated,
+            to: approvalsLink(wo),
+          };
+        }),
+      ...(inboxQuotesQuery.data?.items ?? [])
+        .filter((qt) => qt.status === 'pending_approval' || qt.status === 'pending_correction')
+        .filter((qt) => matches(needle, qt.wo_number, qt.wo_ext_name, qt.title, qt.client))
+        .map((qt) => {
+          const wo = qt.wo_ext_name?.trim() || qt.wo_number;
+          return {
+            key: `approval-quote:${qt.id}`,
+            group: 'Approvals' as const,
+            icon: 'check' as const,
+            label: `Quote · ${wo}`,
+            meta: [qt.client, usd(qt.grand_total)].filter(Boolean).join(' · ') || undefined,
+            emergency: qt.wo_emergency,
+            escalated: qt.wo_escalated,
+            to: approvalsLink(wo),
+          };
+        }),
+      ...(inboxPaymentsQuery.data?.items ?? [])
+        .filter((p) => matches(needle, p.wo_number, p.title, p.client))
+        .map((p) => ({
+          key: `approval-payment:${p.id}`,
+          group: 'Approvals' as const,
+          icon: 'check' as const,
+          label: `Payment · ${p.wo_number}`,
+          meta: [p.client, usd(p.amount)].filter(Boolean).join(' · ') || undefined,
+          emergency: p.wo_emergency,
+          escalated: p.wo_escalated,
+          to: approvalsLink(p.wo_number),
+        })),
+    ].slice(0, MAX_PER_GROUP);
+
     const people: Hit[] = (usersQuery.data?.items ?? [])
       .filter((u) => matches(needle, u.name, u.email, u.role_label))
       .slice(0, MAX_PER_GROUP)
@@ -180,8 +272,17 @@ export function GlobalSearch() {
         to: '/admin/users',
       }));
 
-    return [...pages, ...workOrders, ...quotes, ...people];
-  }, [term, isAdmin, woQuery.data, quotesQuery.data, usersQuery.data]);
+    return [...pages, ...workOrders, ...approvals, ...quotes, ...people];
+  }, [
+    term,
+    isAdmin,
+    woQuery.data,
+    quotesQuery.data,
+    usersQuery.data,
+    approvalsQuery.data,
+    inboxQuotesQuery.data,
+    inboxPaymentsQuery.data,
+  ]);
 
   // A changed result set invalidates whatever row was highlighted.
   useEffect(() => setActive(0), [hits.length, term]);
@@ -239,7 +340,14 @@ export function GlobalSearch() {
     }
   };
 
-  const loading = remote && (woQuery.isFetching || quotesQuery.isFetching || usersQuery.isFetching);
+  const loading =
+    remote &&
+    (woQuery.isFetching ||
+      quotesQuery.isFetching ||
+      usersQuery.isFetching ||
+      approvalsQuery.isFetching ||
+      inboxQuotesQuery.isFetching ||
+      inboxPaymentsQuery.isFetching);
   const showPanel = open && term.length > 0;
   // Rows are rendered grouped but numbered flat, so ↑/↓ walks the whole list.
   let rendered = -1;
