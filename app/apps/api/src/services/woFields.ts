@@ -15,7 +15,7 @@
 // `t.fields->>$n` with the key BOUND AS A PARAMETER, so a field key containing
 // a quote is data, not syntax. Filter values are always parameters.
 
-import { AGE_BANDS, CLOSED_TAB_STATUS_NAMES, RELATIVE_DATE_RE, STATUS_GROUPING_ORDER } from '@theone/shared';
+import { AGE_BANDS, RELATIVE_DATE_RE, STATUS_FILTER_GROUP, STATUS_GROUPING_ORDER } from '@theone/shared';
 import { query } from '../db.js';
 import { ApiError } from '../errors.js';
 import { findOptionFor } from '../lib/clickupValues.js';
@@ -761,21 +761,21 @@ function escapeLike(s: string): string {
 const TODAY_SQL = `(now() AT TIME ZONE 'America/New_York')::date`;
 
 /** Compile one rule into a boolean SQL fragment. */
-/** Elise, 2026-12-18 · Ops Completed and the billing statuses
-    (CLOSED_TAB_STATUS_NAMES) are filtered as Closed: "Status group is Closed"
-    (eq / in naming closed) lists them, and eq / in naming only other groups
-    (Done, Active) leaves them out. Their stored group is unchanged, so the
-    gates and money rules that read it are not touched; "is not Closed" (the
-    Sales board) still means not cancelled. */
+/** Elise, 2026-12-18 · "Status group is …" (eq / in) files some statuses
+    under another group than the stored one (STATUS_FILTER_GROUP: Ops
+    Completed, Ready to Invoice, Invoiced under Closed; Invoiced Not Paid
+    under Done), so the Work Orders tabs list each in one place. The stored
+    group is unchanged (gates and money rules read it); not_in is untouched. */
 function compileRule(f: ResolvedField, rule: FilterRule, p: Params): string {
   const base = compileRuleBase(f, rule, p);
   if (f.key !== 'status_group' || (rule.op !== 'eq' && rule.op !== 'in')) return base;
   const vals = rule.op === 'eq' ? [rule.value] : toList(rule.value);
-  const names = p.add(CLOSED_TAB_STATUS_NAMES.map((n) => n.toLowerCase()));
-  const listed = `t.status_id IN (SELECT cs.id FROM status cs WHERE lower(cs.name) = ANY(${names}::text[]))`;
-  if (vals.some((v) => String(v ?? '').trim().toLowerCase() === 'closed')) return `(${base}) OR ${listed}`;
-  // Elise, same day · shown under Closed only: Done / Active leave them out.
-  return `(${base}) AND NOT ${listed}`;
+  const wanted = new Set(vals.map((v) => String(v ?? '').trim().toLowerCase()));
+  const moved = Object.keys(STATUS_FILTER_GROUP);
+  const inWanted = moved.filter((n) => wanted.has(STATUS_FILTER_GROUP[n]));
+  const byName = (names: string[]) => `t.status_id IN (SELECT cs.id FROM status cs WHERE lower(cs.name) = ANY(${p.add(names)}::text[]))`;
+  const kept = `(${base}) AND NOT ${byName(moved)}`;
+  return inWanted.length ? `(${kept}) OR ${byName(inWanted)}` : kept;
 }
 
 function compileRuleBase(f: ResolvedField, rule: FilterRule, p: Params): string {

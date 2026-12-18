@@ -1,8 +1,8 @@
-// Elise, 2026-12-18 · the Closed tab of Work Orders also lists Ops Completed,
-// Ready to Invoice, Invoiced and Invoiced Not Paid, and Done / Active no
-// longer do; their stored group is unchanged.
+// Elise, 2026-12-18 · the Work Orders tabs list Ops Completed, Ready to
+// Invoice and Invoiced under Closed, and Invoiced Not Paid under Done, each in
+// one place; their stored group is unchanged.
 import { describe, expect, it } from 'vitest';
-import { CLOSED_TAB_STATUS_NAMES } from '@theone/shared';
+import { STATUS_FILTER_GROUP } from '@theone/shared';
 import { Params, compileFilters } from '../apps/api/src/services/woFields';
 
 async function sql(op: 'eq' | 'in' | 'not_in', value: unknown) {
@@ -11,24 +11,36 @@ async function sql(op: 'eq' | 'in' | 'not_in', value: unknown) {
   return { out: out ?? '', values: p.values };
 }
 
-describe('Closed tab statuses', () => {
-  it('names the four statuses', () => {
-    expect([...CLOSED_TAB_STATUS_NAMES].sort()).toEqual(['Invoiced', 'Invoiced Not Paid', 'Ops Completed', 'Ready to Invoice']);
+const MOVED = Object.keys(STATUS_FILTER_GROUP).sort();
+
+describe('Status tabs by name', () => {
+  it('files each status in one tab', () => {
+    expect(STATUS_FILTER_GROUP).toEqual({
+      'ops completed': 'closed',
+      'ready to invoice': 'closed',
+      invoiced: 'closed',
+      'invoiced not paid': 'done',
+    });
   });
 
-  it('"Status group is Closed" also matches them', async () => {
-    for (const [op, value] of [['eq', 'closed'], ['in', ['done', 'closed']]] as const) {
-      const { out, values } = await sql(op, value);
-      expect(out).toContain('t.status_id IN (SELECT cs.id FROM status cs');
-      expect(values).toContainEqual(CLOSED_TAB_STATUS_NAMES.map((n) => n.toLowerCase()));
-    }
+  it('Closed lists Ops Completed, Ready to Invoice and Invoiced', async () => {
+    const { out, values } = await sql('eq', 'closed');
+    expect(out).toContain(') OR t.status_id IN (SELECT cs.id FROM status cs');
+    expect(values).toContainEqual(['ops completed', 'ready to invoice', 'invoiced']);
   });
 
-  it('Done and Active leave them out', async () => {
-    for (const [op, value] of [['eq', 'done'], ['in', ['open', 'active']]] as const) {
-      const { out } = await sql(op, value);
-      expect(out).toContain('AND NOT t.status_id IN (SELECT cs.id FROM status cs');
-    }
+  it('Done lists Invoiced Not Paid and leaves the others out', async () => {
+    const { out, values } = await sql('eq', 'done');
+    expect(out).toContain('AND NOT t.status_id IN (SELECT cs.id FROM status cs');
+    expect(values.map((v) => (Array.isArray(v) ? [...v].sort() : v))).toContainEqual(MOVED);
+    expect(values).toContainEqual(['invoiced not paid']);
+  });
+
+  it('Active leaves all four out', async () => {
+    const { out, values } = await sql('in', ['open', 'active']);
+    expect(out).toContain('AND NOT t.status_id IN');
+    expect(out).not.toContain(') OR t.status_id IN');
+    expect(values.some((v) => Array.isArray(v) && v.length === MOVED.length)).toBe(true);
   });
 
   it('"is not Closed" is unchanged', async () => {
