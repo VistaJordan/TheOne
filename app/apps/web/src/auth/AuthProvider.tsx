@@ -69,6 +69,11 @@ const EMPTY: MeResponse = {
   acting_as: null,
 };
 
+/** The session gone, the server's sign-in settings kept. */
+function signedOut(prev: MeResponse): MeResponse {
+  return { ...prev, authenticated: false, user: null, acting_as: null, is_impersonating: false, has_password: false };
+}
+
 function canFor(u: SessionUser | null): Can {
   if (!u) return () => false;
   const perms = u.perms ?? { role: {}, overrides: {} };
@@ -86,8 +91,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setMe(await getMe());
     } catch {
       // A network failure is not a signed-out user, but from the UI's point of
-      // view there is nothing useful to render either way.
-      setMe(EMPTY);
+      // view there is nothing useful to render either way. Keep the sign-in
+      // settings already known (auth mode, Google, password form).
+      setMe(signedOut);
     } finally {
       setLoading(false);
     }
@@ -99,10 +105,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   // Any 401 from any call anywhere collapses the session immediately, so a
   // disabled account stops seeing stale data on the very next request.
+  // Elise, 2026-12-18 · it used to reset to EMPTY, whose auth_mode is
+  // 'bypass': the sign-in page then drew the dev picker's button, asked
+  // /auth/dev-candidates (404 in production) and left "Sign in with
+  // Microsoft" disabled until a refresh. Keep the server's sign-in settings
+  // and re-read /auth/me (which answers a signed-out caller with a 200).
   useEffect(() => {
-    setUnauthorizedHandler(() => setMe(EMPTY));
+    setUnauthorizedHandler(() => {
+      setMe(signedOut);
+      void refresh();
+    });
     return () => setUnauthorizedHandler(null);
-  }, []);
+  }, [refresh]);
 
   const value = useMemo<AuthState>(() => {
     const actingAs = me.acting_as ?? me.user;
