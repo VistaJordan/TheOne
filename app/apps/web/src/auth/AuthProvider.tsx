@@ -135,7 +135,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       refresh,
       signOut: async () => {
         const res = await apiSignOut().catch(() => null);
-        setMe(EMPTY);
+        // Not EMPTY: its auth_mode is 'bypass', which drew the dev picker's
+        // button with no Google or username sign-in (Elise, 2026-12-18).
+        setMe(signedOut);
         // Ending our session but not Microsoft's makes "sign out, sign in" look
         // broken: it silently returns the same account.
         if (res?.microsoft_logout_url) {

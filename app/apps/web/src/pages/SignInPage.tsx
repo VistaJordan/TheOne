@@ -96,9 +96,34 @@ export function SignInPage() {
   const candidates = useQuery({
     queryKey: ['dev-candidates'],
     queryFn: listDevCandidates,
-    enabled: authMode === 'bypass',
+    // Not while /auth/me is still answering: the default state says 'bypass'.
+    enabled: !loading && authMode === 'bypass',
     retry: 0,
   });
+
+  // Elise, 2026-12-18 · the page asks the server which sign-ins are on every
+  // time it is shown, and again when the window comes back (the installed
+  // app returning from Microsoft's sign-out, a page restored by Back).
+  // Before, it drew whatever the app last held — after Sign out or a lost
+  // session that was the dev default: Microsoft alone, no Google, no
+  // username form, until a refresh.
+  useEffect(() => {
+    void refresh();
+    const again = () => {
+      if (document.visibilityState === 'visible') void refresh();
+    };
+    const restored = (e: PageTransitionEvent) => {
+      if (e.persisted) void refresh();
+    };
+    window.addEventListener('focus', again);
+    document.addEventListener('visibilitychange', again);
+    window.addEventListener('pageshow', restored);
+    return () => {
+      window.removeEventListener('focus', again);
+      document.removeEventListener('visibilitychange', again);
+      window.removeEventListener('pageshow', restored);
+    };
+  }, [refresh]);
 
   // A signed-in visitor landing on /sign-in (bookmark, back button) belongs in
   // the app, not staring at a login form.
