@@ -117,6 +117,15 @@ describe('Dispatcher Completed', () => {
     expect(finishedStatusTarget({ ...base, current: 'BFI', missing: [], personLeft: 'Ops Completed' })).toBe('Ops Completed');
     expect(finishedStatusTarget({ ...base, current: 'BFI', missing: ['quote_corrected'], personLeft: 'Dispatcher Completed' })).toBe('Dispatcher Completed');
   });
+  it('Done with Bill For Incurred ticked moves on like BFI; unticked keeps Done\'s rule (Elise, 2026-12-18)', () => {
+    expect(finishedStatusTarget({ ...base, current: 'Done', missing: [], personLeft: 'Ops Completed', bfiTicked: true })).toBe('Ops Completed');
+    expect(finishedStatusTarget({ ...base, current: 'Done', missing: ['quote_corrected'], personLeft: 'Dispatcher Completed', bfi: true, bfiTicked: true })).toBe('Dispatcher Completed');
+    expect(finishedStatusTarget({ ...base, current: 'Done', missing: [], personLeft: 'Ops Completed', bfiTicked: false })).toBeNull();
+    expect(finishedStatusTarget({ ...base, current: 'Done', missing: [], personLeft: 'Ops Completed' })).toBeNull();
+    // Only Done: Dispatcher Completed going back is unchanged by the box.
+    expect(finishedStatusTarget({ ...base, current: 'Dispatcher Completed', missing: ['quote_corrected'], bfiTicked: true })).toBeNull();
+    expect(read('apps/api/src/services/opsAuto.ts')).toContain('bfiTicked,');
+  });
   it('the quote acts ask again', () => {
     const q = read('apps/api/src/services/quotes.ts');
     const fn = (head: string) => q.slice(q.indexOf(head), q.indexOf('\nexport ', q.indexOf(head) + head.length));
