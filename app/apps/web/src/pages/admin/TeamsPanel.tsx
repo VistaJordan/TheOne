@@ -28,6 +28,18 @@ function EntityPick({ value, entities, disabled, onChange }: { value: string | n
   );
 }
 
+/** A group may ask for one TL and / or one ATL on the work order (Elise,
+    2026-12-20). Such a group takes those work orders alone in its hours. */
+function SeatPick({ label, value, names, disabled, onChange }: { label: string; value: string | null; names: string[]; disabled: boolean; onChange: (v: string | null) => void }) {
+  const options = value && !names.includes(value) ? [...names, value] : names;
+  return (
+    <select className="fld teams-pick" aria-label={label} value={value ?? ''} disabled={disabled} onChange={(e) => onChange(e.target.value || null)}>
+      <option value="">Any {label}</option>
+      {options.map((n) => <option key={n} value={n}>{n}</option>)}
+    </select>
+  );
+}
+
 /** Both hours or neither: picking the first sets the other, All day clears both. */
 function HoursPick({ value, disabled, onChange }: { value: Hours; disabled: boolean; onChange: (v: Hours) => void }) {
   const pick = (key: keyof Hours, raw: string) => {
@@ -57,6 +69,8 @@ export function TeamsPanel({ canEdit, enabled }: { canEdit: boolean; enabled: bo
   const [chat, setChat] = useState('');
   const [entity, setEntity] = useState<string | null>(null);
   const [hours, setHours] = useState<Hours>({ from_hour: null, to_hour: null });
+  const [tl, setTl] = useState<string | null>(null);
+  const [atl, setAtl] = useState<string | null>(null);
   const [removing, setRemoving] = useState<TeamsGroup | null>(null);
 
   const m = useMutation({
@@ -67,10 +81,12 @@ export function TeamsPanel({ canEdit, enabled }: { canEdit: boolean; enabled: bo
   });
   const add = () =>
     m.mutate(async () => {
-      const res = await addTeamsGroup({ name, chat, entity, ...hours });
+      const res = await addTeamsGroup({ name, chat, entity, ...hours, tl, atl });
       setName('');
       setChat('');
       setEntity(null);
+      setTl(null);
+      setAtl(null);
       setHours({ from_hour: null, to_hour: null });
       return res;
     });
@@ -99,6 +115,7 @@ export function TeamsPanel({ canEdit, enabled }: { canEdit: boolean; enabled: bo
                 <th>Group</th>
                 <th>Company</th>
                 <th>Hours (Lebanon time)</th>
+                <th>TL / ATL on the work order</th>
                 <th>Messages</th>
                 <th>Posting</th>
                 <th />
@@ -115,6 +132,7 @@ export function TeamsPanel({ canEdit, enabled }: { canEdit: boolean; enabled: bo
                     <>
                       <td>All</td>
                       <td>All day</td>
+                      <td>Any</td>
                     </>
                   ) : (
                     <>
@@ -123,6 +141,12 @@ export function TeamsPanel({ canEdit, enabled }: { canEdit: boolean; enabled: bo
                       </td>
                       <td>
                         <HoursPick value={g} disabled={!canEdit || m.isPending} onChange={(v) => m.mutate(() => updateTeamsGroup(g.id, v))} />
+                      </td>
+                      <td>
+                        <span className="cu-line">
+                          <SeatPick label="TL" value={g.tl} names={d.tls} disabled={!canEdit || m.isPending} onChange={(v) => m.mutate(() => updateTeamsGroup(g.id, { tl: v }))} />
+                          <SeatPick label="ATL" value={g.atl} names={d.atls} disabled={!canEdit || m.isPending} onChange={(v) => m.mutate(() => updateTeamsGroup(g.id, { atl: v }))} />
+                        </span>
                       </td>
                     </>
                   )}
@@ -184,12 +208,14 @@ export function TeamsPanel({ canEdit, enabled }: { canEdit: boolean; enabled: bo
           <input className="fld cu-input" value={chat} placeholder="Group ID, or the link of a message in it" aria-label="Group ID or message link" onChange={(e) => setChat(e.target.value)} />
           <EntityPick value={entity} entities={d.entities} disabled={m.isPending} onChange={setEntity} />
           <HoursPick value={hours} disabled={m.isPending} onChange={setHours} />
+          <SeatPick label="TL" value={tl} names={d.tls} disabled={m.isPending} onChange={setTl} />
+          <SeatPick label="ATL" value={atl} names={d.atls} disabled={m.isPending} onChange={setAtl} />
           <button type="submit" className="btn btn-sm" disabled={m.isPending || !name.trim() || !chat.trim()}>
             <Icon name="plus" size={14} /> Add group
           </button>
         </form>
       )}
-      {canEdit && <p className="intg-note">For the link: in the Teams group, click … on any message, then Copy link. Hours are Lebanon time. A new group starts off.</p>}
+      {canEdit && <p className="intg-note">For the link: in the Teams group, click … on any message, then Copy link. Hours are Lebanon time. A group that names a TL or ATL takes those work orders alone: the groups that name nobody do not get them in the same hours. A new group starts off.</p>}
 
       {d.recent.length > 0 && (
         <div className="cu-scroll">

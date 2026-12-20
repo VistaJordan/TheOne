@@ -22,6 +22,8 @@ const groupBody = z
     entity: z.string().max(60).nullable().optional(),
     from_hour: hour,
     to_hour: hour,
+    tl: z.string().max(200).nullable().optional(),
+    atl: z.string().max(200).nullable().optional(),
   })
   .strict();
 

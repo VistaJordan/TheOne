@@ -2763,7 +2763,7 @@ export function getTeamsOverview(): Promise<TeamsOverview> {
   return request('/admin/integrations/teams');
 }
 
-type TeamsGroupRules = { entity?: string | null; from_hour?: number | null; to_hour?: number | null };
+type TeamsGroupRules = { entity?: string | null; from_hour?: number | null; to_hour?: number | null; tl?: string | null; atl?: string | null };
 
 export function addTeamsGroup(input: { name: string; chat: string } & TeamsGroupRules): Promise<TeamsOverview> {
   return request('/admin/integrations/teams/groups', { method: 'POST', body: JSON.stringify(input) });

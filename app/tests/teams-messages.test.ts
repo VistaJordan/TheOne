@@ -3,27 +3,39 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { TEAMS_CHANNEL_PROBLEM, TEAMS_CHAT_PROBLEM, cicoTeamsText, parseTeamsChat, teamsGroupsFor, teamsHtml } from '../packages/shared/src/teams';
+import { TEAMS_CHANNEL_PROBLEM, TEAMS_CHAT_PROBLEM, cicoTeamsHtml, cicoTeamsText, parseTeamsChat, seatHolds, teamsGroupsFor, teamsHtml } from '../packages/shared/src/teams';
 
 const src = (p: string) => readFileSync(join(__dirname, '..', p), 'utf8').replace(/\r\n/g, '\n');
 
 describe('the message', () => {
-  const wo = { workOrder: 'SUN-113-766', entity: 'SFM', fm: 'Sun Holdings' };
-  it('reads name - CI - entity - FM, an empty line, the note', () => {
+  // Elise, 2026-12-20: Task Name - Entity - Client - CI (bold), the technician
+  // and their number, an empty line, the note.
+  const wo = { workOrder: 'SUN-113-766', entity: 'SFM', fm: 'Sun Holdings', tech: 'Joe Tech', techPhone: '(555) 010-2000' };
+  it('reads name - entity - client - CI, the technician, an empty line, the note', () => {
     expect(cicoTeamsText({ ...wo, action: 'check_in', outcome: null, note: ' Tech is on site ' })).toBe(
-      'SUN-113-766 - CI - SFM - Sun Holdings\n\nTech is on site',
+      'SUN-113-766 - SFM - Sun Holdings - CI\nJoe Tech - (555) 010-2000\n\nTech is on site',
     );
   });
   it('a check-out names its type', () => {
     expect(cicoTeamsText({ ...wo, action: 'check_out', outcome: 'quote', note: 'Needs a part' })).toBe(
-      'SUN-113-766 - CO - Quote - SFM - Sun Holdings\n\nNeeds a part',
+      'SUN-113-766 - SFM - Sun Holdings - CO - Quote\nJoe Tech - (555) 010-2000\n\nNeeds a part',
     );
   });
   it('leaves out what the work order does not have', () => {
     expect(cicoTeamsText({ workOrder: 'WO-1', entity: null, fm: ' ', action: 'check_in', outcome: null, note: 'x' })).toBe('WO-1 - CI\n\nx');
   });
-  it('goes to Teams escaped, its lines kept', () => {
+  it('goes to Teams with its first line bold, escaped, its lines kept', () => {
+    expect(cicoTeamsHtml({ ...wo, fm: 'A & B', action: 'check_out', outcome: 'completed', note: 'Done\n<ok>' })).toBe(
+      '<b>SUN-113-766 - SFM - A &amp; B - CO - Completed</b><br>Joe Tech - (555) 010-2000<br><br>Done<br>&lt;ok&gt;',
+    );
     expect(teamsHtml('A & B\n\n<b>hi</b>')).toBe('A &amp; B<br><br>&lt;b&gt;hi&lt;/b&gt;');
+  });
+  it('names the technician of the visit that was checked in or out', () => {
+    const teams = src('apps/api/src/services/teams.ts');
+    expect(teams).toContain('LEFT JOIN wo_visit v ON v.id = $2 AND v.task_id = t.id');
+    const visits = src('apps/api/src/services/visits.ts');
+    expect(visits).toContain('note: said, visitId: made.id }');
+    expect(visits).toContain('note: said, visitId }');
   });
 });
 
@@ -73,6 +85,41 @@ describe('which group', () => {
   it("sends a tester's messages to the test group alone, whatever the company", () => {
     expect(to('elise', 'SFM', '2026-12-04T14:00:00Z')).toEqual(['test']);
     expect(teamsGroupsFor(groups.slice(0, 3), { sender: 'elise', entity: 'SFM', at: new Date('2026-12-04T14:00:00Z') }).map((x) => x.name)).toEqual(['day']);
+  });
+});
+
+describe('the TL / ATL groups (2026-12-20)', () => {
+  const g = (name: string, from_hour: number | null, to_hour: number | null, tl: string | null = null, atl: string | null = null) => ({
+    name, entity: null, from_hour, to_hour, people: [] as string[], tl, atl,
+  });
+  const groups = [g('working', 16, 1), g('gloria', 16, 1, 'Gloria Smith', 'Sammy'), g('after', 1, 16)];
+  const to = (tl: string | null, atl: string | null, at: string) =>
+    teamsGroupsFor(groups, { sender: 'sam', entity: 'SFM', at: new Date(at), tl, atl }).map((x) => x.name);
+  it("sends Gloria and Sammy's work orders to their group alone in working hours", () => {
+    expect(to('Gloria Smith', 'Sammy Doe', '2026-12-04T14:00:00Z')).toEqual(['gloria']);
+    expect(to('Gloria', 'Sammy', '2026-12-04T22:30:00Z')).toEqual(['gloria']);
+  });
+  it('needs both: another TL or ATL goes to the working-hours group', () => {
+    expect(to('Gloria Smith', 'Fady Curtis', '2026-12-04T14:00:00Z')).toEqual(['working']);
+    expect(to('Josh Stone', 'Sammy', '2026-12-04T14:00:00Z')).toEqual(['working']);
+    expect(to(null, null, '2026-12-04T14:00:00Z')).toEqual(['working']);
+  });
+  it('after hours, whoever the TL and ATL are', () => {
+    expect(to('Gloria Smith', 'Sammy', '2026-12-04T23:00:00Z')).toEqual(['after']);
+    expect(to('Josh Stone', null, '2026-12-04T08:00:00Z')).toEqual(['after']);
+  });
+  it('reads a seat of several names, and a first name alone', () => {
+    expect(seatHolds('Josh Stone, Gloria Smith', 'Gloria Smith')).toBe(true);
+    expect(seatHolds('Gloria', 'Gloria Smith')).toBe(true);
+    expect(seatHolds('Gloria Jones', 'Gloria Smith')).toBe(false);
+    expect(seatHolds(null, 'Gloria')).toBe(false);
+  });
+  it('ships the three groups switched off', () => {
+    const sql = src('packages/db/migrations/0251_teams_cico_groups.sql');
+    for (const id of ['19:b11e0a9344d74649ba324369c5b87304@thread.v2', '19:edaa1d0ddcd44f4494f3410b6a23c23f@thread.v2', '19:49d1f37c1973454bbafbb7a5568deaa0@thread.v2']) {
+      expect(sql).toContain(`'${id}'`);
+    }
+    expect(sql.match(/ARRAY\['check_in', 'check_out'\], false/g)).toHaveLength(3);
   });
 });
 

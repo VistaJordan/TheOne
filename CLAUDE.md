@@ -5689,7 +5689,16 @@ Nobody turns their own off (Elise; the `paused` column is unread). Viewing as so
 after the save, never throws, never retries; not connected = nothing posted,
 said only in the panel's log (`teams_message`).
 Group chats only, no channels. A new message type = a `TEAMS_EVENTS` entry and
-its call.
+its call. **The CICO groups** (migration 0251, Elise 2026-12-20): the message is
+`cicoTeamsHtml` — "<Task name> - Comp - Client - CI" / "… - CO - Quote" in bold,
+then "Tech name - Tech number" (the visit's), an empty line, the note. A group
+may name a **TL** and / or **ATL** (`teams_group.tl` / `atl`, display names,
+pickers on the panel listing active `tl` / `atl` people; `seatHolds` reads the
+work order's TL / ATL seat, a first name alone matching the full name); such a
+group takes those work orders ALONE in its hours — matching groups that name
+nobody are dropped (`teamsGroupsFor`). 0251 ships three groups, all OFF: CICO ·
+working hours (16 → 1), CICO · Gloria & Sammy (16 → 1, TL Gloria + ATL Sammy),
+CICO · after hours (1 → 16). Next: NTE increase requests.
 
 **BFI and Dispatcher Completed** (migration 0213, Elise 2026-12-07;
 `BFI_STATUS_NAME` / `DISPATCHER_COMPLETED_STATUS_NAME` / `isPreOpsStatus` /

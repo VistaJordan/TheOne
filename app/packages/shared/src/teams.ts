@@ -45,23 +45,38 @@ export interface CicoTeamsInput {
   workOrder: string;
   entity: string | null;
   fm: string | null;
+  /** The visit's technician. */
+  tech?: string | null;
+  techPhone?: string | null;
 }
 
-/** "SUN-113-766 - CO - Quote - SFM - PH", an empty line, the note. */
-export function cicoTeamsText(m: CicoTeamsInput): string {
-  const head = [
-    m.workOrder,
-    ...(m.action === 'check_in' ? ['CI'] : ['CO', m.outcome ? CHECK_OUT_TYPE[m.outcome] : null]),
-    m.entity,
-    m.fm,
-  ]
+/** Elise, 2026-12-20: "SUN-113-766 - SFM - Sun Holdings - CO - Quote" (bold in
+    Teams), the technician and their number, an empty line, the note. */
+export function cicoTeamsParts(m: CicoTeamsInput): { head: string; tech: string; note: string } {
+  const head = [m.workOrder, m.entity, m.fm, ...(m.action === 'check_in' ? ['CI'] : ['CO', m.outcome ? CHECK_OUT_TYPE[m.outcome] : null])]
     .map((p) => p?.trim())
     .filter(Boolean)
     .join(' - ');
-  return `${head}\n\n${m.note.trim()}`;
+  const tech = [m.tech, m.techPhone]
+    .map((p) => p?.trim())
+    .filter(Boolean)
+    .join(' - ');
+  return { head, tech, note: m.note.trim() };
 }
 
-/** The same text as the HTML Teams takes, its line breaks kept. */
+/** The message as plain text (the log, tests). */
+export function cicoTeamsText(m: CicoTeamsInput): string {
+  const { head, tech, note } = cicoTeamsParts(m);
+  return [head, ...(tech ? [tech] : [])].join('\n') + `\n\n${note}`;
+}
+
+/** The message as the HTML Teams takes: the first line bold. */
+export function cicoTeamsHtml(m: CicoTeamsInput): string {
+  const { head, tech, note } = cicoTeamsParts(m);
+  return `<b>${teamsHtml(head)}</b>` + (tech ? `<br>${teamsHtml(tech)}` : '') + `<br><br>${teamsHtml(note)}`;
+}
+
+/** Text as the HTML Teams takes, its line breaks kept. */
 export function teamsHtml(text: string): string {
   return text
     .replace(/&/g, '&amp;')
@@ -84,6 +99,9 @@ export interface TeamsGroup {
   to_hour: number | null;
   /** A test group's people, by name; empty = everyone's messages. */
   people: string[];
+  /** Only work orders whose TL / ATL seat names this person; null = anyone. */
+  tl: string | null;
+  atl: string | null;
 }
 
 export interface TeamsRoute {
@@ -91,22 +109,50 @@ export interface TeamsRoute {
   from_hour: number | null;
   to_hour: number | null;
   people: string[];
+  tl?: string | null;
+  atl?: string | null;
 }
 
+/** Does a seat (a comma-joined list of display names) hold this person? A
+    first name alone, on either side, matches the full name it starts ("Gloria"
+    typed on a work order is "Gloria Smith"). */
+export function seatHolds(seat: string | null | undefined, name: string): boolean {
+  const words = (n: string) => n.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const want = words(name);
+  if (want.length === 0) return false;
+  return (seat ?? '').split(',').some((n) => {
+    const have = words(n);
+    if (have.length === 0) return false;
+    if (have.join(' ') === want.join(' ')) return true;
+    return (have.length === 1 || want.length === 1) && have[0] === want[0];
+  });
+}
+
+const asksTeam = (g: TeamsRoute) => Boolean(g.tl?.trim() || g.atl?.trim());
+
 /** Which of the groups that are on take a message. A test group naming the
-    sender takes it alone; the others go by company and the hour in Lebanon. */
-export function teamsGroupsFor<T extends TeamsRoute>(groups: readonly T[], m: { sender: string; entity: string | null; at: Date }): T[] {
+    sender takes it alone; the others go by company, the hour in Lebanon and
+    the work order's TL / ATL. A group that names a TL or ATL is the more
+    specific one: when it takes the message, the groups that name nobody do
+    not (Elise, 2026-12-20: Gloria and Sammy's go to their group only). */
+export function teamsGroupsFor<T extends TeamsRoute>(
+  groups: readonly T[],
+  m: { sender: string; entity: string | null; at: Date; tl?: string | null; atl?: string | null },
+): T[] {
   const test = groups.filter((g) => g.people.includes(m.sender));
   if (test.length > 0) return test;
   const hour = Math.floor(lebanonWall(m.at).minutes / 60);
   const entity = (m.entity ?? '').trim().toLowerCase();
-  return groups.filter((g) => {
+  const taking = groups.filter((g) => {
     if (g.people.length > 0) return false;
     if (g.entity && g.entity.trim().toLowerCase() !== entity) return false;
+    if (g.tl?.trim() && !seatHolds(m.tl, g.tl)) return false;
+    if (g.atl?.trim() && !seatHolds(m.atl, g.atl)) return false;
     const { from_hour: from, to_hour: to } = g;
     if (from === null || to === null || from === to) return true;
     return from < to ? hour >= from && hour < to : hour >= from || hour < to;
   });
+  return taking.some(asksTeam) ? taking.filter(asksTeam) : taking;
 }
 
 /** Admin › Integrations › Microsoft Teams. */
@@ -114,6 +160,9 @@ export interface TeamsOverview {
   connected: number;
   /** The Comp dropdown's options. */
   entities: string[];
+  /** The TL and ATL pickers' options: active people in those roles. */
+  tls: string[];
+  atls: string[];
   groups: TeamsGroup[];
   recent: {
     id: string;

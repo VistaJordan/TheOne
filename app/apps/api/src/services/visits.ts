@@ -904,7 +904,7 @@ export async function createVisit(
   const made = created as WoVisit | null;
   if (!made) throw new ApiError('INTERNAL', 'Visit insert produced no row');
   // 0210 · last of all: the note goes to Teams from this person's account.
-  const tellTeams = async () => (said ? postVisitToTeams(taskId, { action, outcome, note: said }, actor.id) : null);
+  const tellTeams = async () => (said ? postVisitToTeams(taskId, { action, outcome, note: said, visitId: made.id }, actor.id) : null);
 
   if (plan) {
     const { raiseVisitRequest } = await import('./approvals.js');
@@ -1076,7 +1076,7 @@ export async function updateVisit(
   }
 
   const tellTeams = async () =>
-    said ? postVisitToTeams(cur.task_id, { action: arriving ? 'check_in' : 'check_out', outcome, note: said }, actor.id) : null;
+    said ? postVisitToTeams(cur.task_id, { action: arriving ? 'check_in' : 'check_out', outcome, note: said, visitId }, actor.id) : null;
   if (plan) {
     const { raiseVisitRequest } = await import('./approvals.js');
     const { item } = await raiseVisitRequest(cur.task_id, plan, {

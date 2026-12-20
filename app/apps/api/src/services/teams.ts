@@ -9,9 +9,8 @@
 import {
   INTEGRATIONS_PERM_KEY,
   TEAMS_EVENTS,
-  cicoTeamsText,
+  cicoTeamsHtml,
   parseTeamsChat,
-  teamsHtml,
   type CheckOutOutcome,
   type TeamsEvent,
   type TeamsGroup,
@@ -80,29 +79,32 @@ async function accessTokenFor(principalId: string): Promise<string> {
  */
 export async function postVisitToTeams(
   taskId: string,
-  v: { action: VisitRequestAction; outcome: CheckOutOutcome | null; note: string },
+  v: { action: VisitRequestAction; outcome: CheckOutOutcome | null; note: string; visitId: string },
   actorId: string,
 ): Promise<string | null> {
   try {
     if (!config.entra || !(await integrationOnNow('teams'))) return null;
     const on = await query<TeamsRoute & { name: string; chat_id: string }>(
-      `SELECT name, chat_id, entity, from_hour, to_hour, people::text[] AS people FROM teams_group WHERE enabled AND $1 = ANY(events) ORDER BY created_at`,
+      `SELECT name, chat_id, entity, from_hour, to_hour, tl, atl, people::text[] AS people FROM teams_group WHERE enabled AND $1 = ANY(events) ORDER BY created_at`,
       [v.action],
     );
     if (on.rows.length === 0) return null;
     // Client and FM are the same company here; ClickUp's FM is filled from Client.
-    const wo = await query<{ name: string; entity: string | null; fm: string | null }>(
-      `SELECT COALESCE(NULLIF(btrim(ext_name), ''), wo_number) AS name,
-              COALESCE(NULLIF(btrim(fields->>'21. Comp'), ''), billing_entity) AS entity,
-              COALESCE(NULLIF(btrim(fields->>'Client'), ''), client, fields->>'22. FM') AS fm
-         FROM task WHERE id = $1`,
-      [taskId],
+    const wo = await query<{ name: string; entity: string | null; fm: string | null; tl: string | null; atl: string | null; tech: string | null; tech_phone: string | null }>(
+      `SELECT COALESCE(NULLIF(btrim(t.ext_name), ''), t.wo_number) AS name,
+              COALESCE(NULLIF(btrim(t.fields->>'21. Comp'), ''), t.billing_entity) AS entity,
+              COALESCE(NULLIF(btrim(t.fields->>'Client'), ''), t.client, t.fields->>'22. FM') AS fm,
+              t.fields->>'TL' AS tl, t.fields->>'ATL' AS atl,
+              v.tech_name AS tech, v.tech_phone
+         FROM task t LEFT JOIN wo_visit v ON v.id = $2 AND v.task_id = t.id
+        WHERE t.id = $1`,
+      [taskId, v.visitId],
     );
     if (!wo.rows[0]) return null;
-    const { name: workOrder, entity, fm } = wo.rows[0];
-    const html = teamsHtml(cicoTeamsText({ ...v, workOrder, entity, fm }));
+    const { name: workOrder, entity, fm, tl, atl, tech, tech_phone: techPhone } = wo.rows[0];
+    const html = cicoTeamsHtml({ ...v, workOrder, entity, fm, tech, techPhone });
     const sender = currentAuditContext()?.realActorId ?? actorId;
-    const groups = teamsGroupsFor(on.rows, { sender, entity, at: new Date() });
+    const groups = teamsGroupsFor(on.rows, { sender, entity, at: new Date(), tl, atl });
     if (groups.length === 0) return null;
 
     let token: string | null = null;
@@ -154,14 +156,16 @@ export interface TeamsGroupInput {
   entity?: string | null;
   from_hour?: number | null;
   to_hour?: number | null;
+  tl?: string | null;
+  atl?: string | null;
 }
 
-const GROUP_COLS = `id::text AS id, name, chat_id, events, enabled, entity, from_hour, to_hour,
+const GROUP_COLS = `id::text AS id, name, chat_id, events, enabled, entity, from_hour, to_hour, tl, atl,
   ARRAY(SELECT display_name FROM principal WHERE principal.id = ANY(teams_group.people) ORDER BY 1) AS people`;
 
 export async function teamsOverview(viewer: Person): Promise<TeamsOverview> {
   requirePerm(viewer, INTEGRATIONS_PERM_KEY, 'view', 'Admin › Integrations is not available to you');
-  const [entities, connected, groups, recent] = await Promise.all([
+  const [entities, connected, groups, recent, seats] = await Promise.all([
     billingEntities(),
     query<{ n: number }>(`SELECT count(*)::int AS n FROM teams_connection`),
     query<TeamsGroup>(`SELECT ${GROUP_COLS} FROM teams_group ORDER BY created_at`),
@@ -172,9 +176,15 @@ export async function teamsOverview(viewer: Person): Promise<TeamsOverview> {
          LEFT JOIN task t ON t.id = m.task_id
         ORDER BY m.created_at DESC LIMIT 20`,
     ),
+    query<{ role: string; name: string }>(
+      `SELECT role, display_name AS name FROM principal
+        WHERE role IN ('tl', 'atl') AND status <> 'disabled' AND kind <> 'service' ORDER BY display_name`,
+    ),
   ]);
   return {
     entities,
+    tls: seats.rows.filter((r) => r.role === 'tl').map((r) => r.name),
+    atls: seats.rows.filter((r) => r.role === 'atl').map((r) => r.name),
     connected: connected.rows[0].n,
     groups: groups.rows,
     recent: recent.rows.map((r) => ({ ...r, at: new Date(r.at).toISOString() })),
@@ -200,15 +210,23 @@ export async function saveTeamsGroup(actor: Person, id: string | null, input: Te
     entity: input.entity !== undefined ? input.entity?.trim() || null : (before?.entity ?? null),
     from_hour: input.from_hour !== undefined ? input.from_hour : (before?.from_hour ?? null),
     to_hour: input.to_hour !== undefined ? input.to_hour : (before?.to_hour ?? null),
+    tl: input.tl !== undefined ? input.tl?.trim() || null : (before?.tl ?? null),
+    atl: input.atl !== undefined ? input.atl?.trim() || null : (before?.atl ?? null),
   };
   if (!next.name) throw new ApiError('BAD_REQUEST', 'Give the group a name');
   const taken = await query(`SELECT 1 FROM teams_group WHERE chat_id = $1 AND ($2::uuid IS NULL OR id <> $2::uuid)`, [chatId, id]);
   if (taken.rows.length > 0) throw new ApiError('CONFLICT', 'That Teams group is already on the list');
-  const values = [next.name, next.chat_id, next.events, next.enabled, next.entity, next.from_hour, next.to_hour];
+  const values = [next.name, next.chat_id, next.events, next.enabled, next.entity, next.from_hour, next.to_hour, next.tl, next.atl];
   if (id) {
-    await query(`UPDATE teams_group SET name = $1, chat_id = $2, events = $3, enabled = $4, entity = $5, from_hour = $6, to_hour = $7, updated_at = now() WHERE id = $8`, [...values, id]);
+    await query(
+      `UPDATE teams_group SET name = $1, chat_id = $2, events = $3, enabled = $4, entity = $5, from_hour = $6, to_hour = $7, tl = $8, atl = $9, updated_at = now() WHERE id = $10`,
+      [...values, id],
+    );
   } else {
-    await query(`INSERT INTO teams_group (name, chat_id, events, enabled, entity, from_hour, to_hour, created_by) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`, [...values, actor.id]);
+    await query(
+      `INSERT INTO teams_group (name, chat_id, events, enabled, entity, from_hour, to_hour, tl, atl, created_by) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+      [...values, actor.id],
+    );
   }
   await logAdminEvent({
     actorId: actor.id,
