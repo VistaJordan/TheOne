@@ -10,9 +10,11 @@
 // `notify` skips the editor and anyone disabled. Never throws.
 
 import {
+  QUOTE_DECIDED_NOTICE_KIND,
   QUOTE_EDITED_NOTICE_KIND,
   QUOTE_EDITED_NOTICE_WINDOW_MS,
   isDispatcherRole,
+  quoteDecidedNoticeTitle,
   quoteEditedNoticeTitle,
 } from '@theone/shared';
 import { query } from '../db.js';
@@ -49,5 +51,58 @@ export async function notifyQuoteEdited(
     });
   } catch (err) {
     console.error('[quoteEditNotices] could not raise the notice', (err as Error).message);
+  }
+}
+
+/** The dispatchers who made or submitted the work order's quote. Read BEFORE
+    a rejection, which clears `submitted_by`. Never throws (empty on error). */
+export async function quoteDispatcherMakers(taskId: string): Promise<string[]> {
+  try {
+    const r = await query<{ id: string; role: string | null }>(
+      `SELECT p.id::text AS id, p.role
+         FROM quote q JOIN principal p ON p.id IN (q.created_by, q.submitted_by)
+        WHERE q.task_id = $1`,
+      [taskId],
+    );
+    return [...new Set(r.rows.filter((m) => isDispatcherRole(m.role)).map((m) => m.id))];
+  } catch (err) {
+    console.error('[quoteEditNotices] could not read the quote makers', (err as Error).message);
+    return [];
+  }
+}
+
+/**
+ * "Jordan approved your quote on WO-123" / "Jordan rejected your quote on
+ * WO-123" (Elise, 2026-12-20): Mark as correct and Send back to dispatcher
+ * tell the dispatcher(s) who made or submitted the quote (`makers`, read
+ * before the decision). The rejection's note is the body. Called after the
+ * decision commits; `notify` skips the manager. Never throws.
+ */
+export async function notifyQuoteDecided(
+  taskId: string,
+  makers: string[],
+  decision: 'approved' | 'rejected',
+  note: string | null,
+  actor: { id: string; name?: string | null },
+): Promise<void> {
+  if (makers.length === 0) return;
+  try {
+    const r = await query<{ wo_number: string; number: string | null }>(
+      `SELECT t.wo_number, q.number FROM task t LEFT JOIN quote q ON q.task_id = t.id WHERE t.id = $1`,
+      [taskId],
+    );
+    const row = r.rows[0];
+    if (!row) return;
+    const body = [row.number ? `Quote ${row.number}` : null, note?.trim() || null].filter(Boolean).join(' — ') || null;
+    await notify(makers, {
+      kind: QUOTE_DECIDED_NOTICE_KIND,
+      title: quoteDecidedNoticeTitle(row.wo_number, decision, actor.name ?? null),
+      body,
+      link: `/work-orders/${encodeURIComponent(row.wo_number)}?tab=quotes`,
+      actorId: actor.id,
+      taskId,
+    });
+  } catch (err) {
+    console.error('[quoteEditNotices] could not raise the decision notice', (err as Error).message);
   }
 }

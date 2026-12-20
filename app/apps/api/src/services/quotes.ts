@@ -144,7 +144,7 @@ import type { WoStatusSnapshot } from './woPolicy.js';
 import { enqueueOutbox } from './outbox.js';
 import { lookupSalesTax } from './salesTax.js';
 import { findLaborRate } from './rates.js';
-import { notifyQuoteEdited } from './quoteEditNotices.js';
+import { notifyQuoteDecided, notifyQuoteEdited, quoteDispatcherMakers } from './quoteEditNotices.js';
 
 const ISO = (col: string) => `to_char((${col} AT TIME ZONE 'UTC'), 'YYYY-MM-DD"T"HH24:MI:SS"Z"')`;
 
@@ -2706,6 +2706,7 @@ export async function approveQuote(
   // Elise, 2026-12-09 · under the NTE the correction is the last word: the
   // option being done moves into Incurred (several = the manager picks one).
   const foldId = path === 'unte' && !bfi ? await optionToFold(taskId, actor, optionIndex) : null;
+  const makers = await quoteDispatcherMakers(taskId);
   const quote = await transition(
     taskId,
     bfi ? [...QUOTE_APPROVABLE_FROM, 'sent'] : QUOTE_APPROVABLE_FROM,
@@ -2725,6 +2726,8 @@ export async function approveQuote(
   // 2026-12-08 (Elise): the manager corrected it — Quote Check is ticked, and
   // the ClickUp sync ticks ClickUp's Quote Check box with it.
   await setQuoteCheck(taskId, true, actor);
+  // Elise, 2026-12-20 · the dispatcher who wrote it hears it was approved.
+  await notifyQuoteDecided(taskId, makers, 'approved', null, actor);
   if (path !== 'unte') return quote;
   // It never goes to the client, so the Client Quote field is filled here.
   await setClientQuoteFromSend(taskId, clientQuoteFieldText(quote.summary.pinned, quote.summary.auto), actor);
@@ -2946,6 +2949,8 @@ export async function rejectQuote(
   // Elise, 2026-12-14 · on a BFI job a quote sent before the job became BFI
   // can be sent back to the dispatcher too: the client is not asked any more.
   const fromSent = await bfiJob(taskId);
+  // Read before the transition: sending back clears submitted_by.
+  const makers = await quoteDispatcherMakers(taskId);
   const quote = await transition(
     taskId,
     fromSent ? ['pending_correction', 'pending_approval', 'approved', 'sent'] : ['pending_correction', 'pending_approval', 'approved'],
@@ -2960,6 +2965,8 @@ export async function rejectQuote(
   // 2026-12-08 (Elise): sent back = no longer corrected — Quote Check unticked
   // (ClickUp's with it) until the next Mark as correct.
   await setQuoteCheck(taskId, false, actor);
+  // Elise, 2026-12-20 · the dispatcher who wrote it hears why it came back.
+  await notifyQuoteDecided(taskId, makers, 'rejected', note, actor);
   // 2026-11-13 (Elise): the work order goes back to Waiting for Quote (from
   // Quote Ready and the approval statuses; a refusal rides on status_move).
   const moved = await withStatusMove(taskId, quote, 'manager_rejected', actor);

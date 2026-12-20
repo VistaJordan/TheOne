@@ -8,7 +8,9 @@ import {
   CLIENT_PORTAL_TYPES,
   NOTICE_KINDS_ALWAYS_SHOWN,
   NOTICE_TYPES,
+  QUOTE_DECIDED_NOTICE_KIND,
   QUOTE_EDITED_NOTICE_KIND,
+  quoteDecidedNoticeTitle,
   quoteEditedNoticeTitle,
 } from '@theone/shared';
 
@@ -40,6 +42,34 @@ describe('quote edited by a manager', () => {
     expect(src).toMatch(/isDispatcherRole\(m\.role\) && m\.id !== actor\.id/);
     expect(src).toContain('QUOTE_EDITED_NOTICE_WINDOW_MS');
     expect(src).toContain('?tab=quotes');
+  });
+});
+
+describe('quote approved or rejected by a manager', () => {
+  it('is a listed notice kind the dispatcher always sees', () => {
+    expect(NOTICE_TYPES[QUOTE_DECIDED_NOTICE_KIND]).toEqual({ label: 'Decisions on your quotes', group: 'approvals' });
+    expect(NOTICE_KINDS_ALWAYS_SHOWN).toContain(QUOTE_DECIDED_NOTICE_KIND);
+  });
+
+  it('says who decided and how', () => {
+    expect(quoteDecidedNoticeTitle('WO-12', 'approved', 'Jordan')).toBe('Jordan approved your quote on WO-12');
+    expect(quoteDecidedNoticeTitle('WO-12', 'rejected', '')).toBe('A manager rejected your quote on WO-12');
+  });
+
+  it('approve and reject read the makers before the transition and notify after', () => {
+    const src = read('apps/api/src/services/quotes.ts');
+    for (const [fn, end, decision] of [
+      ['export async function approveQuote', 'async function afterOpsCheck', 'approved'],
+      ['export async function rejectQuote', 'export async function unlockQuote', 'rejected'],
+    ] as const) {
+      const body = src.slice(src.indexOf(fn), src.indexOf(end));
+      const makers = body.indexOf('const makers = await quoteDispatcherMakers(taskId);');
+      const move = body.indexOf('await transition(');
+      const told = body.indexOf(`await notifyQuoteDecided(taskId, makers, '${decision}'`);
+      expect(makers).toBeGreaterThan(-1);
+      expect(makers).toBeLessThan(move);
+      expect(told).toBeGreaterThan(move);
+    }
   });
 });
 

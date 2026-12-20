@@ -49,7 +49,7 @@ describe('who is on the job', () => {
   });
 
   it('a mention and the answer to your own request always show', () => {
-    expect([...NOTICE_KINDS_ALWAYS_SHOWN].sort()).toEqual(['approval_reminder', 'payment_rejected', 'quote_edited', 'request_decided', 'wo_mention']);
+    expect([...NOTICE_KINDS_ALWAYS_SHOWN].sort()).toEqual(['approval_reminder', 'payment_rejected', 'quote_decided', 'quote_edited', 'request_decided', 'wo_mention']);
   });
 });
 

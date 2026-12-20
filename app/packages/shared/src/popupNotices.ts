@@ -56,6 +56,7 @@ export const POPUP_KIND_NEEDS: Record<string, PopupNeed[]> = {
   vendor_portal: [{ roles: DISPATCHERS }],
   // Sent to the dispatcher who wrote the quote.
   quote_edited: [{ roles: DISPATCHERS }],
+  quote_decided: [{ roles: DISPATCHERS }],
   // Assignee, TL and ATL seats.
   wo_message: [{ roles: [...DISPATCHERS, 'tl', 'atl'] }],
   // TL, ATL and AM seats.

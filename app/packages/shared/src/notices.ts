@@ -56,6 +56,7 @@ export const NOTICE_TYPES: Record<string, { label: string; group: NoticeGroupId 
   approval_reminder: { label: 'Approval reminders', group: 'approvals' },
   signoff_low_rating: { label: 'Low sign-off ratings', group: 'work_orders' },
   quote_edited: { label: 'Changes to your quotes', group: 'work_orders' },
+  quote_decided: { label: 'Decisions on your quotes', group: 'approvals' },
 };
 
 /** Where an NTE increase request is decided (Elise, 2026-11-16, UAT #6):
@@ -96,6 +97,17 @@ export const QUOTE_EDITED_NOTICE_WINDOW_MS = 30 * 60 * 1000;
 export function quoteEditedNoticeTitle(woNumber: string, byName: string | null): string {
   const who = byName && byName.trim() !== '' ? byName.trim() : 'A manager';
   return `${who} changed your quote on ${woNumber}`;
+}
+
+/** Elise, 2026-12-20 · a manager approved (Mark as correct) or rejected
+    (Send back to dispatcher) a quote a dispatcher wrote: the dispatcher who
+    made or submitted it is told. */
+export const QUOTE_DECIDED_NOTICE_KIND = 'quote_decided';
+
+/** "Jordan approved your quote on WO-123" / "… rejected your quote …". */
+export function quoteDecidedNoticeTitle(woNumber: string, decision: 'approved' | 'rejected', byName: string | null): string {
+  const who = byName && byName.trim() !== '' ? byName.trim() : 'A manager';
+  return `${who} ${decision} your quote on ${woNumber}`;
 }
 
 /** A payment request was rejected, told to whoever raised it (Elise,
@@ -245,7 +257,7 @@ export const ASSIGNED_SEAT_KEYS = ['Assignee', 'Support Trainee', 'TL', 'ATL', '
 
 /** Kinds shown whoever holds the work order: someone asked for this person by
     name (a mention), or it answers their own request. */
-export const NOTICE_KINDS_ALWAYS_SHOWN: readonly string[] = ['wo_mention', 'request_decided', 'payment_rejected', 'approval_reminder', 'quote_edited'];
+export const NOTICE_KINDS_ALWAYS_SHOWN: readonly string[] = ['wo_mention', 'request_decided', 'payment_rejected', 'approval_reminder', 'quote_edited', 'quote_decided'];
 
 /** Elise, 2026-12-03 · these roles are notified about their own jobs only (an
     assigned seat), whatever their work-order scope: By entity widens their
