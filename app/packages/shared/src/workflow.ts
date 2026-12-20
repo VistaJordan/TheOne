@@ -6,7 +6,6 @@
 // half (#2, M3) lives beside the gates themselves in statusGates.ts.
 
 import { permAllows, type PermissionSet } from './permissions';
-import { statusGateFor } from './statusGates';
 
 // ── #15 / #16 · request mode ─────────────────────────────────────────────────
 
@@ -49,10 +48,9 @@ export function statusMoveNeedsNoApproval(
   if (typeof statusName !== 'string') return false;
   const n = statusName.trim().toLowerCase();
   if ((NO_APPROVAL_STATUS_NAMES as readonly string[]).some((s) => s.toLowerCase() === n)) return true;
-  // 2026-12-03 (Elise): Ops Completed is never a request: its gate (check-out,
-  // corrected quote, photos, sign-off) already decides. Back out of a billing
-  // status no gate is asked, so that one stays a manager's.
-  if (statusGateFor(n, fromStatusName) === 'ops') return true;
+  // (2026-12-03 to 2026-12-20 Ops Completed was a direct move here. Since 0250
+  // it moves by itself and is Managers only: a request-mode person is neither
+  // offered it nor moves there.)
   if (typeof fromStatusName !== 'string') return false;
   const f = fromStatusName.trim().toLowerCase();
   return NO_APPROVAL_STATUS_MOVES.some((m) => m.from.toLowerCase() === f && m.to.toLowerCase() === n);
@@ -130,6 +128,9 @@ export const REQUEST_HIDDEN_STATUS_NAMES = [
   // 0213: it moves by itself; a manager may pick it. (BFI was here too until
   // 0227, 2026-12-09: the dispatchers now request it like any status.)
   'Dispatcher Completed',
+  // 0250 (Elise, 2026-12-20): it moves by itself too, so the dispatchers are
+  // not offered it; a manager may still pick it.
+  'Ops Completed',
 ] as const;
 
 export const STATUS_REQUEST_HIDDEN_CODE = 'STATUS_REQUEST_HIDDEN';
