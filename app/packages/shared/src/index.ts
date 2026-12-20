@@ -2197,7 +2197,7 @@ export const CICO_PORTAL_METHOD = 'Portal';
 
 /** The portals offered when one is typed (free text: a new portal needs no
     deploy; the admin card also suggests any portal already on file). */
-export const CICO_PORTAL_SUGGESTIONS = ['Service Channel', 'Corrigo', 'Ecotrak'] as const;
+export const CICO_PORTAL_SUGGESTIONS = ['Service Channel', 'Corrigo', 'Ecotrak', 'Fexa', 'Woven'] as const;
 
 /** "Portal: Service Channel" — the method as a person reads it; the method
     alone when it is not a portal or no portal is named. */

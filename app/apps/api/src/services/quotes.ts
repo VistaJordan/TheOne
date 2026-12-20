@@ -144,6 +144,7 @@ import type { WoStatusSnapshot } from './woPolicy.js';
 import { enqueueOutbox } from './outbox.js';
 import { lookupSalesTax } from './salesTax.js';
 import { findLaborRate } from './rates.js';
+import { notifyQuoteEdited } from './quoteEditNotices.js';
 
 const ISO = (col: string) => `to_char((${col} AT TIME ZONE 'UTC'), 'YYYY-MM-DD"T"HH24:MI:SS"Z"')`;
 
@@ -2008,6 +2009,7 @@ export async function updateQuote(
     });
   }
 
+  let changed = false;
   await withTransaction(async (tx) => {
     // Rule 1.2.1: the row carries what the quote looked like before and after,
     // not just which keys the builder posted. Taken inside the transaction so
@@ -2159,12 +2161,16 @@ export async function updateQuote(
       throw badRequest(quoteTotalMaxSentence(top), { code: QUOTE_TOTAL_MAX_CODE, total: top, max: QUOTE_TOTAL_MAX });
     }
     if (JSON.stringify(before) !== JSON.stringify(after)) {
+      changed = true;
       await logQuoteActivity(tx, actor.id, taskId, 'quote_updated', before, { ...after, round });
       // 0083 (#23) sent a quote edited while pending approval back to draft;
       // since 2026-11-04 a submitted quote cannot be edited at all (above),
       // so there is nothing to send back.
     }
   });
+
+  // Elise, 2026-12-20 · a manager's change tells the dispatcher who wrote it.
+  if (changed) await notifyQuoteEdited(cur.id, actor);
 
   const quote = await getQuote(taskId, actor);
   if (!quote) throw new ApiError('INTERNAL', 'Quote vanished mid-update');

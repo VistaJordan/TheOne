@@ -55,6 +55,7 @@ export const NOTICE_TYPES: Record<string, { label: string; group: NoticeGroupId 
   payment_rejected: { label: 'Payments rejected', group: 'approvals' },
   approval_reminder: { label: 'Approval reminders', group: 'approvals' },
   signoff_low_rating: { label: 'Low sign-off ratings', group: 'work_orders' },
+  quote_edited: { label: 'Changes to your quotes', group: 'work_orders' },
 };
 
 /** Where an NTE increase request is decided (Elise, 2026-11-16, UAT #6):
@@ -82,6 +83,19 @@ export function noticeOpenLink(kind: string, link: string | null | undefined): s
     }
   }
   return link;
+}
+
+/** Elise, 2026-12-20 · a manager changed a quote a dispatcher wrote: the
+    dispatcher (who made or submitted it) is told, wherever they sit. One
+    notice per manager per quote per half hour, so an autosave is not a
+    notice each. */
+export const QUOTE_EDITED_NOTICE_KIND = 'quote_edited';
+export const QUOTE_EDITED_NOTICE_WINDOW_MS = 30 * 60 * 1000;
+
+/** "Jordan changed your quote on WO-123". */
+export function quoteEditedNoticeTitle(woNumber: string, byName: string | null): string {
+  const who = byName && byName.trim() !== '' ? byName.trim() : 'A manager';
+  return `${who} changed your quote on ${woNumber}`;
 }
 
 /** A payment request was rejected, told to whoever raised it (Elise,
@@ -231,7 +245,7 @@ export const ASSIGNED_SEAT_KEYS = ['Assignee', 'Support Trainee', 'TL', 'ATL', '
 
 /** Kinds shown whoever holds the work order: someone asked for this person by
     name (a mention), or it answers their own request. */
-export const NOTICE_KINDS_ALWAYS_SHOWN: readonly string[] = ['wo_mention', 'request_decided', 'payment_rejected', 'approval_reminder'];
+export const NOTICE_KINDS_ALWAYS_SHOWN: readonly string[] = ['wo_mention', 'request_decided', 'payment_rejected', 'approval_reminder', 'quote_edited'];
 
 /** Elise, 2026-12-03 · these roles are notified about their own jobs only (an
     assigned seat), whatever their work-order scope: By entity widens their

@@ -567,7 +567,7 @@ export interface ClientsListResponse {
   can: { create: boolean; edit: boolean; delete: boolean };
 }
 
-export const CLIENT_PORTAL_TYPES = ['Ecotrak', 'Corrigo', 'ServiceChannel', 'SeamGo', 'Email', 'Other'] as const;
+export const CLIENT_PORTAL_TYPES = ['Ecotrak', 'Corrigo', 'ServiceChannel', 'SeamGo', 'Email', 'Fexa', 'Woven', 'Other'] as const;
 
 // ── Asset management requests ────────────────────────────────────────────────
 
