@@ -98,10 +98,11 @@ interface StatusChangeMenuProps {
 export interface GateHints {
   quoteFilled?: boolean | null;
   /** 11.2.1 (2026-10-22): the quote's status (null = no quote; omitted =
-      unknown, no tag) and how many approved pictures the work order holds
+      unknown, no tag) and how many approved Before pictures the work order holds
       (null = not loaded yet, no tag). */
   quoteStatus?: string | null;
-  approvedPhotos?: number | null;
+  /** Approved files filed as Before (2026-12-20: Quote Ready needs one). */
+  approvedBeforePhotos?: number | null;
   partsValue?: unknown;
   /** 2026-12-02 · the "Technician buys the materials" tick. */
   techBuys?: unknown;
@@ -121,7 +122,7 @@ function hintedBlock(gate: StatusGate, h: GateHints, target: string): { missing:
     const missing = quoteGateMissing({
       quoteFilled: h.quoteFilled !== false,
       quoteSubmitted: h.quoteStatus === undefined ? true : quoteSubmitted(h.quoteStatus),
-      approvedPhotos: h.approvedPhotos ?? 1,
+      approvedBeforePhotos: h.approvedBeforePhotos ?? 1,
     });
     return missing.length > 0 ? { missing } : null;
   }

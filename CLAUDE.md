@@ -523,6 +523,10 @@ Needs quote / Needs quote submitted / Needs photo (Not ready for several)
 from `quoteStatus` + `approvedPhotos` hints the header reads off the quote
 query and the `['wo-attachments', id]` cache. Only entry is gated: M3 still
 holds the quote's DATA in Quote Ready, not its status or the picture.
+**The picture must be a Before picture** (Elise, 2026-12-20, no migration;
+`before_photo` in `QuoteGateCheck`, `approvedBeforePhotos`): only an approved
+file filed as Before (`attachment.kind = 'before'`) counts; the refusal reads
+"Must add 1 approved before pic" and the menu tags "Needs before photo".
 `tests/status-gates.test.ts`. **Technician buys the materials** (migration
 0190, Elise 2026-12-02; `TECH_BUYS_PARTS_KEY` / `partsGateMet` in shared
 `statusGates.ts`, the tick on the Parts card, `tests/tech-buys-materials.test.ts`):

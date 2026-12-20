@@ -2,7 +2,8 @@
  * database half (services/statusGates.ts) answers the same questions in SQL;
  * these pin what "gated status" and "filled" mean so the two halves cannot
  * drift apart silently. 11.2.1 was widened on 2026-10-22 (Elise): Quote
- * Ready also needs the quote submitted and one approved picture. */
+ * Ready also needs the quote submitted and one approved picture (a BEFORE
+ * picture since 2026-12-20). */
 
 import { readFileSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
@@ -95,46 +96,49 @@ describe('quoteSubmitted — the quote has left draft (11.2.1, 2026-10-22)', () 
 
 describe('quoteGateMissing — what Quote Ready finds missing', () => {
   it('lists the three checks in the rule\'s order', () => {
-    expect(QUOTE_GATE_CHECKS).toEqual(['quote', 'quote_submitted', 'photo']);
+    expect(QUOTE_GATE_CHECKS).toEqual(['quote', 'quote_submitted', 'before_photo']);
   });
 
-  it('passes a submitted quote with data and one approved picture', () => {
-    expect(quoteGateMissing({ quoteFilled: true, quoteSubmitted: true, approvedPhotos: 1 })).toEqual([]);
-    expect(quoteGateMissing({ quoteFilled: true, quoteSubmitted: true, approvedPhotos: 7 })).toEqual([]);
+  it('passes a submitted quote with data and one approved before picture', () => {
+    expect(quoteGateMissing({ quoteFilled: true, quoteSubmitted: true, approvedBeforePhotos: 1 })).toEqual([]);
+    expect(quoteGateMissing({ quoteFilled: true, quoteSubmitted: true, approvedBeforePhotos: 7 })).toEqual([]);
   });
 
   it('asks for the quote first and the submission only once there is one', () => {
-    expect(quoteGateMissing({ quoteFilled: false, quoteSubmitted: false, approvedPhotos: 1 })).toEqual(['quote']);
-    expect(quoteGateMissing({ quoteFilled: true, quoteSubmitted: false, approvedPhotos: 1 })).toEqual(['quote_submitted']);
+    expect(quoteGateMissing({ quoteFilled: false, quoteSubmitted: false, approvedBeforePhotos: 1 })).toEqual(['quote']);
+    expect(quoteGateMissing({ quoteFilled: true, quoteSubmitted: false, approvedBeforePhotos: 1 })).toEqual(['quote_submitted']);
   });
 
   it('asks for a picture whatever the quote says — zero or a bad count is none', () => {
-    expect(quoteGateMissing({ quoteFilled: true, quoteSubmitted: true, approvedPhotos: 0 })).toEqual(['photo']);
-    expect(quoteGateMissing({ quoteFilled: true, quoteSubmitted: true, approvedPhotos: Number.NaN })).toEqual(['photo']);
-    expect(quoteGateMissing({ quoteFilled: false, quoteSubmitted: false, approvedPhotos: 0 })).toEqual(['quote', 'photo']);
-    expect(quoteGateMissing({ quoteFilled: true, quoteSubmitted: false, approvedPhotos: 0 })).toEqual(['quote_submitted', 'photo']);
+    expect(quoteGateMissing({ quoteFilled: true, quoteSubmitted: true, approvedBeforePhotos: 0 })).toEqual(['before_photo']);
+    expect(quoteGateMissing({ quoteFilled: true, quoteSubmitted: true, approvedBeforePhotos: Number.NaN })).toEqual(['before_photo']);
+    expect(quoteGateMissing({ quoteFilled: false, quoteSubmitted: false, approvedBeforePhotos: 0 })).toEqual(['quote', 'before_photo']);
+    expect(quoteGateMissing({ quoteFilled: true, quoteSubmitted: false, approvedBeforePhotos: 0 })).toEqual(['quote_submitted', 'before_photo']);
   });
 
   it('names each missing check in the sentence and the tag', () => {
     expect(describeStatusGate('quote', 'Quote Ready', ['quote_submitted'])).toBe('Missing step:\n- Must submit the quote');
-    expect(describeStatusGate('quote', 'Quote Ready', ['quote_submitted', 'photo'])).toBe(
-      'Missing steps:\n- Must submit the quote\n- Must add 1 approved pic',
+    expect(describeStatusGate('quote', 'Quote Ready', ['quote_submitted', 'before_photo'])).toBe(
+      'Missing steps:\n- Must submit the quote\n- Must add 1 approved before pic',
     );
     // Unknown = every check, so nobody is told less than the gate asks.
     expect(describeStatusGate('quote', 'Quote Ready')).toBe(
-      'Missing steps:\n- Must have a quote\n- Must submit the quote\n- Must add 1 approved pic',
+      'Missing steps:\n- Must have a quote\n- Must submit the quote\n- Must add 1 approved before pic',
     );
     expect(statusGateTag('quote', ['quote'])).toBe('Needs quote');
     expect(statusGateTag('quote', ['quote_submitted'])).toBe('Needs quote submitted');
-    expect(statusGateTag('quote', ['photo'])).toBe('Needs photo');
-    expect(statusGateTag('quote', ['quote_submitted', 'photo'])).toBe('Not ready');
+    expect(statusGateTag('quote', ['before_photo'])).toBe('Needs before photo');
+    expect(statusGateTag('quote', ['quote_submitted', 'before_photo'])).toBe('Not ready');
   });
 
-  it('is what the API and the bulk editor ask, and a picture is an approved image in storage', () => {
+  it('is what the API and the bulk editor ask, and a picture is an approved Before file in storage', () => {
     const api = readFileSync(new URL('../apps/api/src/services/statusGates.ts', import.meta.url), 'utf8');
     expect(api).toContain("a.review_status = 'approved'");
     expect(api).toContain('a.storage_key IS NOT NULL');
-    expect(api).toContain("a.content_type LIKE 'image/%'");
+    expect(api).toContain("AND a.kind = 'before') AS approved_before_photos");
+    // Only a Before picture counts (Elise, 2026-12-20), in the header's hint too.
+    const header = readFileSync(new URL('../apps/web/src/components/wo/WoHeader.tsx', import.meta.url), 'utf8');
+    expect(header).toContain("approvedKinds.filter((k) => k === 'before').length");
     expect(api).toContain('quoteSubmitted(r.quote_status)');
     // The single move goes through quoteGateMissingFor, not the data-only test.
     expect(api).toMatch(/if \(gate === 'quote'\) \{\s*const missing = \(await quoteGateMissingFor\(q, \[taskId\]\)\)/);

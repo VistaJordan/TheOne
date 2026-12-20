@@ -211,7 +211,7 @@ export const SOP: SopDocument = {
           'A pick the record is not ready for is tagged and refused with the reason:',
         ] },
         { kind: 'table', head: ['Status', 'Needs', 'Tag in the menu'], rows: [
-          ['Quote Ready', 'A quote with at least one line item or scope line, submitted for approval, and at least one approved picture on the Drive tab.', 'Needs quote / Needs quote submitted / Needs photo; Not ready for several'],
+          ['Quote Ready', 'A quote with at least one line item or scope line, submitted for approval, and at least one approved Before picture on the Drive tab.', 'Needs quote / Needs quote submitted / Needs before photo; Not ready for several'],
           ['Waiting for Parts, Please Order Parts', 'The Parts Required field written (Parts tab).', 'Needs parts'],
           ['Done', 'A visit checked in and out.', 'Needs check-out'],
           ['Ops Completed', 'The quote corrected by a manager; an approved After photo and an approved Sign-off (Bill For Incurred: an approved Before photo and an approved Sign-off).', 'Needs quote / Needs quote submitted / Needs after photo / Needs sign-off / Needs quote corrected; Not ready for several'],

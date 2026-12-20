@@ -156,13 +156,9 @@ export function WoHeader({ wo, phase, inStatusDays, obligations, onClockClick, q
         .filter((a) => a.has_file && a.review_status === 'approved' && a.kind)
         .map((a) => a.kind as string)
     : null;
-  // 11.2.1 (2026-10-22): Quote Ready needs one approved picture — an image
-  // with a file behind it, whatever its kind.
-  const approvedPhotos = attachments.data
-    ? attachments.data.items.filter(
-        (a) => a.has_file && a.review_status === 'approved' && (a.content_type ?? '').toLowerCase().startsWith('image/'),
-      ).length
-    : null;
+  // 11.2.1: Quote Ready needs an approved BEFORE picture (Elise, 2026-12-20;
+  // any approved image before that).
+  const approvedBeforePhotos = approvedKinds ? approvedKinds.filter((k) => k === 'before').length : null;
   // 2026-12-03 · in Done: what Ops Completed still needs. The API reads it; the
   // key carries what the page knows changes it, so each step filled re-asks.
   // 0213: BFI and Dispatcher Completed show what Ops Completed still needs too.
@@ -270,7 +266,7 @@ export function WoHeader({ wo, phase, inStatusDays, obligations, onClockClick, q
             gateHints={{
               quoteFilled: quoteFilled ?? null,
               quoteStatus,
-              approvedPhotos,
+              approvedBeforePhotos,
               partsValue: f[PARTS_REQUIRED_KEY] ?? null,
               techBuys: f[TECH_BUYS_PARTS_KEY] ?? null,
               // Rule 11.3.1 from the mirrored keys (the LATEST visit): a hint,

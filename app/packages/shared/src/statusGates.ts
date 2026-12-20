@@ -5,7 +5,8 @@
 //   11.2.1  Quote Ready needs the work order's quote to carry data, and —
 //           since 2026-10-22 (Elise) — the quote SUBMITTED for approval (it
 //           has left draft) and at least one APPROVED picture on the work
-//           order (an image that passed the 1.3.x review, on the Drive tab).
+//           order (an image that passed the 1.3.x review, on the Drive tab) —
+//           since 2026-12-20 (Elise) an approved BEFORE picture.
 //           (Waiting for Quote needs nothing — it is where the quote is
 //           still owed.)
 //   11.2.2  Waiting for Parts and Please Order Parts need the Parts Required
@@ -119,9 +120,10 @@ export type StatusGate = 'quote' | 'parts' | 'done' | 'ops' | 'billing';
 
 /** The Quote Ready gate's checks (11.2.1, widened 2026-10-22), in order:
     the quote carries data, it was submitted (left draft), an approved
-    picture is on file. */
-export type QuoteGateCheck = 'quote' | 'quote_submitted' | 'photo';
-export const QUOTE_GATE_CHECKS: readonly QuoteGateCheck[] = ['quote', 'quote_submitted', 'photo'];
+    BEFORE picture is on file (Elise, 2026-12-20: any approved picture
+    until then). */
+export type QuoteGateCheck = 'quote' | 'quote_submitted' | 'before_photo';
+export const QUOTE_GATE_CHECKS: readonly QuoteGateCheck[] = ['quote', 'quote_submitted', 'before_photo'];
 
 /** The Done gate's one check. */
 export type DoneGateCheck = 'visit';
@@ -399,20 +401,20 @@ export function technicianPaid(f: {
 
 /** Which of the Quote Ready gate's checks fail (11.2.1 as widened on
     2026-10-22): `quoteFilled` = quoteSectionsHaveData, `quoteSubmitted` =
-    the quote left draft, `approvedPhotos` = how many APPROVED images with a
-    file behind them the work order holds (the Drive tab; the uploader's own
-    approval counts, as the photo review allows it). A quote with no data
+    the quote left draft, `approvedBeforePhotos` = how many files with a
+    file behind them were APPROVED as Before (the Drive tab's Before group,
+    since 2026-12-20; the uploader's own approval counts). A quote with no data
     reports only 'quote' — submitting is the next step, not a second fault.
     Empty = the move may go ahead. */
 export function quoteGateMissing(state: {
   quoteFilled: boolean;
   quoteSubmitted: boolean;
-  approvedPhotos: number;
+  approvedBeforePhotos: number;
 }): QuoteGateCheck[] {
   const missing: QuoteGateCheck[] = [];
   if (!state.quoteFilled) missing.push('quote');
   else if (!state.quoteSubmitted) missing.push('quote_submitted');
-  if (!(state.approvedPhotos > 0)) missing.push('photo');
+  if (!(state.approvedBeforePhotos > 0)) missing.push('before_photo');
   return missing;
 }
 
@@ -448,7 +450,7 @@ const CHECK_TEXT: Record<GateCheck, string> = {
   quote_corrected: 'Must have the quote corrected by a manager',
   quote_client_approved: 'Must have the quote approved by the client',
   payment: 'Must have an approved J payment',
-  photo: 'Must add 1 approved pic',
+  before_photo: 'Must add 1 approved before pic',
   after_photo: 'Must add 1 approved after pic',
   signoff: 'Must add the approved sign-off',
   bfi_proof: 'Must add 1 approved before pic',
@@ -462,7 +464,7 @@ const CHECK_TAG: Record<GateCheck, string> = {
   quote_corrected: 'Needs quote corrected',
   quote_client_approved: 'Needs client approval',
   payment: 'Needs J payment',
-  photo: 'Needs photo',
+  before_photo: 'Needs before photo',
   after_photo: 'Needs after photo',
   signoff: 'Needs sign-off',
   bfi_proof: 'Needs before photo',

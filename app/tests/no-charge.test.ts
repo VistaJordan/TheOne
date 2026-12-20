@@ -49,7 +49,7 @@ describe('the Client Quote a No Charge tick writes', () => {
 describe('No Charge waives the quote in every gate', () => {
   it('passes the quote steps when the caller counts the quote as there', () => {
     // What the API hands the pure gates for a No Charge work order.
-    expect(quoteGateMissing({ quoteFilled: true, quoteSubmitted: true, approvedPhotos: 1 })).toEqual([]);
+    expect(quoteGateMissing({ quoteFilled: true, quoteSubmitted: true, approvedBeforePhotos: 1 })).toEqual([]);
     expect(
       opsGateMissing({
         visitComplete: true,

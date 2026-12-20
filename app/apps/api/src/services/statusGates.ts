@@ -1,6 +1,7 @@
 // Rules 11.2.1 / 11.2.2 — the "Quoting & Parts" gate, database half.
 // (11.2.1 widened 2026-10-22: Quote Ready also needs the quote submitted and
-// one approved picture — quoteGateMissingFor below.)
+// one approved picture — since 2026-12-20 an approved BEFORE picture —
+// quoteGateMissingFor below.)
 //
 // The vocabulary (which status opens which gate, what "filled" means, the
 // sentence) is in @theone/shared statusGates.ts; this file answers the
@@ -137,9 +138,10 @@ export async function assertOnSiteMove(q: Queryable, taskId: string, targetStatu
  * Rule 11.2.1 (as widened on 2026-10-22) against the rows, for several work
  * orders at once: what the Quote Ready gate finds missing on each. The
  * quote's data is the 11.2.1 question above; "submitted" is the quote row's
- * status having left draft (one quote per task, 0003); a "picture" is an
- * attachment with a file in storage, an image content type and
- * review_status = 'approved' (the 1.3.x review — whoever approved it). A
+ * status having left draft (one quote per task, 0003); the picture is an
+ * attachment with a file in storage, review_status = 'approved' (the 1.3.x
+ * review — whoever approved it) and filed as Before (kind = 'before', since
+ * 2026-12-20, Elise; any approved image until then). A
  * work order with no quote row is missing the quote.
  */
 export async function quoteGateMissingFor(q: Queryable, ids: readonly string[]): Promise<Map<string, QuoteGateCheck[]>> {
@@ -147,14 +149,14 @@ export async function quoteGateMissingFor(q: Queryable, ids: readonly string[]):
   if (ids.length === 0) return out;
   const filled = await quoteFilledTaskIds(q, ids);
   const waived = await quoteWaivedTaskIds(q, ids);
-  const res = await q.query<{ task_id: string; quote_status: string | null; approved_photos: number | string }>(
+  const res = await q.query<{ task_id: string; quote_status: string | null; approved_before_photos: number | string }>(
     `SELECT t.id::text AS task_id,
             (SELECT q.status FROM quote q WHERE q.task_id = t.id LIMIT 1) AS quote_status,
             (SELECT count(*) FROM attachment a
               WHERE a.task_id = t.id
                 AND a.review_status = 'approved'
                 AND a.storage_key IS NOT NULL
-                AND a.content_type LIKE 'image/%') AS approved_photos
+                AND a.kind = 'before') AS approved_before_photos
        FROM task t
       WHERE t.id = ANY($1::uuid[])`,
     [ids],
@@ -165,7 +167,7 @@ export async function quoteGateMissingFor(q: Queryable, ids: readonly string[]):
       quoteGateMissing({
         quoteFilled: filled.has(r.task_id),
         quoteSubmitted: quoteSubmitted(r.quote_status) || waived.has(r.task_id),
-        approvedPhotos: Number(r.approved_photos ?? 0),
+        approvedBeforePhotos: Number(r.approved_before_photos ?? 0),
       }),
     );
   }
