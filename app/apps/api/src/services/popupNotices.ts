@@ -19,8 +19,12 @@ import {
   normalizePopupSettings,
   noticeOpenLink,
   noticeWithClientWo,
+  popupSoundProblem,
+  popupSoundTypeOf,
   popupVerdict,
+  type PopupCustomSound,
   type PopupPayload,
+  type PopupSound,
   type PopupSettings,
   type PopupStatus,
   type PopupTestResult,
@@ -60,16 +64,81 @@ export async function savePopupSettings(principalId: string, raw: unknown): Prom
 
 export async function popupStatus(principalId: string): Promise<PopupStatus> {
   const available = popupsAvailable();
-  const [settings, n] = await Promise.all([
+  const [settings, n, custom] = await Promise.all([
     getPopupSettings(principalId),
     query<{ n: number }>(`SELECT count(*)::int AS n FROM push_subscription WHERE principal_id = $1`, [principalId]),
+    customSoundInfo(principalId),
   ]);
   return {
     available,
     public_key: available ? (await vapidKeys()).publicKey : null,
     settings,
     browsers: n.rows[0]?.n ?? 0,
+    custom_sound: custom,
   };
+}
+
+// ── Their own sound (table popup_sound, migration 0249) ─────────────────────
+
+export async function customSoundInfo(principalId: string): Promise<PopupCustomSound | null> {
+  const r = await query<PopupCustomSound>(
+    `SELECT file_name, byte_size,
+            to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS updated_at
+       FROM popup_sound WHERE principal_id = $1`,
+    [principalId],
+  );
+  return r.rows[0] ?? null;
+}
+
+/** The file, for its owner's tab to play. */
+export async function getCustomSound(principalId: string): Promise<{ content_type: string; bytes: Buffer } | null> {
+  const r = await query<{ content_type: string; bytes: Buffer }>(
+    `SELECT content_type, bytes FROM popup_sound WHERE principal_id = $1`,
+    [principalId],
+  );
+  return r.rows[0] ?? null;
+}
+
+/** A file name as shown back to its owner: no path, no control characters. */
+export function cleanSoundName(name: string): string {
+  const base = name.split(/[\\/]/).pop() ?? '';
+  return [...base].filter((c) => c.charCodeAt(0) >= 32).join('').trim().slice(0, 120) || 'My sound';
+}
+
+/** Adds (or replaces) the person's own sound and picks it. The type is read
+    off the bytes; the name is kept only to show it back to them. */
+export async function saveCustomSound(principalId: string, input: { file_name: string; data: string }): Promise<PopupStatus> {
+  const bytes = Buffer.from(input.data, 'base64');
+  const problem = popupSoundProblem(bytes);
+  if (problem) throw badRequest(problem);
+  const type = popupSoundTypeOf(bytes)!;
+  await query(
+    `INSERT INTO popup_sound (principal_id, file_name, content_type, bytes, byte_size)
+     VALUES ($1, $2, $3, $4, $5)
+     ON CONFLICT (principal_id) DO UPDATE
+        SET file_name = EXCLUDED.file_name, content_type = EXCLUDED.content_type,
+            bytes = EXCLUDED.bytes, byte_size = EXCLUDED.byte_size, updated_at = now()`,
+    [principalId, cleanSoundName(input.file_name), type, bytes, bytes.length],
+  );
+  const settings = await getPopupSettings(principalId);
+  await savePopupSettings(principalId, { ...settings, sound: 'custom' });
+  return popupStatus(principalId);
+}
+
+/** Removes it; a person who had picked it goes back to the Windows sound. */
+export async function removeCustomSound(principalId: string): Promise<PopupStatus> {
+  await query(`DELETE FROM popup_sound WHERE principal_id = $1`, [principalId]);
+  const settings = await getPopupSettings(principalId);
+  if (settings.sound === 'custom') await savePopupSettings(principalId, { ...settings, sound: 'windows' });
+  return popupStatus(principalId);
+}
+
+/** The sound a pop-up carries: their own file with its version, or the
+    Windows sound when "My sound" is picked but no file is on file. */
+async function payloadSound(principalId: string, sound: PopupSound): Promise<{ sound: PopupSound; sound_v?: string }> {
+  if (sound !== 'custom') return { sound };
+  const info = await customSoundInfo(principalId);
+  return info ? { sound, sound_v: info.updated_at } : { sound: 'windows' };
 }
 
 export interface SubscriptionInput {
@@ -141,6 +210,8 @@ export async function popupsForNotices(rows: RaisedNotice[], now = new Date()): 
     const actor = actingFromPrincipal(p);
     actor.afterHoursWide = await afterHoursWideFor(actor).catch(() => false);
     const shown = await noticesInInbox(pid, wanted.map((r) => r.id), actor.name, seesAllNotices(actor), entityOnlyScope(actor));
+    if (shown.length === 0) continue;
+    const sound = await payloadSound(pid, settings.sound);
     for (const hit of shown) {
       const r = wanted.find((w) => w.id === hit.id);
       if (!r) continue;
@@ -150,7 +221,7 @@ export async function popupsForNotices(rows: RaisedNotice[], now = new Date()): 
         title: noticeWithClientWo(r.title, hit.obi_wo, hit.client_wo),
         body: r.body ? noticeWithClientWo(r.body, hit.obi_wo, hit.client_wo).slice(0, 300) : null,
         url: noticeOpenLink(r.kind, r.link) ?? '/notifications',
-        sound: settings.sound,
+        ...sound,
         tag: `notice-${r.id}`,
       };
       for (const s of mine) sends.push(deliver(s, payload));
@@ -174,7 +245,7 @@ export async function sendTestPopup(principalId: string): Promise<PopupTestResul
     title: 'OBI pop-ups are on',
     body: 'This is how a notification will look. Click it to open your notifications.',
     url: '/notifications',
-    sound: settings.sound,
+    ...(await payloadSound(principalId, settings.sound)),
     tag: 'obi-test',
   };
   const results = await Promise.all(subs.rows.map((s) => deliver(s, payload)));

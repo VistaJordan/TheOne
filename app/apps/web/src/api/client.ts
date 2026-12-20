@@ -3223,6 +3223,20 @@ export function sendTestPopup(): Promise<import('@theone/shared').PopupTestResul
   return request('/popups/test', { method: 'POST' });
 }
 
+/** Their own pop-up sound: `data` is the file as base64. */
+export function uploadPopupSound(file_name: string, data: string): Promise<import('@theone/shared').PopupStatus> {
+  return request('/popups/sound', { method: 'PUT', body: JSON.stringify({ file_name, data }) });
+}
+
+export function removePopupSound(): Promise<import('@theone/shared').PopupStatus> {
+  return request('/popups/sound', { method: 'DELETE' });
+}
+
+/** The file itself (its owner's session only). */
+export function popupSoundUrl(): string {
+  return '/api/popups/sound';
+}
+
 /** GET /api/lists — the routing lists a work order can be homed in. Reference
     data for the bulk "move to a list" action, which sends an id, not a name. */
 export interface RoutingList {

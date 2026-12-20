@@ -4256,7 +4256,17 @@ and routes an open tab (`obi-popup-open` → `navigate`) or opens a window. The
 browser keeps who turned it on (`obi.popups.owner`): another person signing in
 there turns it off (`syncPopupsForUser`), and Sign out turns it off. Nothing
 is logged (a pref, changes no record); the public demo sends nothing. The
-Pulse's pings do not pop up.
+Pulse's pings do not pop up. **Their own sound** (migration 0249, same day):
+**Add your own sound** uploads one MP3 or WAV per person (`PUT /popups/sound`
+{file_name, data base64}; the type is read off the bytes by
+`popupSoundTypeOf`, 1 MB `POPUP_SOUND_MAX_BYTES`, the browser also refuses
+over `POPUP_SOUND_MAX_SECONDS` 10) into `popup_sound` (one row per person,
+bytea, ON DELETE CASCADE) and picks sound `custom` ("My sound"); `GET
+/popups/sound` returns the file to its owner only, `DELETE` removes it and
+falls back to `windows`. A pop-up with `custom` carries `sound_v` (the file's
+`updated_at`), the worker passes it to the tab, which fetches and decodes the
+file once per version (WebAudio, cut at 10 s) and plays the chime when it is
+gone or unreadable.
 
 **Request decisions in Notifications** (Elise, 2026-11-14, no migration;
 `services/requestNotices.ts`, `REQUEST_DECIDED_NOTICE_KIND` /

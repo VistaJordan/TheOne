@@ -16,10 +16,13 @@ import {
   POPUP_DEFAULT_KINDS,
   OBI_TIME_ZONE,
   POPUP_PAUSED_FOREVER,
+  POPUP_SOUND_MAX_BYTES,
   defaultPopupSettings,
   inQuietHours,
   normalizePopupSettings,
   pauseUntil,
+  popupSoundProblem,
+  popupSoundTypeOf,
   popupVerdict,
 } from '@theone/shared';
 import { encryptPayload, generateVapidKeys, pushEndpointProblem, vapidAuthorization } from '../apps/api/src/lib/webPush';
@@ -151,7 +154,7 @@ describe('wiring', () => {
   it('settings and browsers are the real person’s, never the one viewed as', () => {
     const src = read('apps', 'api', 'src', 'routes', 'popups.ts');
     expect(src).not.toContain('actingAs');
-    expect(src.match(/req\.auth\.user\.id/g)?.length).toBe(5);
+    expect(src.match(/req\.auth\.user\.id/g)?.length).toBe(8);
     expect(read('apps', 'api', 'src', 'app.ts')).toContain("app.register(popupRoutes, { prefix: '/api' })");
   });
 
@@ -175,5 +178,49 @@ describe('wiring', () => {
     expect(sql).toContain('CREATE TABLE IF NOT EXISTS push_subscription');
     expect(sql).toContain('REFERENCES principal(id) ON DELETE CASCADE');
     expect(sql).toContain('endpoint      text        NOT NULL UNIQUE');
+  });
+});
+
+describe('their own sound', () => {
+  const ascii = (t: string) => [...t].map((c) => c.charCodeAt(0));
+  const wav = Uint8Array.from([...ascii('RIFF'), 36, 0, 0, 0, ...ascii('WAVEfmt '), 16, 0, 0, 0]);
+  const id3 = Uint8Array.from([...ascii('ID3'), 4, 0, 0, 0, 0, 0, 0, 0, 0]);
+  const frame = Uint8Array.from([0xff, 0xfb, 0x90, 0x64, 0, 0, 0, 0, 0, 0, 0, 0]);
+
+  it('reads MP3 and WAV off the bytes, and nothing else', () => {
+    expect(popupSoundTypeOf(wav)).toBe('audio/wav');
+    expect(popupSoundTypeOf(id3)).toBe('audio/mpeg');
+    expect(popupSoundTypeOf(frame)).toBe('audio/mpeg');
+    expect(popupSoundTypeOf(Uint8Array.from([...ascii('<html><script>')]))).toBeNull();
+    expect(popupSoundTypeOf(Uint8Array.from([0x89, ...ascii('PNG'), 13, 10, 26, 10, 0, 0, 0, 13]))).toBeNull();
+    expect(popupSoundTypeOf(wav.subarray(0, 8))).toBeNull();
+  });
+
+  it('refuses an empty, a too big or a non-audio file', () => {
+    expect(popupSoundProblem(new Uint8Array(0))).toMatch(/empty/);
+    const big = new Uint8Array(POPUP_SOUND_MAX_BYTES + 1);
+    big.set(wav);
+    expect(popupSoundProblem(big)).toMatch(/1 MB/);
+    expect(popupSoundProblem(Uint8Array.from([...ascii('not a sound file')]))).toMatch(/MP3 or WAV/);
+    expect(popupSoundProblem(wav)).toBeNull();
+  });
+
+  it('"My sound" is a setting that survives normalising', () => {
+    expect(normalizePopupSettings({ sound: 'custom' }).sound).toBe('custom');
+    expect(normalizePopupSettings({ sound: 'trumpet' }).sound).toBe('windows');
+  });
+
+  it('is kept per person, read back by its owner only, and played by the tab', () => {
+    const sql = read('packages', 'db', 'migrations', '0249_popup_sound.sql');
+    expect(sql).toContain('principal_id uuid PRIMARY KEY REFERENCES principal(id) ON DELETE CASCADE');
+    expect(sql).toContain('byte_size <= 1048576');
+    const route = read('apps', 'api', 'src', 'routes', 'popups.ts');
+    expect(route).toMatch(/app\.get\('\/popups\/sound'[\s\S]{0,200}getCustomSound\(req\.auth\.user\.id\)/);
+    expect(route).toContain("'x-content-type-options', 'nosniff'");
+    const svc = read('apps', 'api', 'src', 'services', 'popupNotices.ts');
+    expect(svc).toContain('const problem = popupSoundProblem(bytes);');
+    expect(svc).toContain("return info ? { sound, sound_v: info.updated_at } : { sound: 'windows' };");
+    expect(read('apps', 'web', 'public', 'sw.js')).toContain('version: data.sound_v || null');
+    expect(read('apps', 'web', 'src', 'lib', 'popups.ts')).toContain("playPopupSound('chime'); // the file is gone or unreadable");
   });
 });

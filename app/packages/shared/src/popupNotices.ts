@@ -28,12 +28,13 @@ export const POPUP_DEFAULT_KINDS: readonly string[] = [
     do not pop up). */
 export const POPUP_GROUPS: NoticeGroupId[] = ['work_orders', 'approvals', 'vendors'];
 
-export type PopupSound = 'windows' | 'none' | 'chime' | 'bell' | 'pop' | 'ping';
+export type PopupSound = 'windows' | 'none' | 'chime' | 'bell' | 'pop' | 'ping' | 'custom';
 
-/** `windows` = the sound Windows plays for any notification; the others are
-    played by an open OBI tab (a page cannot choose Windows' sound, so with no
-    OBI tab open the Windows sound plays instead). */
-export const POPUP_SOUNDS: { id: PopupSound; label: string }[] = [
+/** The built-in sounds. `windows` = the sound Windows plays for any
+    notification; the others are played by an open OBI tab (a page cannot choose
+    Windows' sound, so with no OBI tab open the Windows sound plays instead).
+    `custom` (the person's own file, below) is offered beside them. */
+export const POPUP_SOUNDS: { id: Exclude<PopupSound, 'custom'>; label: string }[] = [
   { id: 'windows', label: 'Windows sound' },
   { id: 'chime', label: 'Chime' },
   { id: 'bell', label: 'Bell' },
@@ -41,6 +42,47 @@ export const POPUP_SOUNDS: { id: PopupSound; label: string }[] = [
   { id: 'ping', label: 'Ping' },
   { id: 'none', label: 'No sound' },
 ];
+
+// ── Their own sound (Elise, 2026-12-20) ────────────────────────────────────
+// Each person may add one short audio file, kept with their account
+// (table popup_sound, migration 0249) and offered as "My sound". Like the
+// built-in sounds it is played by an open OBI tab.
+
+export const POPUP_CUSTOM_SOUND_LABEL = 'My sound';
+/** 1 MB: a few seconds of MP3 or WAV. */
+export const POPUP_SOUND_MAX_BYTES = 1024 * 1024;
+/** The browser refuses a longer file; playback is cut here too. */
+export const POPUP_SOUND_MAX_SECONDS = 10;
+export const POPUP_SOUND_TYPES = ['audio/mpeg', 'audio/wav'] as const;
+export type PopupSoundType = (typeof POPUP_SOUND_TYPES)[number];
+
+/** What the file really is, read off its first bytes (the name and the type
+    the browser claims are not trusted): MP3 (an ID3 tag or an MPEG audio frame)
+    or WAV (RIFF … WAVE). Anything else is null. */
+export function popupSoundTypeOf(bytes: Uint8Array): PopupSoundType | null {
+  if (bytes.length < 12) return null;
+  const ascii = (from: number, to: number) => String.fromCharCode(...bytes.subarray(from, to));
+  if (ascii(0, 4) === 'RIFF' && ascii(8, 12) === 'WAVE') return 'audio/wav';
+  if (ascii(0, 3) === 'ID3') return 'audio/mpeg';
+  if (bytes[0] === 0xff && (bytes[1] & 0xe0) === 0xe0 && (bytes[1] & 0x06) !== 0) return 'audio/mpeg';
+  return null;
+}
+
+/** Why a file cannot be their sound (null = it can). */
+export function popupSoundProblem(bytes: Uint8Array): string | null {
+  if (bytes.length === 0) return 'The file is empty.';
+  if (bytes.length > POPUP_SOUND_MAX_BYTES) return 'The sound must be 1 MB or smaller.';
+  if (!popupSoundTypeOf(bytes)) return 'The sound must be an MP3 or WAV file.';
+  return null;
+}
+
+/** A person's own sound, as the settings page lists it (the file itself is
+    read from GET /popups/sound). */
+export interface PopupCustomSound {
+  file_name: string;
+  byte_size: number;
+  updated_at: string;
+}
 
 export interface PopupQuietHours {
   on: boolean;
@@ -94,7 +136,8 @@ export function normalizePopupSettings(raw: unknown): PopupSettings {
   const kinds = Array.isArray(r.kinds)
     ? [...new Set(r.kinds.filter((k): k is string => typeof k === 'string' && KIND.test(k)))].slice(0, 100)
     : d.kinds;
-  const sound = POPUP_SOUNDS.some((s) => s.id === r.sound) ? (r.sound as PopupSound) : d.sound;
+  const sound =
+    r.sound === 'custom' || POPUP_SOUNDS.some((s) => s.id === r.sound) ? (r.sound as PopupSound) : d.sound;
   let paused: string | null = null;
   if (r.paused_until === POPUP_PAUSED_FOREVER) paused = POPUP_PAUSED_FOREVER;
   else if (typeof r.paused_until === 'string' && !Number.isNaN(Date.parse(r.paused_until))) {
@@ -174,6 +217,9 @@ export interface PopupPayload {
   /** An in-app path the click opens. */
   url: string;
   sound: PopupSound;
+  /** With the person's own sound: its version (updated_at), so an open tab
+      plays the file as it is now, not a copy it kept. */
+  sound_v?: string;
   /** Replaces an earlier pop-up with the same tag (a test, one dedupe key). */
   tag: string;
 }
@@ -188,6 +234,8 @@ export interface PopupStatus {
   settings: PopupSettings;
   /** How many browsers this person has turned pop-ups on in. */
   browsers: number;
+  /** Their own sound, when they added one. */
+  custom_sound: PopupCustomSound | null;
 }
 
 export interface PopupTestResult {

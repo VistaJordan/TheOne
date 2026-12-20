@@ -384,3 +384,4 @@ a.ntf-main-cell:hover .ntf-title { text-decoration: underline; }
 .psets-time .fld { width: auto; }
 .psets-quiet { gap: 14px; }
 a.tnav-menu-item { text-decoration: none; }
+.psets-file { font-size: 13px; color: var(--ink-2); max-width: 32ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -8,7 +8,9 @@
  * Sound: a page cannot pick the sound Windows plays. "Windows sound" lets
  * Windows play its own; "No sound" silences it; any other sound is played by
  * an open OBI tab (lib/popups.ts), so the card is shown silent then — with no
- * OBI tab open, Windows' own sound plays instead.
+ * OBI tab open, Windows' own sound plays instead. "My sound" (custom) is the
+ * person's own file; sound_v is its version, passed on so the tab plays it as
+ * it is now.
  *
  * No caching, no fetch handler: this worker only does notifications.
  */
@@ -35,7 +37,7 @@ self.addEventListener('push', (event) => {
       const tabPlays = sound !== 'windows' && sound !== 'none' && windows.length > 0;
       if (tabPlays) {
         const pick = windows.find((c) => c.focused) || windows.find((c) => c.visibilityState === 'visible') || windows[0];
-        pick.postMessage({ type: 'obi-popup-sound', sound });
+        pick.postMessage({ type: 'obi-popup-sound', sound, version: data.sound_v || null });
       }
       await self.registration.showNotification(data.title || 'OBI', {
         body: data.body || '',

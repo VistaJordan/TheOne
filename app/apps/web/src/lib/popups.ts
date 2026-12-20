@@ -6,8 +6,8 @@
 // browser it is turned off instead of showing them another person's
 // notifications; signing out turns it off too.
 
-import type { PopupSound } from '@theone/shared';
-import { removePopupSubscription, savePopupSubscription } from '../api/client';
+import { POPUP_SOUND_MAX_SECONDS, type PopupSound } from '@theone/shared';
+import { popupSoundUrl, removePopupSubscription, savePopupSubscription } from '../api/client';
 
 const OWNER_KEY = 'obi.popups.owner';
 const WORKER_URL = '/sw.js';
@@ -123,7 +123,7 @@ export async function syncPopupsForUser(userId: string): Promise<void> {
 
 type Note = { f: number; at: number; len: number; type?: OscillatorType; gain?: number; to?: number };
 
-const SOUNDS: Record<Exclude<PopupSound, 'windows' | 'none'>, Note[]> = {
+const SOUNDS: Record<Exclude<PopupSound, 'windows' | 'none' | 'custom'>, Note[]> = {
   chime: [
     { f: 880, at: 0, len: 0.35 },
     { f: 1318.5, at: 0.16, len: 0.5 },
@@ -139,10 +139,53 @@ const SOUNDS: Record<Exclude<PopupSound, 'windows' | 'none'>, Note[]> = {
 
 let audio: AudioContext | null = null;
 
+// Their own sound: the file is fetched once per version and kept decoded.
+let custom: { version: string | null; buffer: AudioBuffer } | null = null;
+
+/** Decodes an audio file; null when the browser cannot read it. */
+export async function decodeSound(data: ArrayBuffer): Promise<AudioBuffer | null> {
+  try {
+    audio = audio ?? new AudioContext();
+    return await audio.decodeAudioData(data);
+  } catch {
+    return null;
+  }
+}
+
+/** Forget the kept copy (after adding or removing a sound). */
+export function forgetCustomSound(): void {
+  custom = null;
+}
+
+async function playCustomSound(version: string | null): Promise<void> {
+  try {
+    if (!custom || (version && custom.version !== version)) {
+      const res = await fetch(popupSoundUrl(), { credentials: 'same-origin', cache: 'no-store' });
+      if (!res.ok) throw new Error(String(res.status));
+      const buffer = await decodeSound(await res.arrayBuffer());
+      if (!buffer) throw new Error('undecodable');
+      custom = { version, buffer };
+    }
+    audio = audio ?? new AudioContext();
+    void audio.resume();
+    const src = audio.createBufferSource();
+    src.buffer = custom.buffer;
+    src.connect(audio.destination);
+    src.start();
+    src.stop(audio.currentTime + POPUP_SOUND_MAX_SECONDS);
+  } catch {
+    playPopupSound('chime'); // the file is gone or unreadable: still make a sound
+  }
+}
+
 /** Plays one of the sounds the Settings page offers ("Windows sound" and "No
-    sound" are silent here). */
-export function playPopupSound(sound: PopupSound): void {
+    sound" are silent here; "My sound" is the person's own file). */
+export function playPopupSound(sound: PopupSound, version: string | null = null): void {
   if (sound === 'windows' || sound === 'none') return;
+  if (sound === 'custom') {
+    void playCustomSound(version);
+    return;
+  }
   const notes = SOUNDS[sound];
   if (!notes) return;
   try {
@@ -171,9 +214,9 @@ export function playPopupSound(sound: PopupSound): void {
 export function listenToPopupWorker(open: (path: string) => void): () => void {
   if (!popupsSupported()) return () => undefined;
   const onMessage = (e: MessageEvent) => {
-    const d = e.data as { type?: string; sound?: PopupSound; url?: string } | null;
+    const d = e.data as { type?: string; sound?: PopupSound; version?: string | null; url?: string } | null;
     if (!d || typeof d !== 'object') return;
-    if (d.type === 'obi-popup-sound' && d.sound) playPopupSound(d.sound);
+    if (d.type === 'obi-popup-sound' && d.sound) playPopupSound(d.sound, d.version ?? null);
     if (d.type === 'obi-popup-open' && typeof d.url === 'string' && d.url.startsWith('/')) open(d.url);
   };
   navigator.serviceWorker.addEventListener('message', onMessage);

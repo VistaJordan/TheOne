@@ -9,7 +9,7 @@
 // as. Turning pop-ups on is per browser (the browser asks "Allow
 // notifications?" once).
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   NOTICE_GROUPS,
@@ -18,19 +18,32 @@ import {
   POPUP_DEFAULT_KINDS,
   POPUP_GROUPS,
   POPUP_PAUSED_FOREVER,
+  POPUP_CUSTOM_SOUND_LABEL,
+  POPUP_SOUND_MAX_BYTES,
+  POPUP_SOUND_MAX_SECONDS,
   POPUP_SOUNDS,
   pauseUntil,
+  popupSoundTypeOf,
   popupsPaused,
+  type PopupCustomSound,
   type PopupSettings,
   type PopupSound,
   type PopupStatus,
 } from '@theone/shared';
-import { getPopupStatus, savePopupSettings, sendTestPopup } from '../api/client';
+import {
+  getPopupStatus,
+  removePopupSound,
+  savePopupSettings,
+  sendTestPopup,
+  uploadPopupSound,
+} from '../api/client';
 import { useAuth } from '../auth/AuthProvider';
 import { AppShell } from '../components/AppShell';
 import { Icon } from '../components/Icon';
 import { errText } from '../components/ui/Sheet';
 import {
+  decodeSound,
+  forgetCustomSound,
   playPopupSound,
   popupPermission,
   popupsOnHere,
@@ -187,7 +200,12 @@ function PopupSettingsSection() {
       </section>
 
       <KindsCard settings={s} onChange={(kinds) => update({ kinds })} />
-      <SoundCard sound={s.sound} onChange={(sound) => update({ sound })} />
+      <SoundCard
+        sound={s.sound}
+        custom={st.custom_sound}
+        onChange={(sound) => update({ sound })}
+        onStatus={(next) => qc.setQueryData<PopupStatus>(['popups'], next)}
+      />
       <DoNotDisturbCard settings={s} onChange={update} />
     </>
   );
@@ -301,22 +319,119 @@ function KindsCard({ settings, onChange }: { settings: PopupSettings; onChange: 
   );
 }
 
-function SoundCard({ sound, onChange }: { sound: PopupSound; onChange: (s: PopupSound) => void }) {
+/** The file as base64, in chunks (a 1 MB file is too big for one
+    String.fromCharCode call). */
+function toBase64(bytes: Uint8Array): string {
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+
+function SoundCard(p: {
+  sound: PopupSound;
+  custom: PopupCustomSound | null;
+  onChange: (s: PopupSound) => void;
+  onStatus: (s: PopupStatus) => void;
+}) {
+  const { sound, custom } = p;
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  // "My sound" picked with no file on file (removed elsewhere): show the Windows sound.
+  const shown: PopupSound = sound === 'custom' && !custom ? 'windows' : sound;
+
+  const add = async (file: File) => {
+    setError(null);
+    if (file.size > POPUP_SOUND_MAX_BYTES) {
+      setError('The sound must be 1 MB or smaller.');
+      return;
+    }
+    setBusy(true);
+    try {
+      const data = new Uint8Array(await file.arrayBuffer());
+      if (!popupSoundTypeOf(data)) throw new Error('The sound must be an MP3 or WAV file.');
+      const decoded = await decodeSound(data.slice().buffer);
+      if (!decoded) throw new Error('This file cannot be played here. Pick another MP3 or WAV file.');
+      if (decoded.duration > POPUP_SOUND_MAX_SECONDS + 0.5) {
+        throw new Error(`The sound must be ${POPUP_SOUND_MAX_SECONDS} seconds or shorter.`);
+      }
+      const status = await uploadPopupSound(file.name, toBase64(data));
+      forgetCustomSound();
+      p.onStatus(status);
+      playPopupSound('custom', status.custom_sound?.updated_at ?? null);
+    } catch (err) {
+      setError(errText(err, 'Could not add the sound.'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const remove = async () => {
+    setError(null);
+    setBusy(true);
+    try {
+      p.onStatus(await removePopupSound());
+      forgetCustomSound();
+    } catch (err) {
+      setError(errText(err, 'Could not remove the sound.'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <section className="card psets-card">
       <h2 className="psets-h">Sound</h2>
       <div className="psets-row">
-        <select className="fld psets-select" aria-label="Pop-up sound" value={sound} onChange={(e) => onChange(e.target.value as PopupSound)}>
+        <select
+          className="fld psets-select"
+          aria-label="Pop-up sound"
+          value={shown}
+          onChange={(e) => p.onChange(e.target.value as PopupSound)}
+        >
           {POPUP_SOUNDS.map((s) => (
             <option key={s.id} value={s.id}>{s.label}</option>
           ))}
+          {custom && <option value="custom">{POPUP_CUSTOM_SOUND_LABEL}</option>}
         </select>
-        {sound !== 'windows' && sound !== 'none' && (
-          <button type="button" className="btn" onClick={() => playPopupSound(sound)}>
+        {shown !== 'windows' && shown !== 'none' && (
+          <button type="button" className="btn" onClick={() => playPopupSound(shown, custom?.updated_at ?? null)}>
             Play
           </button>
         )}
       </div>
+      <div className="psets-row">
+        <input
+          ref={fileRef}
+          type="file"
+          accept=".mp3,.wav,audio/mpeg,audio/wav"
+          hidden
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            e.target.value = '';
+            if (f) void add(f);
+          }}
+        />
+        <button type="button" className="btn" disabled={busy} onClick={() => fileRef.current?.click()}>
+          <Icon name="upload" size={14} /> {custom ? 'Replace my sound' : 'Add your own sound'}
+        </button>
+        {custom && (
+          <>
+            <span className="psets-file" title={custom.file_name}>
+              {POPUP_CUSTOM_SOUND_LABEL}: {custom.file_name}
+            </span>
+            <button type="button" className="btn btn-ghost" disabled={busy} onClick={() => void remove()}>
+              Remove my sound
+            </button>
+          </>
+        )}
+        {busy && <span className="psets-hint" style={{ margin: 0 }}>Saving…</span>}
+      </div>
+      {error && <p className="psets-err" role="alert">{error}</p>}
+      <p className="psets-hint">
+        Your own sound: an MP3 or WAV file, up to {POPUP_SOUND_MAX_SECONDS} seconds and 1 MB. It is kept with your
+        account, so it plays on any computer you sign in on.
+      </p>
       <p className="psets-hint">
         OBI plays the sound you pick while an OBI tab is open, even in the background. With every OBI tab closed,
         Windows plays its own notification sound instead (a website cannot choose it). <strong>No sound</strong> is
