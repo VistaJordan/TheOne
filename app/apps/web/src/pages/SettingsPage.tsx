@@ -23,6 +23,7 @@ import {
   POPUP_SOUND_MAX_SECONDS,
   POPUP_SOUNDS,
   pauseUntil,
+  popupKindRelevant,
   popupSoundTypeOf,
   popupsPaused,
   type PopupCustomSound,
@@ -37,7 +38,7 @@ import {
   sendTestPopup,
   uploadPopupSound,
 } from '../api/client';
-import { useAuth } from '../auth/AuthProvider';
+import { useAuth, useCan } from '../auth/AuthProvider';
 import { AppShell } from '../components/AppShell';
 import { Icon } from '../components/Icon';
 import { errText } from '../components/ui/Sheet';
@@ -253,18 +254,22 @@ function BrowserState(p: {
 }
 
 function KindsCard({ settings, onChange }: { settings: PopupSettings; onChange: (kinds: string[]) => void }) {
+  // Only the types this person can receive (their role's grants; the person
+  // viewed as while viewing as); a group with none left is not drawn.
+  const can = useCan();
   const groups = useMemo(
     () =>
       POPUP_GROUPS.map((g) => ({
         id: g,
         label: NOTICE_GROUPS.find((x) => x.id === g)?.label ?? g,
         kinds: Object.entries(NOTICE_TYPES)
-          .filter(([, t]) => t.group === g)
+          .filter(([kind, t]) => t.group === g && popupKindRelevant(kind, can))
           .map(([kind, t]) => ({ kind, label: t.label }))
           .sort((a, b) => a.label.localeCompare(b.label)),
-      })),
-    [],
+      })).filter((g) => g.kinds.length > 0),
+    [can],
   );
+  const shownKinds = groups.flatMap((g) => g.kinds.map((k) => k.kind));
   const on = new Set(settings.kinds);
   const toggle = (kinds: string[], value: boolean) => {
     const next = new Set(on);
@@ -274,7 +279,8 @@ function KindsCard({ settings, onChange }: { settings: PopupSettings; onChange: 
     }
     onChange([...next]);
   };
-  const isDefault = on.size === POPUP_DEFAULT_KINDS.length && POPUP_DEFAULT_KINDS.every((k) => on.has(k));
+  // Judged on the types shown: a hidden type never reaches this person.
+  const isDefault = shownKinds.every((k) => on.has(k) === POPUP_DEFAULT_KINDS.includes(k));
   return (
     <section className="card psets-card">
       <div className="psets-head">
@@ -285,7 +291,11 @@ function KindsCard({ settings, onChange }: { settings: PopupSettings; onChange: 
           </button>
         )}
       </div>
-      <p className="psets-p">Ticked types pop up. The rest still arrive in Notifications, without a pop-up.</p>
+      <p className="psets-p">
+        {groups.length > 0
+          ? 'Ticked types pop up. The rest still arrive in Notifications, without a pop-up.'
+          : 'None of the notifications that can pop up are sent to your role.'}
+      </p>
       <div className="psets-groups">
         {groups.map((g) => {
           const all = g.kinds.every((k) => on.has(k.kind));

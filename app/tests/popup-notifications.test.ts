@@ -21,6 +21,9 @@ import {
   inQuietHours,
   normalizePopupSettings,
   pauseUntil,
+  POPUP_KIND_NEEDS,
+  permAllows,
+  popupKindRelevant,
   popupSoundProblem,
   popupSoundTypeOf,
   popupVerdict,
@@ -222,5 +225,36 @@ describe('their own sound', () => {
     expect(svc).toContain("return info ? { sound, sound_v: info.updated_at } : { sound: 'windows' };");
     expect(read('apps', 'web', 'public', 'sw.js')).toContain('version: data.sound_v || null');
     expect(read('apps', 'web', 'src', 'lib', 'popups.ts')).toContain("playPopupSound('chime'); // the file is gone or unreadable");
+  });
+});
+
+describe('only the types a person can receive are listed', () => {
+  it('names real notice types only', () => {
+    for (const kind of Object.keys(POPUP_KIND_NEEDS)) expect(NOTICE_TYPES[kind], kind).toBeDefined();
+  });
+
+  it('a dispatcher with work orders, quotes and payment requests sees no vendor or decider types', () => {
+    const om = {
+      work_orders: { view: true, edit: true },
+      quotes: { view: true, edit: true },
+      payments: { view: true, create: true },
+      approvals: { view: true },
+      vendors: { view: false },
+    };
+    const can = (key: string, action: 'view' | 'create' | 'approve') => permAllows({ role: om } as never, key, action);
+    const shown = Object.keys(NOTICE_TYPES).filter((k) => popupKindRelevant(k, can));
+    expect(shown).toEqual(expect.arrayContaining(['wo_assigned', 'wo_mention', 'quote_edited', 'payment_rejected', 'request_decided']));
+    for (const hidden of ['signoff_low_rating', 'vendor_review', 'vendor_expiry', 'credit_note', 'work_permit', 'asset_request', 'status_requested', 'nte_increase', 'approval_reminder', 'dispatch']) {
+      expect(shown, hidden).not.toContain(hidden);
+    }
+  });
+
+  it('a super admin sees every type', () => {
+    const can = (key: string, action: 'view' | 'create' | 'approve') => permAllows({}, key, action, true);
+    expect(Object.keys(NOTICE_TYPES).every((k) => popupKindRelevant(k, can))).toBe(true);
+  });
+
+  it('the settings page filters with it', () => {
+    expect(read('apps', 'web', 'src', 'pages', 'SettingsPage.tsx')).toContain('popupKindRelevant(kind, can)');
   });
 });

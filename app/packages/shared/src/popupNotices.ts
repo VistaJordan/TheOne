@@ -28,6 +28,44 @@ export const POPUP_DEFAULT_KINDS: readonly string[] = [
     do not pop up). */
 export const POPUP_GROUPS: NoticeGroupId[] = ['work_orders', 'approvals', 'vendors'];
 
+/** Who can receive each kind (Elise, 2026-12-20: "users should only see
+    notifications that make sense for them"). The settings page lists a kind
+    only when the person holds ANY of these grants — the grant the API asks
+    before it sends that notice (the deciders' approve, the requester's
+    create, the section's view). Unset inherits like every permission check;
+    a kind missing here needs `work_orders` view. Super admins see them all. */
+export const POPUP_KIND_NEEDS: Record<string, [string, 'view' | 'create' | 'edit' | 'approve'][]> = {
+  quote_edited: [['quotes', 'view']],
+  // Told to whoever started the offers (vendors/dispatch edit runs them).
+  dispatch: [['vendors/dispatch', 'edit']],
+  // Told to the work order's TL, ATL and AM: the managers who decide reviews.
+  signoff_low_rating: [['approvals/reviews', 'approve']],
+  status_requested: [['approvals/status', 'approve']],
+  rate_change_requested: [['approvals/reviews', 'approve']],
+  nte_increase: [['approvals/nte', 'approve']],
+  work_permit: [['maintenance/permits', 'create'], ['maintenance/permits', 'approve']],
+  purchasing: [['purchasing/requests', 'create'], ['purchasing/requests', 'approve'], ['purchasing/orders', 'create']],
+  credit_note: [['payments', 'approve']],
+  asset_request: [['assets/requests', 'approve']],
+  asset_request_decided: [['assets/requests', 'create']],
+  payment_rejected: [['payments', 'create']],
+  approval_reminder: [['approvals', 'approve'], ['quotes', 'approve'], ['payments', 'approve'], ['purchasing/requests', 'approve']],
+  vendor_review: [['vendors/review', 'approve']],
+  vendor_onboarding: [['vendors/review', 'approve']],
+  vendor_task: [['vendors', 'view']],
+  vendor_task_decided: [['vendors', 'view']],
+  vendor_assigned: [['vendors', 'view']],
+  vendor_blacklisted: [['vendors', 'view']],
+  vendor_expiry: [['vendors', 'view']],
+};
+
+/** Whether this person can receive notices of `kind` (`can` = their
+    permission check, the browser's `useCan`). */
+export function popupKindRelevant(kind: string, can: (key: string, action: 'view' | 'create' | 'edit' | 'approve') => boolean): boolean {
+  const needs = POPUP_KIND_NEEDS[kind] ?? [['work_orders', 'view']];
+  return needs.some(([key, action]) => can(key, action));
+}
+
 export type PopupSound = 'windows' | 'none' | 'chime' | 'bell' | 'pop' | 'ping' | 'custom';
 
 /** The built-in sounds. `windows` = the sound Windows plays for any
