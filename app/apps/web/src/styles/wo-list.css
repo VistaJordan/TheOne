@@ -1098,9 +1098,18 @@
   padding-left: 4px;
   white-space: nowrap;
 }
+/* A block, not inline: the cell (vertical-align: middle) then centres it
+   exactly, where an inline box sits on the text baseline, a few px low. */
+.pick-wrap {
+  display: flex;
+  align-items: center;
+}
+.pick-wrap input {
+  margin: 0;
+}
 .row-grip {
   display: inline-flex;
-  vertical-align: middle;
+  align-items: center;
   margin-right: 4px;
   padding: 2px;
   color: var(--ink-3);
