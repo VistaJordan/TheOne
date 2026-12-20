@@ -9,6 +9,8 @@ import { useAuth } from '../auth/AuthProvider';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { WorkOrdersTable } from '../components/WorkOrdersTable';
 import { useGroupOrders } from '../lib/groupOrder';
+import { useRowOrder } from '../lib/rowOrder';
+import { movedRowOrder } from '@theone/shared';
 import { Icon } from '../components/Icon';
 import {
   createSavedView,
@@ -246,6 +248,9 @@ export function WorkOrdersPage() {
       sort: view.sort ?? undefined,
       group_by: view.group_by ?? undefined,
       group_order: pickedGroupOrder ?? undefined,
+      // Elise, 2026-12-20 · with no column picked the list reads by Due Date,
+      // in the person's own dragged order when they have one (the API reads it).
+      manual_order: view.sort ? undefined : true,
       columns: view.columns,
       breach: byBreach || undefined,
     }),
@@ -311,7 +316,23 @@ export function WorkOrdersPage() {
 
   // S5 — the Clock column rides on the rows themselves (`worst_obligation`,
   // decorated by the API); `breach` in `criteria` is the server-side ordering.
-  const items = woQuery.data?.items ?? [];
+  const fetchedItems = woQuery.data?.items ?? [];
+  // Elise, 2026-12-20 · a dragged row is drawn in its new place at once; the
+  // list read after the order is saved replaces it.
+  const rowOrder = useRowOrder();
+  const [movedIds, setMovedIds] = useState<{ at: number; ids: string[] } | null>(null);
+  const items = useMemo(() => {
+    if (!movedIds || movedIds.at !== woQuery.dataUpdatedAt) return fetchedItems;
+    const at = new Map(movedIds.ids.map((id, i) => [id, i]));
+    return [...fetchedItems].sort((a, b) => (at.get(a.id) ?? 0) - (at.get(b.id) ?? 0));
+  }, [fetchedItems, movedIds, woQuery.dataUpdatedAt]);
+  const customOrder = !!view.sort || rowOrder.order.length > 0 || !!pickedGroupOrder;
+  const resetOrder = () => {
+    if (rowOrder.order.length > 0) rowOrder.setOrder([]);
+    if (view.group_by && pickedGroupOrder) groupOrders.setOrder(view.group_by, []);
+    if (view.sort) setView({ ...view, sort: null });
+    setMovedIds(null);
+  };
 
   const total = woQuery.data?.total;
 
@@ -686,6 +707,15 @@ export function WorkOrdersPage() {
                   <Icon name="alert" size={12} />
                   Sort by breach
                 </ToolButton>
+                {customOrder && (
+                  <ToolButton
+                    title="Put the list back in its usual order: by Due Date, soonest first (inside the agreed status order when grouped)"
+                    onClick={resetOrder}
+                  >
+                    <Icon name="refresh" size={12} />
+                    Reset order
+                  </ToolButton>
+                )}
                 <ColumnsMenu
                   fields={columnChoices}
                   columns={shownColumns}
@@ -721,6 +751,19 @@ export function WorkOrdersPage() {
           onGroupOrderChange={(order) => {
             if (view.group_by) groupOrders.setOrder(view.group_by, order);
           }}
+          onRowMove={
+            byBreach
+              ? undefined
+              : (shown, dragged, target) => {
+                  const next = movedRowOrder(rowOrder.current(), shown, dragged, target);
+                  const page = movedRowOrder([], shown, dragged, target);
+                  setMovedIds({ at: woQuery.dataUpdatedAt, ids: page });
+                  rowOrder.setOrder(next);
+                  // Dragged while a column sorted the list: the order as it
+                  // stood (with the move) becomes theirs, and the sort steps aside.
+                  if (view.sort) setView({ ...view, sort: null });
+                }
+          }
           foldKey={activeViewId ?? 'all'}
           wrapRef={cardRef}
         />

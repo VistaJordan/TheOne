@@ -1090,6 +1090,37 @@
   opacity: 1;
 }
 
+/* Elise, 2026-12-20 · a row drags by its grip to another place in its
+   group (lib/rowOrder.ts). */
+.ct th.col-pick.has-grip,
+.ct td.col-pick.has-grip {
+  width: 50px;
+  padding-left: 4px;
+  white-space: nowrap;
+}
+.row-grip {
+  display: inline-flex;
+  vertical-align: middle;
+  margin-right: 4px;
+  padding: 2px;
+  color: var(--ink-3);
+  opacity: 0.3;
+  cursor: grab;
+  transition: opacity 0.12s;
+}
+.ct tbody tr:hover .row-grip {
+  opacity: 1;
+}
+.ct tr.is-row-dragging td {
+  opacity: 0.5;
+}
+.ct tr.is-row-drop-above td {
+  box-shadow: inset 0 2px 0 var(--accent);
+}
+.ct tr.is-row-drop-below td {
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
 .table-more {
   margin: 10px 2px 0;
   color: var(--ink-3);

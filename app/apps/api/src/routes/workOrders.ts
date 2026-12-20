@@ -14,7 +14,8 @@
 //
 // (Registered under the /api prefix in index.ts.)
 
-import { easternDay, GROUP_ORDER_MAX } from '@theone/shared';
+import { easternDay, GROUP_ORDER_MAX, ROW_ORDER_PREF_KEY, cleanRowOrder } from '@theone/shared';
+import { getPref } from '../services/prefs.js';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import {
@@ -161,8 +162,24 @@ const listCriteriaSchema = z.object({
   group_by: z.string().min(1).optional(),
   /** Elise, 2026-12-14 · the person's own group order, as JSON (a key may hold a comma). */
   group_order: jsonParam(z.array(z.string().max(300)).max(GROUP_ORDER_MAX)).optional(),
+  /** Elise, 2026-12-20 · `1` = the Work Orders page's order: with no column
+      sort, Due Date soonest first, in the person's own dragged order when
+      they have one (user_pref `wo.row_order`, read here, not sent: it holds
+      hundreds of ids). Other readers keep the newest first. */
+  manual_order: z.enum(['1', 'true']).optional(),
   columns: csvParam.optional(),
 });
+
+/** The signed-in person's dragged row order when the list asks for it (prefs
+    are the real person's, as routes/prefs.ts keeps them). */
+async function rowOrderFor(
+  req: { auth?: { user: { id: string } } | null },
+  q: z.output<typeof listCriteriaSchema>,
+): Promise<string[] | null> {
+  if (!q.manual_order || q.sort || !req.auth) return null;
+  const order = cleanRowOrder(await getPref(req.auth.user.id, ROW_ORDER_PREF_KEY));
+  return order.length ? order : null;
+}
 
 const listQuerySchema = listCriteriaSchema.extend({
   // Raised from 200: a grouped list renders every bucket at once, and a view
@@ -183,6 +200,7 @@ function criteriaOf(q: z.output<typeof listCriteriaSchema>): Omit<ListFilters, '
     group_by: q.group_by ?? null,
     group_order: q.group_order ?? null,
     columns: q.columns,
+    due_date_default: !!q.manual_order,
   };
 }
 
@@ -441,6 +459,7 @@ export default async function workOrdersRoutes(app: FastifyInstance): Promise<vo
     const page = await listWorkOrders(
       {
         ...criteriaOf(q),
+        row_order: await rowOrderFor(req, q),
         breach: q.breach,
         columns: visibleColumns(allow, q.columns),
         limit: q.limit,
@@ -478,7 +497,7 @@ export default async function workOrdersRoutes(app: FastifyInstance): Promise<vo
   app.get('/work-orders/ids', async (req) => {
     const { p } = requireView(req);
     const q = parse(listCriteriaSchema, req.query);
-    const ids = await listMatchingIds(criteriaOf(q), p);
+    const ids = await listMatchingIds({ ...criteriaOf(q), row_order: await rowOrderFor(req, q) }, p);
     return { ids, total: ids.length };
   });
 
@@ -489,7 +508,7 @@ export default async function workOrdersRoutes(app: FastifyInstance): Promise<vo
     const { p, allow } = requireView(req);
     requirePerm(p, 'work_orders/export', 'view', 'You cannot export work orders');
     const q = parse(listCriteriaSchema, req.query);
-    const criteria = criteriaOf(q);
+    const criteria = { ...criteriaOf(q), row_order: await rowOrderFor(req, q) };
     const { csv, rows, columns } = await exportCsv(criteria, visibleColumns(allow, q.columns) ?? [], p);
     const stamp = easternDay();
     // Rule 1.2.1: a download is a button. Logged before the bytes leave so a

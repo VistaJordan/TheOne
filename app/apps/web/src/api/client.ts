@@ -382,6 +382,9 @@ export interface ListWorkOrdersParams {
   /** The person's own group order (shared groupOrder.ts); sent as JSON, since
       a group's name may hold a comma. */
   group_order?: string[] | null;
+  /** Elise, 2026-12-20 · read the rows in the person's own dragged order
+      (user_pref `wo.row_order`, which the API reads). Ignored under a sort. */
+  manual_order?: boolean;
   /** Which columns to project. Custom fields arrive on `item.custom`. */
   columns?: string[];
   limit?: number;

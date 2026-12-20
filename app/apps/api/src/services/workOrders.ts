@@ -46,6 +46,7 @@ import { getBindableQuoteTotal } from './quotes.js';
 import { assertOnSiteMove, assertStatusGate } from './statusGates.js';
 import { visitRequestLabel } from '@theone/shared';
 import { STATUS_GROUPING_ORDER, cleanGroupOrder, completeGroupOrder } from '@theone/shared';
+import { DEFAULT_LIST_SORT, ROW_ORDER_LIST_MAX, arrangeRows, cleanRowOrder } from '@theone/shared';
 import type { ListStatusRequest } from '@theone/shared';
 import { assertStatusOrder } from './statusOrder.js';
 import { intakeMissingFor } from './intakeGate.js';
@@ -88,6 +89,12 @@ export interface ListFilters {
   /** The person's own order of the groups (shared groupOrder.ts), first to
       last; '' is the empty group. Groups it does not name follow. */
   group_order?: string[] | null;
+  /** Elise, 2026-12-20 · the person's own order of the rows (dragged on the
+      list; shared rowOrder.ts), read only when no column sort is picked. */
+  row_order?: string[] | null;
+  /** Elise, 2026-12-20 · the Work Orders page: with no column sort, Due Date
+      soonest first (other readers keep the newest first). */
+  due_date_default?: boolean;
   /** Column keys the caller will render. Custom ones are projected onto `custom`. */
   columns?: string[];
   limit: number;
@@ -370,9 +377,11 @@ export async function listWorkOrders(
   let marginSortMode: 'record' | 'sql' | undefined;
   const ranked = marginSort && total <= MARGIN_SORT_MAX
     ? await marginOrderedIds(f, actor as ActingPrincipal, whereSql, whereParams, breachSort ? breachJoin : null)
-    : null;
+    : !breachSort && total <= ROW_ORDER_LIST_MAX
+      ? await rowOrderedIds(f, whereSql, whereParams)
+      : null;
   if (ranked) {
-    marginSortMode = 'record';
+    if (marginSort) marginSortMode = 'record';
     const pageIds = ranked.ids.slice(f.offset, f.offset + f.limit);
     const got = await query<WoRow>(
       `SELECT ${WO_SELECT}${selectSql} ${WO_FROM} ${breachJoin} ${whereSql} AND t.id = ANY(${p.add(pageIds)}::uuid[])`,
@@ -380,7 +389,7 @@ export async function listWorkOrders(
     );
     const at = new Map(pageIds.map((id, i) => [id, i]));
     rows = { rows: got.rows.sort((a, b) => (at.get(a.id) ?? 0) - (at.get(b.id) ?? 0)) };
-    pageMargins = ranked.margins;
+    pageMargins = ranked.margins ?? null;
   } else {
     if (marginSort) marginSortMode = 'sql';
     const orderSql = await listOrderSql(f, p, breachSort);
@@ -480,7 +489,44 @@ async function listOrderSql(f: Omit<ListFilters, 'limit' | 'offset'>, p: Params,
     groupOrder = `${[...(await pickedGroupRankSql(f, expr, p)), ...groupRankSql(f.group_by), `${expr} ASC NULLS LAST`].join(', ')}, `;
   }
   const breachOrder = breachSort ? `(ob.tier IS NULL) ASC, ob.tier DESC, ob.due_at ASC, ` : '';
-  return groupOrder + breachOrder + (await compileSort(f.sort ?? null, p));
+  return groupOrder + breachOrder + (await defaultableSort(f.sort ?? null, p, !!f.due_date_default));
+}
+
+/** Elise, 2026-12-20 · the requested sort, else (on the Work Orders page) Due
+    Date soonest first (no date last, then WO #), else — on a database with no Due Date field — the
+    newest first as before. */
+async function defaultableSort(sort: SortSpec | null, p: Params, dueDate: boolean): Promise<string> {
+  if (sort || !dueDate) return compileSort(sort, p);
+  try {
+    return `${await compileSort(DEFAULT_LIST_SORT, p)}`;
+  } catch {
+    return compileSort(null, p);
+  }
+}
+
+/**
+ * Elise, 2026-12-20 · every matching id in the person's own dragged order
+ * (shared rowOrder.ts `arrangeRows`), when they have one and no column sort is
+ * picked: the rows are read in the usual order (group, then Due Date) with
+ * their group key, then arranged. Null = the SQL order stands. The caller
+ * decides whether the set is small enough (ROW_ORDER_LIST_MAX).
+ */
+async function rowOrderedIds(
+  f: Omit<ListFilters, 'limit' | 'offset'>,
+  whereSql: string,
+  whereParams: unknown[],
+): Promise<{ ids: string[]; margins?: undefined } | null> {
+  const order = cleanRowOrder(f.row_order ?? null);
+  if (f.sort || order.length === 0) return null;
+  const rp = new Params();
+  for (const v of whereParams) rp.add(v);
+  const groupSql = f.group_by ? await compileGroupExpr(f.group_by, rp) : 'NULL::text';
+  const orderSql = await listOrderSql(f, rp, false);
+  const res = await query<{ id: string; g: string | null }>(
+    `SELECT t.id, ${groupSql} AS g ${WO_FROM} ${whereSql} ORDER BY ${orderSql}`,
+    rp.values,
+  );
+  return { ids: arrangeRows(res.rows.map((r) => ({ id: r.id, group: r.g ?? '' })), order) };
 }
 
 /**
@@ -560,6 +606,15 @@ export async function listMatchingIds(
     const n = await query<{ total: number | string }>(`SELECT COUNT(*)::int AS total ${WO_FROM} ${whereSql}`, whereParams);
     if (Number(n.rows[0].total) <= MARGIN_SORT_MAX) {
       return (await marginOrderedIds(f, actor, whereSql, whereParams, null)).ids.slice(0, BULK_SELECTION_CAP);
+    }
+  }
+  // Elise, 2026-12-20 · the person's dragged order, as the list draws it.
+  if (!f.sort && (f.row_order?.length ?? 0) > 0) {
+    const whereParams = [...p.values];
+    const n = await query<{ total: number | string }>(`SELECT COUNT(*)::int AS total ${WO_FROM} ${whereSql}`, whereParams);
+    if (Number(n.rows[0].total) <= ROW_ORDER_LIST_MAX) {
+      const ranked = await rowOrderedIds(f, whereSql, whereParams);
+      if (ranked) return ranked.ids.slice(0, BULK_SELECTION_CAP);
     }
   }
   const orderSql = await listOrderSql(f, p, false);
