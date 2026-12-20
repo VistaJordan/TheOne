@@ -257,17 +257,20 @@ function KindsCard({ settings, onChange }: { settings: PopupSettings; onChange: 
   // Only the types this person can receive (their role's grants; the person
   // viewed as while viewing as); a group with none left is not drawn.
   const can = useCan();
+  const { actingAs } = useAuth();
+  const role = actingAs?.role ?? null;
+  const superAdmin = actingAs?.is_super_admin ?? false;
   const groups = useMemo(
     () =>
       POPUP_GROUPS.map((g) => ({
         id: g,
         label: NOTICE_GROUPS.find((x) => x.id === g)?.label ?? g,
         kinds: Object.entries(NOTICE_TYPES)
-          .filter(([kind, t]) => t.group === g && popupKindRelevant(kind, can))
+          .filter(([kind, t]) => t.group === g && popupKindRelevant(kind, { can, role, superAdmin }))
           .map(([kind, t]) => ({ kind, label: t.label }))
           .sort((a, b) => a.label.localeCompare(b.label)),
       })).filter((g) => g.kinds.length > 0),
-    [can],
+    [can, role, superAdmin],
   );
   const shownKinds = groups.flatMap((g) => g.kinds.map((k) => k.kind));
   const on = new Set(settings.kinds);

@@ -4258,10 +4258,13 @@ there turns it off (`syncPopupsForUser`), and Sign out turns it off. Nothing
 is logged (a pref, changes no record); the public demo sends nothing. The
 Pulse's pings do not pop up. **Which notifications pop up** lists only the
 types the person can receive (`POPUP_KIND_NEEDS` / `popupKindRelevant` in
-shared, read with `useCan`: the grant the API asks before sending that
-notice — deciders' approve, requesters' create, `vendors` view; a kind not in
-the table needs `work_orders` view; a group left empty is not drawn); a new
-notice kind that is not for every work-order person needs a row there. **Their own sound** (migration 0249, same day):
+shared, read with `useCan` and the role of the person acting: a grant the API
+asks before sending that notice — deciders' approve, requesters' create,
+`vendors` view — or, for notices sent to a seat, the seat's roles: Assignee =
+the dispatcher tiers, TL / ATL / AM = those roles; a kind not in the table
+needs `work_orders` view; super admins see all; a group left empty is not
+drawn); a new notice kind that is not for every work-order person needs a
+row there. **Their own sound** (migration 0249, same day):
 **Add your own sound** uploads one MP3 or WAV per person (`PUT /popups/sound`
 {file_name, data base64}; the type is read off the bytes by
 `popupSoundTypeOf`, 1 MB `POPUP_SOUND_MAX_BYTES`, the browser also refuses

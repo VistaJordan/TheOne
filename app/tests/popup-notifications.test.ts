@@ -233,7 +233,7 @@ describe('only the types a person can receive are listed', () => {
     for (const kind of Object.keys(POPUP_KIND_NEEDS)) expect(NOTICE_TYPES[kind], kind).toBeDefined();
   });
 
-  it('a dispatcher with work orders, quotes and payment requests sees no vendor or decider types', () => {
+  it('an OM with work orders, quotes and payment requests sees no vendor, team-lead or decider types', () => {
     const om = {
       work_orders: { view: true, edit: true },
       quotes: { view: true, edit: true },
@@ -241,20 +241,32 @@ describe('only the types a person can receive are listed', () => {
       approvals: { view: true },
       vendors: { view: false },
     };
-    const can = (key: string, action: 'view' | 'create' | 'approve') => permAllows({ role: om } as never, key, action);
-    const shown = Object.keys(NOTICE_TYPES).filter((k) => popupKindRelevant(k, can));
-    expect(shown).toEqual(expect.arrayContaining(['wo_assigned', 'wo_mention', 'quote_edited', 'payment_rejected', 'request_decided']));
-    for (const hidden of ['signoff_low_rating', 'vendor_review', 'vendor_expiry', 'credit_note', 'work_permit', 'asset_request', 'status_requested', 'nte_increase', 'approval_reminder', 'dispatch']) {
+    const can = (key: string, action: 'view' | 'create' | 'edit' | 'approve') => permAllows({ role: om } as never, key, action);
+    const shown = Object.keys(NOTICE_TYPES).filter((k) => popupKindRelevant(k, { can, role: 'om', superAdmin: false }));
+    expect(shown).toEqual(expect.arrayContaining(['wo_assigned', 'wo_mention', 'wo_message', 'quote_due', 'quote_edited', 'payment_rejected', 'request_decided']));
+    for (const hidden of ['signoff_low_rating', 'rate_change_requested', 'vendor_review', 'vendor_expiry', 'credit_note', 'work_permit', 'asset_request', 'status_requested', 'nte_increase', 'approval_reminder', 'dispatch']) {
       expect(shown, hidden).not.toContain(hidden);
     }
   });
 
   it('a super admin sees every type', () => {
-    const can = (key: string, action: 'view' | 'create' | 'approve') => permAllows({}, key, action, true);
-    expect(Object.keys(NOTICE_TYPES).every((k) => popupKindRelevant(k, can))).toBe(true);
+    const can = (key: string, action: 'view' | 'create' | 'edit' | 'approve') => permAllows({}, key, action, true);
+    expect(Object.keys(NOTICE_TYPES).every((k) => popupKindRelevant(k, { can, role: 'admin', superAdmin: true }))).toBe(true);
+  });
+
+  it('seat notices follow the seat: an AM gets status requests, not dispatcher ones; an ATL gets messages', () => {
+    const can = (key: string, action: 'view' | 'create' | 'edit' | 'approve') => permAllows({ role: { work_orders: { view: true } } } as never, key, action);
+    const am = (k: string) => popupKindRelevant(k, { can, role: 'am', superAdmin: false });
+    const atl = (k: string) => popupKindRelevant(k, { can, role: 'atl', superAdmin: false });
+    expect(am('status_requested')).toBe(true);
+    expect(am('signoff_low_rating')).toBe(true);
+    expect(am('wo_assigned')).toBe(false);
+    expect(am('quote_due')).toBe(false);
+    expect(am('wo_message')).toBe(false);
+    expect(atl('wo_message')).toBe(true);
   });
 
   it('the settings page filters with it', () => {
-    expect(read('apps', 'web', 'src', 'pages', 'SettingsPage.tsx')).toContain('popupKindRelevant(kind, can)');
+    expect(read('apps', 'web', 'src', 'pages', 'SettingsPage.tsx')).toContain('popupKindRelevant(kind, { can, role, superAdmin })');
   });
 });

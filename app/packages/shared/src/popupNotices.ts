@@ -10,6 +10,7 @@
 
 import { NOTICE_TYPES, type NoticeGroupId } from './notices';
 import { OBI_TIME_ZONE } from './easternTime';
+import { DISPATCHER_ROLE_CODES } from './access';
 
 /** The user_pref key the settings live under (the REAL person's, never the
     one viewed as). */
@@ -30,40 +31,70 @@ export const POPUP_GROUPS: NoticeGroupId[] = ['work_orders', 'approvals', 'vendo
 
 /** Who can receive each kind (Elise, 2026-12-20: "users should only see
     notifications that make sense for them"). The settings page lists a kind
-    only when the person holds ANY of these grants — the grant the API asks
-    before it sends that notice (the deciders' approve, the requester's
-    create, the section's view). Unset inherits like every permission check;
-    a kind missing here needs `work_orders` view. Super admins see them all. */
-export const POPUP_KIND_NEEDS: Record<string, [string, 'view' | 'create' | 'edit' | 'approve'][]> = {
-  quote_edited: [['quotes', 'view']],
+    only when the person matches ANY of its entries: a grant (the one the API
+    asks before sending that notice — the deciders' approve, the requester's
+    create, the section's view; unset inherits like every permission check),
+    or a role, for the notices sent to a SEAT on the work order (Assignee =
+    the dispatchers, TL / ATL / AM = those roles). A kind missing here needs
+    `work_orders` view. Super admins see them all. */
+export type PopupNeed = { perm: [string, 'view' | 'create' | 'edit' | 'approve'] } | { roles: readonly string[] };
+
+const DISPATCHERS = DISPATCHER_ROLE_CODES;
+const TEAM_LEADS = ['tl', 'atl', 'am'] as const;
+/** Every inbox section's approve, and the parents a reminder falls back to. */
+const DECIDES_SOMETHING: PopupNeed[] = [
+  ...['approvals', 'approvals/status', 'approvals/nte', 'approvals/money', 'approvals/reviews', 'approvals/snooze',
+    'approvals/rates', 'approvals/quotes', 'approvals/payments', 'approvals/purchases', 'quotes', 'payments',
+    'purchasing', 'purchasing/requests'].map((k): PopupNeed => ({ perm: [k, 'approve'] })),
+];
+
+export const POPUP_KIND_NEEDS: Record<string, PopupNeed[]> = {
+  // Sent to the people in the Assignee seat, which holds dispatchers only.
+  wo_assigned: [{ roles: DISPATCHERS }],
+  assignment: [{ roles: DISPATCHERS }],
+  quote_due: [{ roles: DISPATCHERS }],
+  vendor_portal: [{ roles: DISPATCHERS }],
+  // Sent to the dispatcher who wrote the quote.
+  quote_edited: [{ roles: DISPATCHERS }],
+  // Assignee, TL and ATL seats.
+  wo_message: [{ roles: [...DISPATCHERS, 'tl', 'atl'] }],
+  // TL, ATL and AM seats.
+  status_requested: [{ roles: TEAM_LEADS }],
+  rate_change_requested: [{ roles: TEAM_LEADS }],
+  signoff_low_rating: [{ roles: TEAM_LEADS }],
+  // Whoever asked: an NTE increase needs work orders edit, a payment request payments create.
+  nte_increase_decided: [{ perm: ['work_orders', 'edit'] }],
+  payment_rejected: [{ perm: ['payments', 'create'] }],
   // Told to whoever started the offers (vendors/dispatch edit runs them).
-  dispatch: [['vendors/dispatch', 'edit']],
-  // Told to the work order's TL, ATL and AM: the managers who decide reviews.
-  signoff_low_rating: [['approvals/reviews', 'approve']],
-  status_requested: [['approvals/status', 'approve']],
-  rate_change_requested: [['approvals/reviews', 'approve']],
-  nte_increase: [['approvals/nte', 'approve']],
-  work_permit: [['maintenance/permits', 'create'], ['maintenance/permits', 'approve']],
-  purchasing: [['purchasing/requests', 'create'], ['purchasing/requests', 'approve'], ['purchasing/orders', 'create']],
-  credit_note: [['payments', 'approve']],
-  asset_request: [['assets/requests', 'approve']],
-  asset_request_decided: [['assets/requests', 'create']],
-  payment_rejected: [['payments', 'create']],
-  approval_reminder: [['approvals', 'approve'], ['quotes', 'approve'], ['payments', 'approve'], ['purchasing/requests', 'approve']],
-  vendor_review: [['vendors/review', 'approve']],
-  vendor_onboarding: [['vendors/review', 'approve']],
-  vendor_task: [['vendors', 'view']],
-  vendor_task_decided: [['vendors', 'view']],
-  vendor_assigned: [['vendors', 'view']],
-  vendor_blacklisted: [['vendors', 'view']],
-  vendor_expiry: [['vendors', 'view']],
+  dispatch: [{ perm: ['vendors/dispatch', 'edit'] }],
+  nte_increase: [{ perm: ['approvals/nte', 'approve'] }],
+  approval_reminder: DECIDES_SOMETHING,
+  work_permit: [{ perm: ['maintenance/permits', 'create'] }, { perm: ['maintenance/permits', 'approve'] }],
+  purchasing: [{ perm: ['purchasing/requests', 'create'] }, { perm: ['purchasing/requests', 'approve'] }, { perm: ['purchasing/orders', 'create'] }],
+  credit_note: [{ perm: ['payments', 'approve'] }],
+  asset_request: [{ perm: ['assets/requests', 'approve'] }],
+  asset_request_decided: [{ perm: ['assets/requests', 'create'] }],
+  vendor_review: [{ perm: ['vendors/review', 'approve'] }],
+  vendor_onboarding: [{ perm: ['vendors/review', 'approve'] }],
+  vendor_task: [{ perm: ['vendors', 'view'] }],
+  vendor_task_decided: [{ perm: ['vendors', 'view'] }],
+  vendor_assigned: [{ perm: ['vendors', 'view'] }],
+  vendor_blacklisted: [{ perm: ['vendors', 'view'] }],
+  vendor_expiry: [{ perm: ['vendors', 'view'] }],
 };
 
-/** Whether this person can receive notices of `kind` (`can` = their
-    permission check, the browser's `useCan`). */
-export function popupKindRelevant(kind: string, can: (key: string, action: 'view' | 'create' | 'edit' | 'approve') => boolean): boolean {
-  const needs = POPUP_KIND_NEEDS[kind] ?? [['work_orders', 'view']];
-  return needs.some(([key, action]) => can(key, action));
+export interface PopupAudience {
+  /** Their permission check (the browser's `useCan`). */
+  can: (key: string, action: 'view' | 'create' | 'edit' | 'approve') => boolean;
+  role: string | null;
+  superAdmin: boolean;
+}
+
+/** Whether this person can receive notices of `kind`. */
+export function popupKindRelevant(kind: string, who: PopupAudience): boolean {
+  if (who.superAdmin) return true;
+  const needs = POPUP_KIND_NEEDS[kind] ?? [{ perm: ['work_orders', 'view'] }];
+  return needs.some((n) => ('roles' in n ? who.role != null && n.roles.includes(who.role) : who.can(n.perm[0], n.perm[1])));
 }
 
 export type PopupSound = 'windows' | 'none' | 'chime' | 'bell' | 'pop' | 'ping' | 'custom';
