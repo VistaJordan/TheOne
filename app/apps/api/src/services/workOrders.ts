@@ -45,7 +45,7 @@ import { computeMoney } from './money.js';
 import { getBindableQuoteTotal } from './quotes.js';
 import { assertOnSiteMove, assertStatusGate } from './statusGates.js';
 import { visitRequestLabel } from '@theone/shared';
-import { cleanGroupOrder } from '@theone/shared';
+import { STATUS_GROUPING_ORDER, cleanGroupOrder, completeGroupOrder } from '@theone/shared';
 import type { ListStatusRequest } from '@theone/shared';
 import { assertStatusOrder } from './statusOrder.js';
 import { intakeMissingFor } from './intakeGate.js';
@@ -305,7 +305,7 @@ async function groupCounts(
        ${WO_FROM} ${whereSql}
       GROUP BY 1
       ORDER BY ${[
-        ...pickedGroupRankSql(f, expr, p).map((r) => `min(${r})`),
+        ...(await pickedGroupRankSql(f, expr, p)).map((r) => `min(${r})`),
         ...groupRankSql(f.group_by as string).map((r) => `min(${r})`),
         '1 ASC NULLS LAST',
       ].join(', ')}`,
@@ -450,10 +450,24 @@ export async function listWorkOrders(
 /** Elise, 2026-12-14 · the person's own order of the groups (dragged on the
     list), ahead of the field's usual one: a group the order names takes its
     place there, the rest follow (NULL ranks last, Postgres's default ascending). '' is the empty group. */
-function pickedGroupRankSql(f: Omit<ListFilters, 'limit' | 'offset'>, expr: string, p: Params): string[] {
-  const order = cleanGroupOrder(f.group_order ?? null);
+async function pickedGroupRankSql(f: Omit<ListFilters, 'limit' | 'offset'>, expr: string, p: Params): Promise<string[]> {
+  let order = cleanGroupOrder(f.group_order ?? null);
   if (!f.group_by || order.length === 0) return [];
+  // Elise, 2026-12-20 · a status the person's order does not name (it had no
+  // work orders when they dragged) takes its agreed place, not the bottom.
+  if (f.group_by === 'status') order = completeGroupOrder(order, await statusesInUsualOrder());
   return [`array_position(${p.add(order)}::text[], COALESCE(${expr}, ''))`];
+}
+
+/** Every status name in the agreed grouping order (STATUS_GROUPING_ORDER,
+    then the rest by position) — what groupRankSql sorts a status list by. */
+async function statusesInUsualOrder(): Promise<string[]> {
+  const r = await query<{ name: string }>(
+    `SELECT name FROM status
+      ORDER BY COALESCE(array_position($1::text[], lower(btrim(name))), 1000), position, name`,
+    [STATUS_GROUPING_ORDER.map((n) => n.toLowerCase())],
+  );
+  return r.rows.map((x) => x.name);
 }
 
 /** ORDER BY for a list read: the group key first (or the buckets
@@ -463,7 +477,7 @@ async function listOrderSql(f: Omit<ListFilters, 'limit' | 'offset'>, p: Params,
   let groupOrder = '';
   if (f.group_by) {
     const expr = await compileGroupExpr(f.group_by, p);
-    groupOrder = `${[...pickedGroupRankSql(f, expr, p), ...groupRankSql(f.group_by), `${expr} ASC NULLS LAST`].join(', ')}, `;
+    groupOrder = `${[...(await pickedGroupRankSql(f, expr, p)), ...groupRankSql(f.group_by), `${expr} ASC NULLS LAST`].join(', ')}, `;
   }
   const breachOrder = breachSort ? `(ob.tier IS NULL) ASC, ob.tier DESC, ob.due_at ASC, ` : '';
   return groupOrder + breachOrder + (await compileSort(f.sort ?? null, p));
@@ -488,7 +502,7 @@ async function marginOrderedIds(
   const leaders: string[] = [];
   if (f.group_by) {
     const expr = await compileGroupExpr(f.group_by, rp);
-    leaders.push(...pickedGroupRankSql(f, expr, rp), ...groupRankSql(f.group_by), `${expr} ASC NULLS LAST`);
+    leaders.push(...(await pickedGroupRankSql(f, expr, rp)), ...groupRankSql(f.group_by), `${expr} ASC NULLS LAST`);
   }
   if (breachJoin) leaders.push('(ob.tier IS NULL) ASC', 'ob.tier DESC', 'ob.due_at ASC');
   const rankSql = leaders.length ? `dense_rank() OVER (ORDER BY ${leaders.join(', ')})` : '1';

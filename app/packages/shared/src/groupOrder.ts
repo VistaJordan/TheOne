@@ -59,3 +59,33 @@ export function movedGroupOrder(shown: string[], dragged: string, target: string
   next.splice(to, 0, dragged);
   return next;
 }
+
+/**
+ * Elise, 2026-12-20 · a person's order with every group it does not name put
+ * in its usual place: right after the nearest group before it (in `usual`)
+ * that the order holds, else right before the nearest one after it, else at
+ * the end. A group the order already names keeps its place. So a status that
+ * had no work orders when the person dragged the groups shows where it
+ * belongs once it gets some, not at the bottom. Pure.
+ */
+export function completeGroupOrder(order: readonly string[], usual: readonly string[]): string[] {
+  const out = [...order];
+  const has = new Set(out);
+  for (let i = 0; i < usual.length; i++) {
+    const g = usual[i];
+    if (has.has(g)) continue;
+    let at = -1;
+    for (let j = i - 1; j >= 0 && at < 0; j--) {
+      const k = out.indexOf(usual[j]);
+      if (k >= 0) at = k + 1;
+    }
+    for (let j = i + 1; j < usual.length && at < 0; j++) {
+      const k = out.indexOf(usual[j]);
+      if (k >= 0) at = k;
+    }
+    if (at < 0) at = out.length;
+    out.splice(at, 0, g);
+    has.add(g);
+  }
+  return out;
+}
