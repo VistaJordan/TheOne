@@ -804,9 +804,13 @@
 .qdoc-parties p { margin: 0; white-space: pre-line; }
 .qdoc-wide { grid-column: 1 / -1; }
 .qdoc-lines { padding: 18px 0 6px; }
-.qdoc-narr { margin: 0 0 8px; color: var(--ink-2); }
-/* Required is to: one line each, no numbers (Elise, 2026-12-20). */
-.qdoc-scope { margin: 0 0 10px; padding-left: 0; list-style: none; color: var(--ink-2); }
+.qdoc-narr { margin: 0 0 16px; color: var(--ink-2); }
+/* A clear gap between the report, Required is to, the note and the specs (Elise, 2026-12-20). */
+.qdoc-narr.qdoc-section-note { margin-top: 0; }
+/* Required is to: one line each, a dash in front, no numbers (Elise, 2026-12-20). */
+.qdoc-scope { margin: 0; padding-left: 0; list-style: none; color: var(--ink-2); }
+.qdoc-scope li { position: relative; padding-left: 14px; }
+.qdoc-scope li::before { content: '-'; position: absolute; left: 0; }
 .qdoc-table { width: 100%; border-collapse: collapse; }
 .qdoc-table th, .qdoc-table td { padding: 6px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
 .qdoc-table th { font-size: 11px; color: var(--ink-3); text-align: left; font-weight: 600; }
