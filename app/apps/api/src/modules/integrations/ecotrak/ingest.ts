@@ -1048,8 +1048,8 @@ async function upsertOne(
     status.status_group,
     on.client ? client : null,
     on.trade ? generalTrade : null,
-    on.address ? (wo.location?.city ?? null) : null,
-    on.address ? (stateAbbr(wo.location?.state) ?? wo.location?.state ?? null) : null,
+    on.address ? (wo.location?.city?.trim() || null) : null,
+    on.address ? stateCode : null,
     writeNte ? ecoNte : null,
     on.received ? receivedDay : null,
     JSON.stringify(fields),
@@ -1146,8 +1146,12 @@ async function upsertOne(
   const colTitle = keep(on.title, common[0], before?.title ?? null);
   const colDesc = keep(on.description, common[1], before?.description ?? null);
   const colClient = keep(on.client, common[4], before?.client ?? null);
-  const colCity = keep(on.address, common[6], before?.city ?? null);
-  const colState = keep(on.address, common[7], before?.state ?? null);
+  // 2026-12-20 (Elise) · a blank on Ecotrak never empties the City / State
+  // columns, as it never empties the fields: Ecotrak's single read and its
+  // search list did not always both carry the state, so every other refresh
+  // set it and cleared it again ("Ecotrak sync cleared it (was PA)").
+  const colCity = keep(on.address, common[6] ?? before?.city ?? null, before?.city ?? null);
+  const colState = keep(on.address, common[7] ?? before?.state ?? null, before?.state ?? null);
   const colReceived = keep(on.received, common[9], before?.date_received ?? null);
   const colPriority = keep(on.priority, common[11], before?.priority ?? null);
   const colSite = keep(on.site_asset, siteId, before?.site_id ?? null);
