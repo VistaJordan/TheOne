@@ -805,7 +805,8 @@
 .qdoc-wide { grid-column: 1 / -1; }
 .qdoc-lines { padding: 18px 0 6px; }
 .qdoc-narr { margin: 0 0 8px; color: var(--ink-2); }
-.qdoc-scope { margin: 0 0 10px; padding-left: 18px; color: var(--ink-2); }
+/* Required is to: one line each, no numbers (Elise, 2026-12-20). */
+.qdoc-scope { margin: 0 0 10px; padding-left: 0; list-style: none; color: var(--ink-2); }
 .qdoc-table { width: 100%; border-collapse: collapse; }
 .qdoc-table th, .qdoc-table td { padding: 6px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
 .qdoc-table th { font-size: 11px; color: var(--ink-3); text-align: left; font-weight: 600; }
