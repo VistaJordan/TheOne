@@ -24,6 +24,7 @@ import { navAllows, navTourId } from '../lib/navPerm';
 import { GuidedTour } from './GuidedTour';
 import { AppUpdatesPopup } from './AppUpdates';
 import { startTour } from '../lib/tourStore';
+import { listenToPopupWorker, syncPopupsForUser } from '../lib/popups';
 import { applyNavOrder, moveNavTab, useNavOrder } from '../lib/navOrder';
 
 /** The pages of the top bar, in the order the sidebar had them (kept on
@@ -186,6 +187,16 @@ export function AppShell({ children, total, breadcrumb, active = 'Work Orders', 
   // 2026-11-05 · other people's changes reach every screen (lists, queues,
   // badges) within a few seconds, not only an open work order.
   useAppLiveUpdates(!!user);
+
+  // 2026-12-20 · pop-up notifications: this browser is re-registered for
+  // the signed-in person (or turned off if someone else turned it on), and a
+  // click on a pop-up routes this tab to its work order; the chosen sound is
+  // played here while a tab is open.
+  const routeTo = useNavigate();
+  useEffect(() => {
+    if (user) void syncPopupsForUser(user.id);
+  }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => listenToPopupWorker((path) => routeTo(path)), [routeTo]);
 
   // 0025 · the Approvals badge: what waits on this person (open tasks they
   // may decide + their own decided requests not yet acknowledged). Polled
@@ -501,6 +512,11 @@ export function AppShell({ children, total, breadcrumb, active = 'Work Orders', 
                       {isImpersonating && <em className="tnav-account-imp"> · viewing as</em>}
                     </span>
                   </div>
+                  {/* 2026-12-20 · the person's own settings (pop-up notifications). */}
+                  <Link role="menuitem" className="tnav-menu-item" to="/settings" onClick={() => setMenu(null)}>
+                    <Icon name="sliders" size={14} />
+                    Settings
+                  </Link>
                   {hasPassword && !isImpersonating && (
                     <button
                       type="button"

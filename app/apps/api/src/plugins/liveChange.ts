@@ -19,6 +19,8 @@ const QUIET_PREFIXES = [
   '/api/auth/',
   '/api/prefs/',
   '/api/notices/',
+  // 2026-12-20 · a person's own pop-up settings and browsers.
+  '/api/popups',
   // 0172 · finishing the guided tour changes nobody else's screen.
   '/api/tour/',
   // 0209 · OK on the OBI updates popup is the person's own.

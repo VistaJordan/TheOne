@@ -109,6 +109,20 @@ export const PLATFORM_PART: DocPart = {
           ],
         },
         {
+          name: 'Settings and pop-up notifications',
+          what: 'Since 2026-12-20, Settings in the initials menu opens the person\'s own settings. Its Pop-up notifications section makes Windows show OBI\'s notifications at the bottom of the screen, like Teams, even with the OBI tab closed, as long as Chrome or Edge runs (Web Push; the browser asks "Allow notifications?" once per browser). The person picks which types pop up (by default every Approvals & requests type and Mentions), the sound (Windows\' own, none, or one of OBI\'s, played while an OBI tab is open), a pause (1 hour, until tomorrow morning, until turned back on) and daily quiet hours. The bell is unchanged: every notification still arrives in Notifications, and a pop-up is only ever one the bell shows. A click opens the work order on the tab the notification points at (a message opens the Messages tab on that message) and marks it read. Signing out turns pop-ups off in that browser.',
+          value: 'Approvals and mentions are seen when they happen, without keeping OBI in front, and each person decides how much reaches them.',
+          controls: [
+            { label: 'Turn on pop-ups', does: 'Asks the browser for permission and turns pop-ups on in this browser for this person.' },
+            { label: 'Send a test', does: 'Shows a sample pop-up in every browser the person turned on.' },
+            { label: 'Turn off in this browser', does: 'Stops pop-ups in this browser; the bell is unaffected.' },
+            { label: 'Use the defaults', does: 'Back to Approvals & requests plus Mentions.' },
+            { label: 'Play', does: 'Plays the sound picked.' },
+            { label: 'Resume pop-ups', does: 'Ends a pause.' },
+          ],
+          permissions: ['none: every signed-in person sets their own; the settings belong to the person signed in, never the one viewed as'],
+        },
+        {
           name: 'Two themes and accessibility',
           what: 'Night and day themes drawn from one token file; every colour, chart hue and map marker is a token, validated for contrast and for the three common colour-vision deficiencies. Motion respects the reduced-motion preference.',
           value: 'Readable in a dark dispatch room and in daylight; charts stay distinguishable for colour-blind colleagues.',

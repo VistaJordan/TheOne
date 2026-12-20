@@ -22,6 +22,7 @@ import {
 } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { permAllows, type PermAction } from '@theone/shared';
+import { turnPopupsOff } from '../lib/popups';
 import {
   getMe,
   setUnauthorizedHandler,
@@ -134,6 +135,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       can: canFor(actingAs),
       refresh,
       signOut: async () => {
+        // 2026-12-20 · this browser stops showing this person's pop-ups
+        // (asked while the session still exists, so the server forgets it).
+        await turnPopupsOff();
         const res = await apiSignOut().catch(() => null);
         // Not EMPTY: its auth_mode is 'bypass', which drew the dev picker's
         // button with no Google or username sign-in (Elise, 2026-12-18).

@@ -4222,6 +4222,42 @@ actorId, read off the newest audit row that set the seat), and `notify` now
 takes a `dedupeKey` (0059's unique index) — keyed by that audit row, so one
 assignment is one notice. Never throws.
 
+**Pop-up notifications, and Settings** (migration 0248, Elise 2026-12-20;
+shared `popupNotices.ts` pure, `lib/webPush.ts`, `services/popupNotices.ts`,
+`routes/popups.ts`, `apps/web/public/sw.js`, web `lib/popups.ts`,
+`pages/SettingsPage.tsx`, `tests/popup-notifications.test.ts`). **Settings**
+in the initials menu (`/settings`, no permission) has one section, **Pop-up
+notifications**: Windows shows OBI's notices at the bottom of the screen like
+Teams, even with the OBI tab closed (Web Push through Chrome / Edge). The bell
+is unchanged; these settings only pick which notices ALSO pop up. `notify()`
+now INSERTs … `RETURNING` and hands the rows to the hook `onNoticesRaised`
+(registered by `services/popupNotices.ts`, imported by the routes), which for
+each recipient with a browser on file pushes a notice only when its kind is
+ticked, they are not paused or in quiet hours (`popupVerdict`), and the bell
+shows it (`noticesInInbox` = the inbox's own `INBOX_CTE`, with After hours and
+By entity read as the inbox reads them); the title takes the Client WO #
+(`noticeWithClientWo`), the click opens `noticeOpenLink`. Settings are the
+user_pref `notify.popup` of the REAL person (`req.auth.user`): kinds (default
+`POPUP_DEFAULT_KINDS` = every Approvals & requests kind + `wo_mention`), sound
+(`windows` | `none` | chime / bell / pop / ping, synthesised by an open OBI
+tab — a page cannot pick Windows' sound, so with no tab open Windows plays its
+own), `paused_until` (an instant or `forever`) and quiet hours (the browser's
+zone). `push_subscription` (0248; one row per browser endpoint, the last
+person to turn it on owns it, ON DELETE CASCADE from principal) is filled by
+**Turn on pop-ups**; a 404 / 410 deletes the row, 5 failures in a row too.
+The push is encrypted (RFC 8291 aes128gcm) and signed (VAPID, RFC 8292) with
+Node's crypto, no package; the VAPID key pair is generated on first use and
+kept in `app_meta` `web_push_vapid` (never change it: every browser subscribed
+against it); endpoints must be a browser push service
+(`PUSH_SERVICE_HOST_SUFFIXES`, so the server never POSTs elsewhere). The
+service worker shows the card (icon `/brand/app/obi-192.png`), asks an open
+tab to play the sound, and on click marks the notice read (`/notices/mark`)
+and routes an open tab (`obi-popup-open` → `navigate`) or opens a window. The
+browser keeps who turned it on (`obi.popups.owner`): another person signing in
+there turns it off (`syncPopupsForUser`), and Sign out turns it off. Nothing
+is logged (a pref, changes no record); the public demo sends nothing. The
+Pulse's pings do not pop up.
+
 **Request decisions in Notifications** (Elise, 2026-11-14, no migration;
 `services/requestNotices.ts`, `REQUEST_DECIDED_NOTICE_KIND` /
 `requestDecidedNoticeTitle` in shared `notices.ts`,

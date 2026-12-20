@@ -1,0 +1,181 @@
+// Pop-up notifications, the browser half (Elise, 2026-12-20). The service
+// worker is public/sw.js; the API half is services/popupNotices.ts.
+//
+// A browser is turned on for ONE person: the id of whoever turned it on is
+// kept beside it (localStorage), so when someone else signs in on the same
+// browser it is turned off instead of showing them another person's
+// notifications; signing out turns it off too.
+
+import type { PopupSound } from '@theone/shared';
+import { removePopupSubscription, savePopupSubscription } from '../api/client';
+
+const OWNER_KEY = 'obi.popups.owner';
+const WORKER_URL = '/sw.js';
+
+export function popupsSupported(): boolean {
+  return typeof window !== 'undefined' && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+}
+
+export type PopupPermission = 'granted' | 'denied' | 'default' | 'unsupported';
+
+export function popupPermission(): PopupPermission {
+  if (!popupsSupported()) return 'unsupported';
+  return Notification.permission;
+}
+
+function keyBytes(base64url: string): Uint8Array<ArrayBuffer> {
+  const pad = '='.repeat((4 - (base64url.length % 4)) % 4);
+  const raw = atob((base64url + pad).replace(/-/g, '+').replace(/_/g, '/'));
+  const out = new Uint8Array(new ArrayBuffer(raw.length));
+  for (let i = 0; i < raw.length; i += 1) out[i] = raw.charCodeAt(i);
+  return out;
+}
+
+async function registration(): Promise<ServiceWorkerRegistration> {
+  const existing = await navigator.serviceWorker.getRegistration(WORKER_URL);
+  return existing ?? navigator.serviceWorker.register(WORKER_URL);
+}
+
+async function currentSubscription(): Promise<PushSubscription | null> {
+  if (!popupsSupported()) return null;
+  const reg = await navigator.serviceWorker.getRegistration(WORKER_URL);
+  return reg ? reg.pushManager.getSubscription() : null;
+}
+
+function asInput(sub: PushSubscription): { endpoint: string; keys: { p256dh: string; auth: string } } {
+  const json = sub.toJSON();
+  return { endpoint: sub.endpoint, keys: { p256dh: json.keys?.p256dh ?? '', auth: json.keys?.auth ?? '' } };
+}
+
+/** Whether THIS browser shows pop-ups for this person. */
+export async function popupsOnHere(userId: string): Promise<boolean> {
+  const sub = await currentSubscription();
+  return Boolean(sub) && localStorage.getItem(OWNER_KEY) === userId && popupPermission() === 'granted';
+}
+
+/** Turn on: asks the browser's "Allow notifications?" first. Returns the
+    permission the person gave. */
+export async function turnPopupsOn(userId: string, publicKey: string): Promise<PopupPermission> {
+  if (!popupsSupported()) return 'unsupported';
+  const permission = await Notification.requestPermission();
+  if (permission !== 'granted') return permission;
+  const reg = await registration();
+  await navigator.serviceWorker.ready;
+  let sub = await reg.pushManager.getSubscription();
+  // A subscription made with another key (or for someone else) is replaced.
+  if (sub && localStorage.getItem(OWNER_KEY) !== userId) {
+    await sub.unsubscribe().catch(() => undefined);
+    sub = null;
+  }
+  if (!sub) {
+    // The browser asks its push service (Google's for Chrome, Microsoft's for
+    // Edge); a blocked network would leave the button waiting for ever.
+    const subscribing = reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(publicKey) });
+    sub = await Promise.race([
+      subscribing,
+      new Promise<never>((_, reject) =>
+        setTimeout(() => reject(new Error('The browser could not reach its notification service. Check the connection and try again.')), 30_000),
+      ),
+    ]);
+  }
+  await savePopupSubscription(asInput(sub));
+  localStorage.setItem(OWNER_KEY, userId);
+  return 'granted';
+}
+
+/** Turn off in this browser. Never throws. */
+export async function turnPopupsOff(): Promise<void> {
+  try {
+    const sub = await currentSubscription();
+    if (sub) {
+      await removePopupSubscription(sub.endpoint).catch(() => undefined);
+      await sub.unsubscribe().catch(() => undefined);
+    }
+  } finally {
+    localStorage.removeItem(OWNER_KEY);
+  }
+}
+
+/** On every sign-in to the app: a browser turned on by this person is told
+    to the server again (it may have a new address); one turned on by someone
+    else is turned off. Never throws. */
+let syncedFor: string | null = null;
+
+export async function syncPopupsForUser(userId: string): Promise<void> {
+  // Once per person per page load (AppShell mounts on every page).
+  if (syncedFor === userId) return;
+  syncedFor = userId;
+  try {
+    const sub = await currentSubscription();
+    if (!sub) return;
+    if (localStorage.getItem(OWNER_KEY) === userId && popupPermission() === 'granted') {
+      await savePopupSubscription(asInput(sub));
+    } else {
+      await sub.unsubscribe().catch(() => undefined);
+      localStorage.removeItem(OWNER_KEY);
+    }
+  } catch {
+    /* pop-ups are a convenience; the bell still works */
+  }
+}
+
+// ── Sounds (played by an open OBI tab; see sw.js) ──────────────────────────
+
+type Note = { f: number; at: number; len: number; type?: OscillatorType; gain?: number; to?: number };
+
+const SOUNDS: Record<Exclude<PopupSound, 'windows' | 'none'>, Note[]> = {
+  chime: [
+    { f: 880, at: 0, len: 0.35 },
+    { f: 1318.5, at: 0.16, len: 0.5 },
+  ],
+  bell: [
+    { f: 660, at: 0, len: 1.3, gain: 0.32 },
+    { f: 1320, at: 0, len: 0.9, gain: 0.12 },
+    { f: 1980, at: 0, len: 0.5, gain: 0.05 },
+  ],
+  pop: [{ f: 380, to: 920, at: 0, len: 0.1, type: 'triangle', gain: 0.4 }],
+  ping: [{ f: 1568, at: 0, len: 0.4, gain: 0.25 }],
+};
+
+let audio: AudioContext | null = null;
+
+/** Plays one of the sounds the Settings page offers ("Windows sound" and "No
+    sound" are silent here). */
+export function playPopupSound(sound: PopupSound): void {
+  if (sound === 'windows' || sound === 'none') return;
+  const notes = SOUNDS[sound];
+  if (!notes) return;
+  try {
+    audio = audio ?? new AudioContext();
+    void audio.resume();
+    const t0 = audio.currentTime + 0.02;
+    for (const n of notes) {
+      const osc = audio.createOscillator();
+      const g = audio.createGain();
+      osc.type = n.type ?? 'sine';
+      osc.frequency.setValueAtTime(n.f, t0 + n.at);
+      if (n.to) osc.frequency.exponentialRampToValueAtTime(n.to, t0 + n.at + n.len);
+      g.gain.setValueAtTime(0.0001, t0 + n.at);
+      g.gain.exponentialRampToValueAtTime(n.gain ?? 0.3, t0 + n.at + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + n.at + n.len);
+      osc.connect(g).connect(audio.destination);
+      osc.start(t0 + n.at);
+      osc.stop(t0 + n.at + n.len + 0.05);
+    }
+  } catch {
+    /* no audio in this browser */
+  }
+}
+
+/** Messages from the service worker: play the sound, or open a page. */
+export function listenToPopupWorker(open: (path: string) => void): () => void {
+  if (!popupsSupported()) return () => undefined;
+  const onMessage = (e: MessageEvent) => {
+    const d = e.data as { type?: string; sound?: PopupSound; url?: string } | null;
+    if (!d || typeof d !== 'object') return;
+    if (d.type === 'obi-popup-sound' && d.sound) playPopupSound(d.sound);
+    if (d.type === 'obi-popup-open' && typeof d.url === 'string' && d.url.startsWith('/')) open(d.url);
+  };
+  navigator.serviceWorker.addEventListener('message', onMessage);
+  return () => navigator.serviceWorker.removeEventListener('message', onMessage);
+}

@@ -33,6 +33,7 @@ import callRoutes from './routes/calls.js';
 import vendorRoutes from './routes/vendors.js';
 import vendorWorkRoutes from './routes/vendorWork.js';
 import noticeRoutes from './routes/notices.js';
+import popupRoutes from './routes/popups.js';
 import tourRoutes from './routes/tour.js';
 import appUpdateRoutes from './routes/appUpdates.js';
 import portfolioRoutes from './routes/portfolio.js';
@@ -127,6 +128,8 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(vendorRoutes, { prefix: '/api' });
   await app.register(vendorWorkRoutes, { prefix: '/api' });
   await app.register(noticeRoutes, { prefix: '/api' });
+  // 2026-12-20 · pop-up notifications (Web Push); importing it also hooks notify().
+  await app.register(popupRoutes, { prefix: '/api' });
   // 0172 · the guided tour and its switch in Admin › Settings.
   await app.register(tourRoutes, { prefix: '/api' });
   await app.register(appUpdateRoutes, { prefix: '/api' });

@@ -356,3 +356,31 @@ a.ntf-main-cell:hover .ntf-title { text-decoration: underline; }
 .upd-acts .linkbtn + .linkbtn { margin-left: 10px; }
 .pf-field.upd-roles { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; color: var(--ink-2); }
 .upd-roles label { display: inline-flex; align-items: center; gap: 6px; }
+
+/* Settings › Pop-up notifications (pages/SettingsPage.tsx, 2026-12-20). */
+.psets-main { display: flex; flex-direction: column; gap: 14px; }
+.psets-card { padding: 16px 18px; }
+.psets-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.psets-h { margin: 0 0 6px; font-size: 15px; font-weight: 600; color: var(--ink); }
+.psets-p { margin: 0 0 12px; font-size: 13px; color: var(--ink-2); max-width: 70ch; }
+.psets-hint { margin: 8px 0 0; font-size: 12.5px; color: var(--ink-3); max-width: 75ch; }
+.psets-warn { margin: 0; font-size: 13px; color: var(--warn); }
+.psets-ok { margin: 10px 0 0; font-size: 13px; color: var(--ok); }
+.psets-err { margin: 10px 0 0; font-size: 13px; color: var(--danger); }
+.psets-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.psets-row + .psets-row { margin-top: 12px; }
+.psets-label { font-size: 13px; color: var(--ink-2); margin-right: 2px; }
+.psets-state { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--ink-2); margin-right: 4px; }
+.psets-state.is-on { color: var(--ok); }
+.psets-state.is-paused { color: var(--warn); }
+.psets-select { width: auto; min-width: 180px; }
+.psets-groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px 22px; }
+.psets-group { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
+.psets-group legend { padding: 0; margin-bottom: 4px; }
+.psets-check { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink); cursor: pointer; }
+.psets-check.is-group { font-weight: 600; }
+.psets-check input { margin: 0; accent-color: var(--accent); }
+.psets-time { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-2); }
+.psets-time .fld { width: auto; }
+.psets-quiet { gap: 14px; }
+a.tnav-menu-item { text-decoration: none; }

@@ -3200,6 +3200,29 @@ export function setUserPref(key: string, value: unknown): Promise<{ ok: true }> 
   });
 }
 
+/** 2026-12-20 · pop-up notifications (Settings › Pop-up notifications). */
+export function getPopupStatus(): Promise<import('@theone/shared').PopupStatus> {
+  return request('/popups');
+}
+
+export function savePopupSettings(
+  settings: import('@theone/shared').PopupSettings,
+): Promise<import('@theone/shared').PopupSettings> {
+  return request('/popups/settings', { method: 'PUT', body: JSON.stringify({ settings }) });
+}
+
+export function savePopupSubscription(sub: { endpoint: string; keys: { p256dh: string; auth: string } }): Promise<{ ok: true }> {
+  return request('/popups/subscriptions', { method: 'POST', body: JSON.stringify(sub) });
+}
+
+export function removePopupSubscription(endpoint: string): Promise<{ ok: true }> {
+  return request('/popups/subscriptions/remove', { method: 'POST', body: JSON.stringify({ endpoint }) });
+}
+
+export function sendTestPopup(): Promise<import('@theone/shared').PopupTestResult> {
+  return request('/popups/test', { method: 'POST' });
+}
+
 /** GET /api/lists — the routing lists a work order can be homed in. Reference
     data for the bulk "move to a list" action, which sends an id, not a name. */
 export interface RoutingList {

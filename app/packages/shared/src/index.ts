@@ -2545,6 +2545,7 @@ export * from './quoteFold';
 export * from './quoteTemplates';
 export * from './quoteTax';
 export * from './notices';
+export * from './popupNotices';
 export * from './onCall';
 export * from './tour';
 export * from './appUpdates';

@@ -44,6 +44,7 @@ import { QuotesPage } from './pages/QuotesPage';
 import { ContractsPage } from './pages/ContractsPage';
 import { PricesPage } from './pages/PricesPage';
 import { NotificationsPage } from './pages/NotificationsPage';
+import { SettingsPage } from './pages/SettingsPage';
 import { PlannedMaintenancePage } from './pages/PlannedMaintenancePage';
 import { MaintenancePage } from './pages/MaintenancePage';
 import { VendorPortalPage } from './pages/VendorPortalPage';
@@ -269,6 +270,8 @@ export function App() {
               {/* S5 — the Pulse: every open obligation, by how much clock is left. */}
               {/* 2026-11-04 · everyone's own notifications; no permission of its own. */}
               <Route path="/notifications" element={<RequireAuth><NotificationsPage /></RequireAuth>} />
+              {/* 2026-12-20 · the person's own settings (account menu); no permission. */}
+              <Route path="/settings" element={<RequireAuth><SettingsPage /></RequireAuth>} />
               <Route path="/pulse" element={<RequireAuth><RequireCan perm={PULSE_PERM_KEY} nav="Pulse"><VersionTwo nav="Pulse"><PulsePage /></VersionTwo></RequireCan></RequireAuth>} />
               {/* AR — Receivables: the completion audit (a browser-side prototype
                   over the lists) and the invoicing pipeline. :tab is 'invoicing';

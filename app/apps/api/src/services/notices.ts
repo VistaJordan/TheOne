@@ -74,17 +74,37 @@ export function woNumberOfLink(link: string | null | undefined): string | null {
   }
 }
 
+/** A notice just written, as the pop-up sender needs it. */
+export interface RaisedNotice {
+  id: string;
+  principal_id: string;
+  kind: string;
+  title: string;
+  body: string | null;
+  link: string | null;
+}
+
+/** Elise 2026-12-20 · pop-up notifications: called with the rows `notify`
+    wrote, after they are written (services/popupNotices.ts registers it). A
+    hook rather than an import, so this file does not depend on the sender. */
+let afterNotify: ((rows: RaisedNotice[]) => Promise<void>) | null = null;
+export function onNoticesRaised(fn: (rows: RaisedNotice[]) => Promise<void>): void {
+  afterNotify = fn;
+}
+
 export async function notify(principalIds: (string | null | undefined)[], n: NotifyInput): Promise<void> {
   const to = [...new Set(principalIds.filter((id): id is string => Boolean(id) && UUID_RE.test(id!) && id !== n.actorId))];
   if (to.length === 0) return;
+  let raised: RaisedNotice[] = [];
   try {
-    await query(
+    const res = await query<RaisedNotice>(
       `INSERT INTO app_notice (principal_id, kind, title, body, link, actor_id, dedupe_key, task_id)
        SELECT p.id, $2, $3, $4, $5, $6, $7,
               COALESCE($8::uuid, (SELECT t.id FROM task t WHERE t.wo_number = $9::text LIMIT 1))
          FROM principal p
         WHERE p.id = ANY($1::uuid[]) AND p.kind = 'human' AND p.status <> 'disabled'
-       ON CONFLICT (principal_id, dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING`,
+       ON CONFLICT (principal_id, dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING
+       RETURNING id::text, principal_id::text, kind, title, body, link`,
       [
         to,
         n.kind,
@@ -97,8 +117,16 @@ export async function notify(principalIds: (string | null | undefined)[], n: Not
         woNumberOfLink(n.link),
       ],
     );
+    raised = res.rows;
   } catch (err) {
     console.error('[notices] could not write a notification', err);
+  }
+  if (raised.length > 0 && afterNotify) {
+    try {
+      await afterNotify(raised);
+    } catch (err) {
+      console.error('[notices] pop-ups failed', err);
+    }
   }
 }
 
@@ -357,6 +385,24 @@ const INBOX_CTE = `WITH inbox AS (
      AND ${OWES_THE_QUOTE(`('${PULSE_NOTICE_PREFIX}' || o.rule_key)`)}
      AND ${IN_ENTITY}
 )`;
+
+/** Which of these notices sit in this person's inbox, by the very rule the
+    Notifications page reads (`INBOX_CTE`), with the work order's numbers for
+    the Client WO # rewording. A pop-up is only ever a notice the bell shows. */
+export async function noticesInInbox(
+  principalId: string,
+  ids: readonly string[],
+  name: string,
+  allWorkOrders: boolean,
+  entities: string[] | null,
+): Promise<{ id: string; obi_wo: string | null; client_wo: string | null }[]> {
+  if (ids.length === 0) return [];
+  const res = await query<{ id: string; obi_wo: string | null; client_wo: string | null }>(
+    `${INBOX_CTE} SELECT id, obi_wo, client_wo FROM inbox WHERE source = 'notice' AND id = ANY($6::text[])`,
+    [principalId, false, allWorkOrders, name, entities, [...ids]],
+  );
+  return res.rows;
+}
 
 export interface InboxOptions {
   read: NoticeReadFilter;
