@@ -23,7 +23,7 @@
 //   · No email is sent. A person copies the link and hands it over.
 
 import { createHash, randomBytes } from 'node:crypto';
-import { ONBOARDING_LABELS, PORTAL_TOKEN_RE, VENDOR_PORTAL_PERM_KEY, etaInPast, permAllows, portalPath } from '@theone/shared';
+import { DISPATCHER_SEAT_KEYS, ONBOARDING_LABELS, PORTAL_TOKEN_RE, VENDOR_PORTAL_PERM_KEY, etaInPast, permAllows, portalPath } from '@theone/shared';
 import type {
   FeedActor,
   OnboardingPayload,
@@ -480,11 +480,14 @@ export async function portalAddNote(token: string, ref: string, body: string): P
      VALUES ($1, 'task', $2, 'comment_added', NULL, NULL, $3::jsonb)`,
     [actorId, job.id, JSON.stringify({ comment_id: ins.rows[0].id, client_visible: false, source: 'vendor_portal', vendor: v.name })],
   );
+  // The dispatchers on the job: Assignee and Support Trainee (2026-12-20).
   const who = await query<{ id: string }>(
-    `SELECT p.id::text AS id FROM task t, unnest(string_to_array(COALESCE(NULLIF(t.fields->>'Assignee', ''), ''), ',')) AS a(n)
+    `SELECT DISTINCT p.id::text AS id
+       FROM task t, unnest($2::text[]) AS k(key),
+            unnest(string_to_array(COALESCE(t.fields->>k.key, ''), ',')) AS a(n)
        JOIN principal p ON lower(p.display_name) = lower(btrim(a.n)) AND p.kind = 'human'
       WHERE t.id = $1`,
-    [job.id],
+    [job.id, [...DISPATCHER_SEAT_KEYS]],
   );
   await notify(who.rows.map((r) => r.id), { kind: 'vendor_portal', title: `${v.name} left a note on ${job.wo_number}`, body: text.slice(0, 200), link: `/work-orders/${encodeURIComponent(job.wo_number)}?tab=messages` });
   await touch(v.link_id);

@@ -174,6 +174,15 @@ export function assignedNoticeTitle(woNumber: string, byName: string | null): st
   return byName && byName.trim() !== '' ? `${byName.trim()} assigned you ${woNumber}` : `${woNumber} was assigned to you`;
 }
 
+/** "Josh added you as Support Trainee on WO-1234" — or, when a rule or the
+    system did it, "You were added as Support Trainee on WO-1234". Same kind
+    as an assignment (`wo_assigned`), Elise 2026-12-20. */
+export function supportTraineeNoticeTitle(woNumber: string, byName: string | null): string {
+  return byName && byName.trim() !== ''
+    ? `${byName.trim()} added you as Support Trainee on ${woNumber}`
+    : `You were added as Support Trainee on ${woNumber}`;
+}
+
 /** Names in a comma-joined `users` value, trimmed, blanks dropped. */
 export function assigneeNames(v: unknown): string[] {
   return String(v ?? '')

@@ -293,10 +293,18 @@ export const QUOTE_DUE_NOTICE_KIND = 'quote_due';
 export const QUOTE_DUE_STATUS_NAME = 'Waiting for Quote';
 export const QUOTE_DUE_AFTER_HOURS = 48;
 
+/** The dispatcher seats (Elise, 2026-12-20): the Assignee and the Support
+    Trainee — a dispatcher under probation usually sits in Support Trainee
+    beside the Assignee, and hears what the Assignee hears about the work
+    order (assignment, messages, quotes due, request decisions, vendor portal
+    notes). */
+export const DISPATCHER_SEAT_KEYS = ['Assignee', 'Support Trainee'] as const;
+
 /** Who is reminded (Elise, 2026-12-03): only the dispatcher who owes the
-    quote — a dispatcher role, in the work order's Assignee seat. Not the TL,
-    the ATL or OP Admin, and not while After hours is on. */
-export const QUOTE_DUE_SEAT_KEYS = ['Assignee'] as const;
+    quote — a dispatcher role, in the work order's Assignee seat (and since
+    2026-12-20 its Support Trainee). Not the TL, the ATL or OP Admin, and not
+    while After hours is on. */
+export const QUOTE_DUE_SEAT_KEYS = DISPATCHER_SEAT_KEYS;
 export const QUOTE_DUE_ROLE_CODES = DISPATCHER_ROLE_CODES;
 /** The same reminder's two kinds: ours, and the Pulse's "Quote owed". */
 export const QUOTE_DUE_INBOX_KINDS: readonly string[] = [QUOTE_DUE_NOTICE_KIND, `${PULSE_NOTICE_PREFIX}quote_owed`];

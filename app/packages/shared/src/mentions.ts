@@ -42,8 +42,9 @@ export const MENTION_NOTICE_KIND = 'wo_mention';
 /** The `app_notice.kind` a message raises for the work order's watchers. */
 export const MESSAGE_NOTICE_KIND = 'wo_message';
 
-/** The bag keys whose people watch a work order's messages. */
-export const MESSAGE_WATCHER_KEYS = ['Assignee', 'TL', 'ATL'] as const;
+/** The bag keys whose people watch a work order's messages (Support Trainee
+    since 2026-12-20: the dispatcher under probation beside the Assignee). */
+export const MESSAGE_WATCHER_KEYS = ['Assignee', 'Support Trainee', 'TL', 'ATL'] as const;
 
 /** The names sitting in the watcher seats of a bag, each once (case-
  *  insensitive), in seat order. A seat may hold a comma-joined list. */

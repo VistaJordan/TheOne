@@ -147,8 +147,8 @@ describe('quotes due', () => {
     expect(quoteDueNoticeTitle('WO-9', 'overdue', '2026-11-18')).toBe('Quote overdue on WO-9 (was due Nov 18)');
   });
 
-  it('one reminder per work order per day, to the dispatcher in its Assignee seat alone, while no quote is on its way', () => {
-    expect([...QUOTE_DUE_SEAT_KEYS]).toEqual(['Assignee']);
+  it('one reminder per work order per day, to the dispatcher in its Assignee seat (and Support Trainee), while no quote is on its way', () => {
+    expect([...QUOTE_DUE_SEAT_KEYS]).toEqual(['Assignee', 'Support Trainee']);
     expect([...QUOTE_DUE_ROLE_CODES]).toEqual(['om_probation', 'om', 'senior_om']);
     expect(NOTICE_KINDS_ALWAYS_SHOWN).not.toContain('quote_due');
     const svc = read('apps/api/src/services/notices.ts');

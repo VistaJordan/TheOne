@@ -27,9 +27,9 @@ describe('assigned to you', () => {
 
   it('tells only the names added, once per assignment, never the assigner', () => {
     const src = read('apps/api/src/services/assignmentNotices.ts');
-    expect(src).toContain('addedAssignees(seat.before, seat.after)');
+    expect(src).toContain('addedAssignees(change.before, change.after)');
     expect(src).toContain('actorId: row.actor_id');
-    expect(src).toContain('dedupeKey: `${WO_ASSIGNED_NOTICE_KIND}:${event.taskId}:${row.id}`');
+    expect(src).toContain("dedupeKey: `${WO_ASSIGNED_NOTICE_KIND}:${field === ASSIGNEE_FIELD_KEY ? '' : 'trainee:'}${event.taskId}:${row.id}`");
     expect(src).toContain('link: `/work-orders/${encodeURIComponent(row.wo_number)}`');
     const notices = read('apps/api/src/services/notices.ts');
     expect(notices).toContain('ON CONFLICT (principal_id, dedupe_key) WHERE dedupe_key IS NOT NULL DO NOTHING\n       RETURNING id::text, principal_id::text, kind, title, body, link`,\n      [\n        to,\n        n.kind,');

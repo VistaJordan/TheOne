@@ -2,7 +2,7 @@
 //
 // When a manager decides an approval task — a status change request, a snooze
 // request, a money hold — the person who asked AND the dispatcher(s) in the
-// work order's Assignee seat are told, so the dispatcher can follow every
+// work order's Assignee and Support Trainee seats (2026-12-20) are told, so the dispatcher can follow every
 // request on their work orders without opening each one. Acceptances
 // (`wo_acceptance`) are left out: an accept already raises "Assigned to you",
 // and a rejected one has nobody in the seat.
@@ -13,7 +13,7 @@
 
 import {
   APPROVAL_TASK_LABEL,
-  ASSIGNEE_FIELD_KEY,
+  DISPATCHER_SEAT_KEYS,
   RATE_CHANGE_REQUESTED_NOTICE_KIND,
   REQUEST_DECIDED_NOTICE_KIND,
   STATUS_REQUESTED_NOTICE_KIND,
@@ -26,8 +26,6 @@ import {
 import { query } from '../db.js';
 import { notify } from './notices.js';
 
-const BAG_KEY = ASSIGNEE_FIELD_KEY.slice('fields.'.length); // 'Assignee'
-
 export async function notifyRequestDecided(
   task: ApprovalTask,
   to: 'approved' | 'rejected',
@@ -36,14 +34,16 @@ export async function notifyRequestDecided(
 ): Promise<void> {
   if (task.type === 'wo_acceptance') return;
   try {
-    const wo = await query<{ wo_number: string; assignee: string | null }>(
-      `SELECT wo_number, fields->>$2 AS assignee FROM task WHERE id = $1`,
-      [task.task_id, BAG_KEY],
+    const wo = await query<{ wo_number: string; seats: string[] | null }>(
+      `SELECT wo_number,
+              ARRAY(SELECT fields->>k FROM unnest($2::text[]) AS k WHERE coalesce(fields->>k, '') <> '') AS seats
+         FROM task WHERE id = $1`,
+      [task.task_id, [...DISPATCHER_SEAT_KEYS]],
     );
     const row = wo.rows[0];
     if (!row) return;
 
-    const names = assigneeNames(row.assignee).map((n) => n.trim().toLowerCase());
+    const names = (row.seats ?? []).flatMap((v) => assigneeNames(v)).map((n) => n.trim().toLowerCase());
     const seat = names.length
       ? await query<{ id: string }>(
           `SELECT id::text AS id FROM principal

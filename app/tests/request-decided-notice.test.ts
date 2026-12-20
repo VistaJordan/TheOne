@@ -23,12 +23,12 @@ describe('request decision notices', () => {
     expect(requestDecidedNoticeTitle('Snooze request', 'rejected', 'WO-12', null)).toBe('Snooze request rejected on WO-12');
   });
 
-  it('decide() tells the requester and the Assignee seat after the commit', () => {
+  it('decide() tells the requester and the Assignee and Support Trainee seats after the commit', () => {
     const approvals = read('apps/api/src/services/approvals.ts');
     expect(approvals).toMatch(/notifyRequestDecided\(decided, to, note/);
     const svc = read('apps/api/src/services/requestNotices.ts');
     expect(svc).toMatch(/task\.type === 'wo_acceptance'\) return/);
-    expect(svc).toMatch(/fields->>\$2 AS assignee/);
+    expect(svc).toContain('[task.task_id, [...DISPATCHER_SEAT_KEYS]]');
     expect(svc).toMatch(/\[requester, \.\.\.seat\.rows/);
     expect(svc).toMatch(/dedupeKey: `\$\{REQUEST_DECIDED_NOTICE_KIND\}:\$\{task\.id\}`/);
   });

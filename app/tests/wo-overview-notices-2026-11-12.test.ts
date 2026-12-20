@@ -18,8 +18,8 @@ const root = resolve(__dirname, '..');
 const read = (...p: string[]) => readFileSync(join(root, ...p), 'utf8');
 
 describe('message watchers', () => {
-  it('are the Assignee, TL and ATL seats — not the AM', () => {
-    expect([...MESSAGE_WATCHER_KEYS]).toEqual(['Assignee', 'TL', 'ATL']);
+  it('are the Assignee, Support Trainee, TL and ATL seats — not the AM', () => {
+    expect([...MESSAGE_WATCHER_KEYS]).toEqual(['Assignee', 'Support Trainee', 'TL', 'ATL']);
     expect(messageWatcherNames({ Assignee: 'Ana B, Carl D', TL: 'Tess', ATL: 'ana b', AM: 'Amy' })).toEqual([
       'Ana B',
       'Carl D',

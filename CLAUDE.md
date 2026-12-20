@@ -5849,6 +5849,18 @@ page size and scroll per view + query string (sessionStorage) and restores them 
 
 ## Verify
 
+**The Support Trainee hears what the Assignee hears** (Elise, 2026-12-20, no
+migration; `DISPATCHER_SEAT_KEYS` in shared `notices.ts`,
+`supportTraineeNoticeTitle` in shared `dataQuality.ts`,
+`tests/support-trainee-notices.test.ts`). A dispatcher under probation
+usually sits in `Support Trainee` beside the Assignee. A name added there gets
+a `wo_assigned` notice ("Josh added you as Support Trainee on WO-12",
+`notifyAssignment` now runs per seat, dedupe key `wo_assigned:trainee:…`);
+`MESSAGE_WATCHER_KEYS` (Assignee, Support Trainee, TL, ATL),
+`QUOTE_DUE_SEAT_KEYS` (= `DISPATCHER_SEAT_KEYS`), `notifyRequestDecided` and
+the vendor portal note read both seats. The inbox already showed the
+trainee's work orders (`ASSIGNED_SEAT_KEYS`); pop-ups follow the notices.
+
 **Updates of 2026-12-03** (Elise, no migration; `tests/updates-2026-12-03.test.ts`).
 **Notifications:** an ATL, TL or AM (`JOBS_ONLY_NOTICE_ROLES`) is notified about
 their own jobs only: By entity widens their lists and approvals, not the inbox
