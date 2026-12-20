@@ -10,6 +10,7 @@ import {
   INTEGRATIONS_PERM_KEY,
   TEAMS_EVENTS,
   cicoTeamsHtml,
+  nteTeamsHtml,
   parseTeamsChat,
   type CheckOutOutcome,
   type TeamsEvent,
@@ -83,12 +84,7 @@ export async function postVisitToTeams(
   actorId: string,
 ): Promise<string | null> {
   try {
-    if (!config.entra || !(await integrationOnNow('teams'))) return null;
-    const on = await query<TeamsRoute & { name: string; chat_id: string }>(
-      `SELECT name, chat_id, entity, from_hour, to_hour, tl, atl, people::text[] AS people FROM teams_group WHERE enabled AND $1 = ANY(events) ORDER BY created_at`,
-      [v.action],
-    );
-    if (on.rows.length === 0) return null;
+    if (!(await groupsTaking(v.action))) return null;
     // Client and FM are the same company here; ClickUp's FM is filled from Client.
     const wo = await query<{ name: string; entity: string | null; fm: string | null; tl: string | null; atl: string | null; tech: string | null; tech_phone: string | null }>(
       `SELECT COALESCE(NULLIF(btrim(t.ext_name), ''), t.wo_number) AS name,
@@ -103,8 +99,37 @@ export async function postVisitToTeams(
     if (!wo.rows[0]) return null;
     const { name: workOrder, entity, fm, tl, atl, tech, tech_phone: techPhone } = wo.rows[0];
     const html = cicoTeamsHtml({ ...v, workOrder, entity, fm, tech, techPhone });
+    return await postToGroups(taskId, v.action, html, actorId, { entity, tl, atl });
+  } catch (e) {
+    console.warn('[teams] could not post:', (e as Error).message);
+    return null;
+  }
+}
+
+/** The groups that are on and tick this event, or null when nothing can post. */
+async function groupsTaking(event: TeamsEvent): Promise<(TeamsRoute & { name: string; chat_id: string })[] | null> {
+  if (!config.entra || !(await integrationOnNow('teams'))) return null;
+  const on = await query<TeamsRoute & { name: string; chat_id: string }>(
+    `SELECT name, chat_id, entity, from_hour, to_hour, tl, atl, people::text[] AS people FROM teams_group WHERE enabled AND $1 = ANY(events) ORDER BY created_at`,
+    [event],
+  );
+  return on.rows.length > 0 ? on.rows : null;
+}
+
+/** Post one message to the groups that take it, from the REAL person's account,
+    and log each try. Answers the refusal sentence, else null. */
+async function postToGroups(
+  taskId: string,
+  event: TeamsEvent,
+  html: string,
+  actorId: string,
+  wo: { entity: string | null; tl: string | null; atl: string | null },
+): Promise<string | null> {
+  {
+    const on = await groupsTaking(event);
+    if (!on) return null;
     const sender = currentAuditContext()?.realActorId ?? actorId;
-    const groups = teamsGroupsFor(on.rows, { sender, entity, at: new Date(), tl, atl });
+    const groups = teamsGroupsFor(on, { sender, entity: wo.entity, at: new Date(), tl: wo.tl, atl: wo.atl });
     if (groups.length === 0) return null;
 
     let token: string | null = null;
@@ -129,13 +154,55 @@ export async function postVisitToTeams(
         taskId,
         sender,
         g.name,
-        v.action,
+        event,
         error,
       ]);
     }
     return refused.length > 0 ? `Saved, but not posted to Teams. ${refused.join('. ')}.` : null;
+  }
+}
+
+/**
+ * Elise, 2026-12-20 · an NTE increase request, as it is sent, from the account
+ * of whoever clicked Request NTE increase: the work order, the quote's text and
+ * its Total Cost. Deciding it posts nothing. Never throws.
+ */
+export async function postNteIncreaseToTeams(taskId: string, actor: Parameters<typeof import('./quotes.js').getQuote>[1]): Promise<string | null> {
+  try {
+    if (!(await groupsTaking('nte_increase'))) return null;
+    const wo = await query<{
+      name: string; entity: string | null; client: string | null; store: string | null; city: string | null; state: string | null;
+      trade: string | null; tl: string | null; atl: string | null;
+    }>(
+      `SELECT COALESCE(NULLIF(btrim(ext_name), ''), wo_number) AS name,
+              COALESCE(NULLIF(btrim(fields->>'21. Comp'), ''), billing_entity) AS entity,
+              COALESCE(NULLIF(btrim(fields->>'Client'), ''), client) AS client,
+              NULLIF(btrim(fields->>'Store'), '') AS store,
+              COALESCE(NULLIF(btrim(fields->>'City'), ''), city) AS city,
+              COALESCE(NULLIF(btrim(fields->>'State'), ''), state) AS state,
+              COALESCE(NULLIF(btrim(fields->>'Trade'), ''), trade) AS trade,
+              fields->>'TL' AS tl, fields->>'ATL' AS atl
+         FROM task WHERE id = $1`,
+      [taskId],
+    );
+    const t = wo.rows[0];
+    if (!t) return null;
+    const { getQuote } = await import('./quotes.js');
+    const quote = await getQuote(taskId, actor).catch(() => null);
+    const html = nteTeamsHtml({
+      workOrder: t.name,
+      client: t.client,
+      store: t.store,
+      city: t.city,
+      state: t.state,
+      trade: t.trade,
+      quoteText: quote ? (quote.summary.pinned ?? quote.summary.auto) : null,
+      totalCost: quote?.totals.total_cost ?? null,
+      costTbd: quote?.is_cost_tbd === true,
+    });
+    return await postToGroups(taskId, 'nte_increase', html, actor.id, t);
   } catch (e) {
-    console.warn('[teams] could not post:', (e as Error).message);
+    console.warn('[teams] could not post the NTE increase:', (e as Error).message);
     return null;
   }
 }

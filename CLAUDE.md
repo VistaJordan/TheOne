@@ -5698,7 +5698,18 @@ work order's TL / ATL seat, a first name alone matching the full name); such a
 group takes those work orders ALONE in its hours — matching groups that name
 nobody are dropped (`teamsGroupsFor`). 0251 ships three groups, all OFF: CICO ·
 working hours (16 → 1), CICO · Gloria & Sammy (16 → 1, TL Gloria + ATL Sammy),
-CICO · after hours (1 → 16). Next: NTE increase requests.
+CICO · after hours (1 → 16). **NTE increase requests** (migration 0252, same
+day; `nteTeamsText` / `nteTeamsHtml` / `quoteTextBody` in shared `teams.ts`,
+`postNteIncreaseToTeams`, called at the end of `requestNteIncrease` in
+`woRecord.ts`): the third event, `nte_increase`, posted as the request is sent
+(deciding posts nothing) from the account of whoever clicked Request NTE
+increase: "Client - Store - City - State", "<Task name> - Trade", the quote's
+text as on the quote page (`summary.pinned ?? auto`) without its own header
+block (up to its first empty line), an empty line, "<Task name> - <Total Cost>"
+(the quote's, "TBD", or "Total Cost not filled"); runs of spaces go as
+`&nbsp;`. 0252 adds the team's group "NTE increase" (all companies, all day,
+off; an existing row for that chat only gains the tick). The posting core is
+`postToGroups` (routing, the real sender, the log); a new event calls it.
 
 **BFI and Dispatcher Completed** (migration 0213, Elise 2026-12-07;
 `BFI_STATUS_NAME` / `DISPATCHER_COMPLETED_STATUS_NAME` / `isPreOpsStatus` /

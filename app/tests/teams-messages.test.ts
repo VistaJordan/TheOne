@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { TEAMS_CHANNEL_PROBLEM, TEAMS_CHAT_PROBLEM, cicoTeamsHtml, cicoTeamsText, parseTeamsChat, seatHolds, teamsGroupsFor, teamsHtml } from '../packages/shared/src/teams';
+import { TEAMS_CHANNEL_PROBLEM, TEAMS_CHAT_PROBLEM, cicoTeamsHtml, cicoTeamsText, nteTeamsHtml, nteTeamsText, parseTeamsChat, seatHolds, teamsGroupsFor, teamsHtml } from '../packages/shared/src/teams';
 
 const src = (p: string) => readFileSync(join(__dirname, '..', p), 'utf8').replace(/\r\n/g, '\n');
 
@@ -120,6 +120,28 @@ describe('the TL / ATL groups (2026-12-20)', () => {
       expect(sql).toContain(`'${id}'`);
     }
     expect(sql.match(/ARRAY\['check_in', 'check_out'\], false/g)).toHaveLength(3);
+  });
+});
+
+describe('NTE increase requests (2026-12-20)', () => {
+  const quoteText = 'SUN HOLDINGS #113 — DALLAS, TX\nRef SUN-113-766 · HVAC\nFry Standup\n\nINCURRED\nTrip          $95.00\n\nGrand total  $850.00';
+  const m = { workOrder: 'SUN-113-766', client: 'Sun Holdings', store: '113', city: 'Dallas', state: 'TX', trade: 'HVAC', quoteText, totalCost: 612.5, costTbd: false };
+  it('reads the place, the task and trade, the quote without its own header, then the task and the Total Cost', () => {
+    expect(nteTeamsText(m)).toBe(
+      'Sun Holdings - 113 - Dallas - TX\nSUN-113-766 - HVAC\n\nINCURRED\nTrip          $95.00\n\nGrand total  $850.00\n\nSUN-113-766 - $612.50',
+    );
+  });
+  it('says TBD, or that the Total Cost is not filled, and works with no quote', () => {
+    expect(nteTeamsText({ ...m, costTbd: true, totalCost: null }).endsWith('SUN-113-766 - TBD')).toBe(true);
+    expect(nteTeamsText({ ...m, quoteText: null, totalCost: null })).toBe('Sun Holdings - 113 - Dallas - TX\nSUN-113-766 - HVAC\n\nSUN-113-766 - Total Cost not filled');
+  });
+  it("keeps the quote's column spacing in Teams", () => {
+    expect(nteTeamsHtml(m)).toContain('Trip&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;$95.00');
+  });
+  it('is posted when the request is sent, from that person, to the NTE group (off)', () => {
+    expect(src('apps/api/src/services/woRecord.ts')).toContain("postNteIncreaseToTeams(taskId, actor)");
+    const sql = src('packages/db/migrations/0252_teams_nte_group.sql');
+    expect(sql).toContain("'19:348798b22d9e43daa5090bbb79a0d4f3@thread.v2', ARRAY['nte_increase'], false");
   });
 });
 

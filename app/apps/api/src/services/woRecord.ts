@@ -985,6 +985,9 @@ export async function requestNteIncrease(taskId: string, input: { requested_nte:
     taskId,
     actorId: actor.id,
   });
+  // Elise, 2026-12-20 · and to the Teams groups that take NTE increases, from
+  // this person's account (never throws; the decision posts nothing).
+  await (await import('./teams.js')).postNteIncreaseToTeams(taskId, actor);
   return getWoRecord(taskId, actor);
 }
 

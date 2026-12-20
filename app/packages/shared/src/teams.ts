@@ -6,11 +6,12 @@ import { lebanonWall } from './onCall';
 import type { CheckOutOutcome, VisitRequestAction } from './visitStatus';
 
 /** What can be posted. A group ticks the ones it receives. */
-export const TEAMS_EVENTS = ['check_in', 'check_out'] as const;
+export const TEAMS_EVENTS = ['check_in', 'check_out', 'nte_increase'] as const;
 export type TeamsEvent = (typeof TEAMS_EVENTS)[number];
 export const TEAMS_EVENT_LABEL: Record<TeamsEvent, string> = {
   check_in: 'Check-ins',
   check_out: 'Check-outs',
+  nte_increase: 'NTE increase requests',
 };
 
 export const TEAMS_CHAT_PROBLEM =
@@ -74,6 +75,47 @@ export function cicoTeamsText(m: CicoTeamsInput): string {
 export function cicoTeamsHtml(m: CicoTeamsInput): string {
   const { head, tech, note } = cicoTeamsParts(m);
   return `<b>${teamsHtml(head)}</b>` + (tech ? `<br>${teamsHtml(tech)}` : '') + `<br><br>${teamsHtml(note)}`;
+}
+
+export interface NteTeamsInput {
+  /** The ClickUp task's name: the client's WO number, else ours. */
+  workOrder: string;
+  client: string | null;
+  store: string | null;
+  city: string | null;
+  state: string | null;
+  trade: string | null;
+  /** The quote's text as on the quote page; null = no quote. */
+  quoteText: string | null;
+  /** The quote's Total Cost; null = not filled. */
+  totalCost: number | null;
+  costTbd: boolean;
+}
+
+const usd = (n: number) => n.toLocaleString('en-US', { style: 'currency', currency: 'USD' });
+
+/** The quote's own header (client, store, place, ref, trade, title) is the
+    block before its first empty line: the message's two lines replace it. */
+export function quoteTextBody(text: string): string {
+  const lines = text.replace(/\r\n/g, '\n').split('\n');
+  const blank = lines.findIndex((l) => l.trim() === '');
+  return (blank < 0 ? lines : lines.slice(blank + 1)).join('\n').trim();
+}
+
+/** Elise, 2026-12-20: "Client - Store - City - State", "Task name - Trade",
+    the quote, an empty line, "Task name - Total Cost". */
+export function nteTeamsText(m: NteTeamsInput): string {
+  const join = (parts: (string | null)[]) => parts.map((p) => p?.trim()).filter(Boolean).join(' - ');
+  const cost = m.costTbd ? 'TBD' : m.totalCost === null ? 'Total Cost not filled' : usd(m.totalCost);
+  const quote = m.quoteText ? quoteTextBody(m.quoteText) : '';
+  return [join([m.client, m.store, m.city, m.state]), join([m.workOrder, m.trade])].filter(Boolean).join('\n')
+    + (quote ? `\n\n${quote}` : '')
+    + `\n\n${join([m.workOrder, cost])}`;
+}
+
+/** The same as Teams takes it: the quote's column spacing kept. */
+export function nteTeamsHtml(m: NteTeamsInput): string {
+  return teamsHtml(nteTeamsText(m)).replace(/ {2,}/g, (run) => '&nbsp;'.repeat(run.length));
 }
 
 /** Text as the HTML Teams takes, its line breaks kept. */
