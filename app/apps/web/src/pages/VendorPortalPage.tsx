@@ -9,7 +9,7 @@
  *   portal       the jobs they hold: answer an offer, give an ETA, leave a note
  */
 
-import { easternDate } from '@theone/shared';
+import { easternDate, numericInputValue } from '@theone/shared';
 import { askText } from '../lib/appDialogs';
 import { OBI_TIME_ZONE, easternInput } from '@theone/shared';
 import { useState, type ReactNode } from 'react';
@@ -214,7 +214,7 @@ function Onboarding({ token, view }: { token: string; view: PortalView }) {
   const f = (label: string, node: ReactNode, wide = false) => <label className={`vp-field${wide ? ' is-wide' : ''}`}><span>{label}</span>{node}</label>;
   const text = (k: 'legal_name' | 'dba_name' | 'email' | 'phones' | 'city' | 'zip' | 'secondary_trades' | 'max_travel_radius' | 'primary_contact_name' | 'primary_contact_role' | 'dispatch_phone' | 'billing_email', ph?: string, type = 'text') =>
     <input className="fld" type={type} value={d[k]} placeholder={ph} onChange={(e) => set(k, e.target.value)} />;
-  const money = (k: 'regular_hourly_rate' | 'after_hours_rate' | 'trip_charge') => <input className="fld" type="number" min="0" step="0.01" value={d[k]} onChange={(e) => set(k, e.target.value)} />;
+  const money = (k: 'regular_hourly_rate' | 'after_hours_rate' | 'trip_charge') => <input className="fld" type="number" min="0" step="0.01" value={d[k]} onChange={(e) => set(k, numericInputValue(e.target.value, { money: true }))} />;
   const yesNo = (k: 'emergency_same_day' | 'after_hours' | 'weekends' | 'has_general_liability' | 'has_workers_comp') => (
     <select className="fld" value={d[k]} onChange={(e) => set(k, e.target.value as YesNo)}><option value="">—</option><option value="yes">Yes</option><option value="no">No</option></select>
   );

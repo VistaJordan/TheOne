@@ -45,8 +45,7 @@ import {
   type WidgetMetric,
   type WidgetSource,
   type WidgetWidth,
-  type WoFilterSet,
-} from '@theone/shared';
+  type WoFilterSet, numericInputValue } from '@theone/shared';
 import { ApiRequestError, getWoFields, type WoFieldDescriptor } from '../../api/client';
 import { sendableFilters } from '../../lib/woView';
 import { Icon } from '../Icon';
@@ -726,11 +725,11 @@ export function CardDialog({
                 </div>
                 <div className="field">
                   <label className="lbl" htmlFor="w-above">Red above</label>
-                  <input id="w-above" className="fld" inputMode="decimal" placeholder="No alert" value={alertAbove} onChange={(e) => setAlertAbove(e.target.value)} />
+                  <input id="w-above" className="fld" inputMode="decimal" placeholder="No alert" value={alertAbove} onChange={(e) => setAlertAbove(numericInputValue(e.target.value, { allowNegative: true }))} />
                 </div>
                 <div className="field">
                   <label className="lbl" htmlFor="w-below">Red below</label>
-                  <input id="w-below" className="fld" inputMode="decimal" placeholder="No alert" value={alertBelow} onChange={(e) => setAlertBelow(e.target.value)} />
+                  <input id="w-below" className="fld" inputMode="decimal" placeholder="No alert" value={alertBelow} onChange={(e) => setAlertBelow(numericInputValue(e.target.value, { allowNegative: true }))} />
                 </div>
               </>
             )}
@@ -744,7 +743,7 @@ export function CardDialog({
                   inputMode="decimal"
                   placeholder="Largest figure on the board"
                   value={target}
-                  onChange={(e) => setTarget(e.target.value)}
+                  onChange={(e) => setTarget(numericInputValue(e.target.value, { allowNegative: true }))}
                 />
               </div>
             )}

@@ -23,7 +23,7 @@
 //   · No email is sent. A person copies the link and hands it over.
 
 import { createHash, randomBytes } from 'node:crypto';
-import { DISPATCHER_SEAT_KEYS, ONBOARDING_LABELS, PORTAL_TOKEN_RE, VENDOR_PORTAL_PERM_KEY, etaInPast, permAllows, portalPath } from '@theone/shared';
+import { DISPATCHER_SEAT_KEYS, ONBOARDING_LABELS, PORTAL_TOKEN_RE, VENDOR_PORTAL_PERM_KEY, etaInPast, permAllows, portalPath, twoDecimals } from '@theone/shared';
 import type {
   FeedActor,
   OnboardingPayload,
@@ -198,7 +198,7 @@ export async function decideOnboarding(vendorId: string, submissionId: string, d
     const text = ['legal_name', 'dba_name', 'email', 'city', 'state', 'zip', 'primary_trade', 'max_travel_radius', 'primary_contact_name', 'primary_contact_role', 'dispatch_phone', 'billing_email'] as const;
     for (const k of text) if (p[k]) input[k] = p[k];
     for (const k of ['emergency_same_day', 'after_hours', 'weekends'] as const) if (typeof p[k] === 'boolean') input[k] = p[k];
-    for (const k of ['regular_hourly_rate', 'after_hours_rate', 'trip_charge'] as const) if (typeof p[k] === 'number') input[k] = p[k];
+    for (const k of ['regular_hourly_rate', 'after_hours_rate', 'trip_charge'] as const) if (typeof p[k] === 'number') input[k] = twoDecimals(p[k]);
     if (p.secondary_trades?.length) input.secondary_trades = p.secondary_trades;
     if (p.coverage_states?.length) input.coverage_states = p.coverage_states.map((s) => s.toUpperCase());
     if (p.phones?.length) input.phones = p.phones.map((phone) => ({ phone }));

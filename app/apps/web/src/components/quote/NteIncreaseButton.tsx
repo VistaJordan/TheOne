@@ -16,7 +16,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ApiRequestError, requestNteIncrease } from '../../api/client';
 import { useWoRecord } from '../wo/record/RecordParts';
 import { Icon } from '../Icon';
-import { NTE_INCREASE_CHECK_IN_MESSAGE, NTE_INCREASE_ESTIMATE_MESSAGE } from '@theone/shared';
+import { NTE_INCREASE_CHECK_IN_MESSAGE, NTE_INCREASE_ESTIMATE_MESSAGE, numericInputValue } from '@theone/shared';
 
 const usd = (n: number) => n.toLocaleString('en-US', { style: 'currency', currency: 'USD' });
 
@@ -109,7 +109,7 @@ export function NteIncreaseButton({ woNumber, quoteTotal, quoteNumber }: { woNum
                   className="fld"
                   inputMode="decimal"
                   value={amount}
-                  onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, ''))}
+                  onChange={(e) => setAmount(numericInputValue(e.target.value, { money: true }))}
                 />
               </div>
               <div className="field">
@@ -123,7 +123,7 @@ export function NteIncreaseButton({ woNumber, quoteTotal, quoteNumber }: { woNum
                   required
                   aria-required="true"
                   value={estimate}
-                  onChange={(e) => setEstimate(e.target.value.replace(/[^0-9.]/g, ''))}
+                  onChange={(e) => setEstimate(numericInputValue(e.target.value, { money: true }))}
                 />
                 <span className="hint">What the work is expected to cost us.</span>
                 {estimate.trim() !== '' && !estimateOk && <span className="hint">{NTE_INCREASE_ESTIMATE_MESSAGE}</span>}

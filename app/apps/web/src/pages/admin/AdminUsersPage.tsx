@@ -9,7 +9,7 @@
    route so the Admin rail lists them side by side (Users first) and each one
    is seen alone. */
 
-import { OBI_TIME_ZONE } from '@theone/shared';
+import { OBI_TIME_ZONE, numericInputValue } from '@theone/shared';
 import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -584,7 +584,7 @@ function QuoteLimitCell({ user, canEdit, lock }: { user: AdminUserItem; canEdit:
           style={{ width: 110 }}
           aria-label={`Quote limit for ${user.name}`}
           value={draft}
-          onChange={(e) => setDraft(e.target.value)}
+          onChange={(e) => setDraft(numericInputValue(e.target.value, { money: true }))}
           onKeyDown={(e) => { if (e.key === 'Escape') setDraft(null); }}
         />
         <button type="submit" className="linkbtn" disabled={!valid || save.isPending}>Save</button>

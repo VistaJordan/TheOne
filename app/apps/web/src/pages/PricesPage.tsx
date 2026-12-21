@@ -27,8 +27,7 @@ import {
   priceKey,
   type PriceCard,
   type PriceCardInput,
-  type PricesResponse,
-} from '@theone/shared';
+  type PricesResponse, numericInputValue } from '@theone/shared';
 import { deletePriceCard, getPrices, savePriceCard } from '../api/client';
 import { AppShell } from '../components/AppShell';
 import { ConfirmDialog } from '../components/ConfirmDialog';
@@ -338,10 +337,10 @@ function PriceCardDialog({ card, entity, meta, onClose, onSaved }: {
           </>
         )}
         <F label="Trip" hint={client.trim() ? 'Blank = the Standard card’s trip. 0 = no trip.' : '0 = no trip.'}>
-          <input className="fld" inputMode="decimal" value={trip} onChange={(e) => setTrip(e.target.value)} />
+          <input className="fld" inputMode="decimal" value={trip} onChange={(e) => setTrip(numericInputValue(e.target.value, { money: true }))} />
         </F>
         <F label="Materials markup (×)" hint="Up to — 1.3 means up to ×1.3.">
-          <input className="fld" inputMode="decimal" value={markup} onChange={(e) => setMarkup(e.target.value)} />
+          <input className="fld" inputMode="decimal" value={markup} onChange={(e) => setMarkup(numericInputValue(e.target.value))} />
         </F>
         <F label="Note" wide>
           <input className="fld" value={note} onChange={(e) => setNote(e.target.value)} />
@@ -379,7 +378,7 @@ function PriceCardDialog({ card, entity, meta, onClose, onSaved }: {
               {RATE_FIELDS.map(([k, label]) => (
                 <label key={k} className="pf-field">
                   <span className="lbl">{label}</span>
-                  <input className="fld price-num" inputMode="decimal" value={r[k]} onChange={(e) => setRate(r.key, { [k]: e.target.value })} />
+                  <input className="fld price-num" inputMode="decimal" value={r[k]} onChange={(e) => setRate(r.key, { [k]: numericInputValue(e.target.value, { money: true }) })} />
                 </label>
               ))}
             </div>
@@ -398,7 +397,7 @@ function PriceCardDialog({ card, entity, meta, onClose, onSaved }: {
             {fees.map((f) => (
               <tr key={f.key}>
                 <td><input className="fld" value={f.name} onChange={(e) => setFee(f.key, { name: e.target.value })} aria-label="Fee name" /></td>
-                <td className="num"><input className="fld price-num" inputMode="decimal" value={f.amount} onChange={(e) => setFee(f.key, { amount: e.target.value })} aria-label="Amount" /></td>
+                <td className="num"><input className="fld price-num" inputMode="decimal" value={f.amount} onChange={(e) => setFee(f.key, { amount: numericInputValue(e.target.value, { money: true }) })} aria-label="Amount" /></td>
                 <td><input className="fld" value={f.note} onChange={(e) => setFee(f.key, { note: e.target.value })} aria-label="Note" /></td>
                 <td><button type="button" className="icon-btn" aria-label="Remove fee" onClick={() => setFees((cur) => cur.filter((x) => x.key !== f.key))}><Icon name="trash" size={12} /></button></td>
               </tr>

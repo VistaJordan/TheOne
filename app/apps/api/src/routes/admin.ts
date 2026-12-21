@@ -18,6 +18,7 @@
 // The gate is applied per-route rather than at registration so each 403 can say
 // which permission was missing.
 
+import { round2 } from '../validation.js';
 import { easternDay } from '@theone/shared';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
@@ -317,7 +318,7 @@ export default async function adminRoutes(app: FastifyInstance): Promise<void> {
     const actorId = requireAdmin(req, 'users', 'edit');
     const { id } = parse(idParams, req.params);
     const { limit } = parse(
-      z.object({ limit: z.number().min(0).max(MONEY_MAX).nullable() }).strict(),
+      z.object({ limit: z.number().min(0).max(MONEY_MAX).transform(round2).nullable() }).strict(),
       req.body,
     );
     return { user: await setUserQuoteSendLimit(id, limit, actorId, isActingSuperAdmin(req)) };
@@ -796,8 +797,8 @@ export default async function adminRoutes(app: FastifyInstance): Promise<void> {
     .object({
       kind: z.enum(APPROVAL_TIER_KINDS),
       label: z.string().trim().max(80).optional().default(''),
-      min_amount: z.number().min(0).max(1_000_000_000),
-      max_amount: z.number().min(0).max(1_000_000_000).nullable().optional(),
+      min_amount: z.number().min(0).max(1_000_000_000).transform(round2),
+      max_amount: z.number().min(0).max(1_000_000_000).transform(round2).nullable().optional(),
       roles: z.array(z.string().trim().min(1).max(60)).max(50).optional(),
       position: z.number().int().min(0).max(999).optional(),
     })

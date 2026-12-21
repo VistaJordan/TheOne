@@ -10,7 +10,7 @@
  * page only adds them up.
  */
 
-import { OBI_TIME_ZONE, easternDate } from '@theone/shared';
+import { OBI_TIME_ZONE, easternDate, numericInputValue } from '@theone/shared';
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -218,7 +218,7 @@ function FeatureRow({
             placeholder="No budget"
             value={budget}
             disabled={!canEdit}
-            onChange={(e) => setBudget(e.target.value)}
+            onChange={(e) => setBudget(numericInputValue(e.target.value, { money: true }))}
           />
           <small>Stops the feature for the rest of the month once reached</small>
         </label>

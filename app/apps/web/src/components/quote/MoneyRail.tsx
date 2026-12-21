@@ -5,7 +5,7 @@
    tax%), so each option row shows ITS client price and the caption names which
    option the Grand Total is. RULE B keeps its original caption. */
 
-import { salesTaxLabel } from '@theone/shared';
+import { salesTaxLabel, numericInputValue } from '@theone/shared';
 import type { QuoteRates } from '@theone/shared';
 import type { QuoteTotals } from '../../lib/quoteTotals';
 import { NTE_WARN_PCT, OT_MULTIPLIER, parseTax, usd, usd0 } from '../../lib/quoteTotals';
@@ -190,7 +190,7 @@ export function MoneyRail({
                   placeholder="$0.00"
                   style={{ width: 110, textAlign: 'right' }}
                   value={costText}
-                  onChange={(e) => onCostTextChange(e.target.value)}
+                  onChange={(e) => onCostTextChange(numericInputValue(e.target.value, { money: true }))}
                 />
               ) : totals.totalCost == null ? (
                 '—'

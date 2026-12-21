@@ -27,6 +27,7 @@
 //   POST   /admin/finance-setup/tax-rates · PATCH /:id
 //   POST   /admin/finance-setup/templates · PATCH /:id · DELETE /:id
 
+import { round2 } from '../validation.js';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { MONEY_MAX } from '@theone/shared';
 import { z } from 'zod';
@@ -69,8 +70,8 @@ import { withAssignedOnly } from '../services/afterHours.js';
 const text = (max: number) => z.string().max(max).nullable().optional();
 const day = z.string().max(10).nullable().optional();
 const id = z.string().uuid().nullable().optional();
-const money = z.number().min(0).max(MONEY_MAX);
-const line = z.object({ description: z.string().max(300), qty: z.number().positive().max(1_000_000).optional(), unit: z.string().max(40).optional(), unit_cost: money.nullable().optional() }).strict();
+const money = z.number().min(0).max(MONEY_MAX).transform(round2);
+const line = z.object({ description: z.string().max(300), qty: z.number().min(0.01).max(1_000_000).transform(round2).optional(), unit: z.string().max(40).optional(), unit_cost: money.nullable().optional() }).strict();
 const lines = z.array(line).max(200).optional();
 const listQuery = z.object({ status: z.string().max(30).optional(), search: z.string().max(120).optional() });
 
@@ -136,7 +137,7 @@ export default async function purchasingRoutes(app: FastifyInstance): Promise<vo
     return { order: await actOnOrder(p(req), body.action, actorOf(req)) };
   });
   app.post('/purchasing/orders/:id/receive', async (req) => {
-    const body = parse(z.object({ lines: z.array(z.object({ line_id: z.string().uuid(), received_qty: z.number().min(0).max(1_000_000) })).min(1).max(200) }).strict(), req.body);
+    const body = parse(z.object({ lines: z.array(z.object({ line_id: z.string().uuid(), received_qty: z.number().min(0).max(1_000_000).transform(round2) })).min(1).max(200) }).strict(), req.body);
     return { order: await receiveOrder(p(req), body.lines, actorOf(req)) };
   });
 

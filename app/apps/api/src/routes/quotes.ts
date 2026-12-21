@@ -53,7 +53,7 @@ import {
 } from '../services/quoteTemplates.js';
 import { requirePerm } from '../services/permissions.js';
 import { withAssignedOnly } from '../services/afterHours.js';
-import { assertRawMoney, zMoney } from '../validation.js';
+import { assertRawMoney, zMoney, round2 } from '../validation.js';
 import { PERCENT_MAX, QUOTE_DAY_NOTE_MAX, QUOTE_TEMPLATE_DESCRIPTION_MAX, QUOTE_TEMPLATE_NAME_MAX, type QuoteDraftBody } from '@theone/shared';
 
 const idParamsSchema = z.object({ id: z.string().min(1) });
@@ -73,7 +73,7 @@ const lineSchema = z.object({
   /** 0048 · unit of measure, and the line's own tax and markup percentages. */
   uom: z.string().trim().max(20).nullable().optional(),
   tax_pct: z.number().min(0).max(100).optional(),
-  markup_pct: z.number().min(0).max(PERCENT_MAX).optional(),
+  markup_pct: z.number().min(0).max(PERCENT_MAX).transform(round2).optional(),
 });
 
 /** Exported for the AI quote draft (routes/calls.ts), which saves the same shape. */
@@ -332,7 +332,7 @@ export default async function quoteRoutes(app: FastifyInstance): Promise<void> {
     const actor = actingPrincipalFromRequest(req);
     const body = parse(
       z.object({
-        lines: z.array(z.object({ line_id: z.string().min(1), requested_rate: z.number() })).min(1).max(50),
+        lines: z.array(z.object({ line_id: z.string().min(1), requested_rate: z.number().transform(round2) })).min(1).max(50),
         reason: z.string().max(2000),
       }),
       req.body,

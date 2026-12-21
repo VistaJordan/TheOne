@@ -6,7 +6,7 @@
  * tab), since it opens the same dialogs.
  */
 
-import { easternDay } from '@theone/shared';
+import { easternDay, numericInputValue, twoDecimals } from '@theone/shared';
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -259,7 +259,7 @@ function BudgetsTab() {
                     <td className="num">
                       {edit ? (
                         <input className="fld pu-money" type="number" min="0" step="1" placeholder="not set" defaultValue={r.budget ?? ''} key={`${r.cost_center.id}-${year}-${r.budget}`} aria-label={`Budget for ${r.cost_center.code}`}
-                          onBlur={(e) => { const n = numOrNull(e.target.value); if (n !== r.budget) budget.mutate({ id: r.cost_center.id, amount: n }); }} />
+                          onBlur={(e) => { const raw = numOrNull(e.target.value); const n = raw === null ? null : twoDecimals(raw); if (n !== r.budget) budget.mutate({ id: r.cost_center.id, amount: n }); }} />
                       ) : r.budget === null ? '—' : usd(r.budget)}
                     </td>
                     <td className="num">{r.work_orders}</td>
@@ -356,7 +356,7 @@ function AfeDialog({ afe, centers, onClose, onSaved }: { afe: Afe | null; center
       footer={<><button type="button" className="btn" onClick={onClose}>Cancel</button><button type="button" className="btn btn-primary" disabled={save.isPending} onClick={() => save.mutate()}>{save.isPending ? 'Saving…' : 'Save'}</button></>}>
       <div className="pf-form">
         <F label="AFE number"><input className="fld mono" autoFocus={!afe} disabled={Boolean(afe)} value={d.afe_number} onChange={(e) => setD((c) => ({ ...c, afe_number: e.target.value }))} /></F>
-        <F label="Amount authorized"><input className="fld" type="number" min="0" step="0.01" value={d.amount} onChange={(e) => setD((c) => ({ ...c, amount: e.target.value }))} /></F>
+        <F label="Amount authorized"><input className="fld" type="number" min="0" step="0.01" value={d.amount} onChange={(e) => setD((c) => ({ ...c, amount: numericInputValue(e.target.value, { money: true }) }))} /></F>
         <F label="Title" wide><input className="fld" value={d.title} onChange={(e) => setD((c) => ({ ...c, title: e.target.value }))} /></F>
         <F label="Cost center">
           <select className="fld" value={d.cost_center_id} onChange={(e) => setD((c) => ({ ...c, cost_center_id: e.target.value }))}>

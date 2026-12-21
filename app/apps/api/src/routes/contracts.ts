@@ -9,6 +9,7 @@
 //
 // (Registered under the /api prefix in app.ts.)
 
+import { round2 } from '../validation.js';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { CONTRACT_KINDS, CONTRACT_PARTIES, RATE_TYPES } from '@theone/shared';
@@ -32,7 +33,7 @@ const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const rateSchema = z.object({
   rate_type: z.enum(RATE_TYPES),
   trade: z.string().trim().max(120).nullable().optional(),
-  amount: z.number().min(0).max(1_000_000),
+  amount: z.number().min(0).max(1_000_000).transform(round2),
 });
 
 const contractSchema = z

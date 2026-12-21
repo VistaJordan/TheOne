@@ -10,7 +10,7 @@
    in another. Raise now and Skip act on the NEXT due date only — the app
    takes care of the rest on its own clock. */
 
-import { easternDay } from '@theone/shared';
+import { easternDay, numericInputValue } from '@theone/shared';
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
@@ -417,7 +417,7 @@ function ScheduleDialog({
               <label className="lbl" htmlFor="pm-nte">Client NTE</label>
               <span className="money-in">
                 <span className="cur" aria-hidden="true">$</span>
-                <input id="pm-nte" className="fld" inputMode="decimal" value={nte} onChange={(e) => setNte(e.target.value)} />
+                <input id="pm-nte" className="fld" inputMode="decimal" value={nte} onChange={(e) => setNte(numericInputValue(e.target.value, { money: true }))} />
               </span>
             </div>
             <div className="field intake-wide">

@@ -10,7 +10,7 @@
  *                               the dispatch switch
  */
 
-import { easternDay } from '@theone/shared';
+import { easternDay, numericInputValue } from '@theone/shared';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -413,7 +413,7 @@ export function VendorCataloguesCards({ canEdit }: { canEdit: boolean }) {
             <form className="rec-add mt-add" onSubmit={(e) => { e.preventDefault(); if (cons.name.trim()) consDef.mutate({ id: null, name: cons.name.trim(), unit: cons.unit.trim() || 'each', unit_cost: numOrNull(cons.cost) }); }}>
               <input className="fld" placeholder="Add a consumable" value={cons.name} onChange={(e) => setCons((c) => ({ ...c, name: e.target.value }))} aria-label="New consumable" />
               <input className="fld mt-qty" placeholder="unit" value={cons.unit} onChange={(e) => setCons((c) => ({ ...c, unit: e.target.value }))} aria-label="Unit" />
-              <input className="fld mt-qty" type="number" min="0" step="0.01" placeholder="cost" value={cons.cost} onChange={(e) => setCons((c) => ({ ...c, cost: e.target.value }))} aria-label="Unit cost" />
+              <input className="fld mt-qty" type="number" min="0" step="0.01" placeholder="cost" value={cons.cost} onChange={(e) => setCons((c) => ({ ...c, cost: numericInputValue(e.target.value, { money: true }) }))} aria-label="Unit cost" />
               <button type="submit" className="btn btn-sm" disabled={!cons.name.trim() || consDef.isPending}>Add</button>
             </form>
           )}

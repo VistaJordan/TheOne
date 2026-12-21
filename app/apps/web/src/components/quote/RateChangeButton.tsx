@@ -7,6 +7,7 @@
  *
  * Portals to the body: the button sits in the builder's pinned header band. */
 
+import { numericInputValue } from '@theone/shared';
 import { useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -161,7 +162,7 @@ export function RateChangeButton({
                               inputMode="decimal"
                               aria-label={`New rate for ${line.description || line.line_type}`}
                               value={rates[line.id] ?? ''}
-                              onChange={(e) => setRate(line.id, e.target.value.replace(/[^0-9.]/g, ''))}
+                              onChange={(e) => setRate(line.id, numericInputValue(e.target.value, { money: true }))}
                             />
                           </span>
                         </td>

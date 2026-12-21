@@ -32,8 +32,7 @@ import {
   type PurchasingMeta,
   type Rfq,
   type RfqAction,
-  type RfqStatus,
-} from '@theone/shared';
+  type RfqStatus, numericInputValue } from '@theone/shared';
 import {
   actOnPurchaseOrder,
   actOnPurchaseRequest,
@@ -83,9 +82,9 @@ function LinesEditor({ lines, onChange, disabled, costLabel, noCost }: { lines: 
       {lines.map((l, i) => (
         <div className="pu-line" key={i}>
           <input className="fld" value={l.description} disabled={disabled} placeholder="What is it" onChange={(e) => set(i, { description: e.target.value })} aria-label="Item" />
-          <input className="fld" type="number" min="0.01" step="any" value={l.qty} disabled={disabled} onChange={(e) => set(i, { qty: e.target.value })} aria-label="Quantity" />
+          <input className="fld" type="number" min="0.01" step="any" value={l.qty} disabled={disabled} onChange={(e) => set(i, { qty: numericInputValue(e.target.value) })} aria-label="Quantity" />
           <input className="fld" value={l.unit} disabled={disabled} onChange={(e) => set(i, { unit: e.target.value })} aria-label="Unit" />
-          {!noCost && <input className="fld" type="number" min="0" step="0.01" value={l.unit_cost} disabled={disabled} onChange={(e) => set(i, { unit_cost: e.target.value })} aria-label={costLabel} />}
+          {!noCost && <input className="fld" type="number" min="0" step="0.01" value={l.unit_cost} disabled={disabled} onChange={(e) => set(i, { unit_cost: numericInputValue(e.target.value, { money: true }) })} aria-label={costLabel} />}
           {!disabled ? <button type="button" className="icon-btn" aria-label="Remove this line" onClick={() => onChange(lines.length > 1 ? lines.filter((_, j) => j !== i) : [blankLine()])}><Icon name="x" size={12} /></button> : <span />}
         </div>
       ))}
@@ -320,14 +319,14 @@ export function RfqDialog({ rfq: initial, meta, woNumber, onClose, onOrder }: { 
             {rfq.lines.map((l) => (
               <div className="pu-line" key={l.id}>
                 <span>{l.description}</span><span className="num">{l.qty}</span><span>{l.unit}</span>
-                <input className="fld" type="number" min="0" step="0.01" value={q.prices[l.id] ?? ''} onChange={(e) => setQ((c) => ({ ...c, prices: { ...c.prices, [l.id]: e.target.value } }))} aria-label={`Unit price for ${l.description}`} />
+                <input className="fld" type="number" min="0" step="0.01" value={q.prices[l.id] ?? ''} onChange={(e) => setQ((c) => ({ ...c, prices: { ...c.prices, [l.id]: numericInputValue(e.target.value, { money: true }) } }))} aria-label={`Unit price for ${l.description}`} />
                 <span />
               </div>
             ))}
           </div>
           <div className="pf-form">
             <F label="Total quoted" hint={qFromLines !== null ? 'Every line is priced: the total is their sum.' : 'Or give only the total, when they did not price each line.'}>
-              <input className="fld" type="number" min="0" step="0.01" value={qFromLines !== null ? String(qFromLines) : q.total} disabled={qFromLines !== null} onChange={(e) => setQ((c) => ({ ...c, total: e.target.value }))} />
+              <input className="fld" type="number" min="0" step="0.01" value={qFromLines !== null ? String(qFromLines) : q.total} disabled={qFromLines !== null} onChange={(e) => setQ((c) => ({ ...c, total: numericInputValue(e.target.value, { money: true }) }))} />
             </F>
             <F label="Lead time (days)"><input className="fld" type="number" min="0" value={q.lead} onChange={(e) => setQ((c) => ({ ...c, lead: e.target.value }))} /></F>
             <F label="Their quote #"><input className="fld mono" value={q.ref} onChange={(e) => setQ((c) => ({ ...c, ref: e.target.value }))} /></F>
@@ -482,7 +481,7 @@ export function OrderDialog({ order: initial, meta, woNumber, onClose }: { order
               {order.lines.map((l) => (
                 <div className="pu-line" key={l.id}>
                   <span>{l.description}</span><span className="num">{l.qty} {l.unit}</span><span className="num">{usd(l.unit_cost)}</span>
-                  <input className="fld" type="number" min="0" max={l.qty} step="any" value={got[l.id] ?? '0'} onChange={(e) => setGot((c) => ({ ...c, [l.id]: e.target.value }))} aria-label={`Received of ${l.description}`} />
+                  <input className="fld" type="number" min="0" max={l.qty} step="any" value={got[l.id] ?? '0'} onChange={(e) => setGot((c) => ({ ...c, [l.id]: numericInputValue(e.target.value) }))} aria-label={`Received of ${l.description}`} />
                   <button type="button" className="link-btn" onClick={() => setGot((c) => ({ ...c, [l.id]: String(l.qty) }))}>All</button>
                 </div>
               ))}

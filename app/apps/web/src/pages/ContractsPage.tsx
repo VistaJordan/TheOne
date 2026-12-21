@@ -11,7 +11,7 @@
    dialog. Deleting is allowed (quotes keep the multiplier they were priced
    with), but the list warns before it. */
 
-import { easternDay } from '@theone/shared';
+import { easternDay, numericInputValue } from '@theone/shared';
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -416,7 +416,7 @@ function ContractDialog({
                         className="fld"
                         inputMode="decimal"
                         value={r.amount}
-                        onChange={(e) => setRate(i, { amount: e.target.value })}
+                        onChange={(e) => setRate(i, { amount: numericInputValue(e.target.value) })}
                         aria-label={`Rate ${i + 1} amount`}
                         placeholder={RATE_TYPE_UNITS[r.rate_type] === 'hour' ? 'per hour' : RATE_TYPE_UNITS[r.rate_type] === 'trip' ? 'per visit' : 'percent'}
                       />

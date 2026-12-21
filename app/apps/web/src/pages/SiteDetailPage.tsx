@@ -13,8 +13,7 @@ import {
   SPACE_TYPE_SUGGESTIONS,
   allowedParentKinds,
   flattenLocations,
-  locationTree,
-} from '@theone/shared';
+  locationTree, numericInputValue } from '@theone/shared';
 import type { LocationNode, SiteDetail, SiteLocationKind } from '@theone/shared';
 import { addSiteLocation, deleteSite, getSite, getSiteHistory, getSitesMeta, removeSiteLocation, updateSiteLocation } from '../api/client';
 import { AppShell } from '../components/AppShell';
@@ -345,7 +344,7 @@ function LocationsCard({ site, siteKey, spaceTypes }: { site: SiteDetail; siteKe
               <datalist id="pf-space-types">{spaceTypes.map((t) => <option key={t} value={t} />)}</datalist>
             </>
           )}
-          <input className="fld mono" inputMode="decimal" placeholder="Area (sq ft)" value={draft.area_sqft} onChange={(e) => setDraft({ ...draft, area_sqft: e.target.value })} aria-label="Area in square feet" />
+          <input className="fld mono" inputMode="decimal" placeholder="Area (sq ft)" value={draft.area_sqft} onChange={(e) => setDraft({ ...draft, area_sqft: numericInputValue(e.target.value) })} aria-label="Area in square feet" />
           <button type="submit" className="btn btn-sm" disabled={draft.name.trim() === '' || (draft.kind === 'floor' && !draft.id && draft.parent_id === '') || save.isPending}>{draft.id ? 'Save' : 'Add'}</button>
           <button type="button" className="btn btn-sm is-ghost" onClick={() => setDraft(null)}>Cancel</button>
         </form>

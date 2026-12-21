@@ -5844,6 +5844,12 @@ ordinary pending ones. **Pictures on drafts** (0232 `intake_draft_file`, `servic
 (`fileDraftFilesOnTask`, `files_failed` on the reply); Save as draft on Add work order now
 carries the chosen files. **Two decimals:** `numericInputValue` caps every box at 2 decimals,
 `coerceValue` stores numbers through `twoDecimals`, number fields display at most 2.
+**Every other box too** (Elise, 2026-12-21; `round2` in `apps/api/src/validation.ts`,
+`tests/two-decimals-everywhere.test.ts`): Prices, Contracts, Purchasing, Maintenance, Vendors (record,
+portal, consumables, credit notes), the PM NTE, Total Cost, NTE increase, rate change, approval tiers,
+the quote send limit, the PO limit, site area and dashboard targets run `numericInputValue`, and their
+route schemas end in `.transform(round2)` (sent with more decimals = rounded, not refused). Tax-rate
+percentages (line Tax %, sales tax %, Admin tax rates) keep more on purpose: 8.875% is a real rate.
 **Back to the list where it was left:** `lib/listPosition.ts` keeps the Work Orders page,
 page size and scroll per view + query string (sessionStorage) and restores them on mount.
 

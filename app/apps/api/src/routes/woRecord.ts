@@ -22,6 +22,7 @@
 //   GET    /admin/wo-codes · POST · PATCH /:codeId
 //   GET    /admin/wo-form-layouts · POST · PATCH /:layoutId · DELETE
 
+import { round2 } from '../validation.js';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { MONEY_MAX } from '@theone/shared';
 import { z } from 'zod';
@@ -155,7 +156,7 @@ export default async function woRecordRoutes(app: FastifyInstance): Promise<void
 
   app.post('/work-orders/:id/nte-requests', async (req) => {
     const { taskId, actor } = await task(req);
-    const body = parse(z.object({ requested_nte: z.number().positive().max(MONEY_MAX), estimated_cost: z.number().positive().max(MONEY_MAX).optional(), reason: z.string().max(2000) }).strict(), req.body);
+    const body = parse(z.object({ requested_nte: z.number().min(0.01).max(MONEY_MAX).transform(round2), estimated_cost: z.number().min(0.01).max(MONEY_MAX).transform(round2).optional(), reason: z.string().max(2000) }).strict(), req.body);
     return requestNteIncrease(taskId, body, actor);
   });
   app.post('/work-orders/:id/nte-requests/:requestId', async (req) => {

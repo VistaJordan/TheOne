@@ -3,7 +3,7 @@
    read-only it says so and says why, rather than showing controls that would
    not take effect. */
 
-import { OBI_TIME_ZONE, easternDate } from '@theone/shared';
+import { OBI_TIME_ZONE, easternDate, numericInputValue } from '@theone/shared';
 import { SubcategoriesCard } from './SubcategoriesCard';
 import { CodesCard, FormLayoutsCard } from './WoRecordSettings';
 import { FinanceSetupCards } from './FinanceSetupCards';
@@ -318,11 +318,11 @@ function ApprovalTiersCard() {
               >
                 <label className="field">
                   <span className="lbl">From $</span>
-                  <input className="fld" inputMode="decimal" value={min} onChange={(e) => setMin(e.target.value)} disabled={busy} />
+                  <input className="fld" inputMode="decimal" value={min} onChange={(e) => setMin(numericInputValue(e.target.value, { money: true }))} disabled={busy} />
                 </label>
                 <label className="field">
                   <span className="lbl">Up to $ (blank = no ceiling)</span>
-                  <input className="fld" inputMode="decimal" value={max} onChange={(e) => setMax(e.target.value)} disabled={busy} />
+                  <input className="fld" inputMode="decimal" value={max} onChange={(e) => setMax(numericInputValue(e.target.value, { money: true }))} disabled={busy} />
                 </label>
                 <div className="field adm-cico-detailfield">
                   <span className="lbl">Roles</span>

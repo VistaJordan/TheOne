@@ -12,6 +12,7 @@
 // The cron's entry is /webhooks/planned-maintenance-run (routes/webhooks.ts,
 // CRON_SECRET) — no session there. (Registered under /api in app.ts.)
 
+import { round2 } from '../validation.js';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { PM_PERM_KEY, PM_UNITS } from '@theone/shared';
@@ -45,7 +46,7 @@ const scheduleSchema = z
     state: text(60),
     trade: text(120),
     description: text(4000),
-    nte: z.number().min(0).max(1_000_000_000).nullable().optional(),
+    nte: z.number().min(0).max(1_000_000_000).transform(round2).nullable().optional(),
     assignee: text(200),
     every: z.number().int().min(1).max(365),
     unit: z.enum(PM_UNITS),

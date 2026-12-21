@@ -10,7 +10,7 @@
  * in the URL as ?tab=.
  */
 
-import { easternDay } from '@theone/shared';
+import { easternDay, numericInputValue } from '@theone/shared';
 import { useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -284,7 +284,7 @@ function JobPlanDialog({ plan, meta, onClose }: { plan: JobPlan | null; meta: Jo
                 {services.map((s, i) => (
                   <li key={s.service_id}>
                     <span className="grow">{nameOf(s.service_id)}</span>
-                    <input className="fld mt-qty" type="number" min="0.01" step="any" value={s.qty} aria-label="Quantity" onChange={(e) => setServices((cur) => cur.map((x, j) => (j === i ? { ...x, qty: e.target.value } : x)))} />
+                    <input className="fld mt-qty" type="number" min="0.01" step="any" value={s.qty} aria-label="Quantity" onChange={(e) => setServices((cur) => cur.map((x, j) => (j === i ? { ...x, qty: numericInputValue(e.target.value) } : x)))} />
                     <button type="button" className="icon-btn" aria-label="Remove" onClick={() => setServices((cur) => cur.filter((_, j) => j !== i))}><Icon name="x" size={12} /></button>
                   </li>
                 ))}
@@ -410,8 +410,8 @@ function ServiceDialog({ service, meta, onClose }: { service: ServiceItem | null
             </select>
           </F>
           <F label="Estimated minutes"><input className="fld" type="number" min="0" value={d.est} onChange={(e) => set('est', e.target.value)} /></F>
-          <F label="Price per unit" hint="What the client is charged."><input className="fld" type="number" min="0" step="0.01" value={d.unit_price} onChange={(e) => set('unit_price', e.target.value)} /></F>
-          <F label="Cost per unit" hint="What it costs us."><input className="fld" type="number" min="0" step="0.01" value={d.unit_cost} onChange={(e) => set('unit_cost', e.target.value)} /></F>
+          <F label="Price per unit" hint="What the client is charged."><input className="fld" type="number" min="0" step="0.01" value={d.unit_price} onChange={(e) => set('unit_price', numericInputValue(e.target.value, { money: true }))} /></F>
+          <F label="Cost per unit" hint="What it costs us."><input className="fld" type="number" min="0" step="0.01" value={d.unit_cost} onChange={(e) => set('unit_cost', numericInputValue(e.target.value, { money: true }))} /></F>
           <F label="Description" wide><textarea className="fld" rows={2} value={d.description} onChange={(e) => set('description', e.target.value)} /></F>
           {service && <label className="tmap-check pf-field"><input type="checkbox" checked={d.is_active} onChange={(e) => set('is_active', e.target.checked)} /><span>Active — clear it to stop offering this service</span></label>}
         </div>

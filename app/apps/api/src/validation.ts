@@ -20,6 +20,7 @@
 // Formatting is the client's job; the wire carries plain numbers.
 
 import { z } from 'zod';
+import { twoDecimals } from '@theone/shared';
 import { badRequest } from './errors.js';
 
 // The raw body text, stashed by index.ts's JSON content-type parser. Declared
@@ -127,3 +128,12 @@ export function zMoney(label: string, min: number) {
     })
     .transform((v) => Number((typeof v === 'number' ? String(v) : v).trim()));
 }
+
+/**
+ * Two decimals for every figure a person types (Elise, 2026-12-21: "in all
+ * fields, limit decimals to 2"). Chained after a schema's own bounds —
+ * `z.number().min(0).max(…).transform(round2)` — so a figure sent with more
+ * decimals is rounded, not refused. Not for coordinates or tax-rate
+ * percentages (8.875% is a real rate).
+ */
+export const round2 = (n: number): number => twoDecimals(n);

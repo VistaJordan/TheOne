@@ -7,7 +7,7 @@
 
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { DOC_TEMPLATE_KINDS, DOC_TEMPLATE_KIND_LABELS, type DocTemplate, type DocTemplateKind, type FinanceSetup } from '@theone/shared';
+import { DOC_TEMPLATE_KINDS, DOC_TEMPLATE_KIND_LABELS, type DocTemplate, type DocTemplateKind, type FinanceSetup, numericInputValue } from '@theone/shared';
 import { deleteDocTemplate, getFinanceSetup, saveDocTemplate, savePoLimit, saveTaxRate } from '../../api/client';
 import { Icon } from '../../components/Icon';
 import { F, Sheet, errText, numOrNull } from '../../components/ui/Sheet';
@@ -79,7 +79,7 @@ export function FinanceSetupCards() {
         <p className="hint mt-hint">A purchase order raised without a purchase request above this amount needs <b>Approve over limit</b> from someone other than the person who drafted it before it can be issued.</p>
         {edit && (
           <form className="rec-add mt-add" onSubmit={(e) => { e.preventDefault(); saveLimit.mutate(); }}>
-            <input className="fld mt-qty" type="number" min="0" step="0.01" placeholder="New limit" value={limit} onChange={(e) => setLimit(e.target.value)} aria-label="PO limit" />
+            <input className="fld mt-qty" type="number" min="0" step="0.01" placeholder="New limit" value={limit} onChange={(e) => setLimit(numericInputValue(e.target.value, { money: true }))} aria-label="PO limit" />
             <button type="submit" className="btn btn-sm" disabled={saveLimit.isPending || limit.trim() === ''}>Save</button>
           </form>
         )}

@@ -30,6 +30,7 @@
 //   POST   /admin/portfolio/lists/:list    add a value · PATCH rename / switch off
 //   PUT    /admin/portfolio/site-access/:id   the sites one person is restricted to
 
+import { round2 } from '../validation.js';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { notFound, parse } from '../errors.js';
@@ -128,7 +129,7 @@ const locationBody = z
     name: z.string().max(160).optional(),
     level: z.number().int().min(-20).max(200).nullable().optional(),
     space_type: text(80),
-    area_sqft: z.number().min(0).max(100_000_000).nullable().optional(),
+    area_sqft: z.number().min(0).max(100_000_000).transform(round2).nullable().optional(),
     notes: text(2000),
   })
   .strict();

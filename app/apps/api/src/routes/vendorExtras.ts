@@ -30,6 +30,7 @@
 //   POST   /public/vendor-portal/:token/jobs/:ref/eta     { eta_at }
 //   POST   /public/vendor-portal/:token/jobs/:ref/notes   { body }
 
+import { round2 } from '../validation.js';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { SKILL_LEVELS } from '@theone/shared';
@@ -73,7 +74,7 @@ import { assertRecordInScope } from '../services/recordScope.js';
 const idParams = z.object({ id: z.string().min(1).max(64) });
 const text = (max: number) => z.string().max(max).nullable().optional();
 const day = z.string().max(10).nullable().optional();
-const amount = z.number().min(0).max(10_000_000).nullable().optional();
+const amount = z.number().min(0).max(10_000_000).transform(round2).nullable().optional();
 
 export default async function vendorExtraRoutes(app: FastifyInstance): Promise<void> {
   const actorOf = (req: FastifyRequest) => actingPrincipalFromRequest(req);
@@ -117,7 +118,7 @@ export default async function vendorExtraRoutes(app: FastifyInstance): Promise<v
 
   // ── Credit notes ───────────────────────────────────────────────────────────
   app.post('/vendor-bills/:id/credit-notes', async (req) => {
-    const body = parse(z.object({ amount: z.number().positive().max(10_000_000), reason: z.string().min(1).max(500), vendor_ref: text(80) }).strict(), req.body);
+    const body = parse(z.object({ amount: z.number().min(0.01).max(10_000_000).transform(round2), reason: z.string().min(1).max(500), vendor_ref: text(80) }).strict(), req.body);
     await assertRecordInScope('vendor_bill', p(req, 'id'), actorOf(req)); // #13
     return addCreditNote(p(req, 'id'), body, actorOf(req));
   });
@@ -153,7 +154,7 @@ export default async function vendorExtraRoutes(app: FastifyInstance): Promise<v
   app.post('/work-orders/:id/consumables', async (req) => {
     const { taskId, actor } = await task(req);
     const body = parse(
-      z.object({ consumable_id: z.string().uuid().nullable().optional(), name: z.string().max(200).optional(), unit: z.string().max(40).optional(), qty: z.number().positive().max(100_000).optional(), unit_cost: amount, vendor_id: z.string().uuid().nullable().optional(), note: text(300) }).strict(),
+      z.object({ consumable_id: z.string().uuid().nullable().optional(), name: z.string().max(200).optional(), unit: z.string().max(40).optional(), qty: z.number().min(0.01).max(100_000).transform(round2).optional(), unit_cost: amount, vendor_id: z.string().uuid().nullable().optional(), note: text(300) }).strict(),
       req.body,
     );
     return addWoConsumable(taskId, body, actor);

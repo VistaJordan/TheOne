@@ -10,7 +10,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { DISPATCH_STATUS_LABELS, type DispatchOfferStatus, type WoConsumablesResponse, type WoDispatch } from '@theone/shared';
+import { DISPATCH_STATUS_LABELS, type DispatchOfferStatus, type WoConsumablesResponse, type WoDispatch, numericInputValue } from '@theone/shared';
 import { addWoConsumable, answerWoDispatch, getWoConsumables, getWoDispatch, removeWoConsumable, startWoDispatch, stopWoDispatch } from '../../../api/client';
 import { Icon } from '../../Icon';
 import { errText, stampText, usd } from '../../ui/Sheet';
@@ -150,7 +150,7 @@ export function ConsumablesCard({ woId }: { woId: string }) {
             {d.catalogue.map((c) => <option key={c.id} value={c.id}>{c.name}{c.unit_cost !== null ? ` — ${usd(c.unit_cost)} / ${c.unit}` : ''}</option>)}
           </select>
           {!pick && <input className="fld" placeholder="…or type one" value={typed} onChange={(e) => setTyped(e.target.value)} aria-label="Consumable name" />}
-          <input className="fld mt-qty" type="number" min="0.01" step="any" value={qty} onChange={(e) => setQty(e.target.value)} aria-label="Quantity" />
+          <input className="fld mt-qty" type="number" min="0.01" step="any" value={qty} onChange={(e) => setQty(numericInputValue(e.target.value))} aria-label="Quantity" />
           {d.technicians.length > 0 && (
             <select className="fld" value={who} onChange={(e) => setWho(e.target.value)} aria-label="Used by">
               <option value="">Used by…</option>

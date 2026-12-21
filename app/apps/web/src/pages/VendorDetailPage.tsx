@@ -11,7 +11,7 @@
  * where they are preferred, the work orders they were hired on, and the
  * change history. */
 
-import { easternDay } from '@theone/shared';
+import { easternDay, numericInputValue } from '@theone/shared';
 import { useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -256,7 +256,7 @@ function FieldInput({ def, value, onChange }: { def: FieldDef; value: unknown; o
       );
     case 'money':
     case 'number':
-      return <input className="fld mono" id={id} inputMode="decimal" value={value === null || value === undefined ? '' : String(value)} onChange={(e) => onChange(e.target.value)} />;
+      return <input className="fld mono" id={id} inputMode="decimal" value={value === null || value === undefined ? '' : String(value)} onChange={(e) => onChange(numericInputValue(e.target.value))} />;
     case 'date':
       return <input className="fld" id={id} type="date" value={(value as string) ?? ''} onChange={(e) => onChange(e.target.value)} />;
     default:

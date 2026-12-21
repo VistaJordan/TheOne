@@ -14,6 +14,7 @@
 //   POST   /work-orders/:id/permits         · PATCH /:permitId · DELETE /:permitId
 //   POST   /work-orders/:id/permits/:permitId/act   { action, note }
 
+import { round2 } from '../validation.js';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { TIME_KINDS } from '@theone/shared';
@@ -46,7 +47,7 @@ import {
 
 const idParams = z.object({ id: z.string().min(1).max(64) });
 const text = (max: number) => z.string().max(max).nullable().optional();
-const amount = z.number().min(0).max(10_000_000).nullable().optional();
+const amount = z.number().min(0).max(10_000_000).transform(round2).nullable().optional();
 
 const serviceBody = z
   .object({
@@ -70,7 +71,7 @@ const planBody = z
     est_minutes: z.number().int().min(0).max(100_000).nullable().optional(),
     is_active: z.boolean().optional(),
     steps: z.array(z.string().max(300)).max(100).optional(),
-    services: z.array(z.object({ service_id: z.string().uuid(), qty: z.number().positive().max(100_000) })).max(100).optional(),
+    services: z.array(z.object({ service_id: z.string().uuid(), qty: z.number().min(0.01).max(100_000).transform(round2) })).max(100).optional(),
   })
   .strict();
 
@@ -82,7 +83,7 @@ const timeBody = z
     started_at: z.string().max(40).optional(),
     ended_at: z.string().max(40).nullable().optional(),
     billable: z.boolean().optional(),
-    hourly_rate: z.number().min(0).max(10_000).nullable().optional(),
+    hourly_rate: z.number().min(0).max(10_000).transform(round2).nullable().optional(),
     note: text(500),
     stop: z.boolean().optional(),
   })
@@ -153,7 +154,7 @@ export default async function maintenanceRoutes(app: FastifyInstance): Promise<v
   });
 
   const lineBody = z
-    .object({ service_id: z.string().uuid().nullable().optional(), name: z.string().max(200).optional(), unit: z.string().max(40).optional(), qty: z.number().positive().max(100_000).optional(), unit_price: amount, unit_cost: amount, note: text(500) })
+    .object({ service_id: z.string().uuid().nullable().optional(), name: z.string().max(200).optional(), unit: z.string().max(40).optional(), qty: z.number().min(0.01).max(100_000).transform(round2).optional(), unit_price: amount, unit_cost: amount, note: text(500) })
     .strict();
   app.post('/work-orders/:id/services', async (req) => {
     const { taskId, actor } = await task(req);
@@ -161,7 +162,7 @@ export default async function maintenanceRoutes(app: FastifyInstance): Promise<v
   });
   app.patch('/work-orders/:id/services/:lineId', async (req) => {
     const { taskId, actor } = await task(req);
-    const body = parse(z.object({ qty: z.number().positive().max(100_000).optional(), unit_price: amount, unit_cost: amount, note: text(500) }).strict(), req.body);
+    const body = parse(z.object({ qty: z.number().min(0.01).max(100_000).transform(round2).optional(), unit_price: amount, unit_cost: amount, note: text(500) }).strict(), req.body);
     return updateWoService(taskId, sub(req, 'lineId'), body, actor);
   });
   app.delete('/work-orders/:id/services/:lineId', async (req) => {

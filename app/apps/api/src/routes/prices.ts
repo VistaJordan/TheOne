@@ -12,7 +12,7 @@ import { z } from 'zod';
 import { parse } from '../errors.js';
 import { actingPrincipalFromRequest } from '../services/activity.js';
 import { createPriceCard, deletePriceCard, listPrices, updatePriceCard } from '../services/prices.js';
-import { zMoney } from '../validation.js';
+import { zMoney, round2 } from '../validation.js';
 
 const idParams = z.object({ id: z.string().uuid() });
 const money = (label: string) => zMoney(label, 0).nullable();
@@ -43,7 +43,7 @@ const cardSchema = z
     billing_entity: z.string().trim().min(1).max(60),
     client: text(200),
     trip_rate: money('Trip'),
-    materials_markup: z.number().min(1).max(10).nullable(),
+    materials_markup: z.number().min(1).max(10).transform(round2).nullable(),
     note: text(2000),
     rates: z.array(rateSchema).max(60),
     fees: z.array(feeSchema).max(80),

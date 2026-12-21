@@ -23,7 +23,7 @@ describe('NTE increase requests carry the estimated cost', () => {
     expect(svc).toMatch(/INSERT INTO wo_nte_request \(task_id, current_nte, requested_nte, estimated_cost, reason, requested_by\)/);
     expect(svc).toContain('r.estimated_cost::text AS estimated_cost');
     const route = read('apps', 'api', 'src', 'routes', 'woRecord.ts');
-    expect(route).toContain('estimated_cost: z.number().positive().max(MONEY_MAX).optional()');
+    expect(route).toContain('estimated_cost: z.number().min(0.01).max(MONEY_MAX).transform(round2).optional()');
     expect(NTE_INCREASE_ESTIMATE_MESSAGE).toMatch(/estimated cost/);
   });
 

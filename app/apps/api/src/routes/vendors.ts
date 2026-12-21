@@ -34,6 +34,7 @@
 //
 // Every gate is in the service, so no route can forget one.
 
+import { round2 } from '../validation.js';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { AVAILABILITY_FLAGS, SUGGEST_MAX_SIZE, SUGGEST_SIGNALS, VENDOR_PRIORITIES, TRI_STATES, parseVendorFilter, type AvailabilityKey } from '@theone/shared';
@@ -84,7 +85,7 @@ import { saveSuggestSettings } from '../services/vendorSuggestSettings.js';
 
 const idParams = z.object({ id: z.string().min(1) });
 const text = (max: number) => z.string().max(max).nullable().optional();
-const money = z.number().min(0).max(1_000_000).nullable().optional();
+const money = z.number().min(0).max(1_000_000).transform(round2).nullable().optional();
 const tri = z.enum(TRI_STATES as [string, ...string[]]).optional();
 
 const vendorSchema = z

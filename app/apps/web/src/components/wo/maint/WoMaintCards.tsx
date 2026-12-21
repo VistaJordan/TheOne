@@ -12,7 +12,7 @@
  * returns the same payload.
  */
 
-import { easternInput, fromEasternInput } from '@theone/shared';
+import { easternInput, fromEasternInput, numericInputValue, twoDecimals } from '@theone/shared';
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { PERMIT_PRECAUTIONS, PERMIT_STATE_LABELS, PERMIT_TYPES, TIME_KINDS, TIME_KIND_LABELS, formatMinutes, permitRequestProblem } from '@theone/shared';
@@ -132,7 +132,7 @@ export function JobPlanServicesCard({ woId }: { woId: string }) {
                       <td className="num">
                         {m.can.services ? (
                           <input className="fld mt-qty" type="number" min="0.01" step="any" defaultValue={s.qty} aria-label={`Quantity of ${s.name}`}
-                            onBlur={(e) => { const n = Number(e.target.value); if (Number.isFinite(n) && n > 0 && n !== s.qty) change.mutate({ id: s.id, qty: n }, opts('Could not save.')); else e.target.value = String(s.qty); }} />
+                            onBlur={(e) => { const n = twoDecimals(Number(e.target.value)); if (Number.isFinite(n) && n > 0 && n !== s.qty) change.mutate({ id: s.id, qty: n }, opts('Could not save.')); else e.target.value = String(s.qty); }} />
                         ) : s.qty}
                       </td>
                       <td>{s.unit}</td>
@@ -158,7 +158,7 @@ export function JobPlanServicesCard({ woId }: { woId: string }) {
                 {m.catalogue.map((c) => <option key={c.id} value={c.id}>{c.name}{c.unit_price !== null ? ` — ${usd(c.unit_price)} / ${c.unit}` : ''}</option>)}
               </select>
               {!serviceId && <input className="fld" placeholder="…or type one" value={typed} onChange={(e) => setTyped(e.target.value)} aria-label="Service name" />}
-              <input className="fld mt-qty" type="number" min="0.01" step="any" value={qty} onChange={(e) => setQty(e.target.value)} aria-label="Quantity" />
+              <input className="fld mt-qty" type="number" min="0.01" step="any" value={qty} onChange={(e) => setQty(numericInputValue(e.target.value))} aria-label="Quantity" />
               <button type="submit" className="btn btn-sm" disabled={(!serviceId && !typed.trim()) || add.isPending}>Add</button>
             </form>
           )}
@@ -212,7 +212,7 @@ export function TimeEntryDialog({ woId, entry, technicians, onClose }: { woId: s
         <F label="Kind">
           <select className="fld" value={d.kind} onChange={(e) => set('kind', e.target.value as TimeKind)}>{TIME_KINDS.map((k) => <option key={k} value={k}>{TIME_KIND_LABELS[k]}</option>)}</select>
         </F>
-        <F label="Hourly rate"><input className="fld" type="number" min="0" step="0.01" value={d.hourly_rate} onChange={(e) => set('hourly_rate', e.target.value)} /></F>
+        <F label="Hourly rate"><input className="fld" type="number" min="0" step="0.01" value={d.hourly_rate} onChange={(e) => set('hourly_rate', numericInputValue(e.target.value, { money: true }))} /></F>
         <F label="Note" wide><input className="fld" value={d.note} onChange={(e) => set('note', e.target.value)} /></F>
         <label className="tmap-check pf-field"><input type="checkbox" checked={d.billable} onChange={(e) => set('billable', e.target.checked)} /><span>Billable</span></label>
       </div>

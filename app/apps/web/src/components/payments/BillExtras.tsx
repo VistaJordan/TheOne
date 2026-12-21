@@ -9,7 +9,7 @@
 import { useState } from 'react';
 import { askText } from '../../lib/appDialogs';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { CREDIT_NOTE_STATUS_LABELS, creditNoteProblem, type VendorBill } from '@theone/shared';
+import { CREDIT_NOTE_STATUS_LABELS, creditNoteProblem, type VendorBill, numericInputValue } from '@theone/shared';
 import { addVendorCreditNote, decideVendorCreditNote } from '../../api/client';
 import { useAuth } from '../../auth/AuthProvider';
 import { Icon } from '../Icon';
@@ -62,7 +62,7 @@ function CreditDialog({ bill, onClose }: { bill: VendorBill; onClose: () => void
       </>}>
       <p className="rec-current"><span>Bill total <b>{usd(bill.total)}</b></span><span>Already credited <b>{usd(live)}</b></span><span>Left <b>{usd(Math.max(0, bill.total - live))}</b></span></p>
       <div className="pf-form">
-        <F label="Amount"><input className="fld" type="number" min="0.01" step="0.01" autoFocus value={amount} onChange={(e) => setAmount(e.target.value)} /></F>
+        <F label="Amount"><input className="fld" type="number" min="0.01" step="0.01" autoFocus value={amount} onChange={(e) => setAmount(numericInputValue(e.target.value, { money: true }))} /></F>
         <F label="Vendor’s credit memo #" hint="If they sent one."><input className="fld mono" value={ref} onChange={(e) => setRef(e.target.value)} /></F>
         <F label="What it is for" wide><textarea className="fld" rows={2} value={reason} onChange={(e) => setReason(e.target.value)} /></F>
       </div>
