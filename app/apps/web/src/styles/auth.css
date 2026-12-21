@@ -338,6 +338,11 @@ td.pcell .sw { justify-content: center; }
 /* ── Settings ──────────────────────────────────────────────────────────── */
 .setgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }
 .set-card { padding-bottom: 6px; }
+/* A table header pinned while the Settings page scrolls pins to `.canvas`, whose
+   22px top padding left a strip under the top bar where the rows showed through.
+   The negative top cancels it, as Approvals does (`.apq-top.is-pinned`). A table
+   inside `.table-wrap` (its own scroller) never pins, so this changes nothing there. */
+.adm-settings .ct thead th { top: -22px; }
 /* The grid's gap is the only spacing: undo the app-wide `.card + .card` margin,
    which pushed every card after the first 14px lower. */
 .setgrid > .card + .card { margin-top: 0; }

@@ -106,6 +106,7 @@ export function AdminSettingsPage() {
     <AdminShell
       title="Settings"
     >
+      <div className="adm-settings">
       {q.isLoading && <AdminEmpty icon="sliders" title="Loading settings…" />}
       {q.isError && <AdminEmpty icon="alert" title="Could not load settings" />}
 
@@ -176,6 +177,7 @@ export function AdminSettingsPage() {
       {/* 0067 · tax rates and the templates of printed documents. */}
       <FinanceSetupCards />
       <ApprovalTiersCard />
+      </div>
     </AdminShell>
   );
 }
