@@ -105,7 +105,6 @@ export function AdminSettingsPage() {
   return (
     <AdminShell
       title="Settings"
-      subtitle="How this instance is configured. Set by environment and migration — read-only here, except the holiday table."
     >
       {q.isLoading && <AdminEmpty icon="sliders" title="Loading settings…" />}
       {q.isError && <AdminEmpty icon="alert" title="Could not load settings" />}
