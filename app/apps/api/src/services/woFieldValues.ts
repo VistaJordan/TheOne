@@ -26,9 +26,9 @@ import { ACTOR_NAME_SQL } from '../lib/actorName.js';
 import type { ActivityEntry } from '@theone/shared';
 import { COMPLETION_ASSIGNEE_KEY, SUPPORT_TRAINEE_KEY, OA_SEAT_KEY, EMERGENCY_KEY, ESCALATED_KEY, RECALL_KEY, MONEY_MAX, VALIDATION_CODE, addedAssignees, flagTicked, isRealCalendarDate, notARealDateMessage, parseTypedNumber,
   twoDecimals, withinMoneyBound } from '@theone/shared';
-import { assertCompletionAssignees, assertSupportTrainees, assertOaSeat, assertDateOrder, assertNotFullyPaidComment, assertDispatchers, assertMayClearEmergency, assertMayClearEscalation, assertMayClearRecall, assertNoDisabledAssignees, assertPenaltyDescription, assertNotHistoryField, checkFieldValue } from './dataRules.js';
+import { assertCompletionAssignees, assertSupportTrainees, assertOaSeat, assertDateOrder, assertNotFullyPaidComment, assertDispatchers, assertMayClearEmergency, assertMayClearEscalation, assertMayClearRecall, assertNoDisabledAssignees, assertPenaltyDescription, assertNotHistoryField, checkFieldValue, checkSubcategory } from './dataRules.js';
 import { addressWritten, fillFromAddress } from './addressFill.js';
-import { ADDRESS_KEY, CLIENT_QUOTE_KEY, NO_CHARGE_KEY, noChargeClientQuote } from '@theone/shared';
+import { ADDRESS_KEY, CLIENT_QUOTE_KEY, NO_CHARGE_KEY, noChargeClientQuote, WO_SUBCATEGORY_KEY } from '@theone/shared';
 import {
   PARTS_REQUIRED_KEY,
   POP_REQUEST_LINES,
@@ -215,6 +215,9 @@ export async function validateBagValues(bag: Record<string, unknown>): Promise<R
   assertDateOrder(out, Object.keys(out));
   assertPenaltyDescription(out, Object.keys(out));
   assertNotFullyPaidComment(out, Object.keys(out));
+  // 2026-12-21: the Sub Category is one of its Trade's (the bag's Trade).
+  const sub = await checkSubcategory(out, Object.keys(out));
+  if (sub !== undefined) out[WO_SUBCATEGORY_KEY] = sub;
   return out;
 }
 
@@ -441,6 +444,17 @@ export async function updateWorkOrderFields(
     }
     // M2 (Wave D): Received on ≤ Due date, against the bag as this save leaves it.
     assertDateOrder(merged, log.map((c) => c.field.slice('fields.'.length)));
+    // 2026-12-21 (Elise): a Sub Category this save writes is one of its
+    // Trade's; a value already on file is not asked again.
+    const subChange = log.find((c) => c.field === `fields.${WO_SUBCATEGORY_KEY}`);
+    if (subChange) {
+      const tr = await tx.query<{ trade: string | null }>(`SELECT trade FROM task WHERE id = $1`, [task.id]);
+      const sub = await checkSubcategory(merged, [WO_SUBCATEGORY_KEY], tr.rows[0]?.trade ?? null, tx);
+      if (sub !== undefined) {
+        merged[WO_SUBCATEGORY_KEY] = sub;
+        subChange.after = sub;
+      }
+    }
     // 2026-11-13 (Elise): a ticked penalty needs its explanation. A rule's
     // or the system's own write is not asked.
     if (!auto && !opts.system) assertPenaltyDescription(merged, log.map((c) => c.field.slice('fields.'.length)));

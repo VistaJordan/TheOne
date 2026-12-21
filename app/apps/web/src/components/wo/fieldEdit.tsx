@@ -4,7 +4,7 @@
 // and get the same typed editors, the same permission gate
 // (can.edit_wo_fields — enforced again server-side) and the same save path.
 
-import { OA_SEAT_KEY, assigneeNames, easternInput, twoDecimals } from '@theone/shared';
+import { OA_SEAT_KEY, SUBCATEGORY_ADMIN_HINT, WO_SUBCATEGORY_KEY, WO_TRADE_KEY, assigneeNames, easternInput, subcategoriesOfTrade, twoDecimals } from '@theone/shared';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AddressInput } from '../AddressInput';
@@ -12,6 +12,7 @@ import { PeopleMulti } from '../ui/PeopleMulti';
 import { ADDRESS_KEY, ADDRESS_ZIP_KEY, CLICKUP_OWNED_FIELD_KEYS, COMPUTED_KEYS, DUE_DATE_KEY, HISTORY_FIELD_KEYS, RECALL_CLEAR_SENTENCE, RECALL_KEY, clientOptionsForComp, mayClearRecall, nearDayWord, numericInputValue, zipInputValue, SYSTEM_MONEY_KEYS, VISIT_OWNED_KEYS, fieldPermKey, isViewLevelField, type WoFieldDescriptor } from '@theone/shared';
 import {
   ApiRequestError,
+  getSubcategoryMap,
   getWoFields,
   patchWorkOrderFields,
   type WorkOrderDetailV2,
@@ -38,6 +39,32 @@ export interface FieldEditContext {
   /** The work order's Comp: the Client picker offers only the clients that
       work under it (`clientOptionsForComp`, 2026-10-27). */
   comp?: string | null;
+  /** 2026-12-21 · the work order's Trade: the Sub Category dropdown offers
+      only that trade's sub-categories (`subcategoriesOfTrade`). */
+  trade?: string | null;
+}
+
+/** The Sub Category field: a dropdown of its Trade's sub-categories. */
+const SUBCATEGORY_FIELD_KEY = `fields.${WO_SUBCATEGORY_KEY}`;
+export const isSubcategoryField = (fieldKey: string): boolean => fieldKey === SUBCATEGORY_FIELD_KEY;
+
+/** The work order's Trade as the Sub Category picker reads it: the Trade
+    field, else the mirrored trade column. */
+export function woTradeForPicker(wo: { fields?: Record<string, unknown> | null; trade?: string | null }): string | null {
+  const bag = (wo.fields ?? {})[WO_TRADE_KEY];
+  if (typeof bag === 'string' && bag.trim() !== '') return bag;
+  return wo.trade ?? null;
+}
+
+/** The active sub-categories per trade (Admin › Settings › Sub-categories). */
+export function useSubcategoryMap(enabled = true): Record<string, string[]> | undefined {
+  return useSubcategoryList(enabled)?.subcategories;
+}
+
+/** The map and the list grouped by trade (the bulk edit's dropdown). */
+export function useSubcategoryList(enabled = true) {
+  const q = useQuery({ queryKey: ['wo-subcategories'], queryFn: getSubcategoryMap, enabled, staleTime: 5 * 60_000 });
+  return q.data;
 }
 
 /** The work order's Comp as the Client picker should read it: the '21. Comp'
@@ -279,11 +306,11 @@ export function InlineField({ wo, fieldKey, children, label, className, copyText
           onPick={(v) => save.mutate({ key: fieldKey, value: v === '' ? null : v })}
           onCancel={() => { setEditing(false); save.clearError(); }}
           saving={save.isPending}
-          context={{ client: wo.client, comp: woCompForPicker(wo) }}
+          context={{ client: wo.client, comp: woCompForPicker(wo), trade: woTradeForPicker(wo) }}
           error={save.error}
         />
         {/* A dropdown draws the refusal inside its open list (it would cover this line). */}
-        {save.error && (f.type !== 'select' || isMultiPeopleField(fieldKey)) && (
+        {save.error && ((f.type !== 'select' && !isSubcategoryField(fieldKey)) || isMultiPeopleField(fieldKey)) && (
           <span className="ife-err" role="alert"><MessageLines text={save.error} /></span>
         )}
       </span>
@@ -344,7 +371,29 @@ export function FieldEditor({
   let input: ReactNode;
   const multi = isMultiPeopleField(field.key);
   const [began] = useState(() => assigneeNames(draft));
-  if (multi) {
+  const sub = isSubcategoryField(field.key);
+  const subMap = useSubcategoryMap(sub);
+  if (sub) {
+    // 2026-12-21 (Elise): the Trade's sub-categories only, never typed. A
+    // value already on file stays shown (and can be cleared).
+    const trade = (context?.trade ?? '').trim();
+    const subs = subcategoriesOfTrade(subMap, trade);
+    input =
+      subMap && subs.length === 0 && draft.trim() === '' ? (
+        <span className="ife-note" role="note">
+          {trade === '' ? 'Pick the Trade first.' : `${trade} has no sub-categories (${SUBCATEGORY_ADMIN_HINT}).`}
+        </span>
+      ) : (
+        <ComboSelect
+          options={subs.map((s) => ({ value: s, label: s }))}
+          current={draft}
+          saving={saving || !subMap}
+          onPick={onPick}
+          onCancel={onCancel}
+          error={error}
+        />
+      );
+  } else if (multi) {
     input = (
       <PeopleMulti
         value={assigneeNames(draft)}
@@ -424,7 +473,7 @@ export function FieldEditor({
   return (
     <span className="afp-editor">
       {input}
-      {field.type !== 'select' && !multi && (
+      {field.type !== 'select' && !multi && !sub && (
         <button type="button" className="afp-act is-save" title="Save" onClick={onSave} disabled={saving}>
           <Icon name="check" size={12} />
         </button>

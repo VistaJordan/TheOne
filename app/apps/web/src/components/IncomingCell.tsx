@@ -52,7 +52,7 @@ export function IncomingCell({ column, woId, values, catalogue, editable = true,
         fieldKey={column.field}
         field={catalogue.get(column.field)}
         raw={raw}
-        context={{ client: str(values['fields.Client']), comp: str(values['fields.21. Comp']) }}
+        context={{ client: str(values['fields.Client']), comp: str(values['fields.21. Comp']), trade: str(values['fields.Trade']) }}
       >
         {span}
       </CellEdit>

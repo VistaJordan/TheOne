@@ -18,7 +18,7 @@ import { Params, listCustomFields, resolveField } from './woFields.js';
 import { woScopeSql } from './woScope.js';
 import { changed, logTaskChanges, type TaskChange } from './woAudit.js';
 import { addressWritten, fillFromAddress } from './addressFill.js';
-import { WO_NAME_FORBIDDEN_CODE, WO_NAME_FORBIDDEN_SENTENCE, mayEditWoName, CHECK_IN_REQUIRED_CODE, CHECK_OUT_REQUIRED_CODE, describeOnSiteMoveProblem, onSiteMoveProblem, ADDRESS_KEY, CLIENT_QUOTE_KEY, NO_CHARGE_KEY, noChargeClientQuote, CLIENT_PORTAL_TYPE_KEY, EMERGENCY_KEY, ESCALATED_KEY, RECALL_KEY, STATUS_ORDER_CODE, checkStatusOrder, flagTicked, statusOrderRefused } from '@theone/shared';
+import { WO_NAME_FORBIDDEN_CODE, WO_NAME_FORBIDDEN_SENTENCE, mayEditWoName, CHECK_IN_REQUIRED_CODE, CHECK_OUT_REQUIRED_CODE, describeOnSiteMoveProblem, onSiteMoveProblem, ADDRESS_KEY, CLIENT_QUOTE_KEY, NO_CHARGE_KEY, noChargeClientQuote, CLIENT_PORTAL_TYPE_KEY, EMERGENCY_KEY, ESCALATED_KEY, RECALL_KEY, STATUS_ORDER_CODE, checkStatusOrder, flagTicked, statusOrderRefused, WO_SUBCATEGORY_KEY, WO_TRADE_KEY, subcategoriesOfTrade, subcategoryCheck } from '@theone/shared';
 import { statusOrderError } from './statusOrder.js';
 import { dispatchAutomations } from './automations.js';
 import { raiseAcceptanceTasks } from './approvals.js';
@@ -26,7 +26,7 @@ import { assertReadyToAssign, awaitingAcceptance } from './intakeGate.js';
 import { applyProfitFormula } from './money.js';
 import { stampDateCreated } from './dateCreated.js';
 import { assertNotVisitOwned } from './visits.js';
-import { assertCompletionAssignees, assertSupportTrainees, assertOaSeat, assertDateOrder, assertNotFullyPaidComment, assertPenaltyDescription, assertDispatchers, assertMayClearEmergency, assertMayClearEscalation, assertMayClearRecall, assertNotHistoryField, canonicalClient, clientRecordNames } from './dataRules.js';
+import { assertCompletionAssignees, assertSupportTrainees, assertOaSeat, assertDateOrder, assertNotFullyPaidComment, assertPenaltyDescription, assertDispatchers, assertMayClearEmergency, assertMayClearEscalation, assertMayClearRecall, assertNotHistoryField, canonicalClient, clientRecordNames, checkSubcategory, activeSubcategoryMap } from './dataRules.js';
 import { checkWriteValue } from './woFieldValues.js';
 import { assertMoneyNotLocked } from './moneySync.js';
 import { clickUpClientAlias } from '../lib/clickupValues.js';
@@ -499,6 +499,19 @@ export async function bulkUpdate(
             assertDateOrder(merged, changed.map((c) => c.key));
             assertPenaltyDescription(merged, changed.map((c) => c.key));
             assertNotFullyPaidComment(merged, changed.map((c) => c.key));
+            // 2026-12-21: a Sub Category this edit writes is one of the row's
+            // Trade's (the bag's as the edit leaves it, else the column).
+            const sub = await checkSubcategory(
+              merged,
+              changed.map((c) => c.key),
+              ('trade' in patch ? patch.trade : row.trade) ?? null,
+              tx,
+            );
+            if (sub !== undefined) {
+              merged[WO_SUBCATEGORY_KEY] = sub;
+              const entry = log.find((l) => l.field === `fields.${WO_SUBCATEGORY_KEY}`);
+              if (entry) entry.after = sub;
+            }
           } catch (err) {
             if (err instanceof ApiError) err.message = `${row.wo_number}: ${err.message}`;
             throw err;
@@ -741,6 +754,8 @@ interface ExistingRow {
   in_scope: boolean;
   /** In Trash: the number is taken, the row is never written. */
   trashed: boolean;
+  /** The trade column, for the Sub Category check when the file names no Trade. */
+  trade: string | null;
 }
 
 /** What an update reads FOR NO KEY UPDATE: the bag, the status and every
@@ -1025,7 +1040,7 @@ export async function importWorkOrders(
     ? await query<ExistingRow>(
         // A row in Trash is matched too: its number is taken (createWorkOrder
         // refuses it the same way), but the plan skips it rather than write it.
-        `SELECT t.id, t.wo_number, t.ext_name, t.fields, t.status_id, s.name AS status_name, s.status_group,
+        `SELECT t.id, t.wo_number, t.ext_name, t.fields, t.status_id, s.name AS status_name, s.status_group, t.trade,
                 ${scope ?? 'TRUE'} AS in_scope,
                 (t.deleted_at IS NOT NULL) AS trashed
            FROM task t JOIN status s ON s.id = t.status_id
@@ -1079,6 +1094,9 @@ export async function importWorkOrders(
       return out;
     });
   }
+
+  // 2026-12-21 (Elise): a Sub Category the file writes is one of its Trade's.
+  const subcategoryMap = await activeSubcategoryMap();
 
   // A disabled account in the Assignee column is taken as written (Elise,
   // 2026-11-30): an import carries history, and the people who handled those
@@ -1245,6 +1263,25 @@ export async function importWorkOrders(
       const out =
         mirror.cast === 'numeric' ? cleanNumber(v) : mirror.cast === 'date' ? cleanDate(v.slice(0, 10)) : v;
       if (out !== null) cols[mirror.column] = out;
+    }
+
+    // 2026-12-21 (Elise): a Sub Category the file sets is one of the row's
+    // Trade's (the file's Trade, else the work order's); the row is left out
+    // with the reason otherwise. A value the work order already holds is not
+    // asked again.
+    {
+      const subCell = fields[WO_SUBCATEGORY_KEY];
+      const stored = match?.fields?.[WO_SUBCATEGORY_KEY];
+      if (subCell !== undefined && String(subCell).trim().toLowerCase() !== String(stored ?? '').trim().toLowerCase()) {
+        const trade =
+          String(fields[WO_TRADE_KEY] ?? cols.trade ?? match?.fields?.[WO_TRADE_KEY] ?? match?.trade ?? '').trim();
+        const verdict = subcategoryCheck(subcategoriesOfTrade(subcategoryMap, trade), trade, subCell);
+        if (!verdict.ok) {
+          results.push({ row: rowNo, wo_number: woNumber, action: 'error', message: verdict.message });
+          return;
+        }
+        if (verdict.value) fields[WO_SUBCATEGORY_KEY] = verdict.value;
+      }
     }
 
     // A create needs something to call the work order. An update does not —

@@ -71,6 +71,10 @@ import {
   penaltyDescriptionProblem,
   PENALTY_DESCRIPTION_KEY,
   CLOSED_ENTITIES,
+  WO_SUBCATEGORY_KEY,
+  WO_TRADE_KEY,
+  subcategoriesOfTrade,
+  subcategoryCheck,
 } from '@theone/shared';
 import { query, type Queryable } from '../db.js';
 import { ApiError } from '../errors.js';
@@ -405,6 +409,54 @@ export function assertPenaltyDescription(merged: Record<string, unknown>, touche
 export function assertNotFullyPaidComment(merged: Record<string, unknown>, touched: readonly string[]): void {
   const p = notFullyPaidProblem(merged, touched);
   if (p) throw new ApiError('BAD_REQUEST', p, { code: VALIDATION_CODE, field: `fields.${INVOICES_NOT_PAID_COMMENT_KEY}` });
+}
+
+/** The active sub-categories of every trade, keyed by the trade in lower case
+    (the shape `WoCreateForm.subcategories` carries). */
+export async function activeSubcategoryMap(q: Queryable = pool): Promise<Record<string, string[]>> {
+  const map: Record<string, string[]> = {};
+  for (const g of await activeSubcategoryGroups(q)) map[g.trade.trim().toLowerCase()] = [...(map[g.trade.trim().toLowerCase()] ?? []), ...g.names];
+  return map;
+}
+
+/** The same list grouped by trade as the admin wrote it, in order. */
+export async function activeSubcategoryGroups(q: Queryable = pool): Promise<{ trade: string; names: string[] }[]> {
+  const res = await q.query<{ trade: string; name: string }>(
+    `SELECT trade, name FROM wo_subcategory WHERE is_active ORDER BY lower(trade), position, lower(name)`,
+  );
+  const groups: { trade: string; names: string[] }[] = [];
+  for (const r of res.rows) {
+    const last = groups[groups.length - 1];
+    if (last && last.trade.trim().toLowerCase() === r.trade.trim().toLowerCase()) last.names.push(r.name);
+    else groups.push({ trade: r.trade.trim(), names: [r.name] });
+  }
+  return groups;
+}
+
+/**
+ * 2026-12-21 (Elise): a Sub Category WRITTEN by this save is one of its
+ * Trade's active sub-categories (the bag's Trade as the save leaves it, else
+ * the `trade` column). Asked only when the save touches Sub Category with a
+ * value, so a value already on a work order stays as it is. Answers the
+ * list's spelling to store, or `undefined` when nothing is asked; a misfit is
+ * 400 VALIDATION on the field.
+ */
+export async function checkSubcategory(
+  merged: Record<string, unknown>,
+  touched: readonly string[],
+  tradeColumn: string | null = null,
+  q: Queryable = pool,
+): Promise<string | undefined> {
+  if (!touched.includes(WO_SUBCATEGORY_KEY)) return undefined;
+  const raw = merged[WO_SUBCATEGORY_KEY];
+  if (raw === null || raw === undefined || String(raw).trim() === '') return undefined;
+  const bagTrade = String(merged[WO_TRADE_KEY] ?? '').trim();
+  const trade = bagTrade !== '' ? bagTrade : String(tradeColumn ?? '').trim();
+  const verdict = subcategoryCheck(subcategoriesOfTrade(await activeSubcategoryMap(q), trade), trade, raw);
+  if (!verdict.ok) {
+    throw new ApiError('BAD_REQUEST', verdict.message, { code: VALIDATION_CODE, field: `fields.${WO_SUBCATEGORY_KEY}`, value: raw });
+  }
+  return verdict.value ?? undefined;
 }
 
 export function assertDateOrder(merged: Record<string, unknown>, touched: readonly string[]): void {

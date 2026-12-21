@@ -20,6 +20,7 @@ import { FieldPicker } from './FieldPicker';
 import { useWoPins, type WoPin } from '../../../lib/woPins';
 import { ADDRESS_ZIP_KEY, SCHEDULED_DATE_KEY, numericInputValue, statusMoveNeedsScheduledDate, zipInputValue } from '@theone/shared';
 import { ScheduledDateDialog } from '../../ScheduledDateDialog';
+import { isSubcategoryField, useSubcategoryList } from '../fieldEdit';
 
 interface BulkBarProps {
   ids: string[];
@@ -414,6 +415,9 @@ function BulkEditMenu({
   );
   const byKey = useMemo(() => new Map(fields.map((f) => [f.key, f])), [fields]);
 
+  // 2026-12-21: Sub Category is picked from the sub-categories, by trade; the
+  // API refuses a row whose Trade does not offer the one picked.
+  const subList = useSubcategoryList(Object.keys(edits).some(isSubcategoryField));
   const lists = useQuery({
     queryKey: ['routing-lists'],
     queryFn: listRoutingLists,
@@ -494,6 +498,21 @@ function BulkEditMenu({
                         <option key={l.id} value={l.id}>
                           {l.name}
                         </option>
+                      ))}
+                    </select>
+                  ) : isSubcategoryField(key) ? (
+                    <select
+                      className="rule-value"
+                      value={value ?? ''}
+                      onChange={(e) => setEdits({ ...edits, [key]: e.target.value })}
+                    >
+                      <option value="">— clear —</option>
+                      {(subList?.groups ?? []).map((g) => (
+                        <optgroup key={g.trade} label={g.trade}>
+                          {g.names.map((n) => (
+                            <option key={n} value={n}>{n}</option>
+                          ))}
+                        </optgroup>
                       ))}
                     </select>
                   ) : f?.options?.length ? (

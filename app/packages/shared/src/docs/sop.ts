@@ -545,7 +545,7 @@ export const SOP: SopDocument = {
         { kind: 'table', head: ['Card', 'What it sets'], rows: [
           ['Authentication, Server, Database, Contents', 'Read-only: how the instance is configured and how much it holds.'],
           ['Holidays', 'The days the quote clock skips: Day, Name, Add (Rename when the day is on file); remove in the table.'],
-          ['Sub-categories', 'Per trade; Rename, Switch off / on. Suggestions for the Sub Category field.'],
+          ['Sub-categories', 'Per trade; Rename, Switch off / on. The Sub Category field is picked from this list.'],
           ['Add work order layouts', 'Per client and / or trade: Hidden, Optional or Required per field. The most specific wins; Client and Trade are never hidden.'],
           ['Fault and action codes', 'The code and What it means; Reword; switched off, not deleted.'],
           ['Tax rates', 'Name, %, State, Make default. Nothing on file is recomputed.'],

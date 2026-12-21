@@ -4279,6 +4279,11 @@ export function deleteWoCreateTemplate(id: string): Promise<{ templates: WoCreat
   return request(`/work-orders/new/templates/${encodeURIComponent(id)}`, { method: 'DELETE' });
 }
 
+/** 2026-12-21 · the active sub-categories per trade (lower-case trade key), for the Sub Category dropdown. */
+export function getSubcategoryMap(): Promise<{ subcategories: Record<string, string[]>; groups: { trade: string; names: string[] }[] }> {
+  return request('/wo-subcategories');
+}
+
 export function getWoSubcategories(): Promise<{ items: WoSubcategoryRow[]; trades: string[] }> {
   return request('/admin/wo-subcategories');
 }

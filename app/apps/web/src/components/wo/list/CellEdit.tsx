@@ -12,7 +12,7 @@ import { Icon } from '../../Icon';
 import { MessageLines } from '../../MessageLines';
 import { FIELD, bool } from '../../../lib/fields';
 import type { WoFieldDescriptor } from '@theone/shared';
-import { CopyValue, FieldEditor, copyTextOf, draftOf, fieldNeverTyped, isMultiPeopleField, useCanEditField, useTickLock, useWoFieldSave, type FieldEditContext } from '../fieldEdit';
+import { CopyValue, FieldEditor, copyTextOf, draftOf, fieldNeverTyped, isMultiPeopleField, isSubcategoryField, useCanEditField, useTickLock, useWoFieldSave, type FieldEditContext } from '../fieldEdit';
 
 /** The promoted list columns that are a field's mirror: editing the column
     edits the field (the API keeps the column in step). `date_received` is left
@@ -225,7 +225,7 @@ function Panel({
         />
       )}
       {/* A dropdown draws the refusal inside its open list. */}
-      {save.error && (f.type !== 'select' || isMultiPeopleField(fieldKey)) && (
+      {save.error && ((f.type !== 'select' && !isSubcategoryField(fieldKey)) || isMultiPeopleField(fieldKey)) && (
         <span className="ife-err" role="alert"><MessageLines text={save.error} /></span>
       )}
     </div>

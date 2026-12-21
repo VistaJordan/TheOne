@@ -116,6 +116,7 @@ import {
 } from '../services/attachments.js';
 import { connectionOf, fileWorkOrderNow, getSharePointSettings, workOrderFolder } from '../services/sharepoint.js';
 import { query } from '../db.js';
+import { activeSubcategoryGroups, activeSubcategoryMap } from '../services/dataRules.js';
 import { logExport } from '../services/adminAudit.js';
 import {
   allowFor,
@@ -658,6 +659,14 @@ export default async function workOrdersRoutes(app: FastifyInstance): Promise<vo
     const { p } = acting(req);
     const { templateId } = parse(z.object({ templateId: z.string().min(1).max(64) }), req.params);
     return { templates: await deleteCreateTemplate(templateId, p) };
+  });
+
+  // 2026-12-21 · the active sub-categories of every trade, for the Sub
+  // Category dropdown of the field editor (anyone who sees work orders).
+  app.get('/wo-subcategories', async (req) => {
+    requirePerm(acting(req).p, 'work_orders', 'view', 'You cannot view work orders');
+    const groups = await activeSubcategoryGroups();
+    return { subcategories: await activeSubcategoryMap(), groups };
   });
 
   // 0063 · the sub-categories each trade offers (Admin › Settings).

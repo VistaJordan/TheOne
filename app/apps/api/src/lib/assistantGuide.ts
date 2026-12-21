@@ -59,7 +59,7 @@ Afterwards each automation is a card with a switch (on, or paused), its run log 
 
 **Settings** (Admin › Settings; needs \`admin/settings\` edit)
 - Holidays (the days the quote clock skips): pick **Day**, type **Name**, click **Add**. Edit a name in the table; the trash icon removes one. Quote due dates already stamped do not move until the visit is next edited.
-- Sub-categories: pick the trade, type in **Add a sub-category of …**, click **Add**. **Rename**, **Switch off** or **Switch on** per row.
+- Sub-categories: pick the trade, type in **Add a sub-category of …**, click **Add**. **Rename**, **Switch off** or **Switch on** per row. A work order's Sub Category is picked only from its Trade's list here (a trade with none takes no sub-category), so a missing one is added here by someone with Admin › Settings edit.
 - Add work order layouts: **New layout**, **Name**, **For the client** and/or **For the trade**, then per field choose **Hidden**, **Optional** or **Required**; **Add the layout**. The most specific layout wins.
 - Fault and action codes: pick **Fault** or **Action**, type the code and **What it means**, click **Add**. A code's letters never change; codes are switched off, not deleted.
 - Tax rates: name, **%**, optional **State**, **Add**; **Make default** per row. Changing a rate recomputes nothing already on file.

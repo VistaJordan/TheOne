@@ -1,8 +1,9 @@
 /* Admin › Settings · Sub-categories (0063).
  *
  * What each trade can be narrowed to on "Add work order". A trade is our
- * category; these are the suggestions under it. Switched off = no longer
- * suggested; work orders that hold the value keep it. Grant: admin/settings
+ * category; these are the choices under it (2026-12-21: the only ones the
+ * Sub Category field takes). Switched off = no longer offered; work orders
+ * that hold the value keep it. Grant: admin/settings
  * edit, the same as the holiday table beside it. */
 
 import { useState } from 'react';
@@ -58,7 +59,7 @@ export function SubcategoriesCard() {
         <span className="card-meta">{q.data.items.filter((r) => r.is_active).length} in use</span>
       </div>
       <p className="adm-sub is-full" style={{ padding: '0 14px 8px' }}>
-        What each trade can be narrowed to on “Add work order”. These are suggestions; a dispatcher can still type anything.
+        The Sub Category of a work order is picked from its trade’s list here (Add work order, the field editor, bulk edit, the CSV import). A trade with none takes no sub-category. Switching one off takes it out of the list; work orders that hold it keep it.
       </p>
       {error && <p className="snooze-err" role="alert" style={{ margin: '0 14px 8px' }}><Icon name="alert-circle" size={12} />{error}</p>}
       <div className="vadm-add" style={{ paddingBottom: 6 }}>

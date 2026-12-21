@@ -1481,6 +1481,13 @@ a.chip-folder:hover { border-color: var(--accent); color: var(--accent-text); }
   color: var(--danger);
 }
 
+/* 2026-12-21 · Sub Category with nothing to pick (no Trade, or a trade with none). */
+.ife-note {
+  font-size: 12px;
+  color: var(--ink-3);
+  align-self: center;
+}
+
 /* Editable flags read as the same chip, plus a pointer and a hover nudge. */
 .flag-btn {
   border: 0;

@@ -246,6 +246,41 @@ export function subcategoriesFor(map: Record<string, string[]> | undefined, trad
   return out.sort((a, b) => a.localeCompare(b));
 }
 
+/** 2026-12-21 (Elise): the Sub Category is one of its Trade's sub-categories
+ *  (Admin › Settings › Sub-categories), never free text. A trade with none on
+ *  file takes no sub-category; no trade picked = no sub-category either.
+ *  Unlike `subcategoriesFor`, a blank trade offers nothing. */
+export function subcategoriesOfTrade(map: Record<string, string[]> | undefined, trade: string | null | undefined): string[] {
+  const t = (trade ?? '').trim().toLowerCase();
+  if (!map || t === '') return [];
+  return map[t] ?? [];
+}
+
+/** Where to add more, quoted by every refusal. */
+export const SUBCATEGORY_ADMIN_HINT = 'an admin adds sub-categories in Admin › Settings › Sub-categories';
+
+/**
+ * Checks a typed Sub Category against the trade's list. A blank value is
+ * always fine (`ok`, null). Otherwise answers the list's own spelling, or the
+ * sentence that refuses it.
+ */
+export function subcategoryCheck(
+  subs: readonly string[],
+  trade: string | null | undefined,
+  value: unknown,
+): { ok: true; value: string | null } | { ok: false; message: string } {
+  const v = String(value ?? '').trim();
+  if (v === '') return { ok: true, value: null };
+  const t = String(trade ?? '').trim();
+  if (t === '') return { ok: false, message: `Pick the Trade before the Sub Category` };
+  if (subs.length === 0) {
+    return { ok: false, message: `${t} has no sub-categories, so leave Sub Category empty (${SUBCATEGORY_ADMIN_HINT})` };
+  }
+  const hit = subs.find((s) => s.trim().toLowerCase() === v.toLowerCase());
+  if (!hit) return { ok: false, message: `"${v}" is not a sub-category of ${t}: pick one from the list (${SUBCATEGORY_ADMIN_HINT})` };
+  return { ok: true, value: hit };
+}
+
 /** A saved set of values that pre-fills the form (0063). */
 export interface WoCreateTemplate {
   id: string;

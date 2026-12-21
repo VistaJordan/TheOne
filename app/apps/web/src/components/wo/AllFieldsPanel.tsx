@@ -68,7 +68,7 @@ import { Icon } from '../Icon';
 
 import { CicoCard } from './CicoCard';
 import { SignoffPanel } from './SignoffPanel';
-import { CopyValue, FieldEditor, copyTextOf, displayValue as display, draftOf, woCompForPicker } from './fieldEdit';
+import { CopyValue, FieldEditor, copyTextOf, displayValue as display, draftOf, woCompForPicker, woTradeForPicker } from './fieldEdit';
 import { FieldHistory } from './FieldHistory';
 
 const ORDER_PREF_KEY = 'wo.fields.order';
@@ -350,7 +350,7 @@ export function AllFieldsPanel({ wo, detailKey }: AllFieldsPanelProps) {
                 onPick={(v) => save.mutate({ key: f.key, value: v === '' ? null : v })}
                 onCancel={() => { setEditing(null); setSaveError(null); }}
                 saving={save.isPending}
-                context={{ client: wo.client, comp: woCompForPicker(wo) }}
+                context={{ client: wo.client, comp: woCompForPicker(wo), trade: woTradeForPicker(wo) }}
                 error={saveError}
               />
             ) : isLongText ? (

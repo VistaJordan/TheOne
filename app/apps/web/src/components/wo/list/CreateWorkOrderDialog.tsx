@@ -71,7 +71,8 @@ import {
   pickFormLayout,
   seatNames,
   seatRoleForField,
-  subcategoriesFor,
+  subcategoriesOfTrade,
+  SUBCATEGORY_ADMIN_HINT,
   woCreateMissing,
   type SiteDetail,
   type WoCreateField,
@@ -376,7 +377,7 @@ export function CreateWorkOrderDialog({ onClose }: CreateWorkOrderDialogProps) {
         key === WO_TRADE_KEY &&
         v !== (cur[WO_TRADE_KEY] ?? '') &&
         sub !== '' &&
-        !subcategoriesFor(form.subcategories, v).some((s) => s.toLowerCase() === sub.toLowerCase());
+        !subcategoriesOfTrade(form.subcategories, v).some((s) => s.toLowerCase() === sub.toLowerCase());
       return { ...cur, ...parts, ...(dropSub ? { [WO_SUBCATEGORY_KEY]: '' } : {}), [key]: v };
     });
     setFlagged((f) => {
@@ -853,15 +854,24 @@ export function CreateWorkOrderDialog({ onClose }: CreateWorkOrderDialogProps) {
       return <OriginalWoPicker id={domId} value={val} onChange={(v) => set(f.key, v)} disabled={busy} />;
     }
 
-    // 0063 · the sub-category suggests what the picked trade offers, and still
-    // takes anything typed — a list can never foresee every job.
+    // 0063 · 2026-12-21 (Elise): the sub-category is one of the picked
+    // trade's (Admin › Settings › Sub-categories), never typed; a trade with
+    // none on file leaves it empty.
     if (f.key === WO_SUBCATEGORY_KEY) {
-      const subs = subcategoriesFor(form.subcategories, trade);
+      const subs = subcategoriesOfTrade(form.subcategories, trade);
+      const none = (trade ?? '').trim() === '' ? 'Pick the Trade first' : `${trade} has no sub-categories`;
       return (
-        <>
-          <input id={domId} className="fld" list={`${domId}-list`} value={val} autoComplete="off" onChange={(e) => set(f.key, e.target.value)} disabled={busy} />
-          <datalist id={`${domId}-list`}>{subs.map((s) => <option key={s} value={s} />)}</datalist>
-        </>
+        <select
+          id={domId}
+          className="fld"
+          value={val}
+          onChange={(e) => set(f.key, e.target.value)}
+          disabled={busy || subs.length === 0}
+          title={subs.length === 0 ? `${none} (${SUBCATEGORY_ADMIN_HINT})` : undefined}
+        >
+          <option value="">{subs.length === 0 ? `— ${none} —` : '—'}</option>
+          {subs.map((s) => <option key={s} value={s}>{s}</option>)}
+        </select>
       );
     }
 
