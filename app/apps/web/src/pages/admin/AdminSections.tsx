@@ -354,6 +354,9 @@ function ApprovalTiersCard() {
 
 /** The System_Holiday_Table (rule 2.3.2, 0024): the days, besides weekends,
     the quote clock skips. Reuses the check-in-method card's chrome. */
+/** How many upcoming holidays the card lists before See all. */
+const HOLIDAYS_SHOWN = 3;
+
 function HolidaysCard() {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ['admin-holidays'], queryFn: listHolidays, retry: 0 });
@@ -362,6 +365,9 @@ function HolidaysCard() {
   const upcoming = items.filter((h) => h.day >= today);
   const past = items.filter((h) => h.day < today);
   const [showPast, setShowPast] = useState(false);
+  // The next few only; the rest behind See all, so the card is not a long scroll.
+  const [showAllUpcoming, setShowAllUpcoming] = useState(false);
+  const shownUpcoming = showAllUpcoming ? upcoming : upcoming.slice(0, HOLIDAYS_SHOWN);
 
   const [day, setDay] = useState('');
   const [name, setName] = useState('');
@@ -424,11 +430,11 @@ function HolidaysCard() {
         <h3 className="card-title">Holidays</h3>
         <span className="card-meta">{upcoming.length} upcoming</span>
       </div>
-      <p className="adm-cico-note">
-        The quote clock — {QUOTE_DUE_HOURS} hours from an assessment check-out — skips Saturdays,
+      <p className="adm-cico-note is-full">
+        The quote clock ({QUOTE_DUE_HOURS} hours from an assessment check-out) skips Saturdays,
         Sundays and every day listed here as a whole day. Add the observed weekday when a holiday
-        falls on a weekend. Changing a day does not move quote due dates already stamped; they
-        re-derive the next time the visit is edited.
+        falls on a weekend. Changing a day does not move quote due dates already stamped; they are
+        worked out again the next time the visit is edited.
       </p>
 
       {error && (
@@ -465,9 +471,9 @@ function HolidaysCard() {
       </form>
 
       {q.isLoading && <div className="empty-flat">Loading…</div>}
-      {q.isError && <div className="empty-flat">Could not load the table — GET /api/admin/holidays did not respond.</div>}
+      {q.isError && <div className="empty-flat">Could not load the holidays.</div>}
       {!q.isLoading && !q.isError && items.length === 0 && (
-        <div className="empty-flat">No holidays on file — the clock skips weekends only.</div>
+        <div className="empty-flat">No holidays on file. The clock skips weekends only.</div>
       )}
       {items.length > 0 && (
         <div className="table-wrap">
@@ -480,7 +486,17 @@ function HolidaysCard() {
               </tr>
             </thead>
             <tbody>
-              {rows(upcoming)}
+              {rows(shownUpcoming)}
+              {upcoming.length > HOLIDAYS_SHOWN && (
+                <tr>
+                  <td colSpan={3}>
+                    <button type="button" className="linkbtn" onClick={() => setShowAllUpcoming((v) => !v)}>
+                      <Icon name={showAllUpcoming ? 'chev-u' : 'chev-d'} size={12} />
+                      {showAllUpcoming ? 'Show fewer' : `See all ${upcoming.length} upcoming`}
+                    </button>
+                  </td>
+                </tr>
+              )}
               {past.length > 0 && (
                 <tr>
                   <td colSpan={3}>
