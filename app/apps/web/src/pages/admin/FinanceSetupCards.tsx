@@ -51,7 +51,7 @@ export function FinanceSetupCards() {
     <>
       <section className="card">
         <div className="card-head"><h2 className="card-title grow">Tax rates</h2><span className="card-meta">{d.tax_rates.filter((r) => r.is_active).length}</span></div>
-        <p className="hint mt-hint">The rates offered on a purchase order and by “apply a rate” on a quote. Changing one recomputes nothing already on file. The default is pre-picked on a new purchase order.</p>
+        <p className="hint mt-hint">The rates offered on a purchase order and by “apply a rate” on a quote; the default is pre-picked on a new purchase order. Changing one recomputes nothing on file.</p>
         {error && <p className="snooze-err rec-err" role="alert"><Icon name="alert-circle" size={12} />{error}</p>}
         <ul className="vx-list">
           {d.tax_rates.map((r) => (
@@ -138,10 +138,10 @@ function TemplateDialog({ tpl, canEdit, onClose, onSaved }: { tpl: DocTemplate |
             </select>
           </F>
           <F label="Company name on the document" wide hint="Leave empty to keep the name the document already shows."><input className="fld" value={d.company_name} onChange={(e) => setD((c) => ({ ...c, company_name: e.target.value }))} /></F>
-          <F label="Letterhead" wide hint="Address, phone, email, licence numbers — printed under the name."><textarea className="fld" rows={3} value={d.company_details} onChange={(e) => setD((c) => ({ ...c, company_details: e.target.value }))} /></F>
+          <F label="Letterhead" wide hint="Address, phone, email, licence numbers, printed under the name."><textarea className="fld" rows={3} value={d.company_details} onChange={(e) => setD((c) => ({ ...c, company_details: e.target.value }))} /></F>
           <F label="Terms" wide hint="Printed after the totals."><textarea className="fld" rows={5} value={d.terms} onChange={(e) => setD((c) => ({ ...c, terms: e.target.value }))} /></F>
           <F label="Footer" wide><input className="fld" value={d.footer} onChange={(e) => setD((c) => ({ ...c, footer: e.target.value }))} /></F>
-          <label className="tmap-check pf-field"><input type="checkbox" checked={d.is_default} onChange={(e) => setD((c) => ({ ...c, is_default: e.target.checked }))} /><span>Use it — the one template printed for this kind of document</span></label>
+          <label className="tmap-check pf-field"><input type="checkbox" checked={d.is_default} onChange={(e) => setD((c) => ({ ...c, is_default: e.target.checked }))} /><span>Use it: the one template printed for this kind of document</span></label>
         </div>
       </fieldset>
     </Sheet>

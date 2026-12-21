@@ -57,8 +57,8 @@ export function SubcategoriesCard() {
         <h2 className="card-title grow">Sub-categories</h2>
         <span className="card-meta">{q.data.items.filter((r) => r.is_active).length} in use</span>
       </div>
-      <p className="adm-sub" style={{ padding: '0 14px 8px' }}>
-        What each trade can be narrowed to on “Add work order”. They are suggestions: a dispatcher can still type something that is not on the list.
+      <p className="adm-sub is-full" style={{ padding: '0 14px 8px' }}>
+        What each trade can be narrowed to on “Add work order”. These are suggestions; a dispatcher can still type anything.
       </p>
       {error && <p className="snooze-err" role="alert" style={{ margin: '0 14px 8px' }}><Icon name="alert-circle" size={12} />{error}</p>}
       <div className="vadm-add" style={{ paddingBottom: 6 }}>

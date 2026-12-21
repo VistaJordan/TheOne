@@ -56,7 +56,7 @@ export function CodesCard() {
           <button type="button" className={`seg-btn${kind === 'action' ? ' is-on' : ''}`} aria-pressed={kind === 'action'} onClick={() => setKind('action')}>Action · {q.data.action.filter((c) => c.is_active).length}</button>
         </div>
       </div>
-      <p className="adm-sub" style={{ padding: '0 14px 8px' }}>
+      <p className="adm-sub is-full" style={{ padding: '0 14px 8px' }}>
         Picked on “Complete service”: {kind === 'fault' ? 'what was wrong' : 'what was done about it'}. A code’s letters never change once made; its meaning can be reworded.
       </p>
       {error && <p className="snooze-err" role="alert" style={{ margin: '0 14px 8px' }}><Icon name="alert-circle" size={12} />{error}</p>}
@@ -140,15 +140,15 @@ export function FormLayoutsCard() {
           </button>
         )}
       </div>
-      <p className="adm-sub" style={{ padding: '0 14px 8px' }}>
-        A layout changes the form for one client, one trade, or the two together: fields it hides are gone, fields it requires must be filled.
-        Everything else stays as set in Admin › Custom fields. The most specific layout wins (client and trade, then client, then trade).
+      <p className="adm-sub is-full" style={{ padding: '0 14px 8px' }}>
+        A layout changes the form for one client, one trade, or both: fields it hides are gone and fields it requires must be
+        filled; everything else follows Admin › Custom fields. The most specific layout wins (client and trade, then client, then trade).
       </p>
       {error && <p className="snooze-err" role="alert" style={{ margin: '0 14px 8px' }}><Icon name="alert-circle" size={12} />{error}</p>}
 
       {draft === null ? (
         <ul className="vadm-list">
-          {layouts.length === 0 && <li>No layouts — every client and trade sees the same form.</li>}
+          {layouts.length === 0 && <li>No layouts: every client and trade sees the same form.</li>}
           {layouts.map((l) => (
             <li key={l.id} className={l.is_active ? undefined : 'is-off'}>
               <span><b>{l.name}</b></span>

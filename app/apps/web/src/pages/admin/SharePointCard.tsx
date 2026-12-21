@@ -120,16 +120,16 @@ export function SharePointCard() {
           {conn?.ready ? 'connected' : conn?.credentials ? 'site not set' : conn?.site ? 'credentials not set' : 'not set up'}
         </span>
       </div>
-      <p className="adm-cico-note">
-        One folder per client under its billing entity, one per work order under the client, and the approved
-        files of a work order copied into its folder — the tree the team already keeps:{' '}
+      <p className="adm-cico-note is-full">
+        One folder per client under its billing entity, one per work order under the client, and each work order's
+        approved files copied into its folder, following the team's tree:{' '}
         <code>Documents / General / Work Orders - 2026 / 2026 - SFM / Bashas / WO#345437406, Phoenix, AZ</code>.
-        Each switch files only what is created after it is turned on. A file removed from a work order's Drive tab sends its copy to the SharePoint recycle bin;
-        nothing else is deleted or renamed there.
+        Each switch files only what is created after it is turned on. A file removed from a work order's Drive tab goes
+        to the SharePoint recycle bin; nothing else is deleted or renamed.
       </p>
 
       {q.isLoading && <div className="empty-flat">Loading…</div>}
-      {q.isError && <div className="empty-flat">Could not load — GET /api/admin/sharepoint did not respond.</div>}
+      {q.isError && <div className="empty-flat">Could not load the SharePoint settings.</div>}
 
       {error && (
         <div className="callout adm-cico-err" role="alert">
@@ -146,7 +146,7 @@ export function SharePointCard() {
               <dd className={conn?.credentials ? 'is-ok' : 'is-warn'}>
                 {conn?.credentials
                   ? 'Set on the server'
-                  : 'Not set — add SHAREPOINT_TENANT_ID, SHAREPOINT_CLIENT_ID and SHAREPOINT_CLIENT_SECRET to the server environment'}
+                  : 'Not set. Add SHAREPOINT_TENANT_ID, SHAREPOINT_CLIENT_ID and SHAREPOINT_CLIENT_SECRET to the server environment'}
               </dd>
             </div>
             <div className="set-row">
@@ -165,7 +165,7 @@ export function SharePointCard() {
             {field('site_url', 'Site URL', 'The SharePoint site that holds the library.', 'https://yourtenant.sharepoint.com/sites/SeamlessFM')}
             {field('library', 'Library', 'The document library on that site, by name.', 'Documents')}
             {field('root_path', 'Year folder', '{year} is replaced. Folders along the way are made when missing.')}
-            {field('entity_folder', 'Billing-entity folder', '{year} and {entity} — the work order’s 21. Comp — are replaced.')}
+            {field('entity_folder', 'Billing-entity folder', '{year} and {entity} (the work order’s 21. Comp) are replaced.')}
             {field('wo_folder', 'Work-order folder', '{number}, {city} and {state} are replaced; a missing city or state is dropped. ECO- work orders use their Ecotrak number.')}
             <div className="sp-form-actions">
               <button type="submit" className="btn btn-primary" disabled={busy || !canEdit || !dirty}>
@@ -210,9 +210,9 @@ export function SharePointCard() {
               <Icon name="check-circle" size={14} />
               <span>
                 {run.skipped === 'off'
-                  ? 'Nothing to do — every switch is off.'
+                  ? 'Nothing to do: every switch is off.'
                   : run.skipped === 'not_ready'
-                    ? 'Nothing ran — SharePoint is not connected yet.'
+                    ? 'Nothing ran: SharePoint is not connected yet.'
                     : `Folders: ${run.folders_created} made of ${run.folders_tried} tried · Files: ${run.files_copied} copied of ${run.files_tried} tried${run.files_removed ? `, ${run.files_removed} removed` : ''}.`}
               </span>
             </div>

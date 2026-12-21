@@ -45,12 +45,11 @@ export function GuidedTourCard() {
           {!o ? '' : on ? `on since ${o.settings.since ? when(o.settings.since) : '—'} · ${seen} of ${people.length} seen` : 'off'}
         </span>
       </div>
-      <p className="adm-cico-note">
-        When this is on, dispatchers (OM Under Probation, OM and Senior OM), ATLs, TLs and AMs get a short walk-through
-        the next time they open OBI. It shows the pages and work-order tabs their role can see, one at a time, and they
-        click <b>Next</b> to move on. Each person sees it once. Turning it off and on again shows it to everyone again.
-        Admins and super admins never get it. Anyone in those roles can take it again with <b>Take a tour</b> beside the
-        search box.
+      <p className="adm-cico-note is-full">
+        When on, dispatchers (OM Under Probation, OM, Senior OM), ATLs, TLs and AMs get a short walk-through of the pages
+        and tabs their role can see the next time they open OBI, once each; they click <b>Next</b> to move on. Turning it
+        off and on shows it to everyone again. Admins and super admins never get it. Anyone in those roles can take it
+        again with <b>Take a tour</b> beside the search box.
       </p>
 
       {q.isLoading && <div className="empty-flat">Loading…</div>}

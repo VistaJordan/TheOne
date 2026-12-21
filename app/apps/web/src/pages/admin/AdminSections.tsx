@@ -238,10 +238,10 @@ function ApprovalTiersCard() {
         <Icon name="layers" size={14} />
         <h3 className="card-title">Approval tiers by amount</h3>
       </div>
-      <p className="adm-cico-note">
-        Each band names the roles that may decide inside it. A band with no roles restricts
-        nobody who already holds the base permission. Super admins are never restricted. Bands
-        are checked at the moment of decision; the queues lock the button with the reason before it.
+      <p className="adm-cico-note is-full">
+        Each band names the roles that may decide inside it; a band with no roles leaves it to anyone with the base
+        permission. Super admins are never restricted. Bands are checked when the decision is made, and the queues lock
+        the button with the reason first.
       </p>
 
       {error && (
@@ -269,7 +269,7 @@ function ApprovalTiersCard() {
               </thead>
               <tbody>
                 {list.length === 0 && (
-                  <tr className="ct-empty"><td colSpan={3}>No bands — any approver, any amount.</td></tr>
+                  <tr className="ct-empty"><td colSpan={3}>No bands: any approver, any amount.</td></tr>
                 )}
                 {list.map((t) => (
                   <tr key={t.id}>

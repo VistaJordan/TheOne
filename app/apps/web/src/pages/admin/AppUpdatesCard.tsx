@@ -34,7 +34,7 @@ function Card() {
         <h3 className="card-title">OBI updates</h3>
         <button type="button" className="btn btn-sm upd-post" onClick={() => setEditing('new')}>Post an update</button>
       </div>
-      <p className="adm-cico-note">
+      <p className="adm-cico-note is-full">
         An update pops up for the people it is for until they click <b>OK</b>, and stays in Notifications under OBI
         updates. Correcting one does not show it again to anyone who already clicked OK.
       </p>
