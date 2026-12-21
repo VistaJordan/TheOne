@@ -338,6 +338,9 @@ td.pcell .sw { justify-content: center; }
 /* ── Settings ──────────────────────────────────────────────────────────── */
 .setgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }
 .set-card { padding-bottom: 6px; }
+/* The grid's gap is the only spacing: undo the app-wide `.card + .card` margin,
+   which pushed every card after the first 14px lower. */
+.setgrid > .card + .card { margin-top: 0; }
 .set-list { margin: 0; padding: 4px 16px 12px; display: flex; flex-direction: column; gap: 1px; }
 .set-row { display: flex; justify-content: space-between; gap: 16px; padding: 7px 0; border-bottom: 1px solid var(--row-border); }
 .set-row:last-child { border-bottom: none; }
