@@ -5254,8 +5254,9 @@ a selection too: **Pin** / **Unpin** in the bulk bar beside Edit
 any machine. **Copy the reason:** `lib/copyReason.ts` (started in `main.tsx`)
 draws one floating **Copy** chip over the message under the pointer — any
 `role="alert"`, a `MessageLines` block, the error classes (`-err`, `-error`,
-`.err`, `.ferr`), `data-copy-reason`, or a disabled / `aria-disabled` control
-whose title explains why — and copies its text ("- " bullets kept). Plain DOM
+`.err`, `.ferr`), or `data-copy-reason` — never a button or a field
+(Elise, 2026-12-21: no chip over a control, a locked button's title stays a
+tooltip) — and copies its text ("- " bullets kept). Plain DOM
 appended to `<body>`, so no screen was edited; a new error paragraph is
 covered if it uses one of those. **Created by:** the work order's `created`
 activity row read back as `WorkOrderDetail.created_by` (`createdByFor` in

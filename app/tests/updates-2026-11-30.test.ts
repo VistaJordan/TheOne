@@ -69,8 +69,9 @@ describe('copy the reason', () => {
     for (const sel of ['[role="alert"]', '.msg-lines', '[data-copy-reason]', '[class$="-err"]', '[class$="-error"]']) {
       expect(lib).toContain(`'${sel}'`);
     }
-    // A locked button explains itself in its title.
-    expect(lib).toMatch(/aria-disabled/);
+    // Texts and errors only, never a button or a field (Elise, 2026-12-21).
+    expect(lib).not.toMatch(/aria-disabled/);
+    expect(lib).toMatch(/if \(start\.closest\(CONTROL_SELECTOR\)\) return null;/);
   });
 });
 

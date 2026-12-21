@@ -11,8 +11,10 @@
 //   - an element with role="alert", or an error paragraph by its class
 //     (.modal-error, .composer-err, .err … — MESSAGE_SELECTOR),
 //   - a MessageLines block (.msg-lines: refusals with their steps),
-//   - anything marked data-copy-reason (the attribute's value, or its text),
-//   - a disabled button or field whose title explains why (the locked verbs).
+//   - anything marked data-copy-reason (the attribute's value, or its text).
+// Never a button or a field (Elise, 2026-12-21): a locked button's tooltip
+// stays a tooltip, and the pointer over a control inside a message shows no
+// chip — the Copy belongs to texts and errors only.
 
 const MESSAGE_SELECTOR = [
   '[role="alert"]',
@@ -28,8 +30,8 @@ const MESSAGE_SELECTOR = [
   '[class*="-error "]',
   '[class*="-errors"]',
 ].join(', ');
-/** A title shorter than this is a label ("Close"), not a reason. */
-const MIN_TITLE_REASON = 20;
+/** Controls: no chip over them, and a message that IS one is not a message. */
+const CONTROL_SELECTOR = 'button, select, input, textarea, a[href], [role="button"], [role="menuitem"], [role="option"]';
 const HIDE_DELAY_MS = 350;
 
 interface Target {
@@ -41,24 +43,13 @@ interface Target {
     the test. */
 export function reasonOf(start: Element | null): Target | null {
   if (!start || start.closest('.copy-reason-chip')) return null;
+  if (start.closest(CONTROL_SELECTOR)) return null;
   const msg = start.closest(MESSAGE_SELECTOR);
   // A wrapper that holds a form (a field flagged in error) is not a message.
-  if (msg && !msg.querySelector('input, select, textarea')) {
+  if (msg && !msg.matches(CONTROL_SELECTOR) && !msg.querySelector('input, select, textarea')) {
     const attr = msg.getAttribute('data-copy-reason');
     const text = (attr && attr.trim() !== '' ? attr : textOf(msg)).trim();
     if (text !== '') return { el: msg, text };
-  }
-  // A locked control explains itself in its title (on it or on the wrapper
-  // that carries the tooltip because a disabled button shows none).
-  let node: Element | null = start;
-  for (let depth = 0; node && depth < 3; depth += 1, node = node.parentElement) {
-    const title = node.getAttribute('title')?.trim() ?? '';
-    if (title.length < MIN_TITLE_REASON) continue;
-    const locked =
-      (node as HTMLButtonElement).disabled === true ||
-      node.getAttribute('aria-disabled') === 'true' ||
-      node.querySelector('button:disabled, input:disabled, select:disabled, [aria-disabled="true"]') !== null;
-    if (locked) return { el: node, text: title };
   }
   return null;
 }
