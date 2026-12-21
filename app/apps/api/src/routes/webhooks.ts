@@ -175,8 +175,11 @@ export default async function webhookRoutes(app: FastifyInstance): Promise<void>
       throw new ApiError('FORBIDDEN', 'The cron is not configured (CRON_SECRET is unset).');
     }
     if (outcome !== 'ok') throw new ApiError('UNAUTHORIZED', 'Cron secret missing or invalid');
+    // 0253 . the scheduled check-outs ride this minute cron (never throws).
+    const { runScheduledCheckOuts } = await import('../services/visits.js');
+    const checkouts = await runScheduledCheckOuts();
     const { runEmailIntake } = await import('../services/emailIntake.js');
-    return { ok: true, sources: await runEmailIntake('cron') };
+    return { ok: true, sources: await runEmailIntake('cron'), scheduled_checkouts: checkouts };
   };
   app.get('/webhooks/email-intake-run', async (req) => emailIntakeRun(req));
   app.post('/webhooks/email-intake-run', async (req) => emailIntakeRun(req));

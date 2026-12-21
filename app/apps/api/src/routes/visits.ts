@@ -4,6 +4,8 @@
 //   PATCH  /visits/:id                  move the status / correct a stamp / edit the tech
 //   DELETE /visits/:id                  remove a visit (mirrors resync to the one before)
 //   GET    /visits/:id/history          every recorded change of one visit
+//   PUT    /visits/:id/scheduled-checkout   schedule / change the check-out (0253)
+//   DELETE /visits/:id/scheduled-checkout   cancel it, while its time has not come
 //
 // Reads need the CICO section's view grant, writes its edit grant (plus
 // work_orders edit) — the same gate the old fields sat behind. The checks
@@ -18,7 +20,9 @@ import { resolveTaskId, actingPrincipalFromRequest } from '../services/activity.
 import { requirePerm } from '../services/permissions.js';
 import {
   assertVisitNotLocked,
+  cancelScheduledCheckOut,
   createVisit,
+  setScheduledCheckOut,
   deleteVisit,
   getVisitHistory,
   listVisits,
@@ -55,6 +59,13 @@ const visitBodySchema = z.object({
   /** 0057 · the vendor record the technician was picked from; null = typed by
       hand. Not a visit column the service writes — see linkVisitVendor. */
   vendor_id: z.string().uuid().nullable().optional(),
+});
+
+/** 0253 · a check-out scheduled ahead: when, how the visit ends, its note. */
+const scheduleBodySchema = z.object({
+  at: z.string().min(1).max(40),
+  outcome: z.enum(['completed', 'quote', 'return', 'parts']),
+  note: z.string().max(2000),
 });
 
 async function taskIdOf(req: FastifyRequest): Promise<string> {
@@ -109,6 +120,22 @@ export default async function visitRoutes(app: FastifyInstance): Promise<void> {
     await assertRecordInScope('wo_visit', id, actingPrincipalFromRequest(req)); // #13
     if (!(await taskIdOfVisit(id))) throw notFound('Visit not found');
     return deleteVisit(id, actor);
+  });
+
+  app.put('/visits/:id/scheduled-checkout', async (req) => {
+    const actor = actingPrincipalFromRequest(req);
+    const { id } = parse(uuidParamsSchema, req.params);
+    await assertRecordInScope('wo_visit', id, actor); // #13
+    if (!(await taskIdOfVisit(id))) throw notFound('Visit not found');
+    return setScheduledCheckOut(id, parse(scheduleBodySchema, req.body ?? {}), actor);
+  });
+
+  app.delete('/visits/:id/scheduled-checkout', async (req) => {
+    const actor = actingPrincipalFromRequest(req);
+    const { id } = parse(uuidParamsSchema, req.params);
+    await assertRecordInScope('wo_visit', id, actor); // #13
+    if (!(await taskIdOfVisit(id))) throw notFound('Visit not found');
+    return cancelScheduledCheckOut(id, actor);
   });
 
   app.get('/visits/:id/history', async (req) => {

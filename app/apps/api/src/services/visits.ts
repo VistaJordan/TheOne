@@ -86,6 +86,10 @@ import {
   type VisitPendingRequest,
   type VisitRequestDetail,
   usPhoneProblem,
+  SCHEDULED_CHECKOUT_CODE,
+  SCHEDULED_CHECKOUT_FAILED_NOTICE_KIND,
+  scheduledCheckOutEditable,
+  scheduledCheckOutProblem,
   type ActivityActor,
   type ActivityEntry,
   type FmCicoMethod,
@@ -179,6 +183,12 @@ interface Row {
   ci_id: string | null; ci_name: string | null; ci_kind: 'human' | 'service' | null;
   co_id: string | null; co_name: string | null; co_kind: 'human' | 'service' | null;
   cb_id: string | null; cb_name: string | null; cb_kind: 'human' | 'service' | null;
+  sc_at: string | null;
+  sc_outcome: CheckOutOutcome | null;
+  sc_note: string | null;
+  sc_by: string | null;
+  sc_by_name: string | null;
+  sc_error: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -192,12 +202,16 @@ const SELECT_SQL = `
          ci.id::text AS ci_id, ci.display_name AS ci_name, ci.kind::text AS ci_kind,
          co.id::text AS co_id, co.display_name AS co_name, co.kind::text AS co_kind,
          cb.id::text AS cb_id, cb.display_name AS cb_name, cb.kind::text AS cb_kind,
+         ${ISO('v.scheduled_checkout_at')} AS sc_at, v.scheduled_checkout_outcome AS sc_outcome,
+         v.scheduled_checkout_note AS sc_note, v.scheduled_checkout_by::text AS sc_by,
+         sb.display_name AS sc_by_name, v.scheduled_checkout_error AS sc_error,
          ${ISO('v.created_at')} AS created_at,
          ${ISO('v.updated_at')} AS updated_at
     FROM wo_visit v
     LEFT JOIN principal ci ON ci.id = v.checked_in_by
     LEFT JOIN principal co ON co.id = v.checked_out_by
-    LEFT JOIN principal cb ON cb.id = v.created_by`;
+    LEFT JOIN principal cb ON cb.id = v.created_by
+    LEFT JOIN principal sb ON sb.id = v.scheduled_checkout_by`;
 
 function actorOf(id: string | null, name: string | null, kind: 'human' | 'service' | null): ActivityActor | null {
   return id === null ? null : { id, display_name: name ?? '', kind: kind ?? 'human' };
@@ -228,6 +242,11 @@ function mapRow(r: Row): WoVisit {
     created_at: r.created_at,
     updated_at: r.updated_at,
     pending_request: null,
+    // 0253 · kept only on a visit still checked in.
+    scheduled_checkout:
+      r.sc_at && r.sc_outcome && r.status === 'checked_in'
+        ? { at: r.sc_at, outcome: r.sc_outcome, note: r.sc_note ?? '', by: r.sc_by, by_name: r.sc_by_name, error: r.sc_error }
+        : null,
   };
 }
 
@@ -621,6 +640,9 @@ function snapshot(v: WoVisit): Record<string, unknown> & { name: string } {
     checkout_note: v.checkout_note,
     checked_in_at: v.checked_in_at,
     checked_out_at: v.checked_out_at,
+    scheduled_checkout_at: v.scheduled_checkout?.at ?? null,
+    scheduled_checkout_outcome: v.scheduled_checkout?.outcome ?? null,
+    scheduled_checkout_note: v.scheduled_checkout?.note ?? null,
   };
 }
 
@@ -1077,6 +1099,10 @@ export async function updateVisit(
 
   const tellTeams = async () =>
     said ? postVisitToTeams(cur.task_id, { action: arriving ? 'check_in' : 'check_out', outcome, note: said, visitId }, actor.id) : null;
+  // 0253 · a check-out sent by hand (or a request for one) replaces a schedule.
+  const dropSchedule = async () => {
+    if (checkOutNow && cur.scheduled_checkout) await clearSchedule({ query }, visitId);
+  };
   if (plan) {
     const { raiseVisitRequest } = await import('./approvals.js');
     const { item } = await raiseVisitRequest(cur.task_id, plan, {
@@ -1091,6 +1117,7 @@ export async function updateVisit(
       outcome,
       note: said,
     }, actor);
+    await dropSchedule();
     const fresh = await rowsForTask({ query }, cur.task_id);
     return { item: fresh.find((x) => x.id === visitId) ?? cur, items: fresh, status_move: requestedMove(plan, item), teams_note: await tellTeams() };
   }
@@ -1100,6 +1127,7 @@ export async function updateVisit(
     : checkOutNow
       ? await moveAfterCheckOut(cur.task_id, outcome, actor)
       : null;
+  await dropSchedule();
   return { item: updated ?? cur, items, status_move, teams_note: await tellTeams() };
 }
 
@@ -1110,7 +1138,14 @@ async function writeVisitRow(tx: Q, visitId: string, next: WoVisit, inBy: string
             tech_name = $5, tech_phone = $6, method = $7, method_detail = $12, method_portal = $13,
             checked_in_at = $8::timestamptz, checked_out_at = $9::timestamptz,
             checked_in_by = $10, checked_out_by = $11, checkout_outcome = $14, checkout_note = $15,
-            extra_techs = $16::jsonb, checkin_note = $17
+            extra_techs = $16::jsonb, checkin_note = $17,
+            -- 0253 · a schedule lives only while the visit is checked in.
+            scheduled_checkout_at = CASE WHEN $3 = 'checked_in' THEN scheduled_checkout_at END,
+            scheduled_checkout_outcome = CASE WHEN $3 = 'checked_in' THEN scheduled_checkout_outcome END,
+            scheduled_checkout_note = CASE WHEN $3 = 'checked_in' THEN scheduled_checkout_note END,
+            scheduled_checkout_by = CASE WHEN $3 = 'checked_in' THEN scheduled_checkout_by END,
+            scheduled_checkout_set_at = CASE WHEN $3 = 'checked_in' THEN scheduled_checkout_set_at END,
+            scheduled_checkout_error = CASE WHEN $3 = 'checked_in' THEN scheduled_checkout_error END
       WHERE id = $1`,
     [
       visitId,
@@ -1259,4 +1294,205 @@ export async function getVisitHistory(visitId: string, limit = 100): Promise<Act
     actor: { id: r.actor_id, display_name: r.actor_name, kind: r.actor_kind },
     created_at: r.created_at,
   }));
+}
+
+// ── A check-out scheduled ahead (0253, Elise 2026-12-21) ─────────────────────
+//
+// The person sets when the visit checks out (an hour, or a duration from now),
+// how it ends and its note. Until then the schedule can be changed or
+// cancelled. When the time comes, runScheduledCheckOuts (the minute cron, the
+// dev timer) sends the check-out AS THE PERSON WHO SCHEDULED IT through
+// updateVisit — so it is a request for someone in request mode and a
+// check-out for everyone else, with every check the hand-made one gets. A
+// refused run keeps the schedule with its reason and a notice to that person;
+// it is not tried again until the schedule is changed.
+
+const SCHEDULE_COLUMNS_NULL = `
+  scheduled_checkout_at = NULL, scheduled_checkout_outcome = NULL, scheduled_checkout_note = NULL,
+  scheduled_checkout_by = NULL, scheduled_checkout_set_at = NULL, scheduled_checkout_error = NULL`;
+
+async function clearSchedule(q: Q, visitId: string): Promise<void> {
+  await q.query(`UPDATE wo_visit SET ${SCHEDULE_COLUMNS_NULL} WHERE id = $1`, [visitId]);
+}
+
+function scheduleError(message: string): ApiError {
+  return new ApiError('CONFLICT', message, { code: SCHEDULED_CHECKOUT_CODE });
+}
+
+/** Set or change the scheduled check-out of a checked-in visit. */
+export async function setScheduledCheckOut(
+  visitId: string,
+  input: { at: string; outcome: string; note: string },
+  actor: ActingPrincipal,
+): Promise<WoVisitResponse> {
+  requireVisitEdit(actor);
+  const cur = await rowById({ query }, visitId);
+  if (!cur) throw new ApiError('NOT_FOUND', 'Visit not found');
+  assertNotLocked(actor, cur);
+  const s = cur.scheduled_checkout;
+  if (s && !scheduledCheckOutEditable(s, Date.now())) {
+    throw scheduleError('The scheduled check-out has already been sent');
+  }
+  const at = stamp(input.at, 'Check-out time');
+  if (!at) throw new ApiError('BAD_REQUEST', 'Pick the date and time of the check-out', { code: SCHEDULED_CHECKOUT_CODE });
+  const problem = scheduledCheckOutProblem(cur, at, Date.now());
+  if (problem) throw scheduleError(problem);
+  if (!isCheckOutOutcome(input.outcome)) {
+    throw new ApiError('BAD_REQUEST', VISIT_OUTCOME_REQUIRED_TEXT, { code: VISIT_OUTCOME_REQUIRED_CODE });
+  }
+  const outcome: CheckOutOutcome = input.outcome;
+  const note = requireNote(text(input.note, 'Check-out note', VISIT_NOTE_MAX));
+
+  let items: WoVisit[] = [];
+  let updated: WoVisit | null = null;
+  await withTransaction(async (tx) => {
+    // Only while the visit is still checked in with no request waiting: a
+    // check-out made in between wins.
+    const res = await tx.query<{ id: string }>(
+      `UPDATE wo_visit
+          SET scheduled_checkout_at = $2::timestamptz, scheduled_checkout_outcome = $3,
+              scheduled_checkout_note = $4, scheduled_checkout_by = $5,
+              scheduled_checkout_set_at = now(), scheduled_checkout_error = NULL
+        WHERE id = $1 AND status = 'checked_in'
+          AND (scheduled_checkout_at IS NULL OR scheduled_checkout_error IS NOT NULL OR scheduled_checkout_at > now())
+        RETURNING id::text AS id`,
+      [visitId, at, outcome, note, actor.id],
+    );
+    if (!res.rows[0]) throw scheduleError('The visit changed while the check-out was being scheduled — try again');
+    updated = await rowById(tx, visitId);
+    await logVisitEvent(tx, actor.id, cur.task_id, 'visit_updated', visitId, cur, updated);
+    items = await rowsForTask(tx, cur.task_id);
+  });
+  return { item: (updated as WoVisit | null) ?? cur, items };
+}
+
+/** Cancel the scheduled check-out, while its time has not come. */
+export async function cancelScheduledCheckOut(visitId: string, actor: ActingPrincipal): Promise<WoVisitResponse> {
+  requireVisitEdit(actor);
+  const cur = await rowById({ query }, visitId);
+  if (!cur) throw new ApiError('NOT_FOUND', 'Visit not found');
+  assertNotLocked(actor, cur);
+  const s = cur.scheduled_checkout;
+  if (!s) throw scheduleError('No check-out is scheduled on this visit');
+  if (!scheduledCheckOutEditable(s, Date.now())) throw scheduleError('The scheduled check-out has already been sent');
+
+  let items: WoVisit[] = [];
+  let updated: WoVisit | null = null;
+  await withTransaction(async (tx) => {
+    const res = await tx.query<{ id: string }>(
+      `UPDATE wo_visit SET ${SCHEDULE_COLUMNS_NULL}
+        WHERE id = $1 AND scheduled_checkout_at IS NOT NULL
+          AND (scheduled_checkout_error IS NOT NULL OR scheduled_checkout_at > now())
+        RETURNING id::text AS id`,
+      [visitId],
+    );
+    if (!res.rows[0]) throw scheduleError('The scheduled check-out has already been sent');
+    updated = await rowById(tx, visitId);
+    await logVisitEvent(tx, actor.id, cur.task_id, 'visit_updated', visitId, cur, updated);
+    items = await rowsForTask(tx, cur.task_id);
+  });
+  return { item: (updated as WoVisit | null) ?? cur, items };
+}
+
+interface DueSchedule {
+  id: string;
+  task_id: string;
+  at: string;
+  outcome: CheckOutOutcome;
+  note: string | null;
+  by: string | null;
+}
+
+/**
+ * Send every scheduled check-out whose time has come. Each is claimed (its
+ * schedule cleared) in one statement, so two runs never send one twice; a
+ * refusal puts the schedule back with the reason. Never throws.
+ */
+export async function runScheduledCheckOuts(limit = 25): Promise<{ sent: number; refused: number }> {
+  let due: DueSchedule[] = [];
+  try {
+    const res = await query<DueSchedule>(
+      // One conditional UPDATE, no row lock (bag-lock.test.ts keeps them off
+      // this file): `old` is the row as it stood, and a second run that
+      // reaches the same row re-checks the WHERE on it, finds the schedule
+      // cleared and skips it — so a schedule is sent once.
+      `UPDATE wo_visit v SET ${SCHEDULE_COLUMNS_NULL}
+         FROM wo_visit old
+        WHERE old.id = v.id
+          AND v.scheduled_checkout_at IS NOT NULL AND v.scheduled_checkout_error IS NULL
+          AND v.scheduled_checkout_at <= now()
+          AND v.id IN (
+            SELECT id FROM wo_visit
+             WHERE scheduled_checkout_at IS NOT NULL AND scheduled_checkout_error IS NULL
+               AND scheduled_checkout_at <= now()
+             ORDER BY scheduled_checkout_at
+             LIMIT $1)
+        RETURNING v.id::text AS id, v.task_id::text AS task_id,
+                  ${ISO('old.scheduled_checkout_at')} AS at, old.scheduled_checkout_outcome AS outcome,
+                  old.scheduled_checkout_note AS note, old.scheduled_checkout_by::text AS by`,
+      [limit],
+    );
+    due = res.rows;
+  } catch (err) {
+    console.error('[visits] scheduled check-outs could not be read', { message: (err as Error).message });
+    return { sent: 0, refused: 0 };
+  }
+
+  let sent = 0;
+  let refused = 0;
+  for (const d of due) {
+    try {
+      const { loadPrincipalById } = await import('./auth.js');
+      const { actingFromPrincipal } = await import('./activity.js');
+      const who = await loadPrincipalById(d.by);
+      if (!who) throw scheduleError('The person who scheduled it can no longer sign in');
+      await updateVisit(
+        d.id,
+        { status: 'checked_out', checked_out_at: d.at, checkout_outcome: d.outcome, checkout_note: d.note ?? '' },
+        actingFromPrincipal(who),
+      );
+      sent += 1;
+    } catch (err) {
+      refused += 1;
+      const reason = err instanceof Error ? err.message : String(err);
+      await refuseSchedule(d, reason);
+    }
+  }
+  return { sent, refused };
+}
+
+/** A run that was refused: the schedule goes back with its reason (only on a
+    visit still checked in), and the person who set it is told. Never throws. */
+async function refuseSchedule(d: DueSchedule, reason: string): Promise<void> {
+  try {
+    await query(
+      `UPDATE wo_visit
+          SET scheduled_checkout_at = $2::timestamptz, scheduled_checkout_outcome = $3,
+              scheduled_checkout_note = $4, scheduled_checkout_by = $5::uuid,
+              scheduled_checkout_set_at = COALESCE(scheduled_checkout_set_at, now()),
+              scheduled_checkout_error = $6
+        WHERE id = $1 AND status = 'checked_in' AND scheduled_checkout_at IS NULL`,
+      [d.id, d.at, d.outcome, d.note, d.by, reason.slice(0, 500)],
+    );
+    const wo = await query<{ wo_number: string; seq: number | string }>(
+      `SELECT t.wo_number, v.seq FROM wo_visit v JOIN task t ON t.id = v.task_id WHERE v.id = $1`,
+      [d.id],
+    );
+    const row = wo.rows[0];
+    if (!row || !d.by) return;
+    const { notify } = await import('./notices.js');
+    await notify([d.by], {
+      kind: SCHEDULED_CHECKOUT_FAILED_NOTICE_KIND,
+      title: `Scheduled check-out not sent on ${row.wo_number}`,
+      body: `Visit ${Number(row.seq)}: ${reason}`,
+      link: `/work-orders/${encodeURIComponent(row.wo_number)}?tab=cico`,
+      taskId: d.task_id,
+      dedupeKey: `scheduled_checkout:${d.id}:${d.at}`,
+    });
+  } catch (err) {
+    console.error('[visits] a refused scheduled check-out could not be put back', {
+      visit_id: d.id,
+      message: (err as Error).message,
+    });
+  }
 }

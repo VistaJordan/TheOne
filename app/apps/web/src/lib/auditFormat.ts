@@ -144,10 +144,13 @@ const VISIT_KEY_LABELS: Record<string, string> = {
   checkout_outcome: 'how it ended',
   checkin_note: 'check-in note',
   checkout_note: 'check-out note',
+  scheduled_checkout_at: 'scheduled check-out',
+  scheduled_checkout_outcome: 'scheduled check-out ends as',
+  scheduled_checkout_note: 'scheduled check-out note',
 };
 
 function visitValueText(key: string, v: unknown): string {
-  if (key === 'checked_in_at' || key === 'checked_out_at') return visitStampText(v);
+  if (key === 'checked_in_at' || key === 'checked_out_at' || key === 'scheduled_checkout_at') return visitStampText(v);
   if (key === 'return_trip_needed') return v ? 'yes' : 'no';
   return v === null || v === undefined || v === '' ? DASH : String(v);
 }

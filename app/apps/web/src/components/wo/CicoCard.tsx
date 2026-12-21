@@ -41,6 +41,9 @@ import {
   usPhoneProblem,
   VISIT_EXTRA_TECHS_MAX,
   checkOutBlockedText,
+  checkOutAfter,
+  scheduledCheckOutEditable,
+  scheduledCheckOutProblem,
   jobCompletedText,
   visitLockedText,
   visitTechMissingText,
@@ -49,6 +52,7 @@ import {
   type VisitPerson,
   type ActivityEntry,
   type CheckOutOutcome,
+  type ScheduledCheckOutInput,
   type VisitInput,
   type WoVisitResponse,
   type VisitStatus,
@@ -57,7 +61,9 @@ import {
 } from '@theone/shared';
 import {
   ApiRequestError,
+  cancelVisitCheckOutSchedule,
   createVisit,
+  scheduleVisitCheckOut,
   deleteVisit,
   getVisitHistory,
   listVisits,
@@ -449,7 +455,30 @@ function VisitLog({
     onSuccess: () => { invalidate({ deleted: true }); setError(null); setMoveNote(null); },
     onError: fail,
   });
-  const busy = create.isPending || update.isPending || remove.isPending;
+  // 0253 · a check-out scheduled ahead: set, changed or cancelled until its time.
+  const schedule = useMutation({
+    mutationFn: (v: { id: string; input: ScheduledCheckOutInput }) => scheduleVisitCheckOut(v.id, v.input),
+    onSuccess: () => { invalidate(); setError(null); },
+    onError: fail,
+  });
+  const unschedule = useMutation({
+    mutationFn: (id: string) => cancelVisitCheckOutSchedule(id),
+    onSuccess: () => { invalidate(); setError(null); },
+    onError: fail,
+  });
+  const busy = create.isPending || update.isPending || remove.isPending || schedule.isPending || unschedule.isPending;
+
+  // Once a schedule's time has come, read the visits again until the minute
+  // cron has sent it (the clock above ticks every 30 s while a visit is in).
+  const sendingDue = visits.some(
+    (v) => v.scheduled_checkout && !v.scheduled_checkout.error && Date.parse(v.scheduled_checkout.at) < now - 20_000,
+  );
+  useEffect(() => {
+    if (!sendingDue) return;
+    invalidate();
+    void qc.invalidateQueries({ queryKey: ['approval-counts'] });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sendingDue, now]);
 
   const summary = useMemo(() => {
     const techs = new Set(visits.flatMap((v) => visitTechs(v).map((t) => t.name.toLowerCase())));
@@ -524,6 +553,8 @@ function VisitLog({
               otherPending={pendingVisit !== null && pendingVisit.id !== v.id}
               onPatch={(input) => update.mutate({ id: v.id, input })}
               onDelete={() => remove.mutate(v.id)}
+              onSchedule={(input, done) => schedule.mutate({ id: v.id, input }, { onSuccess: done })}
+              onUnschedule={() => unschedule.mutate(v.id)}
             />
           ))}
         </ol>
@@ -598,10 +629,14 @@ interface VisitRowProps {
   otherPending?: boolean;
   onPatch: (input: VisitInput) => void;
   onDelete: () => void;
+  /** 0253 · schedule / change the check-out; `done` runs once it is saved. */
+  onSchedule: (input: ScheduledCheckOutInput, done: () => void) => void;
+  onUnschedule: () => void;
 }
 
 function VisitRow({
   v, now, canEdit, busy, visitTypes, checkInBlocked = false, person, requestMode = false, otherPending = false, onPatch, onDelete,
+  onSchedule, onUnschedule,
 }: VisitRowProps) {
   const locked = visitLockedText(person, v);
   const typeLocked = visitTypeLockedText(person, v);
@@ -620,6 +655,8 @@ function VisitRow({
   // (2026-12-04: a check-in too).
   const [checkingOut, setCheckingOut] = useState<VisitInput | null>(null);
   const [outNote, setOutNote] = useState('');
+  // 0253 · the schedule form (new or a change).
+  const [scheduling, setScheduling] = useState(false);
   const canHistory = useCanViewHistory();
 
   const open = v.status === 'checked_in';
@@ -627,6 +664,10 @@ function VisitRow({
   const cin = stampParts(v.checked_in_at);
   const cout = stampParts(v.checked_out_at);
   const ms = onSiteMs(v, now);
+  const sched = v.scheduled_checkout;
+  const schedEditable = scheduledCheckOutEditable(sched, now);
+  const mayScheduleOut =
+    canEdit && open && !pending && locked === null && !(requestMode && otherPending) && !checkingOut;
 
   return (
     <li className={`cv-visit${open ? ' is-open' : ''}${done ? ' is-done' : ''}`}>
@@ -702,6 +743,39 @@ function VisitRow({
                   {pending.to_status_name ? ` → ${pending.to_status_name}` : ''}
                   {' · waiting for a manager'}
                 </span>
+              )}
+              {sched && (
+                <span
+                  className={`chip ${sched.error ? 'chip-danger' : 'chip-accent'}`}
+                  title={sched.note ? `Check-out note: ${sched.note}` : undefined}
+                >
+                  <Icon name="clock" size={12} />
+                  {sched.error
+                    ? `Scheduled check-out at ${shortTime(sched.at)} not sent`
+                    : Date.parse(sched.at) <= now
+                      ? `Sending the scheduled ${requestMode ? 'check-out request' : 'check-out'}…`
+                      : `${CHECK_OUT_OUTCOME_LABEL[sched.outcome]} scheduled · ${shortTime(sched.at)} (in ${durationText(Date.parse(sched.at) - now)})`}
+                  {sched.by_name ? ` · by ${sched.by_name}` : ''}
+                </span>
+              )}
+              {sched?.error && <span className="cv-note cv-sched-err" role="alert">{sched.error}</span>}
+              {sched && schedEditable && mayScheduleOut && !scheduling && (
+                <span className="cv-sched-acts">
+                  <button type="button" className="linkbtn" disabled={busy} onClick={() => setScheduling(true)}>Change</button>
+                  <button type="button" className="linkbtn" disabled={busy} onClick={onUnschedule}>Cancel schedule</button>
+                </span>
+              )}
+              {!sched && mayScheduleOut && !scheduling && (
+                <button
+                  type="button"
+                  className="linkbtn cv-sched-btn"
+                  disabled={busy}
+                  title="Pick when this visit checks out; the check-out is sent at that time"
+                  onClick={() => setScheduling(true)}
+                >
+                  <Icon name="clock" size={12} />
+                  {requestMode ? 'Schedule check-out request' : 'Schedule check-out'}
+                </button>
               )}
             </div>
           </>
@@ -842,6 +916,16 @@ function VisitRow({
         </form>
       )}
 
+      {scheduling && mayScheduleOut && (
+        <ScheduleCheckOutForm
+          v={v}
+          busy={busy}
+          requestMode={requestMode}
+          onCancel={() => setScheduling(false)}
+          onSave={(input) => onSchedule(input, () => setScheduling(false))}
+        />
+      )}
+
       {history && <VisitHistory visitId={v.id} />}
 
       {confirming && (
@@ -858,6 +942,128 @@ function VisitRow({
       )}
       {locatable && <VisitLocation woId={v.task_id} visitId={v.id} canEdit={canEdit && !locked} />}
     </li>
+  );
+}
+
+// ── A check-out scheduled ahead (0253) ───────────────────────────────────────
+
+function ScheduleCheckOutForm({ v, busy, requestMode, onCancel, onSave }: {
+  v: WoVisit;
+  busy: boolean;
+  requestMode: boolean;
+  onCancel: () => void;
+  onSave: (input: ScheduledCheckOutInput) => void;
+}) {
+  const s = v.scheduled_checkout;
+  const [mode, setMode] = useState<'after' | 'at'>(s ? 'at' : 'after');
+  const [hours, setHours] = useState('2');
+  const [minutes, setMinutes] = useState('0');
+  const [at, setAt] = useState(() => toLocalInput(s?.at ?? new Date(Date.now() + 2 * 3600_000).toISOString()));
+  const [outcome, setOutcome] = useState<CheckOutOutcome | ''>(s?.outcome ?? '');
+  const [note, setNote] = useState(s?.note ?? '');
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 15_000);
+    return () => clearInterval(t);
+  }, []);
+
+  const when: string | null =
+    mode === 'after'
+      ? checkOutAfter(now, Number(hours || 0), Number(minutes || 0))?.toISOString() ?? null
+      : fromLocalInput(at);
+  const problem = !when
+    ? mode === 'after' ? 'Enter how long from now' : 'Pick the date and time of the check-out'
+    : scheduledCheckOutProblem(v, when, now) ??
+      (!outcome ? 'Pick how the visit ends' : !note.trim() ? 'A note is required to check out' : null);
+
+  return (
+    <form
+      className="cv-outnote cv-sched"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (problem || !when || !outcome) return;
+        // "After" is counted from the moment it is saved.
+        const sendAt =
+          mode === 'after' ? checkOutAfter(Date.now(), Number(hours || 0), Number(minutes || 0))?.toISOString() ?? when : when;
+        onSave({ at: sendAt, outcome, note: note.trim() });
+      }}
+      onKeyDown={(e) => { if (e.key === 'Escape') onCancel(); }}
+    >
+      <div className="cv-sched-when">
+        <span className="lbl">{requestMode ? 'Send the check-out request' : 'Check out'}</span>
+        <label className="cv-sched-opt">
+          <input type="radio" name={`sched-${v.id}`} checked={mode === 'after'} onChange={() => setMode('after')} />
+          after
+        </label>
+        <input
+          className="fld cv-sched-num"
+          type="number"
+          min={0}
+          max={168}
+          value={hours}
+          aria-label="Hours from now"
+          disabled={mode !== 'after'}
+          onChange={(e) => setHours(e.target.value)}
+        />
+        <span className="cv-hint">h</span>
+        <input
+          className="fld cv-sched-num"
+          type="number"
+          min={0}
+          max={59}
+          step={5}
+          value={minutes}
+          aria-label="Minutes from now"
+          disabled={mode !== 'after'}
+          onChange={(e) => setMinutes(e.target.value)}
+        />
+        <span className="cv-hint">min</span>
+        <label className="cv-sched-opt">
+          <input type="radio" name={`sched-${v.id}`} checked={mode === 'at'} onChange={() => setMode('at')} />
+          at
+        </label>
+        <input
+          className="fld"
+          type="datetime-local"
+          value={at}
+          aria-label="Check-out date and time (Eastern)"
+          disabled={mode !== 'at'}
+          onChange={(e) => setAt(e.target.value)}
+        />
+      </div>
+      <label className="field">
+        <span className={`lbl${!outcome ? ' is-missing' : ''}`}>How the visit ends</span>
+        <select className="fld" value={outcome} onChange={(e) => setOutcome(e.target.value as CheckOutOutcome | '')}>
+          <option value="">Pick…</option>
+          {CHECK_OUT_OUTCOMES.map((o) => (
+            <option key={o} value={o}>{CHECK_OUT_OUTCOME_LABEL[o]}</option>
+          ))}
+        </select>
+      </label>
+      <label className="field">
+        <span className={`lbl${!note.trim() ? ' is-missing' : ''}`}>Check-out note</span>
+        <textarea
+          className="fld"
+          rows={3}
+          maxLength={VISIT_NOTE_MAX}
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+          placeholder="What was done on this visit?"
+        />
+      </label>
+      <div className="cv-form-foot">
+        <button type="submit" className="btn btn-primary btn-sm" disabled={busy || problem !== null} title={problem ?? undefined}>
+          <Icon name="clock" size={14} />
+          {s ? 'Save schedule' : 'Schedule'}
+        </button>
+        <button type="button" className="btn btn-sm" onClick={onCancel} disabled={busy}>Cancel</button>
+        <span className="cv-hint">
+          {problem
+            ? problem
+            : `Sent at ${shortTime(when)} (Eastern)${requestMode ? ' as a request to a manager' : ''}. You can change it until then.`}
+        </span>
+      </div>
+    </form>
   );
 }
 

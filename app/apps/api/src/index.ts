@@ -39,6 +39,12 @@ async function main(): Promise<void> {
       .catch((e: unknown) => app.log.warn({ err: e }, 'Email intake failed'));
   }, 60_000);
 
+  // 0253 · scheduled check-outs: the local stand-in for the minute cron
+  // (Vercel runs them from /webhooks/email-intake-run). Never throws.
+  setInterval(() => {
+    void import('./services/visits.js').then(({ runScheduledCheckOuts }) => runScheduledCheckOuts());
+  }, 30_000);
+
   // Late Quote: the local stand-in for the hourly cron's sweep (every 15 min).
   setInterval(() => {
     void sweepLateQuotes();

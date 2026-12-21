@@ -289,3 +289,71 @@ export interface VisitPendingRequest {
   to_status_name: string | null;
   requested_by: string | null;
 }
+
+// ── A check-out scheduled ahead (0253, Elise 2026-12-21) ─────────────────────
+//
+// "Instead of remembering to check out after 2 hours": a checked-in visit gets
+// a check-out time (an hour, or a duration from now), how it ends and its
+// note. Until the time comes the schedule can be changed or cancelled; when it
+// comes the check-out is sent as the person who scheduled it — a request for
+// someone in request mode, a check-out for everyone else.
+
+/** The schedule on a visit, carried on WoVisit (null when none). */
+export interface ScheduledCheckOut {
+  /** When the check-out is sent, UTC ISO to the second. */
+  at: string;
+  outcome: CheckOutOutcome;
+  note: string;
+  by: string | null;
+  by_name: string | null;
+  /** Why the run was refused; the schedule then waits for a change. */
+  error: string | null;
+}
+
+/** What PUT /visits/:id/scheduled-checkout takes. */
+export interface ScheduledCheckOutInput {
+  at: string;
+  outcome: CheckOutOutcome;
+  note: string;
+}
+
+export const SCHEDULED_CHECKOUT_MAX_DAYS = 7;
+/** The time must be at least this far ahead when it is set. */
+export const SCHEDULED_CHECKOUT_MIN_AHEAD_MS = 60_000;
+export const SCHEDULED_CHECKOUT_CODE = 'SCHEDULED_CHECKOUT';
+export const SCHEDULED_CHECKOUT_FAILED_NOTICE_KIND = 'scheduled_checkout_failed';
+
+/** Why the visit cannot take a schedule at this time, or null. */
+export function scheduledCheckOutProblem(
+  v: { status: string; checked_in_at: string | null; pending_request?: unknown },
+  atIso: string,
+  nowMs: number,
+): string | null {
+  if (v.status !== 'checked_in') return 'Only a visit that is checked in can have its check-out scheduled';
+  if (v.pending_request) return 'A request on this visit is waiting for a manager';
+  const at = Date.parse(atIso);
+  if (!Number.isFinite(at)) return 'Pick the date and time of the check-out';
+  if (at < nowMs + SCHEDULED_CHECKOUT_MIN_AHEAD_MS) return 'Pick a time at least a minute from now';
+  if (at > nowMs + SCHEDULED_CHECKOUT_MAX_DAYS * 86_400_000) {
+    return `Pick a time within the next ${SCHEDULED_CHECKOUT_MAX_DAYS} days`;
+  }
+  const inAt = v.checked_in_at ? Date.parse(v.checked_in_at) : NaN;
+  if (Number.isFinite(inAt) && at <= inAt) return 'The check-out must come after the check-in';
+  return null;
+}
+
+/** "After 2 h 30 min" → the moment, from `nowMs`. Null for nothing or a negative. */
+export function checkOutAfter(nowMs: number, hours: number, minutes: number): Date | null {
+  const h = Number.isFinite(hours) ? hours : 0;
+  const m = Number.isFinite(minutes) ? minutes : 0;
+  if (h < 0 || m < 0) return null;
+  const ms = (h * 60 + m) * 60_000;
+  return ms > 0 ? new Date(nowMs + ms) : null;
+}
+
+/** Whether the schedule can still be changed: its time has not come (and it
+    was not refused, which leaves it open to a change too). */
+export function scheduledCheckOutEditable(s: ScheduledCheckOut | null, nowMs: number): boolean {
+  if (!s) return false;
+  return s.error !== null || Date.parse(s.at) > nowMs;
+}

@@ -3152,6 +3152,20 @@ export function deleteVisit(id: string): Promise<{ items: WoVisit[] }> {
   return request(`/visits/${id}`, { method: 'DELETE' });
 }
 
+/** PUT /api/visits/:id/scheduled-checkout (0253) — schedule or change the
+    check-out of a checked-in visit; sent when its time comes. */
+export function scheduleVisitCheckOut(
+  id: string,
+  input: import('@theone/shared').ScheduledCheckOutInput,
+): Promise<WoVisitResponse> {
+  return request(`/visits/${id}/scheduled-checkout`, { method: 'PUT', body: JSON.stringify(input) });
+}
+
+/** DELETE /api/visits/:id/scheduled-checkout — cancel it while its time has not come. */
+export function cancelVisitCheckOutSchedule(id: string): Promise<WoVisitResponse> {
+  return request(`/visits/${id}/scheduled-checkout`, { method: 'DELETE' });
+}
+
 /** GET /api/visits/:id/history — every recorded change of one visit. */
 export function getVisitHistory(id: string): Promise<{ items: ActivityEntry[] }> {
   return request(`/visits/${id}/history`);

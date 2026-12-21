@@ -2347,6 +2347,8 @@ export interface WoVisit {
   /** 2026-11-18 · the check-in / check-out waiting for a manager on this
       visit, or null. */
   pending_request: import('./visitStatus').VisitPendingRequest | null;
+  /** 0253 · the check-out scheduled ahead on this checked-in visit, or null. */
+  scheduled_checkout: import('./visitStatus').ScheduledCheckOut | null;
 }
 
 /** POST /api/work-orders/:id/visits and PATCH /api/visits/:id. Every key is

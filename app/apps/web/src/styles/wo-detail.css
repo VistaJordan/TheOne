@@ -3406,3 +3406,14 @@ button.photo-img.is-pdf:focus-visible { outline: 2px solid var(--accent); outlin
 .ops-pending-steps a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 .ops-pending.is-ready { border-color: var(--border); background: var(--chip); }
 .ops-pending.is-ready .ic { color: var(--accent); }
+
+/* 0253 · a check-out scheduled ahead */
+.cv-sched-btn { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; }
+.cv-sched-acts { display: inline-flex; gap: 10px; font-size: 12px; }
+.cv-sched-err { color: var(--danger); }
+.cv-sched { display: grid; gap: 10px; }
+.cv-sched-when { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.cv-sched-opt { display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; color: var(--ink-2); }
+.cv-sched .cv-sched-when .fld { width: auto; flex: 0 0 auto; }
+.cv-sched .cv-sched-when .cv-sched-num { width: 64px; }
+.cv-sched .cv-sched-when .lbl { margin-right: 4px; }
