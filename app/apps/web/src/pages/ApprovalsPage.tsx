@@ -38,7 +38,7 @@
    fields still empty, the Accept verb is locked with that list, and the
    line under the title says what to fill and where. */
 
-import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useMemo, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
@@ -137,6 +137,7 @@ import { useAuth } from '../auth/AuthProvider';
 import { usd } from '../lib/quoteTotals';
 import { isCostOverNte, numericDate, shortDateTime } from '../lib/fields';
 import { SearchSelect } from '../components/ui/SearchSelect';
+import { useLinkNav } from '../lib/linkNav';
 
 // ── Vocabulary ───────────────────────────────────────────────────────────────
 
@@ -1791,8 +1792,13 @@ function Ask({ row }: { row: Row }) {
   }
 }
 
+/** What a click on an Approvals row leaves to the control under it. */
+const ROW_OWN_CLICK =
+  'a, button, input, select, textarea, label, summary, [role="button"], [role="menu"], [role="dialog"], [contenteditable="true"], .cedit-acts, .cedit-panel';
+
 function InboxRow(props: RowProps) {
   const { row } = props;
+  const { linkTo } = useLinkNav();
   const woHref =
     row.data.kind === 'purchase' && !row.data.item.task
       ? PURCHASE_REQUESTS_HREF
@@ -2022,10 +2028,28 @@ function InboxRow(props: RowProps) {
     }
   };
 
+  // Elise, 2026-12-21: a click anywhere on the row opens the work order (the
+  // client, the amount, the date…), not only on the WO # link. A click on a
+  // button, a link, a field, the copy chip or a pencil's panel is that
+  // control's own; a panel drawn in a portal (outside the row in the page)
+  // and a click that ends a text selection open nothing.
+  const rowLink = linkTo(woHref);
+  const fromRow = (e: ReactMouseEvent<HTMLTableRowElement>): boolean => {
+    const target = e.target as Element | null;
+    if (!target || !e.currentTarget.contains(target)) return false;
+    if (target.closest(ROW_OWN_CLICK)) return false;
+    const sel = window.getSelection();
+    return !(sel && !sel.isCollapsed && sel.toString().trim());
+  };
+
   return (
     <tr
+      onClick={(e) => fromRow(e) && rowLink.onClick(e)}
+      onAuxClick={(e) => fromRow(e) && rowLink.onAuxClick(e)}
+      onMouseDown={(e) => fromRow(e) && rowLink.onMouseDown(e)}
       className={
         [
+          'is-clickable',
           row.held && row.open ? 'apq-held' : '',
           row.emergency ? 'is-emergency' : '',
           row.escalated ? 'is-escalated' : '',
