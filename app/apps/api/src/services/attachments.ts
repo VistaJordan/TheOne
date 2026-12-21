@@ -566,6 +566,7 @@ export async function addAttachment(
   if (fromClient) {
     const { fileAttachment } = await import('./sharepoint.js');
     await fileAttachment(ins.rows[0].id, actor.id);
+    await afterFileApproved(taskId, actor.id);
   }
 
   return readInserted(ins.rows[0].id);
@@ -650,6 +651,7 @@ export async function addSystemAttachment(
   if (approved) {
     const { fileAttachment } = await import('./sharepoint.js');
     await fileAttachment(ins.rows[0].id, input.actorId);
+    await afterFileApproved(taskId, input.actorId);
   }
   return readInserted(ins.rows[0].id);
 }
@@ -688,6 +690,16 @@ export async function readAttachment(
  * it in quarantine. A decision can be reversed by deciding again; each
  * decision is its own audit row.
  */
+/** Elise, 2026-12-21 · an approved file may be the last thing a quote
+    submitted above the NTE was waiting for (the Quote Ready gate asks for an
+    approved before photo): the work order then moves to Quote Ready
+    (moveToQuoteReadyAfterPhoto; the gate itself decides whether this file
+    was the one). After the commit; never throws. */
+async function afterFileApproved(taskId: string, actorId: string): Promise<void> {
+  const { moveToQuoteReadyAfterPhoto } = await import('./quotes.js');
+  await moveToQuoteReadyAfterPhoto(taskId, actorId);
+}
+
 export async function reviewAttachment(
   taskId: string,
   attachmentId: string,
@@ -756,6 +768,7 @@ export async function reviewAttachment(
   if (approving) {
     const { fileAttachment } = await import('./sharepoint.js');
     await fileAttachment(attachmentId, actor.id);
+    await afterFileApproved(taskId, actor.id);
   }
 
   const out = await query<Row>(`${SELECT} WHERE a.id = $1`, [attachmentId]);

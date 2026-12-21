@@ -2559,6 +2559,37 @@ async function moveForQuote(
   }
 }
 
+/**
+ * Elise, 2026-12-21 · Submit for correction and the approved photo, whichever
+ * comes first. A quote submitted above the NTE with nobody on site moves the
+ * work order to Quote Ready at the Submit; when the Quote Ready gate refused
+ * that move (373526994: the only approved photo was removed and the new one
+ * approved 15 s after the Submit), the move is tried again once a file is
+ * approved (the gate asks for an approved before photo). A quote a manager
+ * marked as correct in the meantime counts too: it is submitted and not sent. The same move as the Submit's (QUOTE_EVENT_FROM, nobody checked in,
+ * the gate), signed by whoever approved the picture, `via: 'quote'`. Called
+ * after the approval committed; it never throws and never undoes it.
+ */
+export async function moveToQuoteReadyAfterPhoto(taskId: string, actorId: string): Promise<void> {
+  try {
+    const q = await query<{ due: boolean }>(
+      `SELECT EXISTS (SELECT 1 FROM quote
+                       WHERE task_id = $1
+                         AND status IN ('pending_correction', 'pending_approval', 'approved')
+                         AND correction_path = 'off_site') AS due`,
+      [taskId],
+    );
+    if (!q.rows[0]?.due) return;
+    await moveForQuote(
+      taskId,
+      (current) => quoteEventStatusName('submitted_for_correction', current),
+      { id: actorId } as ActingPrincipal,
+    );
+  } catch (err) {
+    console.error('[quotes] moveToQuoteReadyAfterPhoto failed', { taskId, message: (err as Error).message });
+  }
+}
+
 /** The quote action's reply with the status move on it (re-read when the
     status moved, since the quote's wo_actions follow the work order). */
 async function withStatusMove(taskId: string, quote: Quote, event: QuoteEvent, actor: ActingPrincipal): Promise<Quote> {

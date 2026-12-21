@@ -527,7 +527,16 @@ holds the quote's DATA in Quote Ready, not its status or the picture.
 `before_photo` in `QuoteGateCheck`, `approvedBeforePhotos`): only an approved
 file filed as Before (`attachment.kind = 'before'`) counts; the refusal reads
 "Must add 1 approved before pic" and the menu tags "Needs before photo".
-`tests/status-gates.test.ts`. **Technician buys the materials** (migration
+`tests/status-gates.test.ts`. **Submit and the photo, either order** (Elise,
+2026-12-21, no migration; `moveToQuoteReadyAfterPhoto` in `services/quotes.ts`,
+`afterFileApproved` in `services/attachments.ts`,
+`tests/quote-ready-after-photo.test.ts`): when Submit for correction's move to
+Quote Ready was refused (the before photo not approved yet), approving a file
+later tries the same move again — a review, a From client upload, a file the
+system files approved — for a quote submitted or marked correct above the NTE
+(`correction_path` off_site), the work order still where Submit moves from,
+nobody checked in and the gate passing; signed by the approver, `via: 'quote'`.
+**Technician buys the materials** (migration
 0190, Elise 2026-12-02; `TECH_BUYS_PARTS_KEY` / `partsGateMet` in shared
 `statusGates.ts`, the tick on the Parts card, `tests/tech-buys-materials.test.ts`):
 ticked, Waiting for Parts and (since the same day) Please Order Parts go
