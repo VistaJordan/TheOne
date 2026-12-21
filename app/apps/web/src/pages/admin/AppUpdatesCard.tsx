@@ -12,6 +12,9 @@ import { getAdminUpdates, listRoles, removeAdminUpdate, saveAdminUpdate } from '
 
 const KEY = ['admin-app-updates'];
 
+/** How many of the newest updates the card lists before See all. */
+const UPDATES_SHOWN = 3;
+
 export function AppUpdatesCard() {
   const { actingAs } = useAuth();
   return actingAs?.is_super_admin ? <Card /> : null;
@@ -26,6 +29,9 @@ function Card() {
   const [editing, setEditing] = useState<AdminAppUpdate | 'new' | null>(null);
   const remove = useMutation({ mutationFn: removeAdminUpdate, onSuccess: (r) => qc.setQueryData(KEY, r) });
   const items = q.data?.items ?? [];
+  // The newest few only; the rest behind See all, so the card is not a long scroll.
+  const [showAll, setShowAll] = useState(false);
+  const shown = showAll ? items : items.slice(0, UPDATES_SHOWN);
 
   return (
     <section className="card adm-cico sp-card">
@@ -51,7 +57,7 @@ function Card() {
             <tr><th>Update</th><th>For</th><th>Posted</th><th>Clicked OK</th><th /></tr>
           </thead>
           <tbody>
-            {items.map((u) => (
+            {shown.map((u) => (
               <tr key={u.id}>
                 <td>{u.title}</td>
                 <td>{u.roles.length ? u.roles.map(roleName).join(', ') : 'Everyone'}</td>
@@ -72,6 +78,16 @@ function Card() {
                 </td>
               </tr>
             ))}
+            {items.length > UPDATES_SHOWN && (
+              <tr>
+                <td colSpan={5}>
+                  <button type="button" className="linkbtn" onClick={() => setShowAll((v) => !v)}>
+                    <Icon name={showAll ? 'chev-u' : 'chev-d'} size={12} />
+                    {showAll ? 'Show fewer' : `See all ${items.length} updates`}
+                  </button>
+                </td>
+              </tr>
+            )}
           </tbody>
         </table>
       )}
