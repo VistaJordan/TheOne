@@ -179,12 +179,12 @@ export const DEFAULT_COLUMNS = [
   'wo_number',
   'fields.Due Date',
   'client',
+  'trade',
   'city',
   'state',
   'fields.20. Last Update',
   'nte',
   'fields.34. Cost',
-  'trade',
   'fields.35. WO Description',
 ]; // DEFAULT_VIEW in apps/web/src/lib/woView.ts says the same: keep in step.
 

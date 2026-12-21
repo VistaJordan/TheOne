@@ -35,7 +35,23 @@ export const EMPTY_FILTERS: WoFilterSet = { match: 'all', rules: [] };
     keeps them, and a browser still holding them untouched moves to the new ones. */
 const OLD_DEFAULT_COLUMNS = ['wo_number', 'client', 'trade', 'status', 'clock', 'nte', 'home_list', 'age_days'];
 
-/** The arrangement before anybody has chosen one (Elise, 2026-12-03). The WO #
+/** Earlier defaults a browser may still hold untouched: it moves to the
+    current one. The 2026-12-03 order (Trade before Description) was replaced
+    on 2026-12-21 (Elise): Trade after Client. An order somebody chose is never
+    one of these, so it is kept. */
+const RETIRED_DEFAULT_COLUMNS: readonly (readonly string[])[] = [
+  OLD_DEFAULT_COLUMNS,
+  ['wo_number', 'fields.Due Date', 'client', 'city', 'state', 'fields.20. Last Update', 'nte', 'fields.34. Cost', 'trade', 'fields.35. WO Description'],
+];
+
+/** True when these columns are a default nobody changed (no saved view open). */
+export function isRetiredDefault(columns: readonly string[]): boolean {
+  const key = columns.join('|');
+  return RETIRED_DEFAULT_COLUMNS.some((c) => c.join('|') === key);
+}
+
+/** The arrangement before anybody has chosen one (Elise, 2026-12-03; order
+    of 2026-12-21). The WO #
     column shows the Client WO #. DEFAULT_COLUMNS in the API's woFields.ts says
     the same: keep in step. */
 export const DEFAULT_VIEW: ViewState = {
@@ -43,12 +59,12 @@ export const DEFAULT_VIEW: ViewState = {
     'wo_number',
     'fields.Due Date',
     'client',
+    'trade',
     'city',
     'state',
     'fields.20. Last Update',
     'nte',
     'fields.34. Cost',
-    'trade',
     'fields.35. WO Description',
   ],
   filters: EMPTY_FILTERS,
@@ -341,7 +357,7 @@ export function loadStoredView(): StoredView | null {
     if (!raw) return null;
     const parsed = JSON.parse(raw) as StoredView;
     if (!parsed?.state?.columns?.length) return null;
-    const untouched = !parsed.viewId && parsed.state.columns.join('|') === OLD_DEFAULT_COLUMNS.join('|');
+    const untouched = !parsed.viewId && isRetiredDefault(parsed.state.columns);
     return {
       viewId: parsed.viewId ?? null,
       state: {
