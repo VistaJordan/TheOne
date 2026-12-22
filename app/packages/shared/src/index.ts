@@ -1955,6 +1955,18 @@ export interface ApprovalTask {
 
 /** One row of GET /api/approvals — the task plus the work order it sits on,
     with the columns the inbox filters by. */
+/** The visit behind a check-in / check-out request, as the inbox reads it. */
+export interface ApprovalVisitNow {
+  tech_name: string | null;
+  tech_phone: string | null;
+  method: string | null;
+  method_portal: string | null;
+  /** planned | checked_in | checked_out */
+  status: string;
+  checked_in_at: string | null;
+  checked_out_at: string | null;
+}
+
 export interface ApprovalListItem extends ApprovalTask {
   /** 2026-11-19 · this viewer may decide this row though their role may not
       (an OP Admin's interim rights on the work order). */
@@ -1985,6 +1997,11 @@ export interface ApprovalListItem extends ApprovalTask {
   /** The client's own number for the work order (`task.ext_name`), drawn
       under our WO # on Incoming Work Orders. */
   wo_ext_name: string | null;
+  /** 2026-12-22 · a check-in / check-out request (`detail.visit`): the visit
+      as it stands now — who the technician is and the stamps already on it —
+      for Approvals › Visit requests. Null on every other row, and when the
+      visit was deleted. */
+  visit_now?: ApprovalVisitNow | null;
   /** Elise, 2026-12-16 · money holds only: who asked for the money — also
       when the NTE rule raised the hold (lib/holdRequester.ts). */
   requested_by_name: string | null;

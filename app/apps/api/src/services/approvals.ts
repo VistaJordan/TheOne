@@ -168,6 +168,14 @@ interface Row {
   wo_ext_name: string | null;
   requested_by_name: string | null;
   wo_dispatcher: string | null;
+  /** 2026-12-22 · a check-in / check-out request: the visit as it stands. */
+  vr_tech_name: string | null;
+  vr_tech_phone: string | null;
+  vr_method: string | null;
+  vr_method_portal: string | null;
+  vr_status: string | null;
+  vr_checked_in_at: string | null;
+  vr_checked_out_at: string | null;
 }
 
 /** The intake keys as one small object off the bag — the list never ships
@@ -217,9 +225,16 @@ const SELECT_SQL = `
          t.description            AS wo_description,
          t.date_received::text    AS wo_received,
          ${INTAKE_FIELDS_SQL}     AS intake_fields,
-         t.fields->>'${ECOTRAK_STATUS_KEY}' AS wo_ecotrak_status
+         t.fields->>'${ECOTRAK_STATUS_KEY}' AS wo_ecotrak_status,
+         vr.tech_name AS vr_tech_name, vr.tech_phone AS vr_tech_phone,
+         vr.method AS vr_method, vr.method_portal AS vr_method_portal, vr.status::text AS vr_status,
+         ${ISO('vr.checked_in_at')} AS vr_checked_in_at,
+         ${ISO('vr.checked_out_at')} AS vr_checked_out_at
     FROM approval_task a
     JOIN task t            ON t.id = a.task_id
+    LEFT JOIN wo_visit vr  ON a.type = 'status_change'
+                          AND vr.task_id = a.task_id
+                          AND vr.id::text = a.detail->'visit'->>'visit_id'
     LEFT JOIN role r       ON r.code = a.assigned_role
     LEFT JOIN principal at ON at.id = a.assigned_to
     LEFT JOIN principal cb ON cb.id = a.created_by
@@ -288,6 +303,18 @@ function mapListItem(r: Row): ApprovalListItem {
     ...mapTask(r),
     wo_ecotrak_status: r.wo_ecotrak_status,
     wo_ext_name: r.wo_ext_name,
+    visit_now:
+      r.type === 'status_change' && r.vr_status !== null
+        ? {
+            tech_name: r.vr_tech_name,
+            tech_phone: r.vr_tech_phone,
+            method: r.vr_method,
+            method_portal: r.vr_method_portal,
+            status: r.vr_status,
+            checked_in_at: r.vr_checked_in_at,
+            checked_out_at: r.vr_checked_out_at,
+          }
+        : null,
     requested_by_name: r.requested_by_name ?? null,
     wo_dispatcher:
       r.type === 'nte_override' && !r.requested_by_name && (r.source_automation_id || r.source_name)

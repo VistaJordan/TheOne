@@ -175,6 +175,62 @@
   display: inline-block; max-width: 260px; overflow: hidden;
   text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; color: var(--ink-2);
 }
+/* ── Visit requests (2026-12-22) ────────────────────────────────────────────
+   A check-in / check-out request reads as a visit. The badge's tone says the
+   act: check in = accent, Completed = ok, Quote = accent outline, Return /
+   Parts = warn. A stamp the request ASKS for is dashed: it is not on the
+   visit until a manager approves it. Colours are theme tokens only. */
+.ct .col-visit { min-width: 170px; }
+.ct .col-tech { min-width: 150px; }
+.ct .col-stamps { white-space: nowrap; }
+.apq-vr-badge {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 2px 8px; border-radius: 999px; border: 1px solid transparent;
+  font-size: 12px; font-weight: 600; line-height: 1.5; white-space: nowrap;
+}
+.apq-vr-badge.is-in    { color: var(--on-btn-accent); background: var(--btn-accent); }
+.apq-vr-badge.is-done  { color: var(--ok); background: var(--ok-bg); border-color: var(--ok-border); }
+.apq-vr-badge.is-quote { color: var(--accent-text); background: var(--chip); border-color: var(--accent); }
+.apq-vr-badge.is-warn  { color: var(--warn); background: var(--warn-bg); border-color: var(--warn-border); }
+.ct .apq-vr-sub { display: block; margin-top: 3px; color: var(--ink-3); font-size: 12px; }
+.apq-vr-stamps { display: inline-flex; flex-direction: column; gap: 3px; }
+.apq-vr-line { display: inline-flex; align-items: center; gap: 6px; }
+.apq-vr-line .apq-arrow { color: var(--ink-3); }
+.apq-vr-stamp {
+  display: inline-flex; align-items: baseline; gap: 5px;
+  padding: 1px 7px; border-radius: 6px;
+  background: var(--chip); border: 1px solid var(--border);
+  color: var(--ink); font-variant-numeric: tabular-nums; font-size: 12.5px;
+}
+.apq-vr-stamp.is-asked { border-style: dashed; border-color: var(--accent); background: transparent; }
+.apq-vr-stamp-k {
+  font-size: 10.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--ink-3);
+}
+.apq-vr-dur { color: var(--ink-2); font-size: 12px; }
+.ct .col-tech a { color: var(--accent-text); text-decoration: none; }
+.ct .col-tech a:hover { text-decoration: underline; }
+
+.apq-vr-summary {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  margin: 0 0 12px; padding: 10px 12px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+}
+.apq-vr-tile {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 4px 10px; border-radius: 8px; background: var(--chip);
+  color: var(--ink-2); font-size: 12.5px;
+}
+.apq-vr-tile b { color: var(--ink); font-size: 14px; font-variant-numeric: tabular-nums; }
+.apq-vr-tile.is-in  { box-shadow: inset 3px 0 0 var(--btn-accent); }
+.apq-vr-tile.is-out { box-shadow: inset 3px 0 0 var(--ok-solid); }
+.apq-vr-tile.is-held { box-shadow: inset 3px 0 0 var(--warn-solid); }
+.apq-vr-hint { margin-left: auto; color: var(--ink-3); font-size: 12px; }
+@media (max-width: 900px) { .apq-vr-hint { margin-left: 0; flex-basis: 100%; } }
+.ct .col-vr-move { min-width: 150px; }
+.apq-vr-move { display: inline-flex; flex-direction: column; gap: 2px; }
+.apq-vr-move small { color: var(--ink-3); font-size: 12px; }
+.apq-vr-move b { font-weight: 600; color: var(--ink); white-space: nowrap; }
+.apq-vr-move .apq-arrow { color: var(--accent); font-weight: 700; }
 
 /* Pinned head (Elise, 2026-12-07): the summary line, the sections, the lanes
    and the filters stay in view while the list scrolls under them. The page

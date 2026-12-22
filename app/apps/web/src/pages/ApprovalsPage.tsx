@@ -9,6 +9,8 @@
                        one); the section only shows once one exists
      Quotes            quotes sitting in "pending approval"
      Payments          technician payment requests sitting in "requested"
+     Visit requests    check-in / check-out requests (status_change tasks
+                       carrying a visit, 0157), on the Status change grant
 
    The section switcher narrows the list; "All" is the unified queue. Three
    lanes cut across the sections: For me (open, and mine to decide; for an
@@ -67,6 +69,12 @@ import {
   PAYMENT_METHOD_LABEL,
   type PaymentMethod,
   statusApprovalNeedsNote,
+  CHECK_OUT_OUTCOME_SHORT,
+  OBI_TIME_ZONE,
+  easternDay,
+  cicoMethodLabel,
+  type ApprovalVisitNow,
+  type VisitRequestDetail,
   type AcceptanceDetail,
   type ApprovalSectionKey,
   type PurchaseRequest,
@@ -157,8 +165,22 @@ const LANE_LABEL: Record<Lane, string> = {
 /** 2026-12-03 (Elise): quotes are three sections, by how they are corrected
     (quotePath.ts). One permission, `approvals/quotes`, opens all three. */
 type QuoteSection = 'quotes_unte' | 'quotes_ios' | 'quotes_off_site';
-type Kind = Exclude<ApprovalSectionKey, 'quotes'> | QuoteSection;
+// 2026-12-22 (Elise) · Visit requests: the check-in / check-out requests
+// (0157) are status_change tasks carrying `detail.visit`. They ride the
+// Status change permission (approvals/status) and the same API; the page
+// files them in their own section so a manager reads them as visits.
+type Kind = Exclude<ApprovalSectionKey, 'quotes'> | QuoteSection | 'visits';
 type Section = 'all' | Kind;
+
+/** The permission section a page section answers to. */
+const permSection = (s: Kind): Exclude<Kind, 'visits'> => (s === 'visits' ? 'status' : s);
+
+/** A status change that is a check-in / check-out request. */
+function visitOf(item: ApprovalListItem): VisitRequestDetail | null {
+  if (item.type !== 'status_change') return null;
+  const v = (item.detail as Partial<StatusChangeDetail>).visit;
+  return v && typeof v === 'object' ? v : null;
+}
 const QUOTE_SECTIONS: QuoteSection[] = ['quotes_unte', 'quotes_ios', 'quotes_off_site'];
 
 const SECTION_LABEL: Record<Section, string> = {
@@ -169,6 +191,7 @@ const SECTION_LABEL: Record<Section, string> = {
   nte: 'NTE override (cost over NTE)',
   money: 'Money holds',
   status: 'Status changes',
+  visits: 'Visit requests',
   snooze: 'Snooze requests',
   rates: 'Rate changes',
   reviews: 'Manager reviews',
@@ -185,6 +208,7 @@ const KIND_CHIP: Record<Kind, string> = {
   nte: 'NTE override',
   money: 'Money hold',
   status: 'Status change',
+  visits: 'Visit',
   snooze: 'Snooze',
   rates: 'Rate change',
   reviews: 'Review',
@@ -227,6 +251,8 @@ type ColumnKey =
   | 'client' | 'ask' | 'method' | 'nte' | 'cost' | 'due' | 'owner' | 'requester' | 'raised' | 'status'
   // UAT #31 (Elise, 2026-11-16): the columns one approval type needs.
   | 'paid' | 'amount' | 'payee' | 'move' | 'reason' | 'over'
+  // 2026-12-22 · Visit requests.
+  | 'visit' | 'tech' | 'stamps' | 'cnote'
   // Incoming Work Orders' own columns (Elise, 2026-12-03).
   | IncomingColumnId;
 
@@ -247,6 +273,10 @@ const COLUMN_CHOICES: (ColumnChoice & { key: ColumnKey })[] = [
   { key: 'move', label: 'Status change' },
   { key: 'reason', label: 'Reason' },
   { key: 'over', label: 'Over NTE by' },
+  { key: 'visit', label: 'Visit request' },
+  { key: 'tech', label: 'Technician' },
+  { key: 'stamps', label: 'Time on site' },
+  { key: 'cnote', label: 'Check-out note' },
 ];
 
 /** Incoming Work Orders: Elise's columns, then what else a new work order's row can say. */
@@ -264,6 +294,7 @@ const SECTION_DEFAULT_COLUMNS: Record<Kind, ColumnKey[]> = {
   nte: ['requester', 'client', 'ask', 'reason', 'nte', 'cost', 'paid', 'over', 'owner', 'raised', 'status'],
   money: ['requester', 'client', 'ask', 'reason', 'nte', 'cost', 'paid', 'owner', 'raised', 'status'],
   status: ['requester', 'client', 'move', 'nte', 'paid', 'due', 'owner', 'raised', 'status'],
+  visits: ['requester', 'client', 'visit', 'tech', 'stamps', 'move', 'cnote', 'status'],
   snooze: ['requester', 'client', 'ask', 'reason', 'due', 'raised', 'status'],
   rates: ['requester', 'client', 'ask', 'reason', 'raised', 'status'],
   reviews: ['requester', 'client', 'ask', 'owner', 'raised', 'status'],
@@ -275,7 +306,7 @@ const SECTION_DEFAULT_COLUMNS: Record<Kind, ColumnKey[]> = {
 };
 
 /** The order the per-type tables stand in under All. */
-const SECTION_ORDER: Kind[] = ['rates', 'payments', ...QUOTE_SECTIONS, 'status', 'nte', 'money', 'snooze', 'reviews', 'purchases', 'intake'];
+const SECTION_ORDER: Kind[] = ['rates', 'payments', ...QUOTE_SECTIONS, 'visits', 'status', 'nte', 'money', 'snooze', 'reviews', 'purchases', 'intake'];
 
 const sectionColumnsKey = (s: Kind) => `theone.approvals.columns.${s}`;
 
@@ -371,6 +402,10 @@ const COLUMN_CLASS: Partial<Record<ColumnKey, string>> = {
   due: 'col-date',
   raised: 'col-date',
   status: 'col-status',
+  visit: 'col-visit',
+  tech: 'col-tech',
+  stamps: 'col-stamps',
+  cnote: 'apq-reason',
 };
 
 // ── One row shape for three kinds of thing ───────────────────────────────────
@@ -479,7 +514,7 @@ function taskRow(
   return {
     key: `task:${item.id}`,
     // A task is never a quote row.
-    section: approvalSectionOf(item.type) as Kind,
+    section: (visitOf(item) ? 'visits' : approvalSectionOf(item.type)) as Kind,
     task_id: item.task_id,
     wo_number: item.wo_number,
     wo_title: item.wo_title,
@@ -732,7 +767,8 @@ export function ApprovalsPage({ mode = 'inbox' }: { mode?: ApprovalsMode } = {})
   // 0025: every section is its own path under `approvals` — view shows it,
   // approve lets the viewer decide in it. Quotes and payments keep their own
   // approve gate; the section grant only says whether they show here.
-  const canSeeSection = (s: ApprovalSectionKey) => can(approvalSectionPermKey(s), 'view');
+  const canSeeSection = (s: ApprovalSectionKey | 'visits') =>
+    can(approvalSectionPermKey(s === 'visits' ? 'status' : s), 'view');
   const canDecideTask = (type: ApprovalTaskType) => can(approvalSectionPermKey(approvalSectionOf(type)), 'approve');
   const canApproveAnyTask =
     canDecideTask('wo_acceptance') ||
@@ -913,6 +949,9 @@ export function ApprovalsPage({ mode = 'inbox' }: { mode?: ApprovalsMode } = {})
     ...(canSeeSection('money') && rows.some((r) => r.section === 'money') ? (['money'] as Section[]) : []),
     ...(canSeeSection('status') || rows.some((r) => r.section === 'status' && r.requester)
       ? (['status'] as Section[])
+      : []),
+    ...(canSeeSection('visits') || rows.some((r) => r.section === 'visits' && r.requester)
+      ? (['visits'] as Section[])
       : []),
     // Elise, 2026-10-22: Pulse snoozes asked for by people who may not snooze
     // directly; shown once one exists, or when the viewer raised one.
@@ -1220,6 +1259,10 @@ export function ApprovalsPage({ mode = 'inbox' }: { mode?: ApprovalsMode } = {})
         </div>
       )}
 
+      {!nteView && !intake && section === 'visits' && !loading && !approvalsQuery.isError && (
+        <VisitSummary rows={filtered} lane={lane} />
+      )}
+
       {!nteView && approvalsQuery.isError && (
         <div className="quotes-empty">
           <Icon name="inbox" size={22} />
@@ -1427,7 +1470,13 @@ export function ApprovalsPage({ mode = 'inbox' }: { mode?: ApprovalsMode } = {})
       {/* 0123 · Hold: the request stays open and keeps its place; the note is optional. */}
       {pending?.kind === 'hold' && (
         <TextDialog
-          title={pending.row.data.kind === 'payment' ? 'Put this payment on hold' : 'Put this status change on hold'}
+          title={
+            pending.row.data.kind === 'payment'
+              ? 'Put this payment on hold'
+              : pending.row.section === 'visits'
+                ? 'Put this visit request on hold'
+                : 'Put this status change on hold'
+          }
           facts={facts(pending.row)}
           idKey={pending.row.key}
           label="Why is it on hold?"
@@ -1455,6 +1504,10 @@ export function ApprovalsPage({ mode = 'inbox' }: { mode?: ApprovalsMode } = {})
                 ? 'Reject this purchase request'
                 : pending.row.data.item.type === 'nte_override'
                   ? 'Reject this NTE increase'
+                  : visitOf(pending.row.data.item)?.action === 'check_in'
+                    ? 'Reject this check-in request'
+                  : visitOf(pending.row.data.item)?.action === 'check_out'
+                    ? 'Reject this check-out request'
                   : pending.row.data.item.type === 'status_change'
                     ? 'Reject this status change'
                     : pending.row.data.item.type === 'wo_acceptance'
@@ -1520,6 +1573,27 @@ function facts(row: Row): { k: string; v: string }[] {
         row.data.item.type === 'status_change'
           ? (row.data.item.detail as Partial<StatusChangeDetail>)
           : null;
+      const visit = visitOf(row.data.item);
+      if (visit) {
+        const now = row.data.item.visit_now ?? null;
+        const st = visitStamps(visit, now);
+        const stays = move?.to_status_id === move?.from_status_id;
+        return [
+          { k: 'Request', v: visitRequestLabel(visit) },
+          ...(now?.tech_name ? [{ k: 'Technician', v: [now.tech_name, now.tech_phone].filter(Boolean).join(' · ') }] : []),
+          ...(st.inAt ? [{ k: st.inAsked ? 'Check-in asked' : 'Checked in', v: stampText(st.inAt) }] : []),
+          ...(st.outAt ? [{ k: 'Check-out asked', v: stampText(st.outAt) }] : []),
+          {
+            k: 'Status',
+            v: stays
+              ? `Stays in ${move?.from_status_name ?? '?'}`
+              : `${move?.from_status_name ?? '?'} → ${move?.to_status_name ?? '?'}`,
+          },
+          ...(visit.note ? [{ k: 'Check-out note', v: visit.note }] : []),
+          ...(row.data.item.created_by ? [{ k: 'Requested by', v: row.data.item.created_by.display_name }] : []),
+          { k: 'Work order', v: wo },
+        ];
+      }
       if (row.data.item.type === 'wo_acceptance') {
         return [
           { k: 'Work order', v: wo },
@@ -1706,6 +1780,10 @@ function Ask({ row }: { row: Row }) {
               <span className="apq-over">{usd(over)} over</span>
             ) : d.item.type === 'nte_override' ? (
               'Cost is over the client NTE'
+            ) : move?.visit ? (
+              <span className="apq-move">
+                <b>{visitRequestLabel(move.visit)}</b>
+              </span>
             ) : move ? (
               <span className="apq-move">
                 <span>{move.from_status_name ?? '?'}</span>
@@ -1966,9 +2044,32 @@ function InboxRow(props: RowProps) {
         // 2026-11-18 · a check-in / check-out request names its visit; one
         // that moves no status says the work order stays where it is.
         const stays = Boolean(mv.visit) && mv.to_status_id === mv.from_status_id;
+        // 2026-12-22 · a visit request reads From over → To; the request
+        // itself has its own column (Visit request).
+        if (mv.visit) {
+          return (
+            <td key={k} className="col-vr-move">
+              <span className="apq-vr-move">
+                {stays ? (
+                  <b>Stays in {mv.from_status_name ?? '?'}</b>
+                ) : (
+                  <>
+                    <small>{mv.from_status_name ?? '?'}</small>
+                    <b>
+                      <span className="apq-arrow" aria-hidden="true">→ </span>
+                      {mv.to_status_name ?? '?'}
+                    </b>
+                  </>
+                )}
+                {note && (
+                  <span className="status-menu-ecotrak" title={note} aria-label={note}>Ecotrak</span>
+                )}
+              </span>
+            </td>
+          );
+        }
         return (
           <td key={k}>
-            {mv.visit && <b className="apq-visit">{visitRequestLabel(mv.visit)}</b>}
             <span className="apq-move">
               {stays ? (
                 <span>Stays in {mv.from_status_name ?? '?'}</span>
@@ -2010,6 +2111,54 @@ function InboxRow(props: RowProps) {
           nd && nd.projected === true && typeof nd.cost === 'number' && typeof nd.nte === 'number' ? nd.cost - nd.nte : null;
         const v = projected ?? over;
         return <td key={k} className={`num${v != null ? ' is-over-nte' : ''}`}>{v == null ? '—' : usd(v)}</td>;
+      }
+      case 'visit': {
+        const v = row.data.kind === 'task' ? visitOf(row.data.item) : null;
+        if (!v) return <td key={k} className="col-visit">—</td>;
+        return (
+          <td key={k} className="col-visit">
+            <VisitBadge visit={v} />
+            <small className="apq-vr-sub">
+              Visit {v.visit_seq} · {v.visit_type}
+              {row.open && <> · <span title={`Asked ${stampText(row.raised_at)}`}>waiting {ageText(row.raised_at)}</span></>}
+            </small>
+          </td>
+        );
+      }
+      case 'tech': {
+        const now = row.data.kind === 'task' ? (row.data.item.visit_now ?? null) : null;
+        const method = now ? cicoMethodLabel(now.method, now.method_portal) : null;
+        if (!now?.tech_name && !method) return <td key={k} className="col-tech">—</td>;
+        return (
+          <td key={k} className="col-tech">
+            <span className="site payq-who">
+              <strong>{now?.tech_name ?? 'No technician named'}</strong>
+              <small>
+                {now?.tech_phone && <a href={`tel:${now.tech_phone.replace(/[^\d+]/g, '')}`}>{now.tech_phone}</a>}
+                {now?.tech_phone && method && ' · '}
+                {method}
+              </small>
+            </span>
+          </td>
+        );
+      }
+      case 'stamps': {
+        const v = row.data.kind === 'task' ? visitOf(row.data.item) : null;
+        if (!v || row.data.kind !== 'task') return <td key={k} className="col-stamps">—</td>;
+        return (
+          <td key={k} className="col-stamps">
+            <VisitStamps visit={v} now={row.data.item.visit_now ?? null} />
+          </td>
+        );
+      }
+      case 'cnote': {
+        const v = row.data.kind === 'task' ? visitOf(row.data.item) : null;
+        const text = v?.note?.trim() || null;
+        return (
+          <td key={k} className="apq-reason">
+            {text ? <span title={text}>“{text}”</span> : '—'}
+          </td>
+        );
       }
       case 'status':
         return (
@@ -2147,7 +2296,7 @@ function Decisions({ row, myId, mySuper, myRole, canDecideTask, canApproveQuotes
     case 'task': {
       // 2026-11-19 · or an OP Admin's interim rights on this work order.
       const may = canDecideTask(d.item.type) || d.item.can_decide === true;
-      const need = `Requires ${KIND_CHIP[row.section].toLowerCase()} approval rights`;
+      const need = `Requires ${KIND_CHIP[permSection(row.section)].toLowerCase()} approval rights`;
       // Rule 7.1.3: a new work order is ACCEPTED (and assigned), not approved.
       const accept = d.item.type === 'wo_acceptance';
       // Rule 11.1.1: accepting is assigning, so it waits on the intake fields.
@@ -2300,6 +2449,149 @@ function Decisions({ row, myId, mySuper, myRole, canDecideTask, canApproveQuotes
       );
     }
   }
+}
+
+// ── Visit requests (2026-12-22) ──────────────────────────────────────────────
+// A check-in / check-out request reads as a visit: what is asked (a coloured
+// badge per action and outcome), who is on site, the stamps — the one asked
+// for drawn dashed, as it is not on the visit until a manager approves — and
+// how long the technician was there.
+
+type VisitTone = 'in' | 'done' | 'quote' | 'warn';
+
+function visitTone(v: VisitRequestDetail): VisitTone {
+  if (v.action === 'check_in') return 'in';
+  switch (v.outcome) {
+    case 'completed': return 'done';
+    case 'quote': return 'quote';
+    default: return 'warn';
+  }
+}
+
+const VISIT_TONE_ICON: Record<VisitTone, 'pin' | 'check-circle' | 'file' | 'refresh'> = {
+  in: 'pin',
+  done: 'check-circle',
+  quote: 'file',
+  warn: 'refresh',
+};
+
+function VisitBadge({ visit }: { visit: VisitRequestDetail }) {
+  const tone = visitTone(visit);
+  const label =
+    visit.action === 'check_in'
+      ? 'Check in'
+      : visit.outcome
+        ? `Check out · ${CHECK_OUT_OUTCOME_SHORT[visit.outcome]}`
+        : 'Check out';
+  return (
+    <span className={`apq-vr-badge is-${tone}`}>
+      <Icon name={visit.outcome === 'parts' ? 'package' : VISIT_TONE_ICON[tone]} size={12} />
+      {label}
+    </span>
+  );
+}
+
+/** The two stamps of the visit as the request would leave it. */
+function visitStamps(v: VisitRequestDetail, now: ApprovalVisitNow | null) {
+  const inAsked = Boolean(v.checked_in_at);
+  const inAt = v.checked_in_at ?? now?.checked_in_at ?? null;
+  const outAt = v.action === 'check_out' ? (v.checked_out_at ?? null) : null;
+  return { inAt, inAsked, outAt };
+}
+
+/** "9:42 AM" today, "Yesterday 9:42 AM", else "Dec 21, 9:42 AM" — Eastern time. */
+function stampText(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  const time = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: OBI_TIME_ZONE });
+  const day = easternDay(d);
+  if (day === easternDay()) return time;
+  if (day === easternDay(Date.now() - 86_400_000)) return `Yesterday ${time}`;
+  return `${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: OBI_TIME_ZONE })}, ${time}`;
+}
+
+/** "12 min", "3 h 05 min", "2 d 4 h" — minutes in, whole units out. */
+function spanText(minutes: number): string {
+  const m = Math.max(0, Math.round(minutes));
+  if (m < 60) return `${m} min`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `${h} h ${String(m % 60).padStart(2, '0')} min`;
+  return `${Math.floor(h / 24)} d ${h % 24} h`;
+}
+
+/** How long a request has waited, from when it was raised. */
+function ageText(iso: string): string {
+  const t = new Date(iso).getTime();
+  if (Number.isNaN(t)) return '—';
+  return spanText((Date.now() - t) / 60_000);
+}
+
+function VisitStamps({ visit, now }: { visit: VisitRequestDetail; now: ApprovalVisitNow | null }) {
+  const { inAt, inAsked, outAt } = visitStamps(visit, now);
+  const on =
+    inAt && outAt ? (new Date(outAt).getTime() - new Date(inAt).getTime()) / 60_000 : null;
+  const stamp = (label: string, at: string | null, asked: boolean) =>
+    at ? (
+      <span
+        className={`apq-vr-stamp${asked ? ' is-asked' : ''}`}
+        title={asked ? `${label} asked for — written on the visit once approved` : `${label} on the visit`}
+      >
+        <span className="apq-vr-stamp-k">{label}</span>
+        {stampText(at)}
+      </span>
+    ) : null;
+  return (
+    <span className="apq-vr-stamps">
+      <span className="apq-vr-line">
+        {stamp('In', inAt, inAsked)}
+        {inAt && outAt && <span className="apq-arrow" aria-hidden="true">→</span>}
+        {stamp('Out', outAt, true)}
+        {!inAt && !outAt && '—'}
+      </span>
+      {on !== null && on >= 0 && <small className="apq-vr-dur">{spanText(on)} on site</small>}
+    </span>
+  );
+}
+
+/** The strip over the Visit requests table: what waits, at a glance. */
+function VisitSummary({ rows, lane }: { rows: Row[]; lane: Lane }) {
+  if (lane === 'done' || rows.length === 0) return null;
+  const visits = rows.flatMap((r) => {
+    const v = r.data.kind === 'task' ? visitOf(r.data.item) : null;
+    return v ? [{ r, v }] : [];
+  });
+  const ins = visits.filter((x) => x.v.action === 'check_in').length;
+  const outs = visits.length - ins;
+  const held = visits.filter((x) => x.r.data.kind === 'task' && x.r.data.item.hold).length;
+  const open = visits.filter((x) => x.r.open);
+  const oldest = open.reduce<string | null>(
+    (o, x) => (o === null || x.r.raised_at < o ? x.r.raised_at : o),
+    null,
+  );
+  return (
+    <div className="apq-vr-summary" role="status">
+      <span className="apq-vr-tile is-in">
+        <b>{ins}</b> check-in{ins === 1 ? '' : 's'}
+      </span>
+      <span className="apq-vr-tile is-out">
+        <b>{outs}</b> check-out{outs === 1 ? '' : 's'}
+      </span>
+      {held > 0 && (
+        <span className="apq-vr-tile is-held">
+          <b>{held}</b> on hold
+        </span>
+      )}
+      {oldest && (
+        <span className="apq-vr-tile">
+          <Icon name="clock" size={12} />
+          Oldest waiting <b>{ageText(oldest)}</b>
+        </span>
+      )}
+      <span className="apq-vr-hint">
+        Approving writes the asked time on the visit and moves the work order.
+      </span>
+    </div>
+  );
 }
 
 // ── Accept a new work order (0036, rule 7.1.3) ───────────────────────────────
