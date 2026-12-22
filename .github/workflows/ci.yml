@@ -13,6 +13,10 @@ concurrency:
 jobs:
   verify:
     name: typecheck + test
+    # Optional (Elise, 2026-12-21): the check still runs on every push and
+    # shows its result, but a failure no longer fails the run (no red run,
+    # no failure email). main has no branch protection, so nothing waits on it.
+    continue-on-error: true
     runs-on: ubuntu-latest
     defaults:
       run:

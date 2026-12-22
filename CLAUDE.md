@@ -5941,7 +5941,8 @@ curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:5174/api/work-orders   #
 - Every workspace has a `tsconfig.json`; `npm run typecheck` covers all five
   (`packages/shared`, `packages/db`, `apps/api`, `apps/worker`, `apps/web`) and
   passes with 0 errors. CI (`.github/workflows/ci.yml`, job "typecheck + test")
-  runs it and `npm test` on every push; it is green only because
+  runs it and `npm test` on every push, as an optional check since 2026-12-21
+  (`continue-on-error`: a failure is shown but never fails the run); it is green only because
   `tests/setup.ts` sets the environment and `config.ts` skips `app/.env` under
   `VITEST`, so never let a test depend on a developer's `.env`.
 - The vitest suite under `app/tests/` (65 files, 1171 tests, 6 skipped, on 2026-10-20) is
