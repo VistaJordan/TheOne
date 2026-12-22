@@ -1651,7 +1651,8 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
               extra={noIncurredToggle}
             />
           ) : (
-            // Not SFM: no sales tax, the tick still has its bar.
+            // Not SFM, or a client not charged sales tax (0254): no sales tax,
+            // the tick still has its bar.
             <section className="card qtax-bar" aria-label="Incurred charges">
               <div className="qtax-row">{noIncurredToggle}</div>
             </section>
@@ -1938,7 +1939,7 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
                 <div className="kvrow"><dt>Trip</dt><dd>{usd(quote.labor_rate.trip_rate)}</dd></div>
                 <div className="kvrow"><dt>After-hours / hr</dt><dd>{usd(quote.labor_rate.afterhours_rate)}</dd></div>
                 <div className="kvrow"><dt>Holiday / hr</dt><dd>{usd(quote.labor_rate.holiday_rate)}</dd></div>
-                <div className="kvrow is-muted"><dt>Sales tax</dt><dd>{!taxApplies ? 'Not charged (SFM only)' : quote.labor_rate.is_sales_tax_required ? 'Required' : 'Not required'}</dd></div>
+                <div className="kvrow is-muted"><dt>Sales tax</dt><dd>{!taxApplies ? (taxBasis === 'none' ? 'Not charged (client’s choice)' : 'Not charged (SFM only)') : quote.labor_rate.is_sales_tax_required ? 'Required' : 'Not required'}</dd></div>
               </dl>
             </section>
           )}

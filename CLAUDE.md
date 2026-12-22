@@ -4677,6 +4677,14 @@ later which older ones follow the box, by setting their `tax_basis` to NULL).
 Flipping the box first stamps the unshared quotes on jobs Ops Completed or later
 (`OPS_OR_LATER_STATUS_NAMES`) with the rule they had. The tax reads "Sales tax (8.25% on material)" in the builder, the client
 text and the printed quote. Snapshots carry `tax_basis`; one without it = `all`.
+**Don't charge sales tax** (migration 0254, Elise 2026-12-21; `quoteCarriesTax` in
+shared `quoteTax.ts`, `tests/quote-no-sales-tax.test.ts`): a second box above it
+(`client.no_sales_tax`, ticked for nobody; it wins over the material box, which the
+form greys). Ticked, `quoteTaxBasisSql` answers `none` (a third `tax_basis` value,
+stamped by Send like the others) and `quoteCarriesTax` makes `tax_applies` false, so
+the quote behaves as a non-SFM one: no Sales tax bar at the top of the builder (the
+No incurred charges tick keeps its bar), no tax in the totals, client text, print or
+invoice prefill. Flipping it moves the same quotes as the material box.
 
 **The quote at the top of the builder** (no migration, Elise 2026-10-28). The
 quote builder (its page and the work order's Quotes tab) opens with a **Quote**

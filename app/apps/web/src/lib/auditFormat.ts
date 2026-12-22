@@ -602,6 +602,7 @@ const SNAPSHOT_KEYS: Record<string, string> = {
   sales_tax: 'Sales tax',
   tax_basis: 'Taxed on',
   tax_materials_only: 'Tax material and equipment only',
+  no_sales_tax: 'Don’t charge sales tax',
   total_cost: 'Our cost',
   specs: 'Specs',
   note_to_customer: 'Note to customer',

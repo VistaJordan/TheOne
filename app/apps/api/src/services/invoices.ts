@@ -48,7 +48,7 @@ import {
   invoiceTotals,
   isEditable,
   lineAmount,
-  quoteTaxApplies,
+  quoteCarriesTax,
   lineBillsOt,
   type Invoice,
   type InvoiceLine,
@@ -340,7 +340,8 @@ async function prefillFromQuote(taskId: string): Promise<{ lines: InvoiceLineInp
     return !anyApproved && n(r.round) === lastRound && r.include_in_summary;
   };
   // 2026-11-04 · only an SFM work order's quote carries tax (quoteTaxApplies).
-  const taxed = quoteTaxApplies(res.rows[0]?.billing_entity);
+  // 0254 · nor for a client who is not charged sales tax.
+  const taxed = quoteCarriesTax(res.rows[0]?.billing_entity, res.rows[0]?.tax_basis);
   const salesPct = yoda && taxed ? n(res.rows[0]?.sales_tax_pct) : 0;
 
   let taxCents = 0;

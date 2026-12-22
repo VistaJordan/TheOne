@@ -284,6 +284,7 @@ export default async function portfolioRoutes(app: FastifyInstance): Promise<voi
       clickup_name: text(200),
       email_intake_match: text(120),
       tax_materials_only: z.boolean().optional(),
+      no_sales_tax: z.boolean().optional(),
       is_active: z.boolean().optional(),
     })
     .strict();

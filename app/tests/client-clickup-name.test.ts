@@ -77,6 +77,6 @@ describe('wiring', () => {
     expect(page).toMatch(/\['SharePoint folder', d\.sharepoint_folder\], \['ClickUp FM name', d\.clickup_name\]/);
     // The Clients list shows both as columns.
     expect(page).toMatch(/<th>SharePoint folder<\/th>\s*<th>ClickUp FM name<\/th>/);
-    expect(svc).toMatch(/sharepoint_folder: r\.sharepoint_folder,\s*clickup_name: r\.clickup_name,\s*tax_materials_only: r\.tax_materials_only === true,\s*is_active/);
+    expect(svc).toMatch(/sharepoint_folder: r\.sharepoint_folder,\s*clickup_name: r\.clickup_name,\s*tax_materials_only: r\.tax_materials_only === true,\s*no_sales_tax: r\.no_sales_tax === true,\s*is_active/);
   });
 });

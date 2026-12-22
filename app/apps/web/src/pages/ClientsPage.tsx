@@ -343,7 +343,7 @@ function newClientMissing(d: Draft, team: Record<'billing_entity' | 'am' | 'tl' 
   return need.filter(([, v]) => v.trim() === '').map(([k]) => k);
 }
 
-type Draft = Record<'name' | 'code' | 'billing_entity' | 'contact_name' | 'contact_email' | 'contact_phone' | 'billing_email' | 'address' | 'portal_type' | 'payment_terms' | 'notes' | 'sharepoint_folder' | 'clickup_name' | 'email_intake_match', string> & { is_active: boolean; tax_materials_only: boolean };
+type Draft = Record<'name' | 'code' | 'billing_entity' | 'contact_name' | 'contact_email' | 'contact_phone' | 'billing_email' | 'address' | 'portal_type' | 'payment_terms' | 'notes' | 'sharepoint_folder' | 'clickup_name' | 'email_intake_match', string> & { is_active: boolean; tax_materials_only: boolean; no_sales_tax: boolean };
 
 function ClientFormDialog({ client, meta, onClose, onSaved }: {
   client: ClientDetail | null;
@@ -362,6 +362,7 @@ function ClientFormDialog({ client, meta, onClose, onSaved }: {
     email_intake_match: client?.email_intake_match ?? '',
     is_active: client?.is_active ?? true,
     tax_materials_only: client?.tax_materials_only ?? false,
+    no_sales_tax: client?.no_sales_tax ?? false,
   });
   const [problem, setProblem] = useState<string | null>(null);
   const set = (k: keyof Draft, v: string | boolean) => setD((cur) => ({ ...cur, [k]: v }));
@@ -403,6 +404,7 @@ function ClientFormDialog({ client, meta, onClose, onSaved }: {
         sharepoint_folder: txt('sharepoint_folder'),
         clickup_name: txt('clickup_name'),
         tax_materials_only: d.tax_materials_only,
+        no_sales_tax: d.no_sales_tax,
         // The source is the Client portal (the API reads it from there too).
         email_intake_match: intakeSource ? txt('email_intake_match') : null,
       };
@@ -549,12 +551,18 @@ function ClientFormDialog({ client, meta, onClose, onSaved }: {
           {/* 0245 (Elise, 2026-12-16) · what the quote's tax % is charged on. */}
           <div className="pf-field is-wide">
             <span className="lbl">Sales tax on quotes</span>
+            {/* 0254 (Elise, 2026-12-21) · or no sales tax at all. */}
             <label className="tmap-check">
-              <input type="checkbox" checked={d.tax_materials_only} onChange={(e) => set('tax_materials_only', e.target.checked)} />
+              <input type="checkbox" checked={d.no_sales_tax} onChange={(e) => set('no_sales_tax', e.target.checked)} />
+              <span>Don’t charge sales tax</span>
+            </label>
+            <label className="tmap-check">
+              <input type="checkbox" checked={d.tax_materials_only} disabled={d.no_sales_tax} onChange={(e) => set('tax_materials_only', e.target.checked)} />
               <span>Tax material and equipment only</span>
             </label>
             <span className="hint">
-              Ticked, the quote’s tax % is charged on its Material lines only (enter equipment as Material). Not ticked, it is charged on everything.
+              “Don’t charge sales tax” ticked, the client’s quotes carry no sales tax at all and the Sales tax bar is not shown at the top of the quote.
+              Otherwise, with “Tax material and equipment only” ticked the quote’s tax % is charged on its Material lines only (enter equipment as Material); not ticked, it is charged on everything.
               Quotes already shared with the client, and jobs that are Ops Completed or later, keep the tax they have.
             </span>
           </div>
@@ -681,7 +689,7 @@ export function ClientDetailPage() {
     ['ClickUp FM name', c.clickup_name],
     ...((s) => (s ? [[EMAIL_INTAKE_MATCH_LABEL[s], c.email_intake_match] as [string, string | null]] : []))(intakeSourceForPortal(c.portal_type) ?? c.email_intake_source),
     ['Notes', c.notes],
-    ['Sales tax on quotes', c.tax_materials_only ? 'Tax material and equipment only' : 'Tax everything'],
+    ['Sales tax on quotes', c.no_sales_tax ? 'Don’t charge sales tax' : c.tax_materials_only ? 'Tax material and equipment only' : 'Tax everything'],
     ['Status', c.is_active ? 'Active' : 'Inactive'],
   ];
   return shell(

@@ -121,6 +121,7 @@ import {
   QUOTE_SEND_LIMIT_CODE,
   quoteTotalForNte,
   quoteTaxApplies,
+  quoteCarriesTax,
   lineIsTaxed,
   salesTaxLabel,
   taxableAmount,
@@ -211,6 +212,9 @@ export interface TotalsInput {
     SQL names. */
 export function quoteTaxBasisSql(q: string, t: string): string {
   return `COALESCE(${q}.tax_basis, CASE WHEN EXISTS (
+            SELECT 1 FROM (VALUES (${t}.client)) k(client)
+              JOIN client tbn ON tbn.deleted_at IS NULL AND tbn.no_sales_tax
+               AND lower(btrim(tbn.name)) = lower(btrim(k.client))) THEN 'none' WHEN EXISTS (
             SELECT 1 FROM (VALUES (${t}.client)) k(client)
               JOIN client tbc ON tbc.deleted_at IS NULL AND tbc.tax_materials_only
                AND lower(btrim(tbc.name)) = lower(btrim(k.client))) THEN 'material' ELSE 'all' END)`;
@@ -1121,7 +1125,7 @@ function totalsFor(q: QuoteRow, sections: QuoteSection[]): QuoteTotals {
     total_cost: q.is_cost_tbd ? null : q.total_cost === null ? null : Number(q.total_cost),
     nte: q.nte === null ? null : Number(q.nte),
     ot_multiplier: multOf(q),
-    tax_applies: quoteTaxApplies(q.billing_entity),
+    tax_applies: quoteCarriesTax(q.billing_entity, q.tax_basis),
     tax_basis: q.tax_basis,
   });
 }
@@ -1226,7 +1230,7 @@ export async function getQuote(taskId: string, actor: ActingPrincipal): Promise<
         : null,
   };
 
-  const taxApplies = quoteTaxApplies(q.billing_entity);
+  const taxApplies = quoteCarriesTax(q.billing_entity, q.tax_basis);
   // 2026-11-04 · a quote that carries no tax shows no per-line tax either
   // (the printed Tax column reads line.tax).
   const loaded = await loadSections(q.id, otMultiplier);
@@ -1433,8 +1437,8 @@ export async function getQuoteHistory(taskId: string, actor: ActingPrincipal): P
     if (!snap) continue;
     const entryId = `a:${a.id}`;
     // A version from before 2026-12-16 was taxed on every line.
-    const basis: QuoteTaxBasis = snap.tax_basis === 'material' ? 'material' : 'all';
-    const sections = sectionsFromSnapshot(entryId, snap, current.tax_applies, basis);
+    const basis: QuoteTaxBasis = snap.tax_basis === 'material' || snap.tax_basis === 'none' ? snap.tax_basis : 'all';
+    const sections = sectionsFromSnapshot(entryId, snap, current.tax_applies && basis !== 'none', basis);
     const mult = Number(snap.ot_multiplier ?? OT_MULTIPLIER) || OT_MULTIPLIER;
     const salesTax = Number(snap.sales_tax_pct ?? 0);
     const rule = (snap.total_rule as QuoteTotalRule | undefined) ?? 'incurred_plus_option';
@@ -1446,7 +1450,7 @@ export async function getQuoteHistory(taskId: string, actor: ActingPrincipal): P
       total_cost: snap.is_cost_tbd === true || snap.total_cost == null ? null : Number(snap.total_cost),
       nte: null,
       ot_multiplier: mult,
-      tax_applies: current.tax_applies,
+      tax_applies: current.tax_applies && basis !== 'none',
       tax_basis: basis,
     });
     out.push({
@@ -2359,7 +2363,7 @@ async function snapshotQuote(tx: Queryable, quoteId: string): Promise<QuoteSnaps
     total_cost,
     nte: null,
     ot_multiplier: mult,
-    tax_applies: quoteTaxApplies(head?.billing_entity),
+    tax_applies: quoteCarriesTax(head?.billing_entity, head?.tax_basis),
     tax_basis: head?.tax_basis ?? 'all',
   });
 

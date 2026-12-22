@@ -58,11 +58,11 @@ describe('computeQuoteTotals with tax_applies', () => {
 describe('every reader asks the rule', () => {
   it('the API quote, its snapshot, the sales-tax lookup and the invoice prefill', () => {
     const quotes = read('apps/api/src/services/quotes.ts');
-    expect(quotes).toContain('tax_applies: quoteTaxApplies(q.billing_entity)');
-    expect(quotes).toContain('tax_applies: quoteTaxApplies(head?.billing_entity)');
+    expect(quotes).toContain('tax_applies: quoteCarriesTax(q.billing_entity, q.tax_basis)');
+    expect(quotes).toContain('tax_applies: quoteCarriesTax(head?.billing_entity, head?.tax_basis)');
     expect(quotes).toContain("source: 'entity_not_taxed'");
     expect(quotes).toContain('tax_applies: taxApplies');
-    expect(read('apps/api/src/services/invoices.ts')).toContain('quoteTaxApplies(res.rows[0]?.billing_entity)');
+    expect(read('apps/api/src/services/invoices.ts')).toContain('quoteCarriesTax(res.rows[0]?.billing_entity, res.rows[0]?.tax_basis)');
   });
 
   it('the builder passes it to the totals, the rail and the line tables', () => {

@@ -501,6 +501,8 @@ export interface ClientRow {
   clickup_name: string | null;
   /** 0245 · its quotes' sales tax is charged on Material lines only. */
   tax_materials_only: boolean;
+  /** 0254 · its quotes carry no sales tax at all. */
+  no_sales_tax: boolean;
   is_active: boolean;
   sites: number;
   assets: number;
@@ -552,6 +554,7 @@ export interface ClientInput {
   /** The source is not sent: it is the Client portal (0217). */
   email_intake_match?: string | null;
   tax_materials_only?: boolean;
+  no_sales_tax?: boolean;
   is_active?: boolean;
 }
 

@@ -21,10 +21,19 @@ export function quoteTaxApplies(billingEntity: string | null | undefined): boole
 // (`quote.tax_basis`, stamped by Send to client); until then it follows the
 // client's box.
 
-export type QuoteTaxBasis = 'all' | 'material';
+// 0254 (2026-12-21) · 'none': the client's box "Don't charge sales tax". Such a
+// quote carries no tax at all, as a non-SFM one does (`quoteCarriesTax`).
+export type QuoteTaxBasis = 'all' | 'material' | 'none';
+
+/** Does this quote carry tax at all? Only an SFM work order's, and not for a
+    client who is not charged sales tax (0254). */
+export function quoteCarriesTax(billingEntity: string | null | undefined, basis: QuoteTaxBasis | null | undefined): boolean {
+  return quoteTaxApplies(billingEntity) && basis !== 'none';
+}
 
 /** Is this line's amount taxed? `part` is the old name of Material (0150). */
 export function lineIsTaxed(lineType: string | null | undefined, basis: QuoteTaxBasis): boolean {
+  if (basis === 'none') return false;
   return basis !== 'material' || lineType === 'material' || lineType === 'part';
 }
 
