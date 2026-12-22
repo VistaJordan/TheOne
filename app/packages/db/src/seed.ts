@@ -1291,8 +1291,8 @@ async function main() {
   if (!mattId) throw new Error('Matt Hammond principal not found — quote author missing');
 
   const quoteId = await insertId(
-    `INSERT INTO quote (task_id, status, rev, sales_tax_pct, total_rule, total_cost, specs, note_to_customer, created_by)
-     VALUES ($1, 'pending_approval', 3, 8.25, 'incurred_plus_option', 1610, $2, $3, $4) RETURNING id`,
+    `INSERT INTO quote (task_id, status, rev, sales_tax_pct, sales_tax_set, total_rule, total_cost, specs, note_to_customer, created_by)
+     VALUES ($1, 'pending_approval', 3, 8.25, true, 'incurred_plus_option', 1610, $2, $3, $4) RETURNING id`,
     [quoTaskId, QUOTE_SPECS, QUOTE_NOTE_TO_CUSTOMER, mattId],
   );
 

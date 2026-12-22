@@ -10,11 +10,12 @@
    incurred section and every option draw the same list. */
 
 import type { ClipboardEvent, KeyboardEvent } from 'react';
-import { insertScopeLine, pasteScopeLines, splitPastedScope } from '@theone/shared';
+import { defaultScopeLines, insertScopeLine, pasteScopeLines, splitPastedScope } from '@theone/shared';
 import { moveItem, removeAt, replaceAt } from '../../lib/quoteDraft';
 import { scopeFieldId } from '../../lib/quoteTotals';
 import { useReorder } from '../../hooks/useReorder';
 import { Icon } from '../Icon';
+import { SectionResetButton } from './SectionResetButton';
 
 interface ScopeListProps {
   sectionKey: string;
@@ -121,7 +122,7 @@ export function ScopeList({ sectionKey, lines, editable, onChange, showError = f
         </span>
       )}
       {editable && (
-        <div style={{ marginTop: 8 }}>
+        <div style={{ marginTop: 8, display: 'flex', flexWrap: 'wrap', gap: 8 }}>
           <button
             type="button"
             className="btn btn-sm btn-ghost"
@@ -131,6 +132,7 @@ export function ScopeList({ sectionKey, lines, editable, onChange, showError = f
             <Icon name="plus" size={12} />
             Add scope line
           </button>
+          <SectionResetButton part="scope" onReset={() => onChange(defaultScopeLines())} />
         </div>
       )}
     </div>

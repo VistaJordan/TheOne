@@ -1180,6 +1180,8 @@ export interface Quote {
   current_round: number;
   total_rule: QuoteTotalRule;
   sales_tax_pct: number;
+  /** 0255 · somebody set the % (0 included); false = still to be answered. */
+  sales_tax_set: boolean;
   /** 2026-11-04 · only an SFM work order's quote carries tax (quoteTaxApplies);
       false = the sales tax % and line taxes are ignored and not drawn. */
   tax_applies: boolean;

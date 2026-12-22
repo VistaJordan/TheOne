@@ -43,6 +43,8 @@ import {
   isOpsCompletedStatus,
   quoteCorrected,
   QUOTE_COST_REQUIRED_CODE,
+  QUOTE_TAX_REQUIRED_CODE,
+  QUOTE_TAX_REQUIRED_TEXT,
   QUOTE_LINE_TYPE_UNLABELLED_CODE,
   QUOTE_LINE_TYPE_UNLABELLED_TEXT,
   isLabelledLineType,
@@ -750,6 +752,8 @@ interface QuoteRow {
   status: QuoteStatus;
   rev: number | string;
   sales_tax_pct: number | null;
+  /** 0255 · somebody set the % (0 included). */
+  sales_tax_set: boolean;
   /** 0245 · as it stands (quoteTaxBasisSql). */
   tax_basis: QuoteTaxBasis;
   total_rule: QuoteTotalRule;
@@ -824,6 +828,7 @@ export const QUOTE_BASE_SQL = `
          q.task_id::text                  AS task_id,
          q.status, q.rev,
          q.sales_tax_pct::float8          AS sales_tax_pct,
+         q.sales_tax_set,
          ${quoteTaxBasisSql('q', 't')} AS tax_basis,
          q.total_rule, q.bill_to, q.is_cost_tbd, q.no_incurred_charges,
          q.total_cost::float8             AS total_cost,
@@ -1286,6 +1291,7 @@ export async function getQuote(taskId: string, actor: ActingPrincipal): Promise<
     current_round: currentRoundOf(sections),
     total_rule: q.total_rule ?? 'incurred_plus_option',
     sales_tax_pct: Number(q.sales_tax_pct ?? 0),
+    sales_tax_set: q.sales_tax_set === true,
     tax_applies: taxApplies,
     tax_basis: q.tax_basis,
     bill_to: q.bill_to,
@@ -1792,6 +1798,7 @@ export interface LineInput {
 
 export interface QuoteUpdateInput {
   sales_tax_pct?: number;
+  sales_tax_set?: boolean;
   total_rule?: QuoteTotalRule;
   total_cost?: number | null;
   is_cost_tbd?: boolean;
@@ -2042,6 +2049,10 @@ export async function updateQuote(
       sets.push(`${col} = $${params.length}`);
     };
     if (input.sales_tax_pct !== undefined) set('sales_tax_pct', input.sales_tax_pct);
+    // 0255 · a page from before the flag sends 0 for "nothing typed", so only a
+    // tax above zero counts as set without it.
+    const taxSet = input.sales_tax_set ?? ((input.sales_tax_pct ?? 0) > 0 ? true : undefined);
+    if (taxSet !== undefined) set('sales_tax_set', taxSet);
     if (input.total_rule !== undefined) set('total_rule', input.total_rule);
     if (input.total_cost !== undefined) set('total_cost', input.total_cost);
     if (input.is_cost_tbd !== undefined) set('is_cost_tbd', input.is_cost_tbd);
@@ -2195,6 +2206,7 @@ interface QuoteSnapshot extends Record<string, unknown> {
   name: string;
   quote_id: string;
   sales_tax_pct: number;
+  sales_tax_set: boolean;
   tax_basis: QuoteTaxBasis;
   total_rule: QuoteTotalRule;
   total_cost: number | null;
@@ -2220,7 +2232,7 @@ const quoteTopTotal = new WeakMap<QuoteSnapshot, number>();
 async function snapshotQuote(tx: Queryable, quoteId: string): Promise<QuoteSnapshot> {
   const head = (
     await tx.query(
-      `SELECT sales_tax_pct::float8 AS sales_tax_pct, total_rule, total_cost::float8 AS total_cost,
+      `SELECT sales_tax_pct::float8 AS sales_tax_pct, sales_tax_set, total_rule, total_cost::float8 AS total_cost,
               bill_to, is_cost_tbd, no_incurred_charges, specs, note_to_customer, summary_pinned,
               approved_section_id::text AS approved_section_id,
               number, document_type, currency, ship_to, ot_multiplier::float8 AS ot_multiplier,
@@ -2231,6 +2243,7 @@ async function snapshotQuote(tx: Queryable, quoteId: string): Promise<QuoteSnaps
     )
   ).rows[0] as unknown as {
     sales_tax_pct: number | null;
+    sales_tax_set: boolean | null;
     total_rule: QuoteTotalRule | null;
     total_cost: number | null;
     bill_to: string | null;
@@ -2375,6 +2388,7 @@ async function snapshotQuote(tx: Queryable, quoteId: string): Promise<QuoteSnaps
     ship_to: head?.ship_to ?? null,
     ot_multiplier: mult,
     sales_tax_pct,
+    sales_tax_set: head?.sales_tax_set === true,
     tax_basis: head?.tax_basis ?? 'all',
     total_rule,
     total_cost,
@@ -2643,6 +2657,16 @@ async function assertTotalCost(taskId: string, status: QuoteStatus): Promise<voi
   }
 }
 
+/** 0255 (Elise, 2026-12-22) · a quote that carries tax leaves the people writing
+    it only with its sales tax % set, 0 included. Asked where the Total Cost is. */
+async function assertSalesTaxSet(taskId: string, status: QuoteStatus): Promise<void> {
+  if (status !== 'draft' && status !== 'pending_correction') return;
+  const q = (await query<QuoteRow>(QUOTE_BY_TASK_SQL, [taskId])).rows[0];
+  if (q && !q.sales_tax_set && quoteCarriesTax(q.billing_entity, q.tax_basis)) {
+    throw new ApiError('CONFLICT', QUOTE_TAX_REQUIRED_TEXT, { code: QUOTE_TAX_REQUIRED_CODE });
+  }
+}
+
 /** Elise, 2026-12-11 · every line of the round being written carries one of
     the five offered types before Submit (409 QUOTE_LINE_TYPE_UNLABELLED). */
 async function assertLineTypesLabelled(taskId: string): Promise<void> {
@@ -2696,6 +2720,7 @@ export async function submitQuote(taskId: string, actor: ActingPrincipal): Promi
   }
   await assertTotalCost(taskId, cur.status);
   await assertLineTypesLabelled(taskId);
+  await assertSalesTaxSet(taskId, cur.status);
   const path = await currentPath(taskId);
   const quote = await transition(taskId, [cur.status], target, QUOTE_SUBMIT_ACTION[target], actor, undefined,
     'submitted_by = $3, submitted_at = now(), correction_path = $4', [actor.id, path]);
@@ -2731,6 +2756,7 @@ export async function approveQuote(
   // The sending limit is asked by Send: an ATL corrects any quote.
   const cur = await currentStatus(taskId);
   if (cur) await assertTotalCost(taskId, cur.status);
+  if (cur) await assertSalesTaxSet(taskId, cur.status);
   const path = await currentPath(taskId);
   // Elise, 2026-12-14 · a BFI job is corrected by the manager and never decided
   // by the client: Mark as correct also takes a quote already SENT (the job

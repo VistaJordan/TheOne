@@ -80,7 +80,7 @@ async function accessTokenFor(principalId: string): Promise<string> {
  */
 export async function postVisitToTeams(
   taskId: string,
-  v: { action: VisitRequestAction; outcome: CheckOutOutcome | null; note: string; visitId: string },
+  v: { action: VisitRequestAction; outcome: CheckOutOutcome | null; note: string | null; visitId: string },
   actorId: string,
 ): Promise<string | null> {
   try {

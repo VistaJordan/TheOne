@@ -18,6 +18,8 @@ interface QuoteTaxBarProps {
   /** The derived rate for this work order, when the lookup has answered. */
   derived?: SalesTaxLookup | null;
   onChange: (v: string) => void;
+  /** 0255 · a Submit was tried with the box empty. */
+  missing?: boolean;
   /** 2026-12-16 · 'material' = the client's quotes are taxed on Material lines only. */
   basis?: QuoteTaxBasis;
   /** Drawn at the end of the row: the "No incurred charges" tick (0229). */
@@ -30,9 +32,10 @@ export function sectionTax(linesTotal: number, pct: number): number {
   return Math.round(linesTotal * pct) / 100;
 }
 
-export function QuoteTaxBar({ salesTaxPct, editable, derived, onChange, basis = 'all', extra }: QuoteTaxBarProps) {
+export function QuoteTaxBar({ salesTaxPct, editable, derived, onChange, missing = false, basis = 'all', extra }: QuoteTaxBarProps) {
   const pct = parsePct(salesTaxPct);
   const err = Number.isNaN(pct);
+  const unset = salesTaxPct.trim() === '';
   const differs = derived && derived.required && !err && Math.abs(derived.pct - (pct || 0)) > 0.0005;
   return (
     <section className="card qtax-bar" aria-label="Sales tax">
@@ -40,22 +43,23 @@ export function QuoteTaxBar({ salesTaxPct, editable, derived, onChange, basis = 
         <label className="qtax-lbl" htmlFor="sales-tax">
           <Icon name="dollar" size={14} />
           Sales tax
+          {editable && <><span className="req" aria-hidden="true">*</span><span className="sr">required</span></>}
         </label>
         {editable ? (
           <span className="money-in tax-in">
             <input
-              className={`fld${err ? ' is-err' : ''}`}
+              className={`fld${err || missing ? ' is-err' : ''}`}
               id="sales-tax"
               inputMode="decimal"
               aria-label="Sales tax percent"
-              aria-invalid={err ? true : undefined}
+              aria-invalid={err || missing ? true : undefined}
               value={salesTaxPct}
               onChange={(e) => onChange(e.target.value)}
             />
             <span className="cur" aria-hidden="true">%</span>
           </span>
         ) : (
-          <b className="num">{err ? '—' : `${pct || 0}%`}</b>
+          <b className="num">{err || unset ? '—' : `${pct || 0}%`}</b>
         )}
         <span className="qtax-note">
           {derived
@@ -77,6 +81,12 @@ export function QuoteTaxBar({ salesTaxPct, editable, derived, onChange, basis = 
         )}
         {extra}
       </div>
+      {missing && (
+        <span className="err" role="alert">
+          <Icon name="alert" size={12} />
+          Set the sales tax before submitting; 0 is accepted
+        </span>
+      )}
       {err && (
         <span className="err" role="alert">
           <Icon name="alert" size={12} />

@@ -88,6 +88,7 @@ import { QuotePipeline } from '../components/quote/QuoteStatusPill';
 import { ScopeList } from '../components/quote/ScopeList';
 import { SectionNotes } from '../components/quote/SectionNotes';
 import { SectionFoldButton } from '../components/quote/SectionFold';
+import { SectionResetButton } from '../components/quote/SectionResetButton';
 import { SummaryCard } from '../components/quote/SummaryCard';
 import type { DraftLine, DraftQuote, DraftSection } from '../lib/quoteDraft';
 import {
@@ -102,6 +103,8 @@ import {
   removeAt,
   replaceAt,
   resetDraft,
+  resetSectionItems,
+  salesTaxMissing,
   applyTemplate,
   lockedTemplateContentFrom,
   templateContentFrom,
@@ -338,12 +341,15 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
   );
   // 2026-12-03 (Elise) · the Total Cost is required too, while it can be typed.
   const costMissing = !!draft && editable && totalCostMissing(draft);
+  // 0255 (Elise, 2026-12-22) · so is the sales tax, on a quote that carries it.
+  const taxMissing = !!draft && editable && taxApplies && salesTaxMissing(draft);
   const problems = useMemo(
     () => [
+      ...(taxMissing ? [{ fieldId: 'sales-tax', message: 'Sales tax is required: type the % (0 is accepted)' }] : []),
       ...(draft ? quoteProblems(draft) : []),
       ...(costMissing ? [{ fieldId: TOTAL_COST_FIELD_ID, message: 'Total Cost is required: type it or tick TBD' }] : []),
     ],
-    [draft, costMissing],
+    [draft, costMissing, taxMissing],
   );
   // Above the NTE (the dearest option, from the live figures, as the API
   // compares) the quote is sent with a warning since 2026-11-14.
@@ -1647,6 +1653,7 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
               editable={editable}
               derived={taxQuery.data ?? null}
               basis={taxBasis}
+              missing={showErrors && taxMissing}
               onChange={(sales_tax_pct) => update({ ...draft, sales_tax_pct })}
               extra={noIncurredToggle}
             />
@@ -1746,6 +1753,9 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
                   dayOn={false}
                   onToggleDay={linesSpanDays(incurred.lines) ? (on) => setDayFor(incurred, on) : undefined}
                 />
+              )}
+              {incurredEditable && (
+                <SectionResetButton part="items" onReset={() => { setDayFor(incurred, false); setSection(0, resetSectionItems(incurred, quote.labor_rate?.trip_rate)); }} />
               )}
               {incurredEditable && rateChangeFor({ kind: 'incurred' })}
               <span className="lt-note">

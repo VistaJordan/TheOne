@@ -103,6 +103,8 @@ const pctSchema = z
 const updateSchema = z
   .object({
     sales_tax_pct: pctSchema.optional(),
+    /** 0255 · false while the Sales tax box is empty. */
+    sales_tax_set: z.boolean().optional(),
     total_rule: z.enum(['incurred_plus_option', 'options_only']).optional(),
     total_cost: z.union([zMoney('Total cost', 0), z.null()]).optional(),
     is_cost_tbd: z.boolean().optional(),

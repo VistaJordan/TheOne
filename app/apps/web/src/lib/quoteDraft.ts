@@ -382,6 +382,12 @@ export function resetDraft(draft: DraftQuote, tripRate?: number | null): DraftQu
   };
 }
 
+/** "Reset items" (Elise, 2026-12-22): one section's lines back to a new quote's,
+    a Trip line at the card's rate on Incurred and none on an option. */
+export function resetSectionItems(section: DraftSection, tripRate?: number | null): DraftSection {
+  return { ...section, lines: section.kind === 'incurred' ? [tripLine(tripRate)] : [], day_notes: [] };
+}
+
 // ── wire → draft ─────────────────────────────────────────────────────────────
 
 /** Takes a saved section or an AI draft section (0054) — the draft is the
@@ -455,7 +461,8 @@ export function fromQuote(quote: Quote): DraftQuote {
   return {
     sections: [inc, ...options.map((o) => sectionToDraft(o, quote.current_round))],
     current_round: quote.current_round,
-    sales_tax_pct: pctToInput(quote.sales_tax_pct),
+    // 0255 · not set yet = an empty box, never a 0 nobody typed.
+    sales_tax_pct: quote.sales_tax_set ? pctToInput(quote.sales_tax_pct) : '',
     total_rule: quote.total_rule,
     bill_to: quote.bill_to ?? '',
     is_cost_tbd: quote.is_cost_tbd,
@@ -569,6 +576,11 @@ export function totalCostMissing(draft: DraftQuote): boolean {
   return !draft.is_cost_tbd && typeof draftTotalCost(draft) !== 'number';
 }
 
+/** 0255 (Elise, 2026-12-22) · nobody set the sales tax yet; "0" is an answer. */
+export function salesTaxMissing(draft: Pick<DraftQuote, 'sales_tax_pct'>): boolean {
+  return draft.sales_tax_pct.replace(/[%\s]/g, '') === '';
+}
+
 function costInput(draft: DraftQuote): { total_cost?: number | null } {
   if (draft.is_cost_tbd) return {};
   const n = draftTotalCost(draft);
@@ -579,6 +591,7 @@ export function toUpdateInput(draft: DraftQuote): QuoteUpdateInput {
   const pct = parsePct(draft.sales_tax_pct);
   return {
     sales_tax_pct: Number.isNaN(pct) ? 0 : pct,
+    sales_tax_set: !Number.isNaN(pct) && !salesTaxMissing(draft),
     total_rule: draft.total_rule,
     bill_to: draft.bill_to.trim() === '' ? null : draft.bill_to.trim(),
     is_cost_tbd: draft.is_cost_tbd,

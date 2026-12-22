@@ -12,6 +12,11 @@ export function quoteTaxApplies(billingEntity: string | null | undefined): boole
   return (billingEntity ?? '').trim().toUpperCase() === QUOTE_TAX_ENTITY;
 }
 
+/** 0255 (Elise, 2026-12-22) · a quote that carries tax is submitted only once
+    its sales tax % was set. Zero is an answer; an empty box is not. */
+export const QUOTE_TAX_REQUIRED_CODE = 'QUOTE_TAX_REQUIRED';
+export const QUOTE_TAX_REQUIRED_TEXT = 'Set the sales tax % at the top of the quote before submitting it (0 is accepted)';
+
 // ── What the % is charged on (Elise, 2026-12-16) ────────────────────────────
 //
 // A client's quotes are taxed on every line, or (Clients › Edit › "Tax material

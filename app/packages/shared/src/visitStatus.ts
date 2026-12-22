@@ -167,8 +167,6 @@ export const VISIT_OUTCOME_REQUIRED_TEXT =
     time, a request). Corrections to a visit already out are not asked. */
 export const VISIT_NOTE_REQUIRED_CODE = 'VISIT_NOTE_REQUIRED';
 export const VISIT_NOTE_REQUIRED_TEXT = 'Add a note to check out: what was done on this visit';
-/** Elise, 2026-12-04 · a new check-in needs its note too. */
-export const VISIT_CHECKIN_NOTE_REQUIRED_TEXT = 'Add a note to check in';
 export const VISIT_NOTE_MAX = 2000;
 
 /** Elise, 2026-12-03 · a check-in names the technician and their phone number

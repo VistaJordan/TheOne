@@ -67,7 +67,6 @@ import {
   VISIT_NOTE_MAX,
   VISIT_NOTE_REQUIRED_CODE,
   VISIT_NOTE_REQUIRED_TEXT,
-  VISIT_CHECKIN_NOTE_REQUIRED_TEXT,
   VISIT_TECH_REQUIRED_CODE,
   visitTechMissingText,
   VISIT_OUTCOME_REQUIRED_CODE,
@@ -763,10 +762,11 @@ function requireOutcome(outcome: CheckOutOutcome | null | undefined): CheckOutOu
   return outcome;
 }
 
-/** 400 unless a new check-out (Elise, 2026-12-02) or check-in (2026-12-04) has its note. */
-function requireNote(note: string | null | undefined, missing: string = VISIT_NOTE_REQUIRED_TEXT): string {
+/** 400 unless a new check-out has its note (Elise, 2026-12-02). A check-in's
+    note is optional since 2026-12-22. */
+function requireNote(note: string | null | undefined): string {
   const t = typeof note === 'string' ? note.trim() : '';
-  if (!t) throw new ApiError('BAD_REQUEST', missing, { code: VISIT_NOTE_REQUIRED_CODE });
+  if (!t) throw new ApiError('BAD_REQUEST', VISIT_NOTE_REQUIRED_TEXT, { code: VISIT_NOTE_REQUIRED_CODE });
   return t;
 }
 
@@ -843,7 +843,7 @@ export async function createVisit(
   if (stamps.status !== 'planned') requireTech(c.tech_name, c.tech_phone);
   const outcome = stamps.status === 'checked_out' ? requireOutcome(c.checkout_outcome) : null;
   const note = stamps.status === 'checked_out' ? requireNote(c.checkout_note) : null;
-  const inNote = stamps.status === 'checked_in' ? requireNote(c.checkin_note, VISIT_CHECKIN_NOTE_REQUIRED_TEXT) : null;
+  const inNote = stamps.status === 'checked_in' ? (c.checkin_note ?? null) : null;
   const said = inNote ?? note;
 
   // 2026-11-18 (Elise) · someone who requests status changes requests the
@@ -925,8 +925,8 @@ export async function createVisit(
   await dispatchAutomations({ taskId, kind: 'changed', changes: mirror });
   const made = created as WoVisit | null;
   if (!made) throw new ApiError('INTERNAL', 'Visit insert produced no row');
-  // 0210 · last of all: the note goes to Teams from this person's account.
-  const tellTeams = async () => (said ? postVisitToTeams(taskId, { action, outcome, note: said, visitId: made.id }, actor.id) : null);
+  // 0210 · last of all: it is posted to Teams from this person's account.
+  const tellTeams = async () => (stamps.status !== 'planned' ? postVisitToTeams(taskId, { action, outcome, note: said, visitId: made.id }, actor.id) : null);
 
   if (plan) {
     const { raiseVisitRequest } = await import('./approvals.js');
@@ -1029,17 +1029,16 @@ export async function updateVisit(
         : c.checkout_note !== undefined
           ? (cur.checkout_note ? requireNote(c.checkout_note) : c.checkout_note)
           : cur.checkout_note;
-  // 2026-12-04 · the same for the arrival (planned → checked in). Putting a
-  // checked-out visit back to checked in is a correction: nothing to say again.
+  // 2026-12-22 (Elise) · the check-in's note is optional, and may be emptied.
+  // Putting a checked-out visit back to checked in is a correction, not an
+  // arrival: nothing is posted again.
   const arriving = checkInNow && cur.status === 'planned';
   const inNote: string | null =
     stamps.status === 'planned'
       ? null
-      : arriving
-        ? requireNote(c.checkin_note, VISIT_CHECKIN_NOTE_REQUIRED_TEXT)
-        : c.checkin_note !== undefined
-          ? (cur.checkin_note ? requireNote(c.checkin_note, VISIT_CHECKIN_NOTE_REQUIRED_TEXT) : c.checkin_note)
-          : cur.checkin_note;
+      : c.checkin_note !== undefined
+        ? c.checkin_note
+        : cur.checkin_note;
   const said = arriving ? inNote : checkOutNow ? note : null;
 
   // 2026-11-18 (Elise) · a status-request person's check-in / check-out is a
@@ -1098,7 +1097,7 @@ export async function updateVisit(
   }
 
   const tellTeams = async () =>
-    said ? postVisitToTeams(cur.task_id, { action: arriving ? 'check_in' : 'check_out', outcome, note: said, visitId }, actor.id) : null;
+    arriving || checkOutNow ? postVisitToTeams(cur.task_id, { action: arriving ? 'check_in' : 'check_out', outcome, note: said, visitId }, actor.id) : null;
   // 0253 · a check-out sent by hand (or a request for one) replaces a schedule.
   const dropSchedule = async () => {
     if (checkOutNow && cur.scheduled_checkout) await clearSchedule({ query }, visitId);

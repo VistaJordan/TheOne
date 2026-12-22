@@ -20,7 +20,7 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { optionDisplayLabel } from '@theone/shared';
 import type { DraftLine, DraftSection } from '../../lib/quoteDraft';
-import { moveDayNotes, optionTag } from '../../lib/quoteDraft';
+import { moveDayNotes, optionTag, resetSectionItems } from '../../lib/quoteDraft';
 import { excludedNote, sumLines, usd } from '../../lib/quoteTotals';
 import type { LaborRate } from '../../api/client';
 import { AddLineButton, LineItemsTable, linesCarryTax, linesSpanDays } from './LineItemsTable';
@@ -29,6 +29,7 @@ import { sectionTax } from './QuoteTaxBar';
 import { ScopeList } from './ScopeList';
 import { SectionNotes } from './SectionNotes';
 import { DayNotes } from './DayNotes';
+import { SectionResetButton } from './SectionResetButton';
 import { SectionFoldButton } from './SectionFold';
 import { Icon } from '../Icon';
 
@@ -242,6 +243,7 @@ export function OptionCard({
 
       <div className="opt-foot">
         {canEdit && <AddLineButton lines={section.lines} onChange={setLines} dayOn={showDay} onToggleDay={onToggleDay} />}
+        {canEdit && <SectionResetButton part="items" onReset={() => { onToggleDay?.(false); onChange(resetSectionItems(section)); }} />}
         {canEdit && rateChange}
         {note && (
           <span className="lt-note">

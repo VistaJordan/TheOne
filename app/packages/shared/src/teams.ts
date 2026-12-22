@@ -41,7 +41,8 @@ const CHECK_OUT_TYPE: Record<CheckOutOutcome, string> = {
 export interface CicoTeamsInput {
   action: VisitRequestAction;
   outcome: CheckOutOutcome | null;
-  note: string;
+  /** Null or blank = none (a check-in's note is optional, 2026-12-22). */
+  note: string | null;
   /** The ClickUp task's name: the client's WO number, else ours. */
   workOrder: string;
   entity: string | null;
@@ -62,19 +63,19 @@ export function cicoTeamsParts(m: CicoTeamsInput): { head: string; tech: string;
     .map((p) => p?.trim())
     .filter(Boolean)
     .join(' - ');
-  return { head, tech, note: m.note.trim() };
+  return { head, tech, note: (m.note ?? '').trim() };
 }
 
 /** The message as plain text (the log, tests). */
 export function cicoTeamsText(m: CicoTeamsInput): string {
   const { head, tech, note } = cicoTeamsParts(m);
-  return [head, ...(tech ? [tech] : [])].join('\n') + `\n\n${note}`;
+  return [head, ...(tech ? [tech] : [])].join('\n') + (note ? `\n\n${note}` : '');
 }
 
 /** The message as the HTML Teams takes: the first line bold. */
 export function cicoTeamsHtml(m: CicoTeamsInput): string {
   const { head, tech, note } = cicoTeamsParts(m);
-  return `<b>${teamsHtml(head)}</b>` + (tech ? `<br>${teamsHtml(tech)}` : '') + `<br><br>${teamsHtml(note)}`;
+  return `<b>${teamsHtml(head)}</b>` + (tech ? `<br>${teamsHtml(tech)}` : '') + (note ? `<br><br>${teamsHtml(note)}` : '');
 }
 
 export interface NteTeamsInput {

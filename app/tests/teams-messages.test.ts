@@ -1,4 +1,4 @@
-// 0210 (Elise, 2026-12-04): a check-in needs a note, and check-ins and
+// 0210 (Elise, 2026-12-04; the check-in note optional since 2026-12-22): check-ins and
 // check-outs are posted to Teams from the account of whoever did them.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -15,6 +15,11 @@ describe('the message', () => {
     expect(cicoTeamsText({ ...wo, action: 'check_in', outcome: null, note: ' Tech is on site ' })).toBe(
       'SUN-113-766 - SFM - Sun Holdings - CI\nJoe Tech - (555) 010-2000\n\nTech is on site',
     );
+  });
+  it('a check-in with no note is its two lines', () => {
+    const m = { ...wo, action: 'check_in' as const, outcome: null, note: null };
+    expect(cicoTeamsText(m)).toBe('SUN-113-766 - SFM - Sun Holdings - CI\nJoe Tech - (555) 010-2000');
+    expect(cicoTeamsHtml(m)).toBe('<b>SUN-113-766 - SFM - Sun Holdings - CI</b><br>Joe Tech - (555) 010-2000');
   });
   it('a check-out names its type', () => {
     expect(cicoTeamsText({ ...wo, action: 'check_out', outcome: 'quote', note: 'Needs a part' })).toBe(
@@ -147,14 +152,17 @@ describe('NTE increase requests (2026-12-20)', () => {
 
 describe('the check-in note', () => {
   const visits = src('apps/api/src/services/visits.ts');
-  it('is required with every new check-in and posted after the visit is saved', () => {
-    expect(visits.match(/requireNote\(c\.checkin_note, VISIT_CHECKIN_NOTE_REQUIRED_TEXT\)/g)).toHaveLength(3);
+  it('is optional (2026-12-22), and the check-in is posted with or without it', () => {
+    expect(visits).not.toMatch(/requireNote\(c\.checkin_note/);
+    expect(visits).toContain("stamps.status !== 'planned' ? postVisitToTeams(");
+    expect(visits).toContain('arriving || checkOutNow ? postVisitToTeams(');
     expect(visits.match(/teams_note: await tellTeams\(\)/g)).toHaveLength(4);
     expect(visits).toContain('next.checkin_note = d.note?.trim() || cur.checkin_note;');
   });
-  it('is asked by the CICO card', () => {
+  it('is offered by the CICO card, never required', () => {
     const card = src('apps/web/src/components/wo/CicoCard.tsx');
     expect(card).toContain("patch.status === 'checked_in' && v.status === 'planned'");
-    expect(card).toContain('checkin_note: note.trim()');
+    expect(card).toContain('checkin_note: note.trim() || null');
+    expect(card).not.toContain('Check-in note (required)');
   });
 });

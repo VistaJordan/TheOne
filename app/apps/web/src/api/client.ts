@@ -492,6 +492,8 @@ export interface QuoteSectionInput {
 export interface QuoteUpdateInput {
   /** D2 — a PERCENT; the $ amount is computed server-side. */
   sales_tax_pct: number;
+  /** 0255 · false while the Sales tax box is empty. */
+  sales_tax_set: boolean;
   total_rule: SharedQuoteTotalRule;
   bill_to: string | null;
   is_cost_tbd: boolean;
