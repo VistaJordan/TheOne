@@ -141,6 +141,7 @@ function PopupSettingsSection() {
       const p = await turnPopupsOn(user.id, st.public_key);
       setPermission(p);
       setHere(p === 'granted');
+      if (p === 'granted' && s.off) await save.mutateAsync({ ...s, off: false });
       if (p === 'granted') setNote('Pop-ups are on in this browser. Send a test to see one.');
       void qc.invalidateQueries({ queryKey: ['popups'] });
     } catch (err) {
@@ -155,6 +156,14 @@ function PopupSettingsSection() {
     setNote(null);
     await turnPopupsOff();
     setHere(false);
+    // 2026-12-22 · turning off is the person's choice: kept with their
+    // account, so no browser turns pop-ups back on by itself.
+    try {
+      await save.mutateAsync({ ...s, off: true });
+      setNote('Pop-ups are off. They stay off until you turn them back on here.');
+    } catch {
+      /* the error is shown by the mutation */
+    }
     setBusy(false);
     void qc.invalidateQueries({ queryKey: ['popups'] });
   };
@@ -179,13 +188,14 @@ function PopupSettingsSection() {
         <h2 className="psets-h">Pop-ups on this browser</h2>
         <p className="psets-p">
           OBI shows a notification at the bottom of your screen, like Teams, even when the OBI tab is closed, as long as
-          Chrome or Edge is running. Everything still arrives in <strong>Notifications</strong> as before.
+          Chrome or Edge is running. Pop-ups are on for everyone; <strong>Turn off pop-ups</strong> stops them in every
+          browser you use. Everything still arrives in <strong>Notifications</strong> as before.
         </p>
         <BrowserState
           supported={popupsSupported()}
           available={st.available}
           permission={permission}
-          here={here}
+          here={here === null ? null : here && !s.off}
           busy={busy}
           onOn={() => void turnOn()}
           onOff={() => void turnOff()}
@@ -240,7 +250,7 @@ function BrowserState(p: {
       <div className="psets-row">
         <span className="psets-state is-on"><Icon name="check-circle" size={14} /> On in this browser</span>
         <button type="button" className="btn" disabled={p.busy} onClick={p.onTest}>Send a test</button>
-        <button type="button" className="btn" disabled={p.busy} onClick={p.onOff}>Turn off in this browser</button>
+        <button type="button" className="btn" disabled={p.busy} onClick={p.onOff}>Turn off pop-ups</button>
       </div>
     );
   }

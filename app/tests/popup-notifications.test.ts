@@ -270,3 +270,37 @@ describe('only the types a person can receive are listed', () => {
     expect(read('apps', 'web', 'src', 'pages', 'SettingsPage.tsx')).toContain('popupKindRelevant(kind, { can, role, superAdmin })');
   });
 });
+
+describe('on for everyone (Elise, 2026-12-22)', () => {
+  it('nobody is off until they turn pop-ups off', () => {
+    expect(defaultPopupSettings().off).toBe(false);
+    // Settings saved before the switch carry no `off`: they are on.
+    expect(normalizePopupSettings({ kinds: ['wo_mention'] }).off).toBe(false);
+    expect(normalizePopupSettings({ off: true }).off).toBe(true);
+    expect(normalizePopupSettings({ off: 'yes' }).off).toBe(false);
+  });
+
+  it('a person who turned them off gets no pop-up in any browser', () => {
+    const now = new Date('2026-12-22T15:00:00Z');
+    const s = defaultPopupSettings();
+    expect(popupVerdict(s, 'wo_mention', now)).toBe('pop');
+    expect(popupVerdict({ ...s, off: true }, 'wo_mention', now)).toBe('turned_off');
+  });
+
+  it('each browser turns itself on after the sign-in sync, on a gesture, unless turned off or blocked', () => {
+    const lib = read('apps', 'web', 'src', 'lib', 'popups.ts');
+    expect(lib).toContain("if (!popupsSupported() || popupPermission() === 'denied') return;");
+    expect(lib).toContain('st.settings.off) return;');
+    expect(lib).toMatch(/addEventListener\('pointerdown', onGesture, true\)/);
+    expect(read('apps', 'web', 'src', 'components', 'AppShell.tsx')).toContain(
+      'syncPopupsForUser(user.id).then(() => autoTurnPopupsOn(user.id))',
+    );
+  });
+
+  it('Turn off pop-ups is kept with the account', () => {
+    const page = read('apps', 'web', 'src', 'pages', 'SettingsPage.tsx');
+    expect(page).toContain('Turn off pop-ups</button>');
+    expect(page).toContain('await save.mutateAsync({ ...s, off: true });');
+    expect(page).toContain("if (p === 'granted' && s.off) await save.mutateAsync({ ...s, off: false });");
+  });
+});

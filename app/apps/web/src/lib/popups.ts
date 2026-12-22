@@ -7,7 +7,7 @@
 // notifications; signing out turns it off too.
 
 import { POPUP_SOUND_MAX_SECONDS, type PopupSound } from '@theone/shared';
-import { popupSoundUrl, removePopupSubscription, savePopupSubscription } from '../api/client';
+import { getPopupStatus, popupSoundUrl, removePopupSubscription, savePopupSubscription } from '../api/client';
 
 const OWNER_KEY = 'obi.popups.owner';
 const WORKER_URL = '/sw.js';
@@ -114,6 +114,50 @@ export async function syncPopupsForUser(userId: string): Promise<void> {
       await sub.unsubscribe().catch(() => undefined);
       localStorage.removeItem(OWNER_KEY);
     }
+  } catch {
+    /* pop-ups are a convenience; the bell still works */
+  }
+}
+
+// ── On for everyone (Elise, 2026-12-22) ─────────────────────────────────────
+// Pop-ups are on unless the person turned them off (settings.off). On every
+// page load this browser is turned on for the signed-in person by itself:
+// with the browser's permission already given, at once; otherwise on their
+// first click or key press in OBI (browsers ask "Allow notifications?" only
+// after a gesture), at most once a day per browser if they close that
+// question without answering. A browser set to Block is left alone.
+
+const ASKED_KEY = 'obi.popups.asked';
+const ASK_AGAIN_MS = 24 * 60 * 60 * 1000;
+let autoFor: string | null = null;
+
+export async function autoTurnPopupsOn(userId: string): Promise<void> {
+  if (autoFor === userId) return;
+  autoFor = userId;
+  try {
+    if (!popupsSupported() || popupPermission() === 'denied') return;
+    if (await popupsOnHere(userId)) return;
+    const st = await getPopupStatus();
+    if (!st.available || !st.public_key || st.settings.off) return;
+    const key = st.public_key;
+    if (popupPermission() === 'granted') {
+      await turnPopupsOn(userId, key);
+      return;
+    }
+    const asked = Number(localStorage.getItem(ASKED_KEY) ?? 0);
+    if (asked && Date.now() - asked < ASK_AGAIN_MS) return;
+    const onGesture = () => {
+      window.removeEventListener('pointerdown', onGesture, true);
+      window.removeEventListener('keydown', onGesture, true);
+      localStorage.setItem(ASKED_KEY, String(Date.now()));
+      void turnPopupsOn(userId, key)
+        .then((p) => {
+          if (p === 'granted') localStorage.removeItem(ASKED_KEY);
+        })
+        .catch(() => undefined);
+    };
+    window.addEventListener('pointerdown', onGesture, true);
+    window.addEventListener('keydown', onGesture, true);
   } catch {
     /* pop-ups are a convenience; the bell still works */
   }

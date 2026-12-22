@@ -24,7 +24,7 @@ import { navAllows, navTourId } from '../lib/navPerm';
 import { GuidedTour } from './GuidedTour';
 import { AppUpdatesPopup } from './AppUpdates';
 import { startTour } from '../lib/tourStore';
-import { listenToPopupWorker, syncPopupsForUser } from '../lib/popups';
+import { autoTurnPopupsOn, listenToPopupWorker, syncPopupsForUser } from '../lib/popups';
 import { applyNavOrder, moveNavTab, useNavOrder } from '../lib/navOrder';
 
 /** The pages of the top bar, in the order the sidebar had them (kept on
@@ -194,7 +194,8 @@ export function AppShell({ children, total, breadcrumb, active = 'Work Orders', 
   // played here while a tab is open.
   const routeTo = useNavigate();
   useEffect(() => {
-    if (user) void syncPopupsForUser(user.id);
+    // 2026-12-22 · on for everyone: then turned on here unless they turned it off.
+    if (user) void syncPopupsForUser(user.id).then(() => autoTurnPopupsOn(user.id));
   }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => listenToPopupWorker((path) => routeTo(path)), [routeTo]);
 

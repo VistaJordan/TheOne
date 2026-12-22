@@ -164,6 +164,10 @@ export interface PopupQuietHours {
 }
 
 export interface PopupSettings {
+  /** Elise, 2026-12-22: pop-ups are on for everyone unless the person turned
+      them off (Settings › Turn off pop-ups). True = turned off by them: no
+      browser of theirs pops anything and none is turned on by itself. */
+  off: boolean;
   /** The kinds that pop up. */
   kinds: string[];
   sound: PopupSound;
@@ -177,6 +181,7 @@ export const POPUP_PAUSED_FOREVER = 'forever';
 
 export function defaultPopupSettings(): PopupSettings {
   return {
+    off: false,
     kinds: [...POPUP_DEFAULT_KINDS],
     sound: 'windows',
     paused_until: null,
@@ -220,7 +225,7 @@ export function normalizePopupSettings(raw: unknown): PopupSettings {
     to: typeof q.to === 'string' && HHMM.test(q.to) ? q.to : d.quiet.to,
     tz: validZone(q.tz) ? q.tz : d.quiet.tz,
   };
-  return { kinds, sound, paused_until: paused, quiet };
+  return { off: r.off === true, kinds, sound, paused_until: paused, quiet };
 }
 
 /** Minutes after midnight on the wall clock of `tz` at `now`. */
@@ -250,10 +255,11 @@ export function popupsPaused(s: Pick<PopupSettings, 'paused_until'>, now: Date):
   return s.paused_until != null && Date.parse(s.paused_until) > now.getTime();
 }
 
-export type PopupVerdict = 'pop' | 'kind_off' | 'paused' | 'quiet_hours';
+export type PopupVerdict = 'pop' | 'turned_off' | 'kind_off' | 'paused' | 'quiet_hours';
 
 /** Whether a notice of `kind` pops up for this person at `now`. */
 export function popupVerdict(s: PopupSettings, kind: string, now: Date): PopupVerdict {
+  if (s.off) return 'turned_off';
   if (!s.kinds.includes(kind)) return 'kind_off';
   if (popupsPaused(s, now)) return 'paused';
   if (inQuietHours(s.quiet, now)) return 'quiet_hours';
