@@ -42,6 +42,8 @@ import {
   labelOf,
   nameOf,
   quoteChanges,
+  leftOutOf,
+  oneSidedDetails,
   snapshotChanges,
   snapshotSummary,
   clientSystemLabel,
@@ -193,7 +195,7 @@ export function AdminAuditPage() {
 
       {items.length > 0 && (
         <>
-          <div className="table-wrap">
+          <div className="table-wrap audit-wrap">
             <table className="ct audit-table">
               <thead>
                 <tr>
@@ -435,7 +437,11 @@ function changeOf(
       };
     }
     case 'created':
-      return { field: DASH, value: e.after?.source === 'import' ? 'via import' : DASH };
+    case 'clickup_values_left_out': {
+      const out = leftOutOf(e.after);
+      if (out.length > 0) return { field: DASH, value: <>Left out: {out.join(' · ')}</> };
+      return { field: DASH, value: typeof e.after?.source === 'string' ? `via ${e.after.source}` : DASH };
+    }
     case 'message_deleted':
       return { field: 'internal', value: String(e.before?.body || 'photos or files') };
     case 'message_reaction':
@@ -548,5 +554,11 @@ function changeOf(
       return { field, value: <ChangeList items={snapshotChanges(e.before, e.after)} /> };
     }
   }
-  return { field: DASH, value: DASH };
+  // 2026-12-23 · everything else says what its row holds, never a bare dash.
+  const field = e.field ? labelOf(e.field, byKey) : DASH;
+  // A quote submitted, approved or sent: the whole quote, not "from → to".
+  const twoSided = Boolean(e.before && e.after) && typeof e.after?.quote !== 'object';
+  const items = twoSided ? snapshotChanges(e.before, e.after) : oneSidedDetails(e.before, e.after);
+  if (items.length > 0) return { field, value: <ChangeList items={items} created={!twoSided} /> };
+  return { field, value: DASH };
 }

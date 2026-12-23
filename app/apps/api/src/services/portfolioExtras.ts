@@ -49,6 +49,7 @@ import { badRequest, conflict, forbidden, notFound } from '../errors.js';
 import type { ActingPrincipal } from './activity.js';
 import { ACTOR_NAME_SQL } from '../lib/actorName.js';
 import { logAdminEvent } from './adminAudit.js';
+import { logAdoptedClients } from './dataRules.js';
 import { notify } from './notices.js';
 import { requirePerm } from './permissions.js';
 import { assertSiteAccess, createAsset, getAsset, listSites, siteAccessSql, updateAsset } from './portfolio.js';
@@ -77,7 +78,7 @@ function requireClientsView(a: ActingPrincipal): void {
  *  record. Idempotent and cheap: the unique index on the name does the work. */
 async function adoptNewClients(): Promise<void> {
   if (isReadOnly()) return; // 0258: a connected AI app only reads
-  await query(
+  const made = await query<{ id: string; name: string }>(
     `INSERT INTO client (name)
      SELECT DISTINCT ON (lower(btrim(n))) btrim(n)
        FROM (
@@ -87,8 +88,10 @@ async function adoptNewClients(): Promise<void> {
        ) x
       WHERE NOT EXISTS (SELECT 1 FROM client c WHERE lower(btrim(c.name)) = lower(btrim(x.n)))
       ORDER BY lower(btrim(n))
-     ON CONFLICT DO NOTHING`,
+     ON CONFLICT DO NOTHING
+     RETURNING id::text AS id, name`,
   );
+  await logAdoptedClients(made.rows);
 }
 
 type ClientSqlRow = {

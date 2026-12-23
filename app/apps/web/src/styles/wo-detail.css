@@ -2755,6 +2755,15 @@ a.chip-folder:hover { border-color: var(--accent); color: var(--accent-text); }
   padding: 0;
 }
 
+/* The column headers stay in view while the page scrolls (Elise, 2026-12-23).
+   The card must not be a scroller, or they would pin to it instead of the page;
+   -22px cancels the top padding of `.canvas`, as on Approvals and Settings. A
+   narrow window keeps the card's own sideways scroll. */
+@media (min-width: 1000px) {
+  .audit-wrap { overflow: visible; }
+  .audit-wrap .ct thead th { top: -22px; box-shadow: inset 0 -1px 0 var(--border); }
+}
+
 .audit-table td {
   vertical-align: top;
 }

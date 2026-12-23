@@ -19,6 +19,7 @@ import {
   formatValue,
   clientSystemLabel,
   labelOf,
+  leftOutOf,
   nameOf,
   quoteChanges,
   unwrap,
@@ -95,7 +96,7 @@ export function AuditTrail({ entries, loading, error }: AuditTrailProps) {
             >
               {initials(who)}
             </span>
-            <p className="audit-text">
+            <div className="audit-text">
               {auto?.name && isAdmin && auto.id
                 ? (
                   <Link
@@ -109,7 +110,7 @@ export function AuditTrail({ entries, loading, error }: AuditTrailProps) {
                 : <b>{subject}</b>}
               {' '}
               {describe(e, byKey)}
-            </p>
+            </div>
             <time className="audit-time" dateTime={e.created_at}>{feedTime(e.created_at)}</time>
           </li>
         );
@@ -182,8 +183,19 @@ function describe(e: ActivityEntry, byKey: Map<string, WoFieldDescriptor>): Reac
           created this work order
           {e.after?.source === 'import' && <span className="audit-via">via import</span>}
           {e.after?.source === 'intake' && <span className="audit-via">via the intake</span>}
-          {e.after?.source === 'clickup' && <span className="audit-via">from ClickUp, where it was reopened</span>}
+          {e.after?.source === 'clickup' && (
+            <span className="audit-via">{e.actor?.kind === 'service' ? 'from ClickUp' : 'with Import from ClickUp'}</span>
+          )}
           {e.after?.source === 'email' && <span className="audit-via">from an email{typeof e.after?.email_source === 'string' ? ` (${e.after.email_source})` : ''}</span>}
+          <LeftOut after={e.after} />
+        </>
+      );
+    // 2026-12-23 · what ClickUp held and OBI did not take.
+    case 'clickup_values_left_out':
+      return (
+        <>
+          {e.after?.from === 'sync' ? 'synced this work order from ClickUp' : 'imported this work order from ClickUp'}
+          <LeftOut after={e.after} />
         </>
       );
     case 'deleted':
@@ -415,6 +427,22 @@ function describe(e: ActivityEntry, byKey: Map<string, WoFieldDescriptor>): Reac
     default:
       return <>{e.action.replace(/_/g, ' ')}</>;
   }
+}
+
+/** The values that did not come in, each with its reason. */
+function LeftOut({ after }: { after: ActivityEntry['after'] }) {
+  const items = leftOutOf(after);
+  if (items.length === 0) return null;
+  return (
+    <>
+      . Left out:
+      <ul>
+        {items.map((l, i) => (
+          <li key={i}>{l}</li>
+        ))}
+      </ul>
+    </>
+  );
 }
 
 function Val({ children }: { children: ReactNode }) {

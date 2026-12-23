@@ -35,6 +35,7 @@ import type {
   WarrantyState,
 } from '@theone/shared';
 import { ApiRequestError, createAsset, createSite, getSite, listAssets, listSites, updateAsset, updateSite } from '../../api/client';
+import { ACTION_LABELS, oneSidedDetails, snapshotChanges } from '../../lib/auditFormat';
 import { feedTime } from '../../lib/fields';
 import { useEscape } from '../../lib/useEscape';
 import { Icon } from '../Icon';
@@ -107,6 +108,23 @@ const HISTORY_LABELS: Record<string, string> = {
   asset_condition_recorded: 'Condition recorded',
 };
 
+/** The row's title: turning a record on or off is named for what it is. */
+export function historyTitle(h: Pick<PortfolioHistoryEntry, 'action' | 'before' | 'after'>): string {
+  if (h.action === 'client_updated' && typeof h.after?.is_active === 'boolean' && h.before?.is_active !== h.after.is_active) {
+    return h.after.is_active ? 'Marked active' : 'Marked inactive';
+  }
+  return HISTORY_LABELS[h.action] ?? ACTION_LABELS[h.action] ?? h.action.replace(/_/g, ' ');
+}
+
+/** What the row changed, or what it was made with. */
+export function historyLines(h: Pick<PortfolioHistoryEntry, 'action' | 'before' | 'after'>): string[] {
+  const line = (c: { label: string; from: string; to: string }) => `${c.label}: ${c.from} → ${c.to}`;
+  if (h.before && h.after) return snapshotChanges(h.before, h.after).map(line);
+  return oneSidedDetails(h.before, h.after)
+    .filter((c) => c.key !== 'location' && c.key !== 'condition')
+    .map((c) => `${c.label}: ${c.to}`);
+}
+
 const fmt = (v: unknown): string => {
   if (v === null || v === undefined || v === '') return '—';
   if (typeof v === 'boolean') return v ? 'yes' : 'no';
@@ -130,18 +148,14 @@ export function HistoryCard({ queryKey, load }: { queryKey: unknown[]; load: () 
           {(q.data?.history ?? []).map((h) => (
             <li key={h.id}>
               <b>
-                {HISTORY_LABELS[h.action] ?? h.action.replace(/_/g, ' ')}
+                {historyTitle(h)}
                 {h.action.startsWith('site_location') && (h.after?.location || h.before?.location) ? ` · ${fmt(h.after?.location ?? h.before?.location)}` : ''}
                 {h.action === 'asset_condition_recorded' ? ` · ${fmt(h.after?.condition)}` : ''}
               </b>
               <small>{h.actor?.name ?? 'System'} · {feedTime(h.created_at)}</small>
-              {(h.action === 'site_updated' || h.action === 'asset_updated') && h.after && (
-                <span>
-                  {Object.keys(h.after).filter((k) => k !== 'name' || h.before?.name !== h.after?.name).map((k) => (
-                    <span key={k} style={{ display: 'block' }}>{k.replace(/_/g, ' ')}: {fmt(h.before?.[k])} → {fmt(h.after?.[k])}</span>
-                  ))}
-                </span>
-              )}
+              {historyLines(h).map((l, i) => (
+                <span key={i} style={{ display: 'block' }}>{l}</span>
+              ))}
             </li>
           ))}
         </ul>

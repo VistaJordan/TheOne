@@ -268,6 +268,7 @@ export function clientSystemLabel(target: unknown): string {
 
 export const ACTION_LABELS: Record<string, string> = {
   created: 'Created',
+  clickup_values_left_out: 'Left out from ClickUp',
   status_changed: 'Status changed',
   field_updated: 'Field updated',
   routed: 'Routed',
@@ -604,6 +605,24 @@ const SNAPSHOT_KEYS: Record<string, string> = {
   // Quote snapshots (quotes.ts snapshotQuote).
   sales_tax: 'Sales tax',
   tax_basis: 'Taxed on',
+  // Client records.
+  is_active: 'Active',
+  billing_entity: 'Billing entity',
+  contact_name: 'Contact name',
+  contact_email: 'Contact email',
+  contact_phone: 'Contact phone',
+  billing_email: 'Billing email',
+  address: 'Address',
+  portal_type: 'Client portal',
+  payment_terms: 'Payment terms',
+  account_manager: 'Account manager',
+  sharepoint_folder: 'SharePoint folder',
+  clickup_name: 'ClickUp FM name',
+  am: 'AM',
+  tl: 'TL',
+  atl: 'ATL',
+  sales: 'Sales',
+  ops_admins: 'Operations Admin',
   tax_materials_only: 'Tax material and equipment only',
   no_sales_tax: 'Don’t charge sales tax',
   total_cost: 'Our cost',
@@ -625,12 +644,18 @@ export function quoteChanges(before: unknown, after: unknown): SnapshotChange[] 
   if (!before && Array.isArray(a.fields)) {
     return (a.fields as string[]).map((key) => ({
       key,
-      label: SNAPSHOT_KEYS[key] ?? key.replace(/_/g, ' '),
+      label: snapshotKeyLabel(key),
       from: '',
       to: '',
     }));
   }
   return snapshotChanges(before, after).filter((c) => c.key !== 'sections' && c.key !== 'quote_id');
+}
+
+/** A snapshot key as the log prints it: its own label, else its words. */
+function snapshotKeyLabel(key: string): string {
+  const words = key.replace(/_/g, ' ');
+  return SNAPSHOT_KEYS[key] ?? words.charAt(0).toUpperCase() + words.slice(1);
 }
 
 export interface SnapshotChange {
@@ -680,12 +705,32 @@ export function snapshotChanges(before: unknown, after: unknown): SnapshotChange
     }
     out.push({
       key,
-      label: SNAPSHOT_KEYS[key] ?? key.replace(/_/g, ' '),
+      label: snapshotKeyLabel(key),
       from: snapshotValue(b[key]),
       to: snapshotValue(a[key]),
     });
   }
   return out;
+}
+
+/** 2026-12-23 · what a row recorded with only one side (nothing before, or
+    nothing after) holds, without the internal ids. */
+export function oneSidedDetails(before: unknown, after: unknown): SnapshotChange[] {
+  const row = (after ?? before) as Record<string, unknown> | null;
+  // A quote submitted, approved or sent keeps the whole quote: its total and lines.
+  const quote = row && typeof row === 'object' ? (row.quote as Record<string, unknown> | null | undefined) : null;
+  if (row && quote && typeof quote === 'object') {
+    const { quote: _whole, ...rest } = row;
+    return [...oneSidedDetails(null, rest), ...snapshotSummary({ grand_total: quote.grand_total, lines: quote.lines })];
+  }
+  return snapshotSummary(row).filter((c) => c.key !== 'id' && !c.key.endsWith('_id'));
+}
+
+/** 2026-12-23 · the values a work order was brought in without, each with its
+    reason ("FM: … is not a client on file"). */
+export function leftOutOf(after: unknown): string[] {
+  const l = after && typeof after === 'object' ? (after as Record<string, unknown>).left_out : null;
+  return Array.isArray(l) ? l.filter((x): x is string => typeof x === 'string' && x.trim() !== '') : [];
 }
 
 /** A created row has no `before`: list what it was created with, minus the
@@ -696,7 +741,7 @@ export function snapshotSummary(snap: unknown): SnapshotChange[] {
     .filter((k) => k !== 'name' && s[k] !== null && s[k] !== undefined && s[k] !== '')
     .map((key) => ({
       key,
-      label: SNAPSHOT_KEYS[key] ?? key.replace(/_/g, ' '),
+      label: snapshotKeyLabel(key),
       from: '',
       to: snapshotValue(s[key]),
     }));

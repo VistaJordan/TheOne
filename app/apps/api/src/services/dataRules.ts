@@ -136,13 +136,35 @@ export async function ensureClientRecords(names: readonly (string | null | undef
   }
 }
 
+/** 2026-12-23 · a client OBI adds by itself is on the audit trail like one a
+    person adds, signed "Client list". Never throws. */
+export async function logAdoptedClients(rows: readonly { id: string; name: string }[]): Promise<void> {
+  if (rows.length === 0) return;
+  try {
+    const { logAdminEvent } = await import('./adminAudit.js');
+    const { serviceActorId } = await import('./serviceActors.js');
+    const actorId = await serviceActorId('Client list', 'CL');
+    for (const r of rows) {
+      await logAdminEvent({
+        actorId,
+        entity: 'client',
+        entityId: r.id,
+        action: 'client_created',
+        after: { name: r.name, reason: 'Named on a work order, a site or a planned maintenance schedule and not on file yet' },
+      });
+    }
+  } catch (err) {
+    console.error('[dataRules] logAdoptedClients failed', (err as Error).message);
+  }
+}
+
 /** Every client NAMED on a work order, a site or a PM schedule gets its
     record (the 0062 adoption, widened to schedules). What the Ecotrak ingest
     calls after its commits, so a client Ecotrak sends for the first time is
     on the list before anyone opens the work order. Never throws. */
 export async function adoptClientsFromRecords(): Promise<number> {
   try {
-    const res = await query(
+    const res = await query<{ id: string; name: string }>(
       `INSERT INTO client (name)
        SELECT DISTINCT ON (lower(btrim(n))) btrim(n)
          FROM (
@@ -161,9 +183,11 @@ export async function adoptClientsFromRecords(): Promise<number> {
          ) x
         WHERE NOT EXISTS (SELECT 1 FROM client c WHERE c.deleted_at IS NULL AND lower(btrim(c.name)) = lower(btrim(x.n)))
         ORDER BY lower(btrim(n))
-       ON CONFLICT DO NOTHING`,
+       ON CONFLICT DO NOTHING
+       RETURNING id::text AS id, name`,
       [[...CLOSED_ENTITIES]],
     );
+    await logAdoptedClients(res.rows);
     return res.rowCount ?? 0;
   } catch (err) {
     console.error('[dataRules] adoptClientsFromRecords failed', (err as Error).message);

@@ -33,7 +33,7 @@ import { matchName, statusSent, toCuStatus } from '../lib/clickupValues.js';
 import type { ActingPrincipal } from './activity.js';
 import { peopleMap } from './clickup.js';
 import { fillEmptyFromClickUp, fillMap, markAlreadyOnClickUp } from './clickupFill.js';
-import { assigneeFromClickUp, readClickUpTask, workOrdersOf, type CuFullTask, type ObiMatch } from './clickupImport.js';
+import { assigneeFromClickUp, logLeftOut, readClickUpTask, workOrdersOf, type CuFullTask, type ObiMatch } from './clickupImport.js';
 import { takeMoneyNow } from './clickupInbound.js';
 import { moveStatus, obiStatusNameFor } from './clickupReopen.js';
 import { assertTaskInScope } from './recordScope.js';
@@ -133,6 +133,7 @@ export async function syncFromClickUp(
     leftOut.push(`Status: ${(e as Error).message}`.slice(0, 200));
   }
   const after = await currentStatus(wo.id);
+  await logLeftOut(wo.id, actor.id, 'sync', leftOut);
 
   return {
     wo_number: wo.wo_number,

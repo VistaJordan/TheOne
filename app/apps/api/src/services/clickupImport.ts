@@ -303,6 +303,8 @@ export async function importFromClickUp(
     assignee = null;
   }
 
+  await logLeftOut(id, actor.id, 'import', leftOut);
+
   // ── Everything is already on ClickUp: release the link ───────────────────
   await markLinkInStep(id, cfg, map);
 
@@ -315,6 +317,22 @@ export async function importFromClickUp(
     status: status.name,
     assignee,
   };
+}
+
+/** 2026-12-23 · what ClickUp held and OBI did not take, with the reason, kept in
+    the work order's Logs: the dialog's own list is gone once it is closed.
+    Never throws: the work order is already in. */
+export async function logLeftOut(taskId: string, actorId: string, from: 'import' | 'sync', leftOut: readonly string[]): Promise<void> {
+  if (leftOut.length === 0) return;
+  try {
+    await query(
+      `INSERT INTO activity_log (actor_principal_id, entity_type, entity_id, action, field, before, after)
+       VALUES ($1, 'task', $2, 'clickup_values_left_out', NULL, NULL, $3::jsonb)`,
+      [actorId, taskId, JSON.stringify({ from, left_out: leftOut })],
+    );
+  } catch (e) {
+    console.error('[clickup-import] could not log what was left out', e);
+  }
 }
 
 /** AM / TL / ATL from the client's account team, the portal type, Date
