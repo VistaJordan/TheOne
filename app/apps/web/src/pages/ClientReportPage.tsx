@@ -776,10 +776,14 @@ function TimeCard({ chart, title, note, measure, per, color, rowsFor, columns }:
 const BY_NAME: Record<ReportCheck, string> = {
   ivr: 'Arrived on or before the scheduled day', ivr_due: 'Arrived on or before the due date', sched_due: 'Scheduled on or before the due date',
 };
-/** The share that was on time, early or late, in any of the three comparisons. */
-function TimingCard({ rowsFor, columns, marks }: { rowsFor: (by: ReportGroupBy) => ClientReportRow[]; columns: ChartProps; marks: Record<ReportCheck, Marks> }) {
+const CHECK_TEXT: Record<ReportCheck, { title: string; note: string }> = {
+  ivr: { title: 'First check-in against the scheduled date', note: 'Did we check in on the date we scheduled? Only jobs we set a date on.' },
+  ivr_due: { title: 'First check-in against the due date', note: "Did we check in by Ecotrak's due date? Every job visited or finished." },
+  sched_due: { title: 'Scheduled date against the due date', note: "Was the date we scheduled within Ecotrak's due date? Only jobs we set a date on." },
+};
+/** The share that was on time, early or late, in the comparison picked for the section. */
+function TimingCard({ check, rowsFor, columns }: { check: ReportCheck; rowsFor: (by: ReportGroupBy) => ClientReportRow[]; columns: ChartProps }) {
   const [by, setBy] = useState<ReportGroupBy>('month');
-  const [check, setCheck] = useState<ReportCheck>('ivr');
   const [show, setShow] = useState<ReportShare>('on');
   const name = show === 'by' ? BY_NAME[check] : REPORT_CHECKS[check][show];
   const measure = `${check}.${show}` as const;
@@ -791,7 +795,6 @@ function TimingCard({ rowsFor, columns, marks }: { rowsFor: (by: ReportGroupBy) 
       chart="ivr-pct" title={`${name}, % of jobs`}
       note={
         <span className="crp-switches">
-          <Switch label="Compare" value={check} onChange={setCheck} options={[['ivr', 'Check-in vs scheduled'], ['ivr_due', 'Check-in vs due'], ['sched_due', 'Scheduled vs due']]} />
           <Switch label="Bars show" value={show} onChange={setShow} options={[['on', TIMING_LABEL.on], ['by', 'On time or early'], ['early', TIMING_LABEL.early], ['late', TIMING_LABEL.late]]} />
           <Switch label="Group by" value={by} onChange={setBy} options={[['month', 'By month'], ['state', 'By state'], ['trade', 'By trade']]} />
         </span>
@@ -801,7 +804,7 @@ function TimingCard({ rowsFor, columns, marks }: { rowsFor: (by: ReportGroupBy) 
         <GroupBars
           groups={reportGroups(rows, measure, by, columns.months)} value={(g) => g.average ?? 0} by={by} per="over all of them" color={TIMING_COLOR[show === 'by' ? 'on' : show]}
           lines={[['Average', all.average]]} text={percent} short={percent}
-          tip={(g) => `${percent(g.average ?? 0)} of ${jobs(g.n)}: ${name.toLowerCase()}`} columns={{ ...columns, marks: marks[check] }}
+          tip={(g) => `${percent(g.average ?? 0)} of ${jobs(g.n)}: ${name.toLowerCase()}`} columns={columns}
         />
       ) : (
         <p className="crp-empty">Nothing matches these filters.</p>
@@ -841,7 +844,7 @@ const HELP: [string, [string, string][]][] = [
     ['Hide labels', 'Beside the filters: takes the names and numbers off every chart. Click again to bring them back.'],
     ['The tag on a chart', 'Shows or hides the labels of that chart only.'],
     ['Buttons above a chart', 'Switch between month, state and trade, and between total, average and median.'],
-    ['IVR compliance', 'Compares three dates from Ecotrak: the day we scheduled, the due date and our first check-in. Each one is on time, early or late.'],
+    ['IVR compliance', 'Compares three dates from Ecotrak: the day we scheduled, the due date and our first check-in. The buttons at the top of that part pick the scheduled date or the due date, and all its charts follow.'],
     ['Lines across a chart', 'The dashed line is the average, the dotted one the median: half are below it, half above.'],
   ]],
   ['Make it yours', [
@@ -967,6 +970,7 @@ function Report({ data }: { data: ClientReportResponse }) {
   const [open, setOpen] = useState<Open | null>(null);
   const [search, setSearch] = useState('');
   const [finishedOnly, setFinishedOnly] = useState(true);
+  const [check, setCheck] = useState<ReportCheck>('ivr');
   const [by, setBy] = useState<ReportGroupBy>('month');
   const [show, setShow] = useState<Show>('total');
   const [proposalBy, setProposalBy] = useState<'state' | 'trade'>('trade');
@@ -1125,40 +1129,43 @@ function Report({ data }: { data: ClientReportResponse }) {
   const judged = (c: ReportCheck) => now.filter(judgedIn(c)).length;
   const checkCount = (c: ReportCheck, ...t: ReportTiming[]) => now.filter((r) => t.some((x) => r[c] === REPORT_CHECKS[c][x])).length;
   const undated = now.filter((r) => r.ivr === 'No date set by us').length;
-  const arrivedKpi = (t: ReportTiming, note: string) => {
-    const name = REPORT_CHECKS.ivr[t];
-    return <Kpi label={name} value={pct(checkCount('ivr', t), judged('ivr'))} active={reportPicked(filters.ivr, name)} note={`${num(checkCount('ivr', t))} of ${jobs(judged('ivr'))}, ${note}`} {...checkMarks.ivr.on({ ivr: name })} />;
+  const timingKpi = (t: ReportTiming) => {
+    const name = REPORT_CHECKS[check][t];
+    return <Kpi label={name} value={pct(checkCount(check, t), judged(check))} active={reportPicked(filters[check], name)} note={`${num(checkCount(check, t))} of ${jobs(judged(check))}`} {...checkMarks[check].on({ [check]: name })} />;
   };
-  const byDueKpi = (c: 'ivr_due' | 'sched_due', label: string) => (
-    <Kpi label={label} value={pct(checkCount(c, 'on', 'early'), judged(c))} note={`${num(checkCount(c, 'on', 'early'))} of ${jobs(judged(c))}, on or before it`}
-      onClick={list(c, label, now.filter((r) => r[c] === REPORT_CHECKS[c].on || r[c] === REPORT_CHECKS[c].early))} />
-  );
-  const checkCharts = (c: ReportCheck, title: string, note: string) => (
-    <div className="crp-pair" key={c}>
-      <Card chart={`${c}-total`} title={title} note={note}>
-        <StatusBars rows={filterReport(rows, filters, today, [c]).filter(judgedIn(c))} dim={c} order={reportJudged(c)} color={checkColor(c)} filters={filters} marks={checkMarks[c]} />
-      </Card>
-      <Card chart={`${c}-month`} title={`${title}, by month received`} note="same colors as the totals">
-        <MonthColumns {...columns} marks={checkMarks[c]} rows={filterReport(rows, filters, today, chartExcept(c)).filter(judgedIn(c))} dim={c} order={[...reportJudged(c)]} color={checkColor(c)} />
-      </Card>
-    </div>
-  );
+  // The filters of the comparison left behind would narrow the new one unseen.
+  const pickCheck = (c: ReportCheck) => {
+    setCheck(c);
+    const next = { ...filters };
+    const dims = Object.keys(REPORT_CHECKS) as ReportCheck[];
+    for (const d of dims) delete next[d];
+    if (dims.some((d) => filters[d])) go(next, clicked.filter((d) => !dims.includes(d as ReportCheck)));
+  };
 
   const body: Record<SectionKey, ReactNode> = {
     ivr: (
       <>
-        <div className="crp-kpis is-six">
-          {arrivedKpi('on', 'on the scheduled day')}
-          {arrivedKpi('early', 'before the scheduled day')}
-          {arrivedKpi('late', 'after the scheduled day')}
-          {byDueKpi('ivr_due', 'Arrived by the due date')}
-          {byDueKpi('sched_due', 'Scheduled by the due date')}
+        <div className="crp-controls">
+          <Switch label="Compare with" value={check} onChange={pickCheck} options={[['ivr', 'Scheduled date'], ['ivr_due', 'Due date'], ['sched_due', 'Scheduled vs due date']]} />
+          <span className="crp-note">{CHECK_TEXT[check].note}</span>
+        </div>
+        <div className="crp-kpis">
+          {timingKpi('on')}
+          {timingKpi('early')}
+          {timingKpi('late')}
+          <Kpi label={BY_NAME[check]} value={pct(checkCount(check, 'on', 'early'), judged(check))} note={`${num(checkCount(check, 'on', 'early'))} of ${jobs(judged(check))}`}
+            onClick={list(check, BY_NAME[check], now.filter((r) => r[check] === REPORT_CHECKS[check].on || r[check] === REPORT_CHECKS[check].early))} />
           <Kpi label="No date set by us" value={num(undated)} active={reportPicked(filters.ivr, 'No date set by us')} note="checked in with only Ecotrak's due date" {...undatedMarks.on({ ivr: 'No date set by us' })} />
         </div>
-        {checkCharts('ivr', 'First check-in against the scheduled day', 'jobs we set a date on')}
-        {checkCharts('ivr_due', 'First check-in against the due date', 'every job visited or finished')}
-        {checkCharts('sched_due', 'Scheduled day against the due date', 'jobs we set a date on')}
-        <TimingCard rowsFor={groupRows} columns={columns} marks={checkMarks} />
+        <div className="crp-pair">
+          <Card chart="ivr-total" title={CHECK_TEXT[check].title}>
+            <StatusBars rows={filterReport(rows, filters, today, [check]).filter(judgedIn(check))} dim={check} order={reportJudged(check)} color={checkColor(check)} filters={filters} marks={checkMarks[check]} />
+          </Card>
+          <Card chart="ivr-month" title={`${CHECK_TEXT[check].title}, by month received`} note="same colors as the totals">
+            <MonthColumns {...columns} marks={checkMarks[check]} rows={filterReport(rows, filters, today, chartExcept(check)).filter(judgedIn(check))} dim={check} order={[...reportJudged(check)]} color={checkColor(check)} />
+          </Card>
+        </div>
+        <TimingCard check={check} rowsFor={groupRows} columns={{ ...columns, marks: checkMarks[check] }} />
         <p className="crp-note">
           All from Ecotrak. Scheduled = the arrival date we set, as it stood at the first check-in. Due date = the date Ecotrak gave from the priority, before we
           changed it. Check-in = the first time we marked the job Arrived; Ecotrak does not say whether that was by phone or on its website. Days are the
