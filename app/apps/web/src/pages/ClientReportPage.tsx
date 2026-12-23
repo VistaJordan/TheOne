@@ -7,9 +7,9 @@
 // The sections are stacked on one page; the tabs jump to them, and dragging a
 // tab moves its section for that person only (user_pref report.<code>.order).
 
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import {
   NOT_IN_OBI,
   OBI_TIME_ZONE,
@@ -161,12 +161,38 @@ function Tip() {
   return tip ? <div className="crp-tip" style={{ left: tip.x, top: tip.y }}>{tip.text}</div> : null;
 }
 
-function Card({ title, note, children }: { title: string; note?: ReactNode; children: ReactNode }) {
+/** The names and numbers drawn on the charts: one switch for the page and one
+    on each chart. Remembered in this browser. */
+interface Labels { all: boolean; except: string[] }
+const LABELS_KEY = 'theone.report.labels';
+const readLabels = (): Labels => {
+  try {
+    const v = JSON.parse(localStorage.getItem(LABELS_KEY) ?? '') as Partial<Labels> | null;
+    return { all: v?.all !== false, except: Array.isArray(v?.except) ? v.except : [] };
+  } catch {
+    return { all: true, except: [] };
+  }
+};
+const LabelsContext = createContext<{ on: (chart: string) => boolean; flip: (chart: string) => void }>({ on: () => true, flip: () => undefined });
+
+/** `chart` names a card that draws one, and gives it its own labels button. */
+function Card({ title, note, chart, children }: { title: string; note?: ReactNode; chart?: string; children: ReactNode }) {
+  const labels = useContext(LabelsContext);
+  const on = !chart || labels.on(chart);
   return (
-    <section className="crp-card">
+    <section className={`crp-card${on ? '' : ' is-bare'}`}>
       <header>
         <h3>{title}</h3>
-        {note && <span className="crp-note">{note}</span>}
+        {(note || chart) && (
+          <span className="crp-tools">
+            {note && <span className="crp-note">{note}</span>}
+            {chart && (
+              <button type="button" className="crp-icon crp-labels" aria-pressed={on} aria-label={`Labels on ${title}`} data-tip={on ? 'Hide labels' : 'Show labels'} onClick={() => labels.flip(chart)}>
+                <Icon name="tag" size={14} />
+              </button>
+            )}
+          </span>
+        )}
       </header>
       {children}
     </section>
@@ -239,7 +265,9 @@ function MonthColumns({ rows, months, today, dim, order, color, filters, marks, 
                       aria-label={`${monthLong(m)}, ${name}: ${jobs(k)}`}
                       data-tip={`${monthLong(m)} · ${name}: ${jobs(k)} (${pct(k, n)})`}
                       {...marks.on({ period: m, [dim]: name })}
-                    />
+                    >
+                      <span className="crp-seg-l"><i>{name}</i><b>{num(k)}</b></span>
+                    </button>
                   );
                 })}
               </div>
@@ -248,7 +276,7 @@ function MonthColumns({ rows, months, today, dim, order, color, filters, marks, 
               {monthShort(m)}
               {(m.endsWith('-01') || m === months[0]) && <em>{m.slice(0, 4)}</em>}
               {m === today.slice(0, 7) && <em>so far</em>}
-              {under && <em>{under(m, n)}</em>}
+              {under && <em className="crp-under">{under(m, n)}</em>}
             </button>
           </div>
         );
@@ -499,7 +527,7 @@ function BreakdownCard({ dim, rows, monthRows, palette, columns }: { dim: 'state
   const [view, setView] = useState<'total' | 'month'>('total');
   const { filters, marks } = columns;
   return (
-    <Card title={`Work orders per ${dim}`} note={<Switch label={`Work orders per ${dim}`} value={view} onChange={setView} options={[['total', 'Total'], ['month', 'By month']]} />}>
+    <Card chart={dim} title={`Work orders per ${dim}`} note={<Switch label={`Work orders per ${dim}`} value={view} onChange={setView} options={[['total', 'Total'], ['month', 'By month']]} />}>
       {view === 'total' ? (
         <StatusBars rows={rows} dim={dim} order={palette.order} color={() => 'var(--chart-1)'} plain filters={filters} marks={marks} />
       ) : (
@@ -612,7 +640,7 @@ function MoneyCard({ measure, rows, chartRows, paceRows, by, show, columns, onOp
     </div>
   );
   return (
-    <Card title={title} note={from}>
+    <Card chart={measure} title={title} note={from}>
       <p className="crp-money-total">{usd(s.total)}<span>{s.n ? `total of ${jobs(s.n)}` : 'nothing recorded'}</span></p>
       <dl className="crp-stats">
         <div><dt>Average per job</dt><dd>{usd(s.average)}</dd></div>
@@ -764,14 +792,28 @@ function Report({ data }: { data: ClientReportResponse }) {
     for (const d of REPORT_FILTER_KEYS) if (params.get(d)) f[d] = params.get(d)!;
     return f;
   }, [params]);
-  const go = (f: ReportFilters) => setParams({ ...f }, { replace: true });
+  // Which of the filters came from a click on a chart: a click on an empty
+  // space takes those off and leaves what was picked in the filter boxes.
+  const clicked = ((useLocation().state as { clicked?: (keyof ReportFilters)[] } | null)?.clicked ?? []).filter((d) => filters[d]);
+  const go = (f: ReportFilters, fromCharts: (keyof ReportFilters)[] = clicked) =>
+    setParams({ ...f }, { replace: true, state: { clicked: fromCharts.filter((d) => f[d]) } });
   const set = (key: keyof ReportFilters, v: string | null) => {
     const next = { ...filters };
     if (v) next[key] = v;
     else delete next[key];
-    go(next);
+    go(next, clicked.filter((x) => x !== key));
   };
   const active = REPORT_FILTER_KEYS.some((d) => filters[d]);
+
+  const [labels, setLabels] = useState(readLabels);
+  const saveLabels = (next: Labels) => {
+    setLabels(next);
+    try { localStorage.setItem(LABELS_KEY, JSON.stringify(next)); } catch { /* kept for this visit only */ }
+  };
+  const labelled = {
+    on: (chart: string) => labels.all !== labels.except.includes(chart),
+    flip: (chart: string) => saveLabels({ ...labels, except: labels.except.includes(chart) ? labels.except.filter((c) => c !== chart) : [...labels.except, chart] }),
+  };
 
   const saved = useNavOrder(true, `report.${data.report}.order`);
   const order = applyNavOrder(SECTIONS.map(([k]) => k), saved.order, (k) => k);
@@ -816,7 +858,15 @@ function Report({ data }: { data: ClientReportResponse }) {
     const all = { ...f, ...pick };
     setOpen({ kind, title: pickText(all) || 'All work orders', rows: filterReport(rows, all, today).filter(counted), wo: null });
   };
-  const toggle = (pick: ReportFilters) => go(toggleReport(filters, pick));
+  const toggle = (pick: ReportFilters) => go(toggleReport(filters, pick), [...new Set([...clicked, ...(Object.keys(pick) as (keyof ReportFilters)[])])]);
+  const onEmptyClick = (e: MouseEvent) => {
+    if (!clicked.length || (e.target as Element).closest('button, a, input, select, label, table')) return;
+    // Text being selected to copy is not a click on an empty space.
+    if (window.getSelection()?.isCollapsed === false) return;
+    const next = { ...filters };
+    for (const d of clicked) delete next[d];
+    go(next, []);
+  };
   const inMoney = (r: ClientReportRow) => !finishedOnly || r.finished;
   const needed = (r: ClientReportRow) => r.proposal !== 'Not needed';
   const marks = useMarks(toggle, opener('volume', () => true));
@@ -885,6 +935,7 @@ function Report({ data }: { data: ClientReportResponse }) {
         </div>
 
         <Card
+          chart="received"
           title="Work orders received per month"
           note={
             <span className="crp-key">
@@ -902,10 +953,10 @@ function Report({ data }: { data: ClientReportResponse }) {
           const where = dim === 'eco' ? 'on Ecotrak' : 'in OBI';
           return (
             <div className="crp-pair" key={dim}>
-              <Card title={`Status ${where}, in total`} note="now">
+              <Card chart={`${dim}-total`} title={`Status ${where}, in total`} note="now">
                 <StatusBars rows={filterReport(rows, filters, today, [dim])} dim={dim} {...palettes[dim]} filters={filters} marks={marks} />
               </Card>
-              <Card title={`Status ${where}, by month received`} note="same colors as the totals">
+              <Card chart={`${dim}-month`} title={`Status ${where}, by month received`} note="same colors as the totals">
                 <MonthColumns {...columns} rows={filterReport(rows, filters, today, chartExcept(dim))} dim={dim} {...palettes[dim]} />
               </Card>
             </div>
@@ -960,15 +1011,15 @@ function Report({ data }: { data: ClientReportResponse }) {
           <Kpi label="Approved" value={pct(approved, sent.length)} active={filters.proposal === 'Approved'} note={`${num(approved)} of ${num(sent.length)} sent`} {...proposalMarks.on({ proposal: 'Approved' })} />
         </div>
         <div className="crp-pair">
-          <Card title="How the proposals ended" note="on Ecotrak">
+          <Card chart="proposals-total" title="How the proposals ended" note="on Ecotrak">
             <StatusBars rows={filterReport(rows, filters, today, ['proposal']).filter(needed)} dim="proposal" order={outcomes} color={(p) => PROPOSAL_COLOR[p]} filters={filters} marks={proposalMarks} />
           </Card>
-          <Card title="Needed a proposal, by month received" note="% of the month's work orders">
+          <Card chart="proposals-month" title="Needed a proposal, by month received" note="% of the month's work orders">
             <MonthColumns {...columns} marks={proposalMarks} rows={proposalMonthRows.filter(needed)} dim="proposal" order={outcomes} color={(p) => PROPOSAL_COLOR[p]}
               under={(m, n) => pct(n, monthTotals.get(m) ?? 0)} />
           </Card>
         </div>
-        <Card title={`Needed a proposal, per ${proposalBy}`} note={<Switch label="Group by" value={proposalBy} onChange={setProposalBy} options={[['trade', 'Trade'], ['state', 'State']]} />}>
+        <Card chart="proposals-by" title={`Needed a proposal, per ${proposalBy}`} note={<Switch label="Group by" value={proposalBy} onChange={setProposalBy} options={[['trade', 'Trade'], ['state', 'State']]} />}>
           <StatusBars rows={filterReport(rows, filters, today, [proposalBy]).filter(needed)} dim={proposalBy} order={palettes[proposalBy].order} color={() => 'var(--chart-1)'} plain filters={filters} marks={proposalMarks} />
         </Card>
       </>
@@ -987,11 +1038,12 @@ function Report({ data }: { data: ClientReportResponse }) {
             onClick={() => setOpen({ kind: 'invoicing', title: 'Completed, not invoiced yet', rows: unbilled, wo: null })} />
         </div>
         <div className="crp-pair">
-          <Card title="How long invoices took" note="from completed to submitted, on Ecotrak">
+          <Card chart="invoices-took" title="How long invoices took" note="from completed to submitted, on Ecotrak">
             <StatusBars rows={filterReport(rows, filters, today, ['invoicing']).filter(billing)} dim="invoicing" order={REPORT_INVOICING_COUNTED} plain
               color={(k) => (k === 'Not invoiced yet' ? 'var(--chart-2)' : 'var(--chart-1)')} filters={filters} marks={invoiceMarks} />
           </Card>
           <Card
+            chart="invoices-time"
             title="Time to invoice"
             note={
               <span className="crp-switches">
@@ -1067,16 +1119,21 @@ function Report({ data }: { data: ClientReportResponse }) {
           ))}
           {REPORT_RANGES.map((k) => <RangeFilter key={k} range={k} value={filters[k] ?? ''} onChange={(v) => set(k, v)} />)}
           <button type="button" className="crp-btn" disabled={!active} onClick={() => go({})}>Clear filters</button>
+          <button type="button" className="crp-btn crp-labels-all" onClick={() => saveLabels({ all: !labels.all, except: [] })}>
+            <Icon name="tag" size={14} />{labels.all ? 'Hide labels' : 'Show labels'}
+          </button>
         </div>
       </div>
 
-      <main className="crp-main">
+      <main className="crp-main" onClick={onEmptyClick}>
+        <LabelsContext.Provider value={labelled}>
         {saved.ready && order.map((k) => (
           <section key={k} data-section={k} className="crp-section" aria-label={SECTIONS.find(([x]) => x === k)![1]}>
             <h2 className="crp-section-h">{SECTIONS.find(([x]) => x === k)![1]}</h2>
             {body[k]}
           </section>
         ))}
+        </LabelsContext.Provider>
       </main>
       {open && <Drawer code={data.report} open={open} onChange={setOpen} />}
       <Tip />

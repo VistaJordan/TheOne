@@ -74,6 +74,18 @@ button.crp-kpi:hover { border-color: var(--border-strong); }
 .crp-col-n { text-align: center; font-weight: 600; line-height: 20px; flex: none; }
 .crp-stack { display: flex; flex-direction: column; gap: 2px; flex: none; }
 .crp-seg { width: 100%; min-height: 3px; padding: 0; border: 0; flex: 1 1 0; transition: opacity .15s; }
+/* A part's name and number: drawn only where they fit, the name in wide columns. */
+.crp-seg { container: seg / size; display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; overflow: hidden; }
+.crp-seg-l { display: none; max-width: calc(100% - 6px); padding: 0 5px; border-radius: 3px; box-sizing: border-box; background: var(--surface); color: var(--ink); font-size: 11px; line-height: 15px; white-space: nowrap; }
+.crp-seg-l i { display: none; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-style: normal; }
+.crp-seg-l b { font-weight: 600; }
+@container seg (min-height: 17px) { .crp-seg-l { display: flex; gap: 4px; } }
+@container seg (min-height: 17px) and (min-width: 84px) { .crp-seg-l i { display: block; } }
+.crp-tools { display: flex; align-items: center; gap: 10px; margin-left: auto; }
+.crp-labels { width: 26px; height: 26px; color: var(--ink-3) !important; }
+.crp-labels[aria-pressed=true] { color: var(--accent-text) !important; }
+.is-bare .crp-seg-l, .is-bare .crp-under, .is-bare .crp-avg span { display: none; }
+.is-bare .crp-col-n, .is-bare .crp-bar-n, .is-bare .crp-bar-p, .is-bare .crp-val-plot em { visibility: hidden; }
 .crp-seg:first-child { border-radius: 4px 4px 0 0; }
 .crp-seg:hover { filter: brightness(1.12); }
 .crp-col-m { margin-top: 4px; padding: 3px 8px; border: 0; border-radius: var(--radius); background: none; line-height: 1.3; color: var(--ink-2) !important; }
@@ -124,6 +136,9 @@ button.crp-kpi:hover { border-color: var(--border-strong); }
 .crp-val.is-cols { --plot: 180px; grid-template-columns: repeat(var(--n), minmax(38px, 1fr)); overflow-x: auto; padding-top: 20px; }
 .is-cols .crp-val-item { display: flex; flex-direction: column-reverse; align-items: center; gap: 6px; }
 .is-cols .crp-val-plot { width: min(46px, 68%); height: var(--plot); }
+/* The space above a column is empty space, not the column. */
+.is-cols .crp-val-item { pointer-events: none; }
+.is-cols .crp-val-plot b, .is-cols .crp-val-plot em, .is-cols .crp-val-name { pointer-events: auto; cursor: pointer; }
 .is-cols .crp-val-plot b { inset-inline: 0; bottom: calc(var(--from) * 100%); height: calc(var(--size) * 100%); border-radius: 4px 4px 0 0; }
 .is-cols .crp-val-plot em { left: 50%; transform: translateX(-50%); bottom: calc(var(--end) * 100% + 3px); padding: 0 2px; background: var(--surface); z-index: 1; }
 .is-cols .crp-lines { inset: 20px 0 auto; height: var(--plot); background: linear-gradient(var(--border-strong), var(--border-strong)) 0 calc((1 - var(--zero)) * 100%) / 100% 1px no-repeat; }

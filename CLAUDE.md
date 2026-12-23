@@ -1934,8 +1934,12 @@ showing keeps its row (`gone_at`). The page never contacts Ecotrak. Received =
 handed to us (`reportMoments`), Eastern; accepted = our own Accepted after that;
 the OBI status is the live work order's (sync link, else Client WO # / Ecotrak
 ID). The browser holds every row: one click filters the page (a chart leaves out
-its own filter and fades the rest), a double click opens the records, the
-selection is in the URL. The past is loaded once with the script (rows already
+its own filter and fades the rest), a double click opens the records, a click on an
+empty space takes off what charts were clicked for (never a filter box's pick;
+`clicked` in the history state), the selection is in the URL. **Labels:** Hide /
+Show labels beside the filters turns the names and numbers on every chart off or
+on, the tag button on a card only that chart's (localStorage
+`theone.report.labels`; a new chart card needs a `chart` name). The past is loaded once with the script (rows already
 kept are left alone). **Sections** are the tabs, stacked on one page: Work
 orders, Cost and profit, Proposals, Invoicing, All work orders. A click scrolls there; a
 drag (or Alt + arrow) moves the section for that person only (user_pref

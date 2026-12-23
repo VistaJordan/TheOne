@@ -180,6 +180,20 @@ describe('who may open it', () => {
   });
 });
 
+it('a click on an empty space takes off only what was clicked on the charts', () => {
+  const page = read('apps', 'web', 'src', 'pages', 'ClientReportPage.tsx');
+  expect(page).toContain('<main className="crp-main" onClick={onEmptyClick}>');
+  expect(page).toContain('for (const d of clicked) delete next[d];');
+  expect(page).toContain("closest('button, a, input, select, label, table')");
+});
+
+it('every chart has its own labels button, and one button turns them all', () => {
+  const page = read('apps', 'web', 'src', 'pages', 'ClientReportPage.tsx');
+  // Every card but the list of work orders draws a chart.
+  expect(page.match(/<Card\b/g)!.length - 1).toBe(page.match(/\bchart=["{]/g)!.length);
+  expect(page).toContain('saveLabels({ all: !labels.all, except: [] })');
+});
+
 it('the sync feeds the copy and cannot be stopped by it', () => {
   const ingest = read('apps', 'api', 'src', 'modules', 'integrations', 'ecotrak', 'ingest.ts');
   for (const f of ['captureReportWorkOrders(orders)', 'readReportHistories(client)', 'recheckReportWorkOrders(client)', 'readReportInvoices(client)']) expect(ingest).toContain(`await ${f};`);
