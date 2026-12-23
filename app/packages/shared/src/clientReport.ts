@@ -185,6 +185,8 @@ export interface ClientReportRow {
   /** Completed and not invoiced yet: days since. */
   waiting_days: number | null;
   invoicing: ReportInvoicing;
+  /** Days from assigned to us to our own Accepted. */
+  accept_days: number | null;
   /** A completed job's last completion, and the days from received to it. */
   completed_at: string | null;
   complete_days: number | null;
@@ -263,7 +265,7 @@ export function reportAcceptance(status: string, acceptedAt: string | null): Rep
 export const REPORT_DIMS = ['period', 'acceptance', 'stage', 'eco', 'obi', 'state', 'trade', 'priority', 'place', 'city', 'proposal', 'invoicing', 'invoice_status'] as const;
 export type ReportDim = (typeof REPORT_DIMS)[number];
 /** Filters on a number, "100..500"; either end may be missing. */
-export const REPORT_RANGES = ['invoiced', 'cost', 'quote', 'profit', 'complete_days', 'invoice_days'] as const;
+export const REPORT_RANGES = ['invoiced', 'cost', 'quote', 'profit', 'accept_hours', 'complete_days', 'invoice_days'] as const;
 export type ReportRange = (typeof REPORT_RANGES)[number];
 export const REPORT_FILTER_KEYS = ['text', ...REPORT_DIMS, ...REPORT_RANGES] as const;
 export type ReportFilters = Partial<Record<(typeof REPORT_FILTER_KEYS)[number], string>>;
@@ -375,9 +377,10 @@ export function reportPace(rows: ClientReportRow[], months: string[], today: str
 // ── Money ────────────────────────────────────────────────────────────────────
 
 export type ReportMoney = 'cost' | 'quote' | 'profit';
-export type ReportMeasure = ReportMoney | 'invoiced' | 'invoice_days' | 'complete_days' | 'cycle_days';
+export type ReportMeasure = ReportMoney | 'invoiced' | 'accept_days' | 'accept_hours' | 'invoice_days' | 'complete_days' | 'cycle_days';
 /** Profit = Total Invoiced less Cost, only when ClickUp has both. */
 export function reportAmount(r: ClientReportRow, m: ReportMeasure): number | null {
+  if (m === 'accept_hours') return r.accept_days === null ? null : r.accept_days * 24;
   if (m !== 'profit') return r[m];
   return r.cost === null || r.invoiced === null ? null : Math.round((r.invoiced - r.cost) * 100) / 100;
 }
@@ -426,6 +429,6 @@ export function reportGroups(rows: ClientReportRow[], m: ReportMeasure, by: Repo
   }
   const out = [...g].map(([name, v]) => ({ name, n: v.length, total: sum(v), average: reportAverage(v) ?? 0, median: reportMedian(v) ?? 0 }));
   // Days added up mean nothing, so times go by how many there are.
-  const size = (g: ReportGroup) => (m === 'invoice_days' ? g.n : g.total);
+  const size = (g: ReportGroup) => (m.endsWith('_days') ? g.n : g.total);
   return by === 'month' ? out : out.sort((a, b) => size(b) - size(a) || (a.name < b.name ? -1 : 1));
 }

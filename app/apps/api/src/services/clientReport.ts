@@ -364,7 +364,7 @@ export async function getClientReport(code: string): Promise<ClientReportRespons
       const accepted = iso(r.accepted_at);
       return {
         wo: r.external_id, obi_wo: o?.wo_number ?? null, assigned_at: iso(r.assigned_at)!, accepted_at: accepted,
-        month: day.slice(0, 7), day,
+        accept_days: reportDays(iso(r.assigned_at), accepted), month: day.slice(0, 7), day,
         acceptance: reportAcceptance(r.status, accepted), stage: reportStage(r.status),
         eco: reportStatusLabel(r.status), obi: o ? o.status ?? 'No status' : NOT_IN_OBI,
         place: r.place ?? 'Unknown', city: r.city ?? '', state: normalizeState(r.state) ?? r.state ?? 'Unknown', trade: r.trade ?? 'Unknown', priority: r.priority ?? 'None',

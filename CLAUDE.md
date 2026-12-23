@@ -1941,7 +1941,7 @@ Show labels beside the filters turns the names and numbers on every chart off or
 on, the tag button on a card only that chart's (localStorage
 `theone.report.labels`; a new chart card needs a `chart` name). The past is loaded once with the script (rows already
 kept are left alone). **Sections** are the tabs, stacked on one page: Work
-orders, Cost and profit, Proposals, Invoicing, All work orders. A click scrolls there; a
+orders, Cost and profit, Proposals, Speed, Invoicing, All work orders. A click scrolls there; a
 drag (or Alt + arrow) moves the section for that person only (user_pref
 `report.<code>.order`, `useNavOrder`). State and trade are Ecotrak's own.
 **Money:** cost and Total Invoiced come from ClickUp (`client_report_clickup`,
@@ -1970,7 +1970,9 @@ hourly for a month, then daily). "Not invoiced yet" = completed, asked, none.
 time to invoice; "low..high" in the URL, an amount not recorded matches none)
 and, under the period list, one day or two dates (`SearchSelect` `footer`). The
 first card is the whole client whatever the filters. Completion time = received
-to the last completion; invoicing time = received to invoice submitted.
+to the last completion; invoicing time = received to invoice submitted. **Speed**
+(same day): time to accept (`accept_days`; its filter is in hours) and time to
+finish, average or median per month, state or trade (`TimeCard`, Invoicing too).
 
 `packages/db/migrations/000N_*.sql` run once each (ledger table). `seed.ts`
 truncates and rebuilds the sample data. Because `setup` runs migrate **then**

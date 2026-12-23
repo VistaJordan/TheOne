@@ -58,6 +58,7 @@ button.crp-kpi:hover { border-color: var(--border-strong); }
 .crp-card > header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 16px; margin-bottom: 14px; }
 .crp-card h3, .crp-drawer h2 { font-size: 15px; font-weight: 600; }
 .crp-note { color: var(--ink-3); font-size: 12px; }
+.crp-time-note { margin: -8px 0 12px !important; }
 .crp-pair.is-even { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .crp-pair { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 16px; }
 .crp-empty { padding: 32px 0; text-align: center; color: var(--ink-3); }

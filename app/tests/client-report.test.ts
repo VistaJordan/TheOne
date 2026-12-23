@@ -36,7 +36,7 @@ const status = (at: string, from: string, to: string, companyName = 'Seamlessfm 
 const row = (r: Partial<ClientReportRow>): ClientReportRow => ({
   wo: '1', obi_wo: null, assigned_at: '', accepted_at: null, month: '2026-11', day: '2026-11-10', acceptance: 'Accepted', stage: 'Completed',
   eco: 'Completed', obi: 'Invoiced', place: 'A', city: '', state: 'PA', trade: 'Electric', priority: 'P1',
-  proposal: 'Not needed', cost: null, invoiced: null, quote: null, finished: true, ready_at: null, submitted_at: null, invoice_status: null, invoice_days: null, waiting_days: null, invoicing: 'Not completed', completed_at: null, complete_days: null, cycle_days: null, ...r,
+  proposal: 'Not needed', cost: null, invoiced: null, quote: null, finished: true, ready_at: null, submitted_at: null, invoice_status: null, invoice_days: null, waiting_days: null, invoicing: 'Not completed', accept_days: null, completed_at: null, complete_days: null, cycle_days: null, ...r,
 });
 
 describe('reading Ecotrak', () => {
@@ -97,6 +97,12 @@ describe('filters and pace', () => {
     expect([ids({ cost: '100..' }), ids({ cost: '..100' }), ids({ cost: '101..900' }), ids({ profit: '..-1' })]).toEqual([['7708611', '2'], ['7708611'], ['2'], ['7708611']]);
     expect([ids({ text: 'paterson 7708' }), ids({ text: 'wo-7' }), ids({ invoice_status: 'Not recorded', cost: '..5000' })]).toEqual([['7708611'], ['2'], ['7708611', '2']]);
     expect([makeReportRange('900', '1000', true), makeReportRange('5', '', true), makeReportRange(' ', '', true)]).toEqual(['900..1000', '5..', null]);
+  });
+  it('time to accept is filtered in hours, and groups go by how many jobs', () => {
+    const rows = [row({ wo: '1', accept_days: 0.5 }), row({ wo: '2', accept_days: 1 / 48, state: 'NV' }), row({ wo: '3', accept_days: 0.01, state: 'NV' }), row({ wo: '4' })];
+    expect(filterReport(rows, { accept_hours: '1..' }, '').map((r) => r.wo)).toEqual(['1']);
+    expect(filterReport(rows, { accept_hours: '..1' }, '').map((r) => r.wo)).toEqual(['2', '3']);
+    expect(reportGroups(rows, 'accept_days', 'state', []).map((g) => [g.name, g.n])).toEqual([['NV', 2], ['PA', 1]]);
   });
   it('averages finished months, quiet ones included', () => {
     const rows = [
@@ -190,7 +196,7 @@ it('a click on an empty space takes off only what was clicked on the charts', ()
 it('every chart has its own labels button, and one button turns them all', () => {
   const page = read('apps', 'web', 'src', 'pages', 'ClientReportPage.tsx');
   // Every card but the list of work orders draws a chart.
-  expect(page.match(/<Card\b/g)!.length - 1).toBe(page.match(/\bchart=["{]/g)!.length);
+  expect(page.match(/<(Time)?Card\b/g)!.length - 1).toBe(page.match(/\bchart=["{]/g)!.length);
   expect(page).toContain('saveLabels({ all: !labels.all, except: [] })');
 });
 

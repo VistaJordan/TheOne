@@ -62,13 +62,15 @@ const usd = (n: number | null, cents = false) =>
   n === null ? '–' : n.toLocaleString('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: cents ? 2 : 0, maximumFractionDigits: cents ? 2 : 0 });
 /** For the figure on a bar: $950, $3.4K, $378K. */
 const usdShort = (n: number) => (Math.abs(n) < 1000 ? usd(n) : `${n < 0 ? '-' : ''}$${(Math.abs(n) / 1000).toFixed(Math.abs(n) < 10_000 ? 1 : 0)}K`);
-/** 5 hours, 1.1 days. */
+/** 32 minutes, 5 hours, 1.1 days. */
 const days = (n: number | null) => {
   if (n === null) return '–';
+  const m = Math.round(n * 1440);
+  if (m < 60) return m < 1 ? 'under 1 minute' : `${m} minute${m === 1 ? '' : 's'}`;
   const h = Math.round(n * 24);
-  return h < 1 ? 'under 1 hour' : h < 24 ? `${h} hour${h === 1 ? '' : 's'}` : `${n.toFixed(1)} days`;
+  return h < 24 ? `${h} hour${h === 1 ? '' : 's'}` : `${n.toFixed(1)} days`;
 };
-const daysShort = (n: number) => (n < 1 ? `${Math.round(n * 24)}h` : `${n.toFixed(1)}d`);
+const daysShort = (n: number) => (n * 1440 < 59.5 ? `${Math.round(n * 1440)}m` : n < 1 ? `${Math.round(n * 24)}h` : `${n.toFixed(1)}d`);
 const utc = (ymd: string) => new Date(`${ymd.length === 7 ? `${ymd}-01` : ymd}T12:00:00Z`);
 const monthShort = (m: string) => utc(m).toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' });
 const monthLong = (m: string) => utc(m).toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
@@ -92,12 +94,12 @@ const DIM_LABEL: Record<ReportDim, string> = {
   invoice_status: 'Invoice status',
 };
 const RANGE_LABEL: Record<ReportRange, string> = {
-  invoiced: 'Total invoiced', cost: 'Cost', quote: 'Quote total', profit: 'Profit', complete_days: 'Completion time', invoice_days: 'Time to invoice',
+  invoiced: 'Total invoiced', cost: 'Cost', quote: 'Quote total', profit: 'Profit', accept_hours: 'Time to accept', complete_days: 'Completion time', invoice_days: 'Time to invoice',
 };
-const inDays = (k: ReportRange) => k === 'complete_days' || k === 'invoice_days';
+const rangeUnit = (k: ReportRange) => (k === 'accept_hours' ? 'hour' : k === 'complete_days' || k === 'invoice_days' ? 'day' : null);
 const rangeText = (k: ReportRange, v: string) => {
   const { low, high } = readReportRange(v);
-  const t = (n: number) => (inDays(k) ? `${num(n)} day${n === 1 ? '' : 's'}` : usd(n, n % 1 !== 0));
+  const t = (n: number) => (rangeUnit(k) ? `${num(n)} ${rangeUnit(k)}${n === 1 ? '' : 's'}` : usd(n, n % 1 !== 0));
   return `${RANGE_LABEL[k]}: ${low === null ? `up to ${t(high ?? 0)}` : high === null ? `${t(low)} or more` : `${t(low)} to ${t(high)}`}`;
 };
 const PERIODS: [string, string][] = [['last:7', 'Last 7 days'], ['last:30', 'Last 30 days'], ['last:90', 'Last 90 days']];
@@ -327,19 +329,20 @@ function StatusBars({ rows, dim, order, color, plain, filters, marks }: {
   );
 }
 
-type Col = 'completed_at' | 'complete_days' | 'cycle_days' | 'ready_at' | 'submitted_at' | 'invoice_days' | 'invoice_status' | 'cost' | 'quote' | 'invoiced' | 'profit' | 'proposal' | 'wo' | 'obi_wo' | 'assigned_at' | 'place' | 'state' | 'trade' | 'priority' | 'acceptance' | 'eco' | 'obi';
+type Col = 'accepted_at' | 'accept_days' | 'completed_at' | 'complete_days' | 'cycle_days' | 'ready_at' | 'submitted_at' | 'invoice_days' | 'invoice_status' | 'cost' | 'quote' | 'invoiced' | 'profit' | 'proposal' | 'wo' | 'obi_wo' | 'assigned_at' | 'place' | 'state' | 'trade' | 'priority' | 'acceptance' | 'eco' | 'obi';
 const COLS: [Col, string][] = [
   ['wo', 'Ecotrak WO #'], ['obi_wo', 'OBI WO #'], ['assigned_at', 'Received'], ['place', 'Location'], ['state', 'State'], ['trade', 'Trade'],
   ['priority', 'Priority'], ['acceptance', 'Accepted'], ['eco', 'Status on Ecotrak'], ['obi', 'Status in OBI'],
   ['proposal', 'Proposal'], ['quote', 'Quote'], ['cost', 'Cost'], ['invoiced', 'Invoiced'], ['profit', 'Profit'],
-  ['completed_at', 'Completed'], ['complete_days', 'Completion time'], ['ready_at', 'Completed'], ['submitted_at', 'Invoice submitted'], ['invoice_days', 'Time to invoice'], ['cycle_days', 'Received to invoiced'], ['invoice_status', 'Invoice on Ecotrak'],
+  ['accepted_at', 'Accepted on'], ['accept_days', 'Time to accept'], ['completed_at', 'Completed'], ['complete_days', 'Completion time'], ['ready_at', 'Completed'], ['submitted_at', 'Invoice submitted'], ['invoice_days', 'Time to invoice'], ['cycle_days', 'Received to invoiced'], ['invoice_status', 'Invoice on Ecotrak'],
 ];
 const MONEY_COLS: readonly Col[] = ['quote', 'cost', 'invoiced', 'profit'];
 /** Figures to the right, and what a list is worth sorting by from the top. */
-const NUM_COLS: readonly Col[] = [...MONEY_COLS, 'invoice_days', 'complete_days', 'cycle_days'];
-const DATE_COLS: readonly Col[] = ['assigned_at', 'ready_at', 'completed_at', 'submitted_at'];
-type ListKind = 'completion' | 'cycle' | 'volume' | 'money' | 'proposals' | 'invoicing';
+const NUM_COLS: readonly Col[] = [...MONEY_COLS, 'accept_days', 'invoice_days', 'complete_days', 'cycle_days'];
+const DATE_COLS: readonly Col[] = ['assigned_at', 'accepted_at', 'ready_at', 'completed_at', 'submitted_at'];
+type ListKind = 'accept' | 'completion' | 'cycle' | 'volume' | 'money' | 'proposals' | 'invoicing';
 const DRAWER_COLS: Record<ListKind, Col[]> = {
+  accept: ['wo', 'place', 'trade', 'assigned_at', 'accepted_at', 'accept_days'],
   completion: ['wo', 'place', 'trade', 'assigned_at', 'completed_at', 'complete_days'],
   cycle: ['wo', 'place', 'assigned_at', 'submitted_at', 'cycle_days'],
   volume: ['wo', 'assigned_at', 'place', 'eco', 'obi'],
@@ -349,12 +352,12 @@ const DRAWER_COLS: Record<ListKind, Col[]> = {
 };
 const cell = (r: ClientReportRow, c: Col): string | number | null =>
   c === 'profit' ? reportAmount(r, 'profit') : c === 'invoice_days' ? r.invoice_days ?? r.waiting_days : r[c];
-const cellText = (r: ClientReportRow, c: Col): ReactNode => {
-  if (c === 'assigned_at') return dayText(r.day);
+const cellText = (r: ClientReportRow, c: Col, timed?: boolean): ReactNode => {
+  if (c === 'assigned_at') return timed ? stamp(r.assigned_at) : dayText(r.day);
   if (c === 'obi_wo') return r.obi_wo ?? NOT_IN_OBI;
   if (MONEY_COLS.includes(c)) return usd(cell(r, c) as number | null, true);
-  if (c === 'ready_at' || c === 'completed_at') return r[c] ? stamp(r[c]) : '–';
-  if (c === 'complete_days' || c === 'cycle_days') return days(r[c]);
+  if (c === 'ready_at' || c === 'completed_at' || c === 'accepted_at') return r[c] ? stamp(r[c]) : '–';
+  if (c === 'accept_days' || c === 'complete_days' || c === 'cycle_days') return days(r[c]);
   if (c === 'submitted_at') return r.submitted_at ? stamp(r.submitted_at) : 'Not yet';
   if (c === 'invoice_days') return r.waiting_days !== null ? `${days(r.waiting_days)} so far` : days(r.invoice_days);
   return cell(r, c) ?? '–';
@@ -362,7 +365,7 @@ const cellText = (r: ClientReportRow, c: Col): ReactNode => {
 const PAGE = 25;
 
 function RowsTable({ rows, kind, onOpen }: { rows: ClientReportRow[]; kind?: ListKind; onOpen: (wo: string) => void }) {
-  const [sort, setSort] = useState<{ col: Col; up: boolean }>({ col: kind === 'invoicing' ? 'invoice_days' : kind === 'completion' ? 'complete_days' : kind === 'cycle' ? 'cycle_days' : 'assigned_at', up: false });
+  const [sort, setSort] = useState<{ col: Col; up: boolean }>({ col: kind === 'invoicing' ? 'invoice_days' : kind === 'accept' ? 'accept_days' : kind === 'completion' ? 'complete_days' : kind === 'cycle' ? 'cycle_days' : 'assigned_at', up: false });
   const [limit, setLimit] = useState(PAGE);
   const cols = kind ? COLS.filter(([c]) => DRAWER_COLS[kind].includes(c)) : COLS.filter(([c]) => c !== 'ready_at');
   const sorted = useMemo(
@@ -399,7 +402,7 @@ function RowsTable({ rows, kind, onOpen }: { rows: ClientReportRow[]; kind?: Lis
                   <td key={c} className={NUM_COLS.includes(c) ? 'is-num' : undefined}>
                     {c === 'wo' ? (
                       <button type="button" className="crp-link" onClick={(e) => { e.stopPropagation(); onOpen(r.wo); }}>{r.wo}</button>
-                    ) : cellText(r, c)}
+                    ) : cellText(r, c, kind === 'accept' || kind === 'completion')}
                   </td>
                 ))}
               </tr>
@@ -664,7 +667,48 @@ function MoneyCard({ measure, rows, chartRows, paceRows, by, show, columns, onOp
   );
 }
 
-const SECTIONS = [['work-orders', 'Work orders'], ['cost', 'Cost and profit'], ['proposals', 'Proposals'], ['invoicing', 'Invoicing'], ['list', 'All work orders']] as const;
+/** A time: its average or median per month, state or trade. */
+function TimeCard({ chart, title, note, measure, per, color, rowsFor, columns }: {
+  chart: string;
+  title: string;
+  note?: string;
+  measure: 'accept_days' | 'complete_days' | 'invoice_days';
+  /** "invoice", "job". */
+  per: string;
+  color: string;
+  rowsFor: (by: ReportGroupBy) => ClientReportRow[];
+  columns: ChartProps;
+}) {
+  const [by, setBy] = useState<ReportGroupBy>('month');
+  const [show, setShow] = useState<'average' | 'median'>('average');
+  const rows = rowsFor(by);
+  const v = rows.flatMap((r) => r[measure] ?? []);
+  return (
+    <Card
+      chart={chart}
+      title={title}
+      note={
+        <span className="crp-switches">
+          <Switch label="Group by" value={by} onChange={setBy} options={[['month', 'By month'], ['state', 'By state'], ['trade', 'By trade']]} />
+          <Switch label="Bars show" value={show} onChange={setShow} options={[['average', 'Average'], ['median', 'Median']]} />
+        </span>
+      }
+    >
+      {note && <p className="crp-note crp-time-note">{note}</p>}
+      {v.length ? (
+        <GroupBars
+          groups={reportGroups(rows, measure, by, columns.months)} value={(g) => g[show]} by={by} per={`per ${per}`} color={color}
+          lines={averageAndMedian(v)} text={days} short={daysShort}
+          tip={(g) => `average ${days(g.average)}, median ${days(g.median)}, ${num(g.n)} ${per}${g.n === 1 ? '' : 's'}`} columns={columns}
+        />
+      ) : (
+        <p className="crp-empty">Nothing matches these filters.</p>
+      )}
+    </Card>
+  );
+}
+
+const SECTIONS = [['work-orders', 'Work orders'], ['cost', 'Cost and profit'], ['proposals', 'Proposals'], ['speed', 'Speed'], ['invoicing', 'Invoicing'], ['list', 'All work orders']] as const;
 type SectionKey = (typeof SECTIONS)[number][0];
 
 /** The tabs: a click goes to the section, a drag (or Alt + arrow) moves it. */
@@ -731,7 +775,7 @@ function RangeFilter({ range, value, onChange }: { range: ReportRange; value: st
   const [at, setAt] = useState<{ left: number; top: number } | null>(null);
   const [low, setLow] = useState('');
   const [high, setHigh] = useState('');
-  const unit = inDays(range) ? 'days' : '$';
+  const unit = rangeUnit(range) ? `${rangeUnit(range)}s` : '$';
   const close = () => { setAt(null); button.current?.focus(); };
   const show = () => {
     if (at) return setAt(null);
@@ -783,8 +827,6 @@ function Report({ data }: { data: ClientReportResponse }) {
   const [finishedOnly, setFinishedOnly] = useState(true);
   const [by, setBy] = useState<ReportGroupBy>('month');
   const [show, setShow] = useState<Show>('total');
-  const [invoiceBy, setInvoiceBy] = useState<ReportGroupBy>('month');
-  const [invoiceShow, setInvoiceShow] = useState<'average' | 'median'>('average');
   const [proposalBy, setProposalBy] = useState<'state' | 'trade'>('trade');
 
   const filters = useMemo(() => {
@@ -879,6 +921,8 @@ function Report({ data }: { data: ClientReportResponse }) {
   };
   const billing = (r: ClientReportRow) => r.invoice_days !== null || r.waiting_days !== null;
   const invoiceMarks = useMarks(toggle, opener('invoicing', billing));
+  const acceptMarks = useMarks(toggle, opener('accept', (r) => r.accept_days !== null));
+  const finishMarks = useMarks(toggle, opener('completion', (r) => r.complete_days !== null));
   const timedMarks = useMarks(toggle, opener('invoicing', (r) => r.invoice_days !== null));
   const proposalMarks = useMarks(toggle, opener('proposals', needed));
 
@@ -910,12 +954,15 @@ function Report({ data }: { data: ClientReportResponse }) {
   const billed = now.filter((r) => r.finished && r.invoiced !== null);
   const invoicedJobs = reportStats(billed, 'invoiced');
   const completion = reportStats(now, 'complete_days');
+  const accepting = reportStats(now, 'accept_days');
+  const slowest = (label: string, r: ClientReportRow | null, m: 'accept_days' | 'complete_days' | 'invoice_days') => (
+    <Kpi label={label} value={days(r?.[m] ?? null)} note={r ? `${r.wo} · ${r.place}` : ''} onClick={r ? () => setOpen({ title: '', rows: null, wo: r.wo }) : undefined} />
+  );
   const cycle = reportStats(now, 'cycle_days');
   const list = (kind: ListKind, title: string, of: ClientReportRow[]) => () => setOpen({ kind, title, rows: of, wo: null });
   const longest = Math.max(0, ...unbilled.map((r) => r.waiting_days!));
   /** The rows a chart of this grouping draws: every bar stays when one is picked. */
   const groupRows = (g: ReportGroupBy) => filterReport(rows, filters, today, g !== 'month' ? [g] : isReportMonth(filters.period) ? ['period'] : []);
-  const timed = groupRows(invoiceBy);
 
   const body: Record<SectionKey, ReactNode> = {
     'work-orders': (
@@ -928,7 +975,7 @@ function Report({ data }: { data: ClientReportResponse }) {
           <Kpi label="Average total invoiced" value={usd(invoicedJobs.average)} note={`per job, over ${num(invoicedJobs.n)} invoiced`} onClick={list('money', 'Invoiced', billed)} />
           <Kpi label="Average time to invoice" value={days(timing.average)} note="from completed to invoice submitted"
             onClick={list('invoicing', 'Time to invoice', now.filter((r) => r.invoice_days !== null))} />
-          <Kpi label="Average completion time" value={days(completion.average)} note="from received to completed"
+          <Kpi label="Average completion time" value={days(completion.average)} note="from assigned to completed"
             onClick={list('completion', 'Completion time', now.filter((r) => r.complete_days !== null))} />
           <Kpi label="Average invoicing time" value={days(cycle.average)} note="from received to invoice submitted"
             onClick={list('cycle', 'Received to invoice submitted', now.filter((r) => r.cycle_days !== null))} />
@@ -1025,6 +1072,26 @@ function Report({ data }: { data: ClientReportResponse }) {
       </>
     ),
 
+    speed: (
+      <>
+        <div className="crp-kpis is-six">
+          <Kpi label="Average time to accept" value={days(accepting.average)} note={`over ${jobs(accepting.n)} accepted`}
+            onClick={list('accept', 'Time to accept', now.filter((r) => r.accept_days !== null))} />
+          <Kpi label="Median time to accept" value={days(accepting.median)} note="half are faster, half slower" />
+          {slowest('Slowest to accept', accepting.high, 'accept_days')}
+          <Kpi label="Average time to finish a job" value={days(completion.average)} note={`over ${jobs(completion.n)} completed`}
+            onClick={list('completion', 'Time to finish a job', now.filter((r) => r.complete_days !== null))} />
+          <Kpi label="Median time to finish a job" value={days(completion.median)} note="half are faster, half slower" />
+          {slowest('Slowest to finish', completion.high, 'complete_days')}
+        </div>
+        <div className="crp-pair is-even">
+          <TimeCard chart="accept" title="Time to accept" note="From assigned to us to accepted, on Ecotrak" measure="accept_days" per="job" color="var(--chart-1)" rowsFor={groupRows} columns={{ ...columns, marks: acceptMarks }} />
+          <TimeCard chart="finish" title="Time to finish a job" note="From assigned to us to completed, on Ecotrak" measure="complete_days" per="job" color="var(--chart-3)" rowsFor={groupRows} columns={{ ...columns, marks: finishMarks }} />
+        </div>
+        <p className="crp-note">Nights and weekends are counted. Months are when the work order was received. A job reopened and finished again counts to its last finish.</p>
+      </>
+    ),
+
     invoicing: (
       <>
         <div className="crp-kpis">
@@ -1032,8 +1099,7 @@ function Report({ data }: { data: ClientReportResponse }) {
             onClick={() => setOpen({ kind: 'invoicing', title: 'Invoiced', rows: now.filter((r) => r.invoice_days !== null), wo: null })} />
           <Kpi label="Median time to invoice" value={days(timing.median)} note="half are faster, half slower" />
           <Kpi label="Invoiced within 1 day" value={pct(quick, timing.n)} active={filters.invoicing === 'Within 1 day'} note={`${num(quick)} of ${num(timing.n)}`} {...invoiceMarks.on({ invoicing: 'Within 1 day' })} />
-          <Kpi label="Slowest" value={days(timing.high?.invoice_days ?? null)} note={timing.high ? `${timing.high.wo} · ${timing.high.place}` : ''}
-            onClick={timing.high ? () => setOpen({ title: '', rows: null, wo: timing.high!.wo }) : undefined} />
+          {slowest('Slowest', timing.high, 'invoice_days')}
           <Kpi label="Not invoiced yet" value={num(unbilled.length)} note={unbilled.length ? `completed, the longest ${days(longest)} ago` : 'every completed job is invoiced'}
             onClick={() => setOpen({ kind: 'invoicing', title: 'Completed, not invoiced yet', rows: unbilled, wo: null })} />
         </div>
@@ -1042,26 +1108,7 @@ function Report({ data }: { data: ClientReportResponse }) {
             <StatusBars rows={filterReport(rows, filters, today, ['invoicing']).filter(billing)} dim="invoicing" order={REPORT_INVOICING_COUNTED} plain
               color={(k) => (k === 'Not invoiced yet' ? 'var(--chart-2)' : 'var(--chart-1)')} filters={filters} marks={invoiceMarks} />
           </Card>
-          <Card
-            chart="invoices-time"
-            title="Time to invoice"
-            note={
-              <span className="crp-switches">
-                <Switch label="Group by" value={invoiceBy} onChange={setInvoiceBy} options={[['month', 'By month'], ['state', 'By state'], ['trade', 'By trade']]} />
-                <Switch label="Bars show" value={invoiceShow} onChange={setInvoiceShow} options={[['average', 'Average'], ['median', 'Median']]} />
-              </span>
-            }
-          >
-            {timed.some((r) => r.invoice_days !== null) ? (
-              <GroupBars
-                groups={reportGroups(timed, 'invoice_days', invoiceBy, chartMonths)} value={(g) => g[invoiceShow]} by={invoiceBy} per="per invoice" color="var(--chart-1)"
-                lines={averageAndMedian(timed.flatMap((r) => r.invoice_days ?? []))} text={days} short={daysShort}
-                tip={(g) => `average ${days(g.average)}, median ${days(g.median)}, ${num(g.n)} invoice${g.n === 1 ? '' : 's'}`} columns={{ ...columns, marks: timedMarks }}
-              />
-            ) : (
-              <p className="crp-empty">Nothing matches these filters.</p>
-            )}
-          </Card>
+          <TimeCard chart="invoices-time" title="Time to invoice" measure="invoice_days" per="invoice" color="var(--chart-1)" rowsFor={groupRows} columns={{ ...columns, marks: timedMarks }} />
         </div>
         <p className="crp-note">Weekends are counted. Months are when the work order was received. A job finished again after being reopened counts from the last finish before its invoice.</p>
       </>
