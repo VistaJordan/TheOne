@@ -16,6 +16,7 @@ import {
   reportInvoicing,
   reportMedian,
   reportProposal,
+  reportRevisions,
   reportStats,
   reportAcceptance,
   reportAmount,
@@ -39,7 +40,7 @@ const status = (at: string, from: string, to: string, companyName = 'Seamlessfm 
 const row = (r: Partial<ClientReportRow>): ClientReportRow => ({
   wo: '1', obi_wo: null, assigned_at: '', accepted_at: null, month: '2026-11', day: '2026-11-10', acceptance: 'Accepted', stage: 'Completed',
   eco: 'Completed', obi: 'Invoiced', place: 'A', city: '', state: 'PA', trade: 'Electric', priority: 'P1',
-  proposal: 'Not needed', cost: null, invoiced: null, quote: null, finished: true, ready_at: null, submitted_at: null, invoice_status: null, invoice_days: null, waiting_days: null, invoicing: 'Not completed', accept_days: null, completed_at: null, complete_days: null, cycle_days: null, scheduled_at: null, checked_in_at: null, zone: 'America/New_York', ivr: 'No visit', ...r,
+  proposal: 'Not needed', rejections: 0, revisions: 0, cost: null, invoiced: null, quote: null, finished: true, ready_at: null, submitted_at: null, invoice_status: null, invoice_days: null, waiting_days: null, invoicing: 'Not completed', accept_days: null, completed_at: null, complete_days: null, cycle_days: null, scheduled_at: null, checked_in_at: null, zone: 'America/New_York', ivr: 'No visit', ...r,
 });
 
 describe('reading Ecotrak', () => {
@@ -155,10 +156,15 @@ describe('proposals and money', () => {
   const steps = (...to: string[]) => to.map((t, i) => status(`2026-08-0${i + 1}T10:00:00Z`, '', t));
   it('a proposal ends as Ecotrak says, a closed one as its history says', () => {
     expect(reportProposal(steps('Accepted', 'Completed'), null)).toBe('Not needed');
-    expect(reportProposal(steps('Accepted', 'Submitting Proposal', 'Completed'), null)).toBe('None sent');
+    expect(reportProposal(steps('Accepted', 'Submitting Proposal', 'Completed'), null)).toBe('Not sent yet');
     expect(reportProposal(steps('Proposal Submitted', 'Proposal Rejected', 'Completed'), { proposal_status: { id: 1, name: 'Closed' } })).toBe('Rejected');
     expect(reportProposal(steps('Proposal Submitted', 'Completed'), { proposal_status: 'Closed' })).toBe('Waiting for an answer');
     expect(reportProposal(steps('Proposal Rejected', 'Proposal Submitted'), { proposal_status: 'Approved' })).toBe('Approved');
+  });
+  it('a revision is a proposal sent again after a rejection, each one counted', () => {
+    expect(reportRevisions(steps('Proposal Submitted', 'Proposal Rejected', 'Completed'))).toEqual({ rejections: 1, revisions: 0 });
+    expect(reportRevisions(steps('Proposal Submitted', 'Proposal Rejected', 'Arrived', 'Proposal Submitted', 'Proposal Rejected', 'Proposal Submitted', 'Proposal Approved'))).toEqual({ rejections: 2, revisions: 2 });
+    expect(reportRevisions(steps('Proposal Submitted', 'Proposal Approved', 'Proposal Submitted'))).toEqual({ rejections: 0, revisions: 0 });
   });
   it('reads Total Invoiced back from ClickUp profit and cost; zero is not recorded', () => {
     expect(reportClickUpMoney([{ name: '34. Cost', value: '320' }, { name: 'Profit', value: '131.01000000000002' }])).toEqual({ cost: 320, invoiced: 451.01 });

@@ -1941,7 +1941,8 @@ Show labels beside the filters turns the names and numbers on every chart off or
 on, the tag button on a card only that chart's (localStorage
 `theone.report.labels`; a new chart card needs a `chart` name). The past is loaded once with the script (rows already
 kept are left alone). **Sections** are the tabs, stacked on one page: Work
-orders, Cost and profit, Proposals, Speed, IVR compliance, Invoicing, All work orders. A click scrolls there; a
+orders, Cost and profit, Proposals, Speed, IVR compliance, Invoicing, All work orders. User
+help is last (`HELP`: a new feature on the page adds its line). A click scrolls there; a
 drag (or Alt + arrow) moves the section for that person only (user_pref
 `report.<code>.order`, `useNavOrder`). State and trade are Ecotrak's own.
 **Money:** cost and Total Invoiced come from ClickUp (`client_report_clickup`,
@@ -1955,7 +1956,9 @@ invoiced (the default) = Completed on Ecotrak AND an invoiced ClickUp status
 (`reportFinished`). Months are the month received; per-month averages and
 medians take finished months only. **Proposals:** a work order needed one when
 Ecotrak holds a proposal or its history went through a proposal status
-(`reportProposal`); "None sent" is the second without the first. **Time to
+(`reportProposal`); "Not sent yet" is the second without the first. A revision (`reportRevisions`)
+is a proposal sent again after a rejection, counted per job; edits before one
+sending are one, and one sent again after an approval is none. **Time to
 invoice** (migration 0257, Elise 2026-12-23): days, weekends included, from
 Completed to our "Add Invoice" on Ecotrak (`reportInvoiceTimes`: the last
 completion before the first submission; a rejected invoice sent again keeps its

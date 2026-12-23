@@ -84,16 +84,33 @@ export function reportMoments(history: EcotrakHistoryEntry[], createdAt: string 
 /** How the proposal ended. Needed = the job moved to a proposal status on
     Ecotrak, or has a proposal; Ecotrak later shows a rejected one as Closed,
     so the history has the last word then. */
-export const REPORT_PROPOSALS = ['Approved', 'Rejected', 'Waiting for an answer', 'None sent', 'Not needed'] as const;
+export const REPORT_PROPOSALS = ['Approved', 'Rejected', 'Waiting for an answer', 'Not sent yet', 'Not needed'] as const;
 export type ReportProposal = (typeof REPORT_PROPOSALS)[number];
 
 export function reportProposal(history: EcotrakHistoryEntry[], proposal: { proposal_status?: unknown } | null | undefined): ReportProposal {
   const steps = reportSteps(history).map((s) => s.status);
-  if (!proposal) return steps.some((s) => /proposal/i.test(s)) ? 'None sent' : 'Not needed';
+  if (!proposal) return steps.some((s) => /proposal/i.test(s)) ? 'Not sent yet' : 'Not needed';
   const raw = proposal.proposal_status as { name?: string } | string | null | undefined;
   const now = String((typeof raw === 'object' ? raw?.name : raw) ?? '');
   const last = [now, ...steps.filter((s) => /^proposal (approved|rejected|submitted)$/i.test(s)).reverse()].find((s) => /approved|rejected|submitted/i.test(s)) ?? '';
   return /approved/i.test(last) ? 'Approved' : /rejected/i.test(last) ? 'Rejected' : 'Waiting for an answer';
+}
+
+/** How often the client rejected the proposal, and how often we sent it again
+    after that. Several edits before one sending are one revision; a proposal
+    sent again after an approval is not one. */
+export function reportRevisions(history: EcotrakHistoryEntry[]): { rejections: number; revisions: number } {
+  let rejections = 0;
+  let revisions = 0;
+  let last = '';
+  for (const { status } of reportSteps(history)) {
+    if (!/^proposal (approved|rejected|submitted)$/i.test(status)) continue;
+    const now = status.toLowerCase();
+    if (now === 'proposal rejected' && last !== now) rejections += 1;
+    if (now === 'proposal submitted' && last === 'proposal rejected') revisions += 1;
+    last = now;
+  }
+  return { rejections, revisions };
 }
 
 // ── IVR compliance: was the first check-in on the day we scheduled? ──────────
@@ -215,6 +232,9 @@ export interface ClientReportRow {
   trade: string;
   priority: string;
   proposal: ReportProposal;
+  /** Times the client rejected the proposal, and times we sent it again after that. */
+  rejections: number;
+  revisions: number;
   /** ClickUp: what the job cost us and what we invoiced; null = not recorded. */
   cost: number | null;
   invoiced: number | null;

@@ -121,7 +121,7 @@ const ACCEPT_COLOR: Record<string, string> = { Accepted: 'var(--chart-1)', 'Not 
 const ACCEPT_ORDER = ['Accepted', 'Waiting for us', 'Not accepted'];
 
 const PROPOSAL_COLOR: Record<string, string> = {
-  Approved: 'var(--chart-6)', Rejected: 'var(--chart-4)', 'Waiting for an answer': 'var(--chart-2)', 'None sent': 'var(--chart-5)', 'Not needed': 'var(--chart-other)',
+  Approved: 'var(--chart-6)', Rejected: 'var(--chart-4)', 'Waiting for an answer': 'var(--chart-2)', 'Not sent yet': 'var(--chart-5)', 'Not needed': 'var(--chart-other)',
 };
 
 const IVR_COLOR: Record<string, string> = {
@@ -344,19 +344,19 @@ function StatusBars({ rows, dim, order, color, plain, limit, filters, marks }: {
   );
 }
 
-type Col = 'scheduled_at' | 'checked_in_at' | 'ivr' | 'accepted_at' | 'accept_days' | 'completed_at' | 'complete_days' | 'cycle_days' | 'ready_at' | 'submitted_at' | 'invoice_days' | 'invoice_status' | 'cost' | 'quote' | 'invoiced' | 'profit' | 'proposal' | 'wo' | 'obi_wo' | 'assigned_at' | 'place' | 'state' | 'trade' | 'priority' | 'acceptance' | 'eco' | 'obi';
+type Col = 'scheduled_at' | 'checked_in_at' | 'ivr' | 'revisions' | 'accepted_at' | 'accept_days' | 'completed_at' | 'complete_days' | 'cycle_days' | 'ready_at' | 'submitted_at' | 'invoice_days' | 'invoice_status' | 'cost' | 'quote' | 'invoiced' | 'profit' | 'proposal' | 'wo' | 'obi_wo' | 'assigned_at' | 'place' | 'state' | 'trade' | 'priority' | 'acceptance' | 'eco' | 'obi';
 const COLS: [Col, string][] = [
   ['wo', 'Ecotrak WO #'], ['obi_wo', 'OBI WO #'], ['assigned_at', 'Received'], ['place', 'Location'], ['state', 'State'], ['trade', 'Trade'],
   ['priority', 'Priority'], ['acceptance', 'Accepted'], ['eco', 'Status on Ecotrak'], ['obi', 'Status in OBI'],
-  ['proposal', 'Proposal'], ['quote', 'Quote'], ['cost', 'Cost'], ['invoiced', 'Invoiced'], ['profit', 'Profit'],
+  ['proposal', 'Proposal'], ['revisions', 'Times revised'], ['quote', 'Quote'], ['cost', 'Cost'], ['invoiced', 'Invoiced'], ['profit', 'Profit'],
   ['accepted_at', 'Accepted on'], ['accept_days', 'Time to accept'], ['completed_at', 'Completed'], ['complete_days', 'Completion time'], ['ready_at', 'Completed'], ['submitted_at', 'Invoice submitted'], ['invoice_days', 'Time to invoice'], ['cycle_days', 'Received to invoiced'], ['invoice_status', 'Invoice on Ecotrak'],
   ['scheduled_at', 'Scheduled'], ['checked_in_at', 'First check-in'], ['ivr', 'IVR check-in'],
 ];
 const MONEY_COLS: readonly Col[] = ['quote', 'cost', 'invoiced', 'profit'];
 /** Figures to the right, and what a list is worth sorting by from the top. */
-const NUM_COLS: readonly Col[] = [...MONEY_COLS, 'accept_days', 'invoice_days', 'complete_days', 'cycle_days'];
+const NUM_COLS: readonly Col[] = ['revisions', ...MONEY_COLS, 'accept_days', 'invoice_days', 'complete_days', 'cycle_days'];
 const DATE_COLS: readonly Col[] = ['assigned_at', 'accepted_at', 'ready_at', 'completed_at', 'submitted_at', 'scheduled_at', 'checked_in_at'];
-type ListKind = 'ivr' | 'accept' | 'completion' | 'cycle' | 'volume' | 'money' | 'proposals' | 'invoicing';
+type ListKind = 'ivr' | 'revised' | 'accept' | 'completion' | 'cycle' | 'volume' | 'money' | 'proposals' | 'invoicing';
 const DRAWER_COLS: Record<ListKind, Col[]> = {
   ivr: ['wo', 'place', 'scheduled_at', 'checked_in_at', 'ivr'],
   accept: ['wo', 'place', 'trade', 'assigned_at', 'accepted_at', 'accept_days'],
@@ -364,6 +364,7 @@ const DRAWER_COLS: Record<ListKind, Col[]> = {
   cycle: ['wo', 'place', 'assigned_at', 'submitted_at', 'cycle_days'],
   volume: ['wo', 'assigned_at', 'place', 'eco', 'obi'],
   money: ['wo', 'place', 'quote', 'cost', 'invoiced', 'profit'],
+  revised: ['wo', 'assigned_at', 'place', 'proposal', 'revisions', 'quote'],
   proposals: ['wo', 'assigned_at', 'place', 'proposal', 'quote'],
   invoicing: ['wo', 'place', 'ready_at', 'submitted_at', 'invoice_days', 'invoice_status'],
 };
@@ -376,6 +377,7 @@ const cellText = (r: ClientReportRow, c: Col, timed?: boolean): ReactNode => {
   if (c === 'ready_at' || c === 'completed_at' || c === 'accepted_at') return r[c] ? stamp(r[c]) : '–';
   if (c === 'scheduled_at' || c === 'checked_in_at') return stampThere(r[c], r.zone) ?? (c === 'scheduled_at' ? 'Not set by us' : 'None');
   if (c === 'accept_days' || c === 'complete_days' || c === 'cycle_days') return days(r[c]);
+  if (c === 'revisions') return r.rejections ? r.revisions : '–';
   if (c === 'submitted_at') return r.submitted_at ? stamp(r.submitted_at) : 'Not yet';
   if (c === 'invoice_days') return r.waiting_days !== null ? `${days(r.waiting_days)} so far` : days(r.invoice_days);
   return cell(r, c) ?? '–';
@@ -383,7 +385,7 @@ const cellText = (r: ClientReportRow, c: Col, timed?: boolean): ReactNode => {
 const PAGE = 25;
 
 function RowsTable({ rows, kind, onOpen }: { rows: ClientReportRow[]; kind?: ListKind; onOpen: (wo: string) => void }) {
-  const [sort, setSort] = useState<{ col: Col; up: boolean }>({ col: kind === 'invoicing' ? 'invoice_days' : kind === 'accept' ? 'accept_days' : kind === 'completion' ? 'complete_days' : kind === 'cycle' ? 'cycle_days' : 'assigned_at', up: false });
+  const [sort, setSort] = useState<{ col: Col; up: boolean }>({ col: kind === 'invoicing' ? 'invoice_days' : kind === 'revised' ? 'revisions' : kind === 'accept' ? 'accept_days' : kind === 'completion' ? 'complete_days' : kind === 'cycle' ? 'cycle_days' : 'assigned_at', up: false });
   const [limit, setLimit] = useState(PAGE);
   const cols = kind ? COLS.filter(([c]) => DRAWER_COLS[kind].includes(c)) : COLS.filter(([c]) => c !== 'ready_at');
   const sorted = useMemo(
@@ -769,8 +771,46 @@ function SameDayCard({ rowsFor, columns }: { rowsFor: (by: ReportGroupBy) => Cli
   );
 }
 
-const SECTIONS = [['work-orders', 'Work orders'], ['cost', 'Cost and profit'], ['proposals', 'Proposals'], ['speed', 'Speed'], ['ivr', 'IVR compliance'], ['invoicing', 'Invoicing'], ['list', 'All work orders']] as const;
+const SECTIONS = [['work-orders', 'Work orders'], ['cost', 'Cost and profit'], ['proposals', 'Proposals'], ['speed', 'Speed'], ['ivr', 'IVR compliance'], ['invoicing', 'Invoicing'], ['list', 'All work orders'], ['help', 'User help']] as const;
 type SectionKey = (typeof SECTIONS)[number][0];
+
+/** What the page can do, in the order people meet it. A new feature adds its line. */
+const HELP: [string, [string, string][]][] = [
+  ['Filter the page', [
+    ['Click a bar, a month or a color name', 'The whole page shows only those work orders. Click it again to undo it.'],
+    ['Click more than one', 'The filters add up: a state, then a trade, then a month.'],
+    ['Click an empty space', 'Takes off the filters you set by clicking charts. The ones picked in the boxes at the top stay.'],
+    ['Boxes at the top', 'Pick a value, or type in the list to find it.'],
+    ['Work order or location', 'Type part of a work order number, a location or a city.'],
+    ['Any time', 'Pick a month, the last 7, 30 or 90 days, one day, or two dates.'],
+    ['Cost, Total invoiced, Profit and the times', 'Set the least, the most, or both.'],
+    ['Clear filters', 'Takes everything off.'],
+  ]],
+  ['Open the data', [
+    ['Double click a bar or a month', 'Opens the work orders behind it.'],
+    ['Click a card', 'Opens the work orders it counts, or filters the page to them. Click again to undo a filter.'],
+    ['Click a work order', 'Shows its details, its money and every status change on Ecotrak.'],
+    ['Open in OBI', 'Inside a work order: opens it in OBI in a new tab, when OBI has it.'],
+    ['Click a column title', 'Sorts the list. Click again to turn the order around.'],
+    ['Show more, Show all', 'Under a long list: brings the rest of it.'],
+    ['Search in All work orders', 'Looks in every column of the list.'],
+    ['Esc', 'Closes the list or the work order.'],
+  ]],
+  ['Read the charts', [
+    ['Point at a bar', 'Shows its exact number and share.'],
+    ['Hide labels', 'Beside the filters: takes the names and numbers off every chart. Click again to bring them back.'],
+    ['The tag on a chart', 'Shows or hides the labels of that chart only.'],
+    ['Buttons above a chart', 'Switch between month, state and trade, and between total, average and median.'],
+    ['Lines across a chart', 'The dashed line is the average, the dotted one the median: half are below it, half above.'],
+  ]],
+  ['Make it yours', [
+    ['Click a tab', 'Goes to that part of the page.'],
+    ['Drag a tab', 'Moves that part of the page. The order is saved for you only.'],
+    ['Sun or moon, top right', 'Switches between light and dark.'],
+    ['Copy the address', 'It keeps your filters, so you can save the view or send it to someone who has access.'],
+    ['No need to refresh', 'The page updates by itself every minute. The time of the last update is at the top right.'],
+  ]],
+];
 
 /** The tabs: a click goes to the section, a drag (or Alt + arrow) moves it. */
 function SectionTabs({ order, current, onGo, onMove }: { order: SectionKey[]; current: SectionKey; onGo: (k: SectionKey) => void; onMove: (from: number, to: number) => void }) {
@@ -1005,7 +1045,10 @@ function Report({ data }: { data: ClientReportResponse }) {
   const money = now.filter(inMoney);
   const noCost = money.filter((r) => r.finished && r.cost === null);
   const need = now.filter(needed);
-  const sent = need.filter((r) => r.proposal !== 'None sent');
+  const sent = need.filter((r) => r.proposal !== 'Not sent yet');
+  const rejected = need.filter((r) => r.rejections > 0);
+  const revised = rejected.filter((r) => r.revisions > 0);
+  const revisions = rejected.reduce((n, r) => n + r.revisions, 0);
   const approved = need.filter((r) => r.proposal === 'Approved').length;
   const needPace = reportPace(everyPeriod.filter(needed), months, today);
   const proposalMonthRows = filterReport(rows, filters, today, chartExcept('proposal'));
@@ -1144,13 +1187,16 @@ function Report({ data }: { data: ClientReportResponse }) {
 
     proposals: (
       <>
-        <div className="crp-kpis is-four">
+        <div className="crp-kpis">
           <Kpi label="Needed a proposal" value={num(need.length)} note={`${pct(need.length, now.length)} of ${jobs(now.length)}`}
             onClick={() => setOpen({ kind: 'proposals', title: 'Needed a proposal', rows: need, wo: null })} />
           <Kpi label="Average per month" value={needPace.perMonth === null ? '–' : num(Math.round(needPace.perMonth))} note="needed a proposal, finished months" />
-          <Kpi label="Proposals sent" value={num(sent.length)} note={need.length > sent.length ? `${num(need.length - sent.length)} more went to proposal, none sent` : 'every one that needed it'}
+          <Kpi label="Proposals sent" value={num(sent.length)} note={need.length > sent.length ? `${num(need.length - sent.length)} not sent yet` : 'every one that needed it'}
             onClick={() => setOpen({ kind: 'proposals', title: 'Proposals sent', rows: sent, wo: null })} />
           <Kpi label="Approved" value={pct(approved, sent.length)} active={filters.proposal === 'Approved'} note={`${num(approved)} of ${num(sent.length)} sent`} {...proposalMarks.on({ proposal: 'Approved' })} />
+          <Kpi label="Revisions per rejected job" value={rejected.length ? (revisions / rejected.length).toFixed(1) : '–'}
+            note={rejected.length ? `${num(revised.length)} of ${num(rejected.length)} rejected were revised and sent again` : 'none rejected'}
+            onClick={list('revised', 'Rejected at least once', rejected)} />
         </div>
         <div className="crp-pair">
           <Card chart="proposals-total" title="How the proposals ended" note="on Ecotrak">
@@ -1216,6 +1262,19 @@ function Report({ data }: { data: ClientReportResponse }) {
       >
         <RowsTable rows={found} onOpen={(wo) => setOpen({ title: '', rows: null, wo })} />
       </Card>
+    ),
+
+    help: (
+      <div className="crp-help">
+        {HELP.map(([title, lines]) => (
+          <section key={title} className="crp-card">
+            <h3>{title}</h3>
+            <dl>
+              {lines.map(([what, does]) => <div key={what}><dt>{what}</dt><dd>{does}</dd></div>)}
+            </dl>
+          </section>
+        ))}
+      </div>
     ),
   };
 

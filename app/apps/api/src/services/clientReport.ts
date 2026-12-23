@@ -27,6 +27,7 @@ import {
   reportInvoicing,
   reportMoments,
   reportProposal,
+  reportRevisions,
   reportStage,
   reportSteps,
   type ClientReportResponse,
@@ -328,7 +329,8 @@ const amounts = (r: Stored) => ({
   cost: r.cost === null ? null : Number(r.cost),
   invoiced: r.invoiced === null ? null : Number(r.invoiced),
   quote: r.quote === null ? null : Number(r.quote),
-  proposal: r.proposal ?? ('Not needed' as const),
+  // Rows filed before the rename (2026-12-23) still hold 'None sent'.
+  proposal: (r.proposal as string) === 'None sent' ? ('Not sent yet' as const) : r.proposal ?? ('Not needed' as const),
 });
 const iso = (d: Date | null) => d?.toISOString() ?? null;
 const arrival = (r: Stored) => {
@@ -357,7 +359,7 @@ const invoiceTimes = (r: Stored) => {
 
 export async function getClientReport(code: string): Promise<ClientReportResponse> {
   const def = clientReport(code)!;
-  const [stored, seen] = await Promise.all([
+  const [stored, seen, rejected] = await Promise.all([
     query<Stored>(`${STORED_SQL} WHERE r.report = $1 AND r.assigned_at IS NOT NULL ORDER BY r.assigned_at DESC`, [code]),
     // The last finished read of Ecotrak, whether or not it brought this client anything.
     query<{ at: Date | null }>(
@@ -365,7 +367,13 @@ export async function getClientReport(code: string): Promise<ClientReportRespons
                        (SELECT max(last_synced_at) FROM cmms_connection WHERE provider = 'ecotrak' AND active)) AS at`,
       [code],
     ),
+    // Only the few rejected ones bring their history along.
+    query<{ external_id: string; history: EcotrakHistoryEntry[] }>(
+      `SELECT external_id, history FROM client_report_wo WHERE report = $1 AND proposal <> 'Not needed' AND history::text LIKE '%Proposal Rejected%'`,
+      [code],
+    ),
   ]);
+  const revised = new Map(rejected.rows.map((r) => [r.external_id, reportRevisions(r.history)]));
   const obi = await obiWorkOrders(stored.rows.map((r) => r.external_id));
   return {
     report: code,
@@ -382,7 +390,7 @@ export async function getClientReport(code: string): Promise<ClientReportRespons
         acceptance: reportAcceptance(r.status, accepted), stage: reportStage(r.status),
         eco: reportStatusLabel(r.status), obi: o ? o.status ?? 'No status' : NOT_IN_OBI,
         place: r.place ?? 'Unknown', city: r.city ?? '', state: normalizeState(r.state) ?? r.state ?? 'Unknown', trade: r.trade ?? 'Unknown', priority: r.priority ?? 'None',
-        ...amounts(r), finished: reportFinished(r.status, r.cu_status), ...invoiceTimes(r), ...arrival(r),
+        ...amounts(r), ...(revised.get(r.external_id) ?? { rejections: 0, revisions: 0 }), finished: reportFinished(r.status, r.cu_status), ...invoiceTimes(r), ...arrival(r),
       };
     }),
   };
