@@ -330,10 +330,13 @@ const invoiceTimes = (r: Stored) => {
   const group = reportInvoicing(days, r.invoice_status, stage);
   const invoicing = group === 'Not invoiced yet' && (!r.invoice_checked_at || submitted_at) ? ('Not read yet' as const) : group;
   const waiting = invoicing === 'Not invoiced yet';
+  const received = iso(r.assigned_at);
+  const completed_at = stage === 'Completed' ? iso(r.completed_at) : null;
+  const invoice_days = invoicing === 'No invoice needed' ? null : days;
   return {
     submitted_at, invoicing, invoice_status: r.invoice_status ? reportStatusLabel(r.invoice_status) : null,
     ready_at: waiting ? iso(r.completed_at) : iso(r.invoice_ready_at),
-    invoice_days: invoicing === 'No invoice needed' ? null : days,
+    invoice_days, completed_at, complete_days: reportDays(received, completed_at), cycle_days: invoice_days === null ? null : reportDays(received, submitted_at),
     waiting_days: waiting ? reportDays(iso(r.completed_at), Date.now()) : null,
   };
 };

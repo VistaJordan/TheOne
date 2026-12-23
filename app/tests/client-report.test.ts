@@ -5,6 +5,8 @@ import { describe, expect, it } from 'vitest';
 import {
   filterReport,
   inReportPeriod,
+  isReportMonth,
+  makeReportRange,
   reportClickUpKey,
   reportClickUpMoney,
   reportFinished,
@@ -34,7 +36,7 @@ const status = (at: string, from: string, to: string, companyName = 'Seamlessfm 
 const row = (r: Partial<ClientReportRow>): ClientReportRow => ({
   wo: '1', obi_wo: null, assigned_at: '', accepted_at: null, month: '2026-11', day: '2026-11-10', acceptance: 'Accepted', stage: 'Completed',
   eco: 'Completed', obi: 'Invoiced', place: 'A', city: '', state: 'PA', trade: 'Electric', priority: 'P1',
-  proposal: 'Not needed', cost: null, invoiced: null, quote: null, finished: true, ready_at: null, submitted_at: null, invoice_status: null, invoice_days: null, waiting_days: null, invoicing: 'Not completed', ...r,
+  proposal: 'Not needed', cost: null, invoiced: null, quote: null, finished: true, ready_at: null, submitted_at: null, invoice_status: null, invoice_days: null, waiting_days: null, invoicing: 'Not completed', completed_at: null, complete_days: null, cycle_days: null, ...r,
 });
 
 describe('reading Ecotrak', () => {
@@ -80,6 +82,21 @@ describe('filters and pace', () => {
     const d = { day: '2026-12-17', month: '2026-12' };
     expect([inReportPeriod(d, 'last:7', '2026-12-23'), inReportPeriod(d, 'last:7', '2026-12-24')]).toEqual([true, false]);
     expect([inReportPeriod(d, '2026-12', ''), inReportPeriod(d, '2026', ''), inReportPeriod(d, '2025', '')]).toEqual([true, true, false]);
+  });
+  it('one day, or two dates with both counted', () => {
+    const on = (day: string, p: string) => inReportPeriod({ day, month: day.slice(0, 7) }, p, '2026-12-23');
+    expect([on('2026-12-05', '2026-12-05'), on('2026-12-06', '2026-12-05')]).toEqual([true, false]);
+    expect(['2026-11-29', '2026-11-30', '2026-12-05', '2026-12-06'].map((d) => on(d, '2026-11-30..2026-12-05'))).toEqual([false, true, true, false]);
+    expect(makeReportRange('2026-12-05', '2026-11-30', false)).toBe('2026-11-30..2026-12-05');
+    // "last:30" has a month's seven characters.
+    expect(['2026-12', 'last:30', '2026', undefined].map(isReportMonth)).toEqual([true, false, false, false]);
+  });
+  it('amounts and text: not recorded is neither high nor low', () => {
+    const rows = [row({ wo: '7708611', cost: 100, invoiced: 90, place: 'Rise Paterson' }), row({ wo: '2', cost: 900, invoiced: 1200, obi_wo: 'WO-7' }), row({ wo: '3' })];
+    const ids = (f: Parameters<typeof filterReport>[1]) => filterReport(rows, f, '').map((r) => r.wo);
+    expect([ids({ cost: '100..' }), ids({ cost: '..100' }), ids({ cost: '101..900' }), ids({ profit: '..-1' })]).toEqual([['7708611', '2'], ['7708611'], ['2'], ['7708611']]);
+    expect([ids({ text: 'paterson 7708' }), ids({ text: 'wo-7' }), ids({ invoice_status: 'Not recorded', cost: '..5000' })]).toEqual([['7708611'], ['2'], ['7708611', '2']]);
+    expect([makeReportRange('900', '1000', true), makeReportRange('5', '', true), makeReportRange(' ', '', true)]).toEqual(['900..1000', '5..', null]);
   });
   it('averages finished months, quiet ones included', () => {
     const rows = [

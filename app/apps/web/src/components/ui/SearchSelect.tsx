@@ -37,6 +37,8 @@ export interface SearchSelectProps {
   'aria-label'?: string;
   /** Placeholder for the search box. */
   searchPlaceholder?: string;
+  /** Drawn under the list, for a value that has to be typed. */
+  footer?: (close: () => void) => ReactNode;
 }
 
 /** The text of an option's children — `{name} · {n} open` reads as one line. */
@@ -86,6 +88,7 @@ export function SearchSelect({
   style,
   'aria-label': ariaLabel,
   searchPlaceholder,
+  footer,
 }: SearchSelectProps) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
@@ -131,7 +134,7 @@ export function SearchSelect({
       const below = vh - r.bottom - GAP - EDGE;
       const above = r.top - GAP - EDGE;
       const up = below < MIN_H && above > below;
-      pop.style.maxHeight = `${Math.min(MAX_H, Math.max(120, up ? above : below))}px`;
+      pop.style.maxHeight = `${Math.min(footer ? MAX_H + 130 : MAX_H, Math.max(120, up ? above : below))}px`;
       pop.style.top = up ? 'auto' : `${r.bottom + GAP}px`;
       pop.style.bottom = up ? `${vh - r.top + GAP}px` : 'auto';
       pop.style.minWidth = `${Math.max(r.width, 240)}px`;
@@ -275,6 +278,7 @@ export function SearchSelect({
               );
             })}
           </div>
+          {footer?.(() => { setOpen(false); btnRef.current?.focus(); })}
         </div>
       )}
     </div>

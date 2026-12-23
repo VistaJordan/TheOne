@@ -1961,6 +1961,12 @@ from `/api/invoices?workOrderId=`, which misses invoices that exist, nor from
 the search, whose `invoice` is always null. Ecotrak announces no invoice, so
 `readReportInvoices` asks for 6 work orders each sync (finished without one:
 hourly for a month, then daily). "Not invoiced yet" = completed, asked, none.
+**Filters** (Elise, same day): beside the dropdowns, a work order / location box
+(`text`), `REPORT_RANGES` (total invoiced, cost, quote, profit, completion time,
+time to invoice; "low..high" in the URL, an amount not recorded matches none)
+and, under the period list, one day or two dates (`SearchSelect` `footer`). The
+first card is the whole client whatever the filters. Completion time = received
+to the last completion; invoicing time = received to invoice submitted.
 
 `packages/db/migrations/000N_*.sql` run once each (ledger table). `seed.ts`
 truncates and rebuilds the sample data. Because `setup` runs migrate **then**

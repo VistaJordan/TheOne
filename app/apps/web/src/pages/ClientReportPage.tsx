@@ -14,11 +14,17 @@ import {
   NOT_IN_OBI,
   OBI_TIME_ZONE,
   REPORT_DIMS,
+  REPORT_FILTER_KEYS,
   REPORT_INVOICING_COUNTED,
   REPORT_PROPOSALS,
+  REPORT_RANGES,
   clientReport,
   countReport,
   filterReport,
+  isReportMonth,
+  makeReportRange,
+  readReportRange,
+  reportValue,
   reportAmount,
   reportAverage,
   reportGroups,
@@ -34,6 +40,7 @@ import {
   type ReportGroupBy,
   type ReportGroup,
   type ReportMoney,
+  type ReportRange,
 } from '@theone/shared';
 import { ApiRequestError, getClientReport, getClientReportWorkOrder } from '../api/client';
 import { Icon, IconSprite } from '../components/Icon';
@@ -80,13 +87,25 @@ const DIM_LABEL: Record<ReportDim, string> = {
   priority: 'Priority',
   place: 'Location',
   proposal: 'Proposal',
-  invoicing: 'Time to invoice',
+  invoicing: 'Invoicing',
+  city: 'City',
+  invoice_status: 'Invoice status',
+};
+const RANGE_LABEL: Record<ReportRange, string> = {
+  invoiced: 'Total invoiced', cost: 'Cost', quote: 'Quote total', profit: 'Profit', complete_days: 'Completion time', invoice_days: 'Time to invoice',
+};
+const inDays = (k: ReportRange) => k === 'complete_days' || k === 'invoice_days';
+const rangeText = (k: ReportRange, v: string) => {
+  const { low, high } = readReportRange(v);
+  const t = (n: number) => (inDays(k) ? `${num(n)} day${n === 1 ? '' : 's'}` : usd(n, n % 1 !== 0));
+  return `${RANGE_LABEL[k]}: ${low === null ? `up to ${t(high ?? 0)}` : high === null ? `${t(low)} or more` : `${t(low)} to ${t(high)}`}`;
 };
 const PERIODS: [string, string][] = [['last:7', 'Last 7 days'], ['last:30', 'Last 30 days'], ['last:90', 'Last 90 days']];
-const periodText = (p: string) => PERIODS.find(([k]) => k === p)?.[1] ?? (p.length === 4 ? p : monthLong(p));
+const periodText = (p: string) => PERIODS.find(([k]) => k === p)?.[1] ??
+  (p.includes('..') ? p.split('..').map(dayText).join(' to ') : p.length === 10 ? dayText(p) : isReportMonth(p) ? monthLong(p) : p);
 const pickText = (f: ReportFilters) =>
-  REPORT_DIMS.filter((d) => f[d])
-    .map((d) => (d === 'period' ? periodText(f.period!) : f[d]!))
+  REPORT_FILTER_KEYS.filter((d) => f[d])
+    .map((d) => (d === 'period' ? periodText(f.period!) : d in RANGE_LABEL ? rangeText(d as ReportRange, f[d]!) : d === 'text' ? `“${f.text!.trim()}”` : f[d]!))
     .join(' · ');
 
 const ACCEPT_COLOR: Record<string, string> = { Accepted: 'var(--chart-1)', 'Not accepted': 'var(--chart-2)', 'Waiting for us': 'var(--chart-3)' };
@@ -186,11 +205,11 @@ function MonthColumns({ rows, months, today, dim, order, color, filters, marks, 
   const by = new Map<string, Map<string, number>>(months.map((m) => [m, new Map()]));
   for (const r of rows) {
     const m = by.get(r.month);
-    m?.set(r[dim], (m.get(r[dim]) ?? 0) + 1);
+    m?.set(reportValue(r, dim), (m.get(reportValue(r, dim)) ?? 0) + 1);
   }
   const total = (m: string) => [...by.get(m)!.values()].reduce((a, b) => a + b, 0);
   const max = Math.max(1, average ?? 0, ...months.map(total));
-  const month = filters.period && filters.period.length === 7 ? filters.period : null;
+  const month = isReportMonth(filters.period) ? filters.period : null;
   return (
     <div className="crp-cols" style={{ '--n': months.length } as CSSProperties}>
       {average ? (
@@ -280,19 +299,21 @@ function StatusBars({ rows, dim, order, color, plain, filters, marks }: {
   );
 }
 
-type Col = 'ready_at' | 'submitted_at' | 'invoice_days' | 'invoice_status' | 'cost' | 'quote' | 'invoiced' | 'profit' | 'proposal' | 'wo' | 'obi_wo' | 'assigned_at' | 'place' | 'state' | 'trade' | 'priority' | 'acceptance' | 'eco' | 'obi';
+type Col = 'completed_at' | 'complete_days' | 'cycle_days' | 'ready_at' | 'submitted_at' | 'invoice_days' | 'invoice_status' | 'cost' | 'quote' | 'invoiced' | 'profit' | 'proposal' | 'wo' | 'obi_wo' | 'assigned_at' | 'place' | 'state' | 'trade' | 'priority' | 'acceptance' | 'eco' | 'obi';
 const COLS: [Col, string][] = [
   ['wo', 'Ecotrak WO #'], ['obi_wo', 'OBI WO #'], ['assigned_at', 'Received'], ['place', 'Location'], ['state', 'State'], ['trade', 'Trade'],
   ['priority', 'Priority'], ['acceptance', 'Accepted'], ['eco', 'Status on Ecotrak'], ['obi', 'Status in OBI'],
   ['proposal', 'Proposal'], ['quote', 'Quote'], ['cost', 'Cost'], ['invoiced', 'Invoiced'], ['profit', 'Profit'],
-  ['ready_at', 'Completed'], ['submitted_at', 'Invoice submitted'], ['invoice_days', 'Time to invoice'], ['invoice_status', 'Invoice on Ecotrak'],
+  ['completed_at', 'Completed'], ['complete_days', 'Completion time'], ['ready_at', 'Completed'], ['submitted_at', 'Invoice submitted'], ['invoice_days', 'Time to invoice'], ['cycle_days', 'Received to invoiced'], ['invoice_status', 'Invoice on Ecotrak'],
 ];
 const MONEY_COLS: readonly Col[] = ['quote', 'cost', 'invoiced', 'profit'];
 /** Figures to the right, and what a list is worth sorting by from the top. */
-const NUM_COLS: readonly Col[] = [...MONEY_COLS, 'invoice_days'];
-const DATE_COLS: readonly Col[] = ['assigned_at', 'ready_at', 'submitted_at'];
-type ListKind = 'volume' | 'money' | 'proposals' | 'invoicing';
+const NUM_COLS: readonly Col[] = [...MONEY_COLS, 'invoice_days', 'complete_days', 'cycle_days'];
+const DATE_COLS: readonly Col[] = ['assigned_at', 'ready_at', 'completed_at', 'submitted_at'];
+type ListKind = 'completion' | 'cycle' | 'volume' | 'money' | 'proposals' | 'invoicing';
 const DRAWER_COLS: Record<ListKind, Col[]> = {
+  completion: ['wo', 'place', 'trade', 'assigned_at', 'completed_at', 'complete_days'],
+  cycle: ['wo', 'place', 'assigned_at', 'submitted_at', 'cycle_days'],
   volume: ['wo', 'assigned_at', 'place', 'eco', 'obi'],
   money: ['wo', 'place', 'quote', 'cost', 'invoiced', 'profit'],
   proposals: ['wo', 'assigned_at', 'place', 'proposal', 'quote'],
@@ -304,7 +325,8 @@ const cellText = (r: ClientReportRow, c: Col): ReactNode => {
   if (c === 'assigned_at') return dayText(r.day);
   if (c === 'obi_wo') return r.obi_wo ?? NOT_IN_OBI;
   if (MONEY_COLS.includes(c)) return usd(cell(r, c) as number | null, true);
-  if (c === 'ready_at') return r.ready_at ? stamp(r.ready_at) : '–';
+  if (c === 'ready_at' || c === 'completed_at') return r[c] ? stamp(r[c]) : '–';
+  if (c === 'complete_days' || c === 'cycle_days') return days(r[c]);
   if (c === 'submitted_at') return r.submitted_at ? stamp(r.submitted_at) : 'Not yet';
   if (c === 'invoice_days') return r.waiting_days !== null ? `${days(r.waiting_days)} so far` : days(r.invoice_days);
   return cell(r, c) ?? '–';
@@ -312,9 +334,9 @@ const cellText = (r: ClientReportRow, c: Col): ReactNode => {
 const PAGE = 25;
 
 function RowsTable({ rows, kind, onOpen }: { rows: ClientReportRow[]; kind?: ListKind; onOpen: (wo: string) => void }) {
-  const [sort, setSort] = useState<{ col: Col; up: boolean }>({ col: kind === 'invoicing' ? 'invoice_days' : 'assigned_at', up: false });
+  const [sort, setSort] = useState<{ col: Col; up: boolean }>({ col: kind === 'invoicing' ? 'invoice_days' : kind === 'completion' ? 'complete_days' : kind === 'cycle' ? 'cycle_days' : 'assigned_at', up: false });
   const [limit, setLimit] = useState(PAGE);
-  const cols = kind ? COLS.filter(([c]) => DRAWER_COLS[kind].includes(c)) : COLS;
+  const cols = kind ? COLS.filter(([c]) => DRAWER_COLS[kind].includes(c)) : COLS.filter(([c]) => c !== 'ready_at');
   const sorted = useMemo(
     () =>
       [...rows].sort((a, b) => {
@@ -652,6 +674,78 @@ function SectionTabs({ order, current, onGo, onMove }: { order: SectionKey[]; cu
   );
 }
 
+/** Under the period's list: one day, or two dates with everything between. */
+function DatePick({ value, today, onPick }: { value: string; today: string; onPick: (v: string) => void }) {
+  const typed = /^\d{4}-\d{2}-/.test(value) ? value.split('..') : [];
+  const [mode, setMode] = useState<'day' | 'range'>(typed.length === 1 ? 'day' : 'range');
+  const [from, setFrom] = useState(typed[0] ?? '');
+  const [to, setTo] = useState(typed[1] ?? '');
+  const ready = from && (mode === 'day' || to);
+  const date = (label: string, v: string, change: (v: string) => void) => (
+    <label>{label}<input className="fld" type="date" max={today} value={v} onChange={(e) => change(e.target.value)} /></label>
+  );
+  return (
+    <form className="crp-pick" onSubmit={(e) => { e.preventDefault(); if (ready) onPick(mode === 'day' ? from : makeReportRange(from, to, false)!); }}>
+      <Switch label="Specific dates" value={mode} onChange={setMode} options={[['range', 'From – to'], ['day', 'One day']]} />
+      <div className="crp-pick-row">
+        {date(mode === 'day' ? 'Date' : 'From', from, setFrom)}
+        {mode === 'range' && date('To', to, setTo)}
+        <button type="submit" className="crp-btn" disabled={!ready}>Apply</button>
+      </div>
+    </form>
+  );
+}
+
+/** A filter on a number: at least, at most, or both. */
+function RangeFilter({ range, value, onChange }: { range: ReportRange; value: string; onChange: (v: string | null) => void }) {
+  const root = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const [at, setAt] = useState<{ left: number; top: number } | null>(null);
+  const [low, setLow] = useState('');
+  const [high, setHigh] = useState('');
+  const unit = inDays(range) ? 'days' : '$';
+  const close = () => { setAt(null); button.current?.focus(); };
+  const show = () => {
+    if (at) return setAt(null);
+    const r = button.current!.getBoundingClientRect();
+    const now = readReportRange(value);
+    setLow(now.low === null ? '' : String(now.low));
+    setHigh(now.high === null ? '' : String(now.high));
+    setAt({ left: Math.max(8, Math.min(r.left, window.innerWidth - 268)), top: r.bottom + 6 });
+  };
+  useEffect(() => {
+    if (!at) return;
+    const off = () => setAt(null);
+    const down = (e: globalThis.MouseEvent) => { if (!root.current?.contains(e.target as Node)) off(); };
+    document.addEventListener('mousedown', down);
+    window.addEventListener('resize', off);
+    return () => { document.removeEventListener('mousedown', down); window.removeEventListener('resize', off); };
+  }, [at]);
+  const box = (label: string, v: string, change: (v: string) => void, first?: boolean) => (
+    <label>{label} ({unit})<input className="fld" type="number" step="any" autoFocus={first} value={v} onChange={(e) => change(e.target.value)} /></label>
+  );
+  return (
+    <div className="crp-range" ref={root} onKeyDown={(e) => { if (e.key === 'Escape' && at) { e.stopPropagation(); close(); } }}>
+      <button ref={button} type="button" className={`fld crp-f ssel-btn${value ? ' is-on' : ''}${at ? ' is-open' : ''}`} aria-haspopup="dialog" aria-expanded={!!at} onClick={show}>
+        <span className={`fpick-val${value ? '' : ' is-empty'}`}>{value ? rangeText(range, value) : RANGE_LABEL[range]}</span>
+        <Icon name="chev-d" size={12} />
+      </button>
+      {at && (
+        <form className="fpick-pop crp-range-pop crp-pick" role="dialog" aria-label={RANGE_LABEL[range]} style={at} onSubmit={(e) => { e.preventDefault(); close(); onChange(makeReportRange(low, high, true)); }}>
+          <div className="crp-pick-row">
+            {box('At least', low, setLow, true)}
+            {box('At most', high, setHigh)}
+          </div>
+          <div className="crp-pick-foot">
+            <button type="button" className="crp-btn" disabled={!value} onClick={() => { close(); onChange(null); }}>Clear</button>
+            <button type="submit" className="crp-btn">Apply</button>
+          </div>
+        </form>
+      )}
+    </div>
+  );
+}
+
 function Report({ data }: { data: ClientReportResponse }) {
   const { rows, today } = data;
   const { theme, toggle: toggleTheme } = useTheme();
@@ -667,11 +761,17 @@ function Report({ data }: { data: ClientReportResponse }) {
 
   const filters = useMemo(() => {
     const f: ReportFilters = {};
-    for (const d of REPORT_DIMS) if (params.get(d)) f[d] = params.get(d)!;
+    for (const d of REPORT_FILTER_KEYS) if (params.get(d)) f[d] = params.get(d)!;
     return f;
   }, [params]);
   const go = (f: ReportFilters) => setParams({ ...f }, { replace: true });
-  const active = REPORT_DIMS.some((d) => filters[d]);
+  const set = (key: keyof ReportFilters, v: string | null) => {
+    const next = { ...filters };
+    if (v) next[key] = v;
+    else delete next[key];
+    go(next);
+  };
+  const active = REPORT_FILTER_KEYS.some((d) => filters[d]);
 
   const saved = useNavOrder(true, `report.${data.report}.order`);
   const order = applyNavOrder(SECTIONS.map(([k]) => k), saved.order, (k) => k);
@@ -707,10 +807,6 @@ function Report({ data }: { data: ClientReportResponse }) {
   // The pace compares months, so a picked period does not narrow it.
   const everyPeriod = filterReport(rows, filters, today, ['period']);
   const pace = reportPace(everyPeriod, months, today);
-  const accepted = now.filter((r) => r.acceptance === 'Accepted').length;
-  const waiting = now.filter((r) => r.acceptance === 'Waiting for us').length;
-  const refused = now.length - accepted - waiting;
-  const openNow = now.filter((r) => r.stage === 'Open').length;
   const first = rows.length ? rows[rows.length - 1].day : null;
 
   /** Each section's double click lists only the work orders that section counts. */
@@ -737,8 +833,8 @@ function Report({ data }: { data: ClientReportResponse }) {
   const proposalMarks = useMarks(toggle, opener('proposals', needed));
 
   // A picked month stays among the others; any other period really narrows.
-  const chartExcept = (dim: ReportDim): ReportDim[] => (filters.period?.length === 7 ? [dim, 'period'] : [dim]);
-  const chartMonths = months.filter((m) => !filters.period || filters.period.length === 7 || filterReport(rows, { period: filters.period }, today).some((r) => r.month === m));
+  const chartExcept = (dim: ReportDim): ReportDim[] => (isReportMonth(filters.period) ? [dim, 'period'] : [dim]);
+  const chartMonths = months.filter((m) => !filters.period || isReportMonth(filters.period) || filterReport(rows, { period: filters.period }, today).some((r) => r.month === m));
   const columns: ChartProps = { months: chartMonths, today, filters, marks };
 
   const found = useMemo(() => {
@@ -747,7 +843,6 @@ function Report({ data }: { data: ClientReportResponse }) {
   }, [now, search]);
 
   const years = [...new Set(months.map((m) => m.slice(0, 4)))].reverse();
-  const thisMonth = today.slice(0, 7);
 
   const money = now.filter(inMoney);
   const noCost = money.filter((r) => r.finished && r.cost === null);
@@ -762,25 +857,31 @@ function Report({ data }: { data: ClientReportResponse }) {
   const timing = reportStats(now, 'invoice_days');
   const quick = now.filter((r) => r.invoicing === 'Within 1 day').length;
   const unbilled = now.filter((r) => r.waiting_days !== null);
+  const billed = now.filter((r) => r.finished && r.invoiced !== null);
+  const invoicedJobs = reportStats(billed, 'invoiced');
+  const completion = reportStats(now, 'complete_days');
+  const cycle = reportStats(now, 'cycle_days');
+  const list = (kind: ListKind, title: string, of: ClientReportRow[]) => () => setOpen({ kind, title, rows: of, wo: null });
   const longest = Math.max(0, ...unbilled.map((r) => r.waiting_days!));
   /** The rows a chart of this grouping draws: every bar stays when one is picked. */
-  const groupRows = (g: ReportGroupBy) => filterReport(rows, filters, today, g !== 'month' ? [g] : filters.period?.length === 7 ? ['period'] : []);
+  const groupRows = (g: ReportGroupBy) => filterReport(rows, filters, today, g !== 'month' ? [g] : isReportMonth(filters.period) ? ['period'] : []);
   const timed = groupRows(invoiceBy);
 
   const body: Record<SectionKey, ReactNode> = {
     'work-orders': (
       <>
-        <div className="crp-kpis">
-          <Kpi label="Received so far" value={num(now.length)} note={active ? `of ${num(rows.length)} in total` : first ? `since ${dayText(first)}` : ''}
-            onClick={() => setOpen({ title: pickText(filters) || 'All work orders', rows: now, wo: null })} />
+        <div className="crp-kpis is-six">
+          <Kpi label="Work orders received so far" value={num(rows.length)} note={active ? `${num(now.length)} match the filters` : first ? `since ${dayText(first)}` : ''}
+            onClick={list('volume', pickText(filters) || 'All work orders', now)} />
           <Kpi label="Average per month" value={pace.perMonth === null ? '–' : num(Math.round(pace.perMonth))}
             note={pace.months ? `over ${pace.months} finished month${pace.months === 1 ? '' : 's'}` : 'after the first full month'} />
-          <Kpi label={`${monthLong(thisMonth)} so far`} value={num(pace.thisMonth)} active={filters.period === thisMonth}
-            note={pace.lastMonth ? `${num(pace.lastMonthByNow)} by this day in ${utc(pace.lastMonth).toLocaleDateString('en-US', { month: 'long', timeZone: 'UTC' })}` : ''}
-            {...marks.on({ period: thisMonth })} />
-          <Kpi label="Accepted by us" value={pct(accepted, now.length)} active={filters.acceptance === 'Accepted'}
-            note={`${num(accepted)} accepted, ${num(refused)} not${waiting ? `, ${num(waiting)} waiting` : ''}`} {...marks.on({ acceptance: 'Accepted' })} />
-          <Kpi label="Open now" value={num(openNow)} active={filters.stage === 'Open'} note="not completed or cancelled on Ecotrak" {...marks.on({ stage: 'Open' })} />
+          <Kpi label="Average total invoiced" value={usd(invoicedJobs.average)} note={`per job, over ${num(invoicedJobs.n)} invoiced`} onClick={list('money', 'Invoiced', billed)} />
+          <Kpi label="Average time to invoice" value={days(timing.average)} note="from completed to invoice submitted"
+            onClick={list('invoicing', 'Time to invoice', now.filter((r) => r.invoice_days !== null))} />
+          <Kpi label="Average completion time" value={days(completion.average)} note="from received to completed"
+            onClick={list('completion', 'Completion time', now.filter((r) => r.complete_days !== null))} />
+          <Kpi label="Average invoicing time" value={days(cycle.average)} note="from received to invoice submitted"
+            onClick={list('cycle', 'Received to invoice submitted', now.filter((r) => r.cycle_days !== null))} />
         </div>
 
         <Card
@@ -940,22 +1041,21 @@ function Report({ data }: { data: ClientReportResponse }) {
           </button>
         </div>
         <div className="crp-filters" role="group" aria-label="Filters">
+          <input className={`fld crp-find${filters.text ? ' is-on' : ''}`} type="search" placeholder="Work order or location" aria-label="Work order or location"
+            value={filters.text ?? ''} onChange={(e) => set('text', e.target.value)} />
           {REPORT_DIMS.map((d) => (
             <SearchSelect
               key={d}
               className={`fld crp-f${filters[d] ? ' is-on' : ''}`}
               aria-label={DIM_LABEL[d]}
               value={filters[d] ?? ''}
-              onChange={(e) => {
-                const next = { ...filters };
-                if (e.target.value) next[d] = e.target.value;
-                else delete next[d];
-                go(next);
-              }}
+              onChange={(e) => set(d, e.target.value)}
+              footer={d === 'period' ? (close) => <DatePick value={filters.period ?? ''} today={today} onPick={(v) => { close(); set('period', v); }} /> : undefined}
             >
               <option value="">{DIM_LABEL[d]}</option>
               {d === 'period' ? (
                 <>
+                  {filters.period && /^\d{4}-\d{2}-|\.\./.test(filters.period) && <option value={filters.period}>{periodText(filters.period)}</option>}
                   {PERIODS.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
                   {years.map((y) => <option key={y} value={y}>{y}</option>)}
                   {[...months].reverse().map((m) => <option key={m} value={m}>{monthLong(m)}</option>)}
@@ -965,12 +1065,12 @@ function Report({ data }: { data: ClientReportResponse }) {
               )}
             </SearchSelect>
           ))}
+          {REPORT_RANGES.map((k) => <RangeFilter key={k} range={k} value={filters[k] ?? ''} onChange={(v) => set(k, v)} />)}
           <button type="button" className="crp-btn" disabled={!active} onClick={() => go({})}>Clear filters</button>
         </div>
       </div>
 
       <main className="crp-main">
-        <p className="crp-hint">Click any bar to filter the whole page. Double click it to see its work orders. Drag a tab to move its section.</p>
         {saved.ready && order.map((k) => (
           <section key={k} data-section={k} className="crp-section" aria-label={SECTIONS.find(([x]) => x === k)![1]}>
             <h2 className="crp-section-h">{SECTIONS.find(([x]) => x === k)![1]}</h2>

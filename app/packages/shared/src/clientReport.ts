@@ -185,6 +185,11 @@ export interface ClientReportRow {
   /** Completed and not invoiced yet: days since. */
   waiting_days: number | null;
   invoicing: ReportInvoicing;
+  /** A completed job's last completion, and the days from received to it. */
+  completed_at: string | null;
+  complete_days: number | null;
+  /** Days from received to the invoice submitted. */
+  cycle_days: number | null;
 }
 
 export interface ClientReportResponse {
@@ -255,31 +260,63 @@ export function reportAcceptance(status: string, acceptedAt: string | null): Rep
 
 // ── Filters: one selection for the whole page ────────────────────────────────
 
-export const REPORT_DIMS = ['period', 'acceptance', 'stage', 'eco', 'obi', 'state', 'trade', 'priority', 'place', 'proposal', 'invoicing'] as const;
+export const REPORT_DIMS = ['period', 'acceptance', 'stage', 'eco', 'obi', 'state', 'trade', 'priority', 'place', 'city', 'proposal', 'invoicing', 'invoice_status'] as const;
 export type ReportDim = (typeof REPORT_DIMS)[number];
-export type ReportFilters = Partial<Record<ReportDim, string>>;
+/** Filters on a number, "100..500"; either end may be missing. */
+export const REPORT_RANGES = ['invoiced', 'cost', 'quote', 'profit', 'complete_days', 'invoice_days'] as const;
+export type ReportRange = (typeof REPORT_RANGES)[number];
+export const REPORT_FILTER_KEYS = ['text', ...REPORT_DIMS, ...REPORT_RANGES] as const;
+export type ReportFilters = Partial<Record<(typeof REPORT_FILTER_KEYS)[number], string>>;
 
-/** A period is a month (2026-12), a year (2026) or the last N days (last:90). */
+export const REPORT_BLANK = 'Not recorded';
+export const reportValue = (r: ClientReportRow, d: Exclude<ReportDim, 'period'> | 'month'): string => r[d] || REPORT_BLANK;
+
+/** "low..high" from what was typed: the ends in order, null when both are blank. */
+export function makeReportRange(low: string, high: string, numeric: boolean): string | null {
+  const [a, b] = [low.trim(), high.trim()];
+  if (!a && !b) return null;
+  return a && b && (numeric ? Number(a) > Number(b) : a > b) ? `${b}..${a}` : `${a}..${b}`;
+}
+export function readReportRange(v: string): { low: number | null; high: number | null } {
+  const [low, high] = v.split('..').map((x) => (x?.trim() && Number.isFinite(Number(x)) ? Number(x) : null));
+  return { low: low ?? null, high: high ?? null };
+}
+
+export const isReportMonth = (period: string | undefined): period is string => /^\d{4}-\d{2}$/.test(period ?? '');
+/** A period is a month (2026-12), a year (2026), the last N days (last:90),
+    one day (2026-12-05) or two dates, both counted (2026-12-05..2026-12-20). */
 export function inReportPeriod(row: Pick<ClientReportRow, 'day' | 'month'>, period: string, today: string): boolean {
   const last = /^last:(\d+)$/.exec(period);
   if (last) {
     const from = new Date(Date.parse(`${today}T12:00:00Z`) - (Number(last[1]) - 1) * 86_400_000).toISOString().slice(0, 10);
     return row.day >= from && row.day <= today;
   }
-  return row.day.startsWith(`${period}-`);
+  if (period.includes('..')) {
+    const [from, to] = period.split('..');
+    return (!from || row.day >= from) && (!to || row.day <= to);
+  }
+  return row.day === period || row.day.startsWith(`${period}-`);
 }
 
 /** The rows a selection leaves. A chart passes its own dimensions in `except`,
     so it keeps drawing every bar and highlights the picked one. */
 export function filterReport(rows: ClientReportRow[], f: ReportFilters, today: string, except: readonly ReportDim[] = []): ClientReportRow[] {
   const on = REPORT_DIMS.filter((d) => f[d] && !except.includes(d));
-  if (!on.length) return rows;
-  return rows.filter((r) => on.every((d) => (d === 'period' ? inReportPeriod(r, f.period!, today) : r[d] === f[d])));
+  const ranges = REPORT_RANGES.filter((k) => f[k]).map((k) => ({ k, ...readReportRange(f[k]!) }));
+  const words = (f.text ?? '').toLowerCase().split(/\s+/).filter(Boolean);
+  if (!on.length && !ranges.length && !words.length) return rows;
+  return rows.filter((r) => {
+    if (!on.every((d) => (d === 'period' ? inReportPeriod(r, f.period!, today) : reportValue(r, d) === f[d]))) return false;
+    // An amount nobody recorded is neither high nor low.
+    if (!ranges.every(({ k, low, high }) => { const v = reportAmount(r, k); return v !== null && (low === null || v >= low) && (high === null || v <= high); })) return false;
+    const text = words.length ? [r.wo, r.obi_wo, r.place, r.city].join(' ').toLowerCase() : '';
+    return words.every((w) => text.includes(w));
+  });
 }
 
 /** Click = set these; clicking what is already picked clears them. */
 export function toggleReport(f: ReportFilters, pick: ReportFilters): ReportFilters {
-  const keys = Object.keys(pick) as ReportDim[];
+  const keys = Object.keys(pick) as (keyof ReportFilters)[];
   const same = keys.every((k) => f[k] === pick[k]);
   const next = { ...f };
   for (const k of keys) {
@@ -293,7 +330,7 @@ export function toggleReport(f: ReportFilters, pick: ReportFilters): ReportFilte
 
 export function countReport(rows: ClientReportRow[], dim: Exclude<ReportDim, 'period'> | 'month'): { name: string; n: number }[] {
   const m = new Map<string, number>();
-  for (const r of rows) m.set(r[dim], (m.get(r[dim]) ?? 0) + 1);
+  for (const r of rows) m.set(reportValue(r, dim), (m.get(reportValue(r, dim)) ?? 0) + 1);
   return [...m].map(([name, n]) => ({ name, n })).sort((a, b) => b.n - a.n || (a.name < b.name ? -1 : 1));
 }
 
@@ -338,9 +375,9 @@ export function reportPace(rows: ClientReportRow[], months: string[], today: str
 // ── Money ────────────────────────────────────────────────────────────────────
 
 export type ReportMoney = 'cost' | 'quote' | 'profit';
-export type ReportMeasure = ReportMoney | 'invoice_days';
+export type ReportMeasure = ReportMoney | 'invoiced' | 'invoice_days' | 'complete_days' | 'cycle_days';
 /** Profit = Total Invoiced less Cost, only when ClickUp has both. */
-export function reportAmount(r: Pick<ClientReportRow, 'cost' | 'quote' | 'invoiced' | 'invoice_days'>, m: ReportMeasure): number | null {
+export function reportAmount(r: ClientReportRow, m: ReportMeasure): number | null {
   if (m !== 'profit') return r[m];
   return r.cost === null || r.invoiced === null ? null : Math.round((r.invoiced - r.cost) * 100) / 100;
 }
