@@ -73,6 +73,8 @@ export async function query<T = Record<string, unknown>>(
   params: unknown[] = [],
 ): Promise<QueryResult<T>> {
   const ctx = currentAuditContext();
+  // Read only (0258): Postgres itself refuses a write from this request.
+  if (isReadOnly()) return withTransaction((tx) => tx.query<T>(sql, params));
   // Viewing as: a statement that can reach activity_log runs in its own
   // transaction carrying the two ids (see AuditContext). Everything else —
   // and every request that is not viewing as — takes the plain pool path.
@@ -81,6 +83,23 @@ export async function query<T = Record<string, unknown>>(
   }
   const res = await getPool().query(sql, params as unknown[]);
   return { rows: res.rows as T[], rowCount: res.rowCount };
+}
+
+// ── Read only (0258) ────────────────────────────────────────────────────────
+// A request made for a connected AI app (services/aiConnector.ts) runs its
+// handler inside `runReadOnly`: every statement and every transaction it opens
+// is READ ONLY at the database, so a write is an error whatever the code does.
+
+const readOnlyContext = new AsyncLocalStorage<true>();
+
+export function runReadOnly<T>(fn: () => T): T {
+  return readOnlyContext.run(true, fn);
+}
+
+/** For the few reads that tidy up on the way (a page that files new client
+    names as it opens): they skip that step. */
+export function isReadOnly(): boolean {
+  return readOnlyContext.getStore() === true;
 }
 
 // ── Viewing as: who really made the change ──────────────────────────────────
@@ -115,6 +134,9 @@ export function runWithAuditContext<T>(ctx: AuditContext, fn: () => T): T {
 export function currentAuditContext(): AuditContext | null {
   return auditContext.getStore() ?? null;
 }
+
+/** 0258 · an AI app's look-up: no write, and nothing that runs on and on. */
+const BEGIN_READ_ONLY = "BEGIN READ ONLY; SET LOCAL statement_timeout = '20s'";
 
 /** A statement that names activity_log: only these need the settings outside
     a transaction (no trigger or function writes activity_log by itself). */
@@ -151,7 +173,7 @@ async function applyAuditContext(client: pg.PoolClient): Promise<void> {
 export async function withTransaction<T>(fn: (tx: Queryable) => Promise<T>): Promise<T> {
   const client = await getPool().connect();
   try {
-    await client.query('BEGIN');
+    await client.query(isReadOnly() ? BEGIN_READ_ONLY : 'BEGIN');
     await applyAuditContext(client);
     const tx: Queryable = {
       async query<R = Record<string, unknown>>(sql: string, params: unknown[] = []) {

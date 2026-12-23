@@ -90,7 +90,7 @@ describe('the database half: settings in, trigger re-signs', () => {
 
   it('every transaction sets both settings, transaction-local, right after BEGIN', () => {
     const tx = client.slice(client.indexOf('export async function withTransaction'));
-    expect(tx).toMatch(/await client\.query\('BEGIN'\);\n\s+await applyAuditContext\(client\);/);
+    expect(tx).toMatch(/await client\.query\(isReadOnly\(\) \? BEGIN_READ_ONLY : 'BEGIN'\);\n\s+await applyAuditContext\(client\);/);
     expect(client).toMatch(/set_config\(\$1, \$2, true\), set_config\(\$3, \$4, true\)/);
   });
 

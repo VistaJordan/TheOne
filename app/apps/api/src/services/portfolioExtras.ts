@@ -44,7 +44,7 @@ import type {
   SiteAccessPerson,
   SiteWorkOrder,
 } from '@theone/shared';
-import { query, withTransaction } from '../db.js';
+import { isReadOnly, query, withTransaction } from '../db.js';
 import { badRequest, conflict, forbidden, notFound } from '../errors.js';
 import type { ActingPrincipal } from './activity.js';
 import { ACTOR_NAME_SQL } from '../lib/actorName.js';
@@ -76,6 +76,7 @@ function requireClientsView(a: ActingPrincipal): void {
 /** A client named on a work order or a site since the last look gets its
  *  record. Idempotent and cheap: the unique index on the name does the work. */
 async function adoptNewClients(): Promise<void> {
+  if (isReadOnly()) return; // 0258: a connected AI app only reads
   await query(
     `INSERT INTO client (name)
      SELECT DISTINCT ON (lower(btrim(n))) btrim(n)

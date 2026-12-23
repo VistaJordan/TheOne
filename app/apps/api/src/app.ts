@@ -66,6 +66,7 @@ import billingProposalRoutes from './routes/billingProposals.js';
 import clientUpdateRoutes from './routes/clientUpdates.js';
 import assistantRoutes from './routes/assistant.js';
 import aiRoutes from './routes/ai.js';
+import aiConnectorRoutes from './routes/aiConnector.js';
 import addressRoutes from './routes/address.js';
 import clientReportRoutes from './routes/clientReport.js';
 
@@ -101,6 +102,7 @@ export async function buildApp(): Promise<FastifyInstance> {
     if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') return;
     if (reply.statusCode >= 400 || !req.url.startsWith('/api/') || req.url.startsWith('/api/auth/')) return;
     if (req.url.startsWith('/api/admin/integrations/clickup') || req.url.startsWith('/api/webhooks/clickup-sync')) return;
+    if (req.url.startsWith('/api/mcp') || req.url.startsWith('/api/oauth/')) return; // 0258 · reads only
     kickClickUp();
   });
 
@@ -189,6 +191,9 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(assistantRoutes, { prefix: '/api' });
   // 0138 — AI usage: the model, daily limit and monthly budget per AI feature.
   await app.register(aiRoutes, { prefix: '/api' });
+  // 0258 — the AI connector (MCP): Claude and ChatGPT read OBI as the person who
+  // connected them. No prefix: two of its documents live under /.well-known.
+  await app.register(aiConnectorRoutes);
 
   return app;
 }

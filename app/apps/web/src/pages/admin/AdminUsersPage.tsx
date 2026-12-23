@@ -29,6 +29,7 @@ import { AdminShell } from './AdminShell';
 import { Icon } from '../../components/Icon';
 import { PermissionMatrix } from '../../components/admin/PermissionMatrix';
 import { useAuth } from '../../auth/AuthProvider';
+import { AiAccessDialog } from '../../components/AiAccessDialog';
 import { SetPasswordDialog } from '../../components/PasswordDialogs';
 import {
   createRole,
@@ -44,6 +45,7 @@ import {
   setUserPermissions,
   updateRole,
   updateUser,
+  listAiAccess,
   type AdminUserItem,
   type RoleRecord,
   type UserStatus,
@@ -318,7 +320,13 @@ function UsersTable({
   const qc = useQueryClient();
   const mayPassword = editorIsSuperAdmin;
   const [passwordFor, setPasswordFor] = useState<AdminUserItem | null>(null);
-  const cols = canAdjust ? 9 : 8;
+  // 0258 · who may connect Claude or ChatGPT to OBI, and what it reads: super
+  // admins only (the API also refuses a change made as someone else).
+  const aiAccess = editorIsSuperAdmin;
+  const aiQ = useQuery({ queryKey: ['admin-ai-access'], queryFn: listAiAccess, enabled: aiAccess });
+  const aiBy = useMemo(() => new Map((aiQ.data?.items ?? []).map((a) => [a.principal_id, a])), [aiQ.data]);
+  const [aiFor, setAiFor] = useState<AdminUserItem | null>(null);
+  const cols = (canAdjust ? 9 : 8) + (aiAccess ? 1 : 0);
   return (
     <div className="table-wrap">
       <table className="ct">
@@ -329,6 +337,7 @@ function UsersTable({
             <th title="The clients this person looks after. Their work orders count as theirs on the Sales dashboard and wherever the role says Only theirs.">Clients</th>
             <th title="The most this person may send to a client on their own. Above it they submit the quote for approval and a Team Lead sends it.">Quote limit</th>
             {canAdjust && <th>Permissions</th>}
+            {aiAccess && <th title="Whether this person may connect their own Claude or ChatGPT to OBI, and what it can read. It never changes anything.">AI access</th>}
             <th />
           </tr>
         </thead>
@@ -505,6 +514,19 @@ function UsersTable({
                       )}
                     </td>
                   )}
+                  {aiAccess && (
+                    <td>
+                      {isTestAccountEmail(u.email) ? (
+                        <span className="faint" title="A test account cannot connect an AI app">—</span>
+                      ) : (
+                        <button type="button" className="linkbtn" disabled={off} onClick={() => setAiFor(u)}
+                          title="Choose whether this person may connect Claude or ChatGPT to OBI, and what it can read">
+                          <Icon name="sparkle" size={12} />
+                          {aiBy.get(u.id)?.enabled ? `On · ${aiBy.get(u.id)?.connections ? `${aiBy.get(u.id)?.connections} connected` : 'not connected yet'}` : 'Off'}
+                        </button>
+                      )}
+                    </td>
+                  )}
                   <td className="num">
                     {off ? (
                       <button type="button" className="linkbtn" disabled={busy || rowLock !== null}
@@ -536,6 +558,7 @@ function UsersTable({
           })}
         </tbody>
       </table>
+      {aiFor && <AiAccessDialog user={aiFor} onClose={() => setAiFor(null)} />}
       {passwordFor && (
         <SetPasswordDialog
           user={passwordFor}

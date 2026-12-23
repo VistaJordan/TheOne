@@ -17,6 +17,8 @@ export default defineConfig({
         target: 'http://127.0.0.1:5174',
         changeOrigin: true,
       },
+      // 0258 · where Claude and ChatGPT read how to sign in.
+      '/.well-known/oauth-': { target: 'http://127.0.0.1:5174', changeOrigin: true },
     },
   },
 });

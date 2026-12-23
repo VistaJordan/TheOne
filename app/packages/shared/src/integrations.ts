@@ -20,6 +20,7 @@ export const INTEGRATION_KEYS = [
   'corrigo',
   'sharepoint',
   'claude',
+  'mcp',
   'email',
   'email_escalations',
   'blob',
@@ -229,6 +230,18 @@ export const INTEGRATIONS: IntegrationDef[] = [
     off_means: 'The assistant says it is switched off and no quote draft can be generated.',
     logo: 'claude.png',
     built: true,
+  },
+  {
+    key: 'mcp',
+    name: 'AI connector',
+    vendor: 'Claude and ChatGPT',
+    group: 'ai',
+    summary:
+      'People connect their own Claude or ChatGPT to OBI and ask it for answers, charts and slides from OBI data. It only reads, and it sees what the person sees. Nobody can connect until a super admin turns it on for them in Users.',
+    off_means: 'No app can read anything and nobody can connect a new one. Who is allowed is kept, so turning it back on resumes the connections.',
+    logo: 'claude.png',
+    built: true,
+    default_on: false,
   },
   {
     key: 'sharepoint',

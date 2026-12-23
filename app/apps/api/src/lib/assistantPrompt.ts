@@ -148,7 +148,8 @@ export function buildReference(
   groups: { code: string; label: string }[],
   fields: RefField[],
   opsByType: Record<string, string[]>,
-  notes: RefNote[],
+  /** null leaves the section out (0258: a connected AI app is not taught). */
+  notes: RefNote[] | null,
 ): string {
   const parts: string[] = [];
 
@@ -182,8 +183,8 @@ export function buildReference(
     parts.push('`between` takes a pair [from, to]; `in` and `not_in` take a list; `is_set`, `is_not_set`, `is_true` and `is_false` take no value.');
   }
 
-  parts.push('## What you have been taught');
-  parts.push(
+  if (notes) parts.push('## What you have been taught');
+  if (notes) parts.push(
     notes.length === 0
       ? '(nothing yet)'
       : notes.map((n) => `- ${n.title}: ${n.body.replace(/\s+/g, ' ').trim()}`).join('\n'),

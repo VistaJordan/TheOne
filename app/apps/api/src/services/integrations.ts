@@ -185,6 +185,8 @@ async function configuredOf(key: IntegrationKey): Promise<Configured> {
       return config.anthropicApiKey
         ? { configured: true, note: 'Key set · the model, daily limit and monthly budget of each AI feature are in Dashboard › AI usage.' }
         : { configured: false, note: 'ANTHROPIC_API_KEY is not set on the server.' };
+    case 'mcp':
+      return { configured: true, note: 'Who may connect, and what they can read, is set per person in Users.' };
     case 'email':
       return config.mail.provider
         ? { configured: true, note: `${({ gmail: 'Gmail (Google Workspace)', graph: 'Microsoft 365', resend: 'Resend' } as const)[config.mail.provider]} · from ${config.mail.from}.` }

@@ -17,6 +17,7 @@ import {
 } from '@theone/shared';
 import { query, withTransaction } from '../db.js';
 import { ApiError } from '../errors.js';
+import { endAiConnections } from './aiConnections.js';
 import { destroySessionsFor } from './auth.js';
 import { parsePermMap } from './permissions.js';
 import { getRolePermissionsByCode } from './roles.js';
@@ -363,7 +364,8 @@ export async function updateUser(
   });
 
   // Disabling has to bite immediately, not whenever their cookie expires.
-  if (input.status === 'disabled') await destroySessionsFor(id);
+  // 0258: nor does an AI app they connected come back with the account.
+  if (input.status === 'disabled') await Promise.all([destroySessionsFor(id), endAiConnections(id)]);
 
   const updated = await getUser(id);
   const before = snapshot(written.before);

@@ -27,6 +27,11 @@ import type {
   AiImproveInput,
   AiImproveResponse,
   AiSettingInput,
+  AiAccessDetail,
+  AiAccessMine,
+  AiAccessSummary,
+  AiArea,
+  AiConnectRequest,
   AiStatusResponse,
   AiUsagePeriod,
   AiUsageResponse,
@@ -2728,6 +2733,32 @@ export function setIntegrationEnabled(key: string, enabled: boolean): Promise<In
 }
 
 // 0138 · AI usage: per feature, may I use it now (the buttons ask first).
+// 0258 · the AI connector: one's own access, the Allow page, and Admin › Users.
+export function getMyAiAccess(): Promise<AiAccessMine> {
+  return request('/ai-access');
+}
+export function disconnectMyAiApp(connectionId: string): Promise<{ ok: boolean }> {
+  return request(`/ai-access/connections/${encodeURIComponent(connectionId)}`, { method: 'DELETE' });
+}
+export function checkAiConnect(req: Record<string, string>): Promise<AiConnectRequest> {
+  return request('/ai-access/connect/check', { method: 'POST', body: JSON.stringify(req) });
+}
+export function answerAiConnect(req: Record<string, string>, allow: boolean): Promise<{ go_to: string }> {
+  return request('/ai-access/connect', { method: 'POST', body: JSON.stringify({ allow, request: req }) });
+}
+export function listAiAccess(): Promise<{ items: AiAccessSummary[] }> {
+  return request('/admin/ai-access');
+}
+export function getAiAccess(id: string): Promise<AiAccessDetail> {
+  return request(`/admin/ai-access/${encodeURIComponent(id)}`);
+}
+export function setAiAccess(id: string, body: { enabled: boolean; areas: AiArea[] }): Promise<AiAccessDetail> {
+  return request(`/admin/ai-access/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify(body) });
+}
+export function disconnectAiApp(id: string, connectionId: string): Promise<AiAccessDetail> {
+  return request(`/admin/ai-access/${encodeURIComponent(id)}/connections/${encodeURIComponent(connectionId)}`, { method: 'DELETE' });
+}
+
 export function getAiStatus(): Promise<AiStatusResponse> {
   return request('/ai/status');
 }

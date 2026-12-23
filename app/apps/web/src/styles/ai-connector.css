@@ -1,0 +1,26 @@
+/* 0258 · AI access: Admin › Users dialog, Settings, the Allow page. */
+.ai-dialog { display: grid; gap: 14px; }
+.ai-areas { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px; }
+.ai-area { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); cursor: pointer; }
+.ai-area.is-off { opacity: .55; cursor: default; }
+.ai-area input { margin-top: 2px; accent-color: var(--accent); }
+.ai-area b, .ai-list b, .ai-apps b { display: block; font-size: 13px; font-weight: 600; color: var(--ink); }
+.ai-area small, .ai-list small, .ai-apps small { display: block; margin-top: 2px; font-size: 12px; line-height: 1.4; color: var(--ink-3); }
+.ai-h { margin: 4px 0 -6px; font-size: 13px; font-weight: 600; color: var(--ink); }
+.ai-h small { margin-left: 6px; font-weight: 400; color: var(--ink-3); }
+.ai-list, .ai-apps, .ai-recent { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.ai-list li { display: flex; gap: 8px; align-items: flex-start; color: var(--accent); }
+.ai-list svg { margin-top: 3px; flex: none; }
+.ai-apps li { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.ai-recent { gap: 4px; max-height: 180px; overflow: auto; font-size: 12.5px; color: var(--ink-2); }
+.ai-recent li { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 10px; }
+.ai-recent time { color: var(--ink-3); }
+.ai-recent .is-no span { color: var(--warn); }
+.ai-address { display: flex; align-items: center; gap: 8px; margin: 0; flex-wrap: wrap; }
+.ai-address code { padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--chip); color: var(--ink); font-size: 12.5px; overflow-wrap: anywhere; }
+.ai-steps { margin: 10px 0 0; padding-left: 18px; display: grid; gap: 6px; font-size: 13px; line-height: 1.5; color: var(--ink-2); }
+.ai-steps b { color: var(--ink); }
+.ai-connect { display: grid; gap: 14px; max-width: 460px; }
+.ai-connect .signin-logo { justify-self: center; height: 96px; width: auto; }
+.ai-connect h1 { margin: 0; font-size: 19px; line-height: 1.3; color: var(--ink); text-align: center; }
+.ai-connect-f { display: flex; justify-content: flex-end; gap: 10px; }

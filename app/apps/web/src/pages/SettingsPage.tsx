@@ -11,6 +11,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useSearchParams } from 'react-router-dom';
 import {
   NOTICE_GROUPS,
   OBI_TIME_ZONE,
@@ -32,6 +33,7 @@ import {
   type PopupStatus,
 } from '@theone/shared';
 import {
+  getMyAiAccess,
   getPopupStatus,
   removePopupSound,
   savePopupSettings,
@@ -39,6 +41,7 @@ import {
   uploadPopupSound,
 } from '../api/client';
 import { useAuth, useCan } from '../auth/AuthProvider';
+import { MyAiAccess } from '../components/MyAiAccess';
 import { AppShell } from '../components/AppShell';
 import { Icon } from '../components/Icon';
 import { errText } from '../components/ui/Sheet';
@@ -71,6 +74,11 @@ function pausedText(s: PopupSettings): string | null {
 }
 
 export function SettingsPage() {
+  const [params, setParams] = useSearchParams();
+  // 0258 · only for someone a super admin has let connect an AI app.
+  const ai = useQuery({ queryKey: ['ai-access'], queryFn: getMyAiAccess });
+  const hasAi = ai.data?.enabled === true;
+  const section = hasAi && params.get('section') === 'ai' ? 'ai' : 'popups';
   return (
     <AppShell>
       <div className="canvas-inner ntf">
@@ -80,13 +88,19 @@ export function SettingsPage() {
         </div>
         <div className="ntf-layout">
           <nav className="card ntf-rail" aria-label="Settings sections">
-            <button type="button" className="ntf-rail-item is-top is-on">
+            <button type="button" className={`ntf-rail-item is-top${section === 'popups' ? ' is-on' : ''}`} onClick={() => setParams({}, { replace: true })}>
               <Icon name="bell" size={14} />
               <span className="ntf-rail-label">Pop-up notifications</span>
             </button>
+            {hasAi && (
+              <button type="button" className={`ntf-rail-item is-top${section === 'ai' ? ' is-on' : ''}`} onClick={() => setParams({ section: 'ai' }, { replace: true })}>
+                <Icon name="sparkle" size={14} />
+                <span className="ntf-rail-label">Claude and ChatGPT</span>
+              </button>
+            )}
           </nav>
           <section className="ntf-main psets-main">
-            <PopupSettingsSection />
+            {section === 'ai' && ai.data ? <MyAiAccess mine={ai.data} /> : <PopupSettingsSection />}
           </section>
         </div>
       </div>

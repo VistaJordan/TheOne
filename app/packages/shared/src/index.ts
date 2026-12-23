@@ -2583,3 +2583,4 @@ export * from './teams';
 export * from './groupOrder';
 export * from './rowOrder';
 export * from './clientReport';
+export * from './aiConnector';

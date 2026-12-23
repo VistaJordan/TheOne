@@ -16,6 +16,9 @@
 import fp from 'fastify-plugin';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { runWithAuditContext } from '../db.js';
+import { runReadOnly } from '../db.js';
+import { ApiError } from '../errors.js';
+import { AI_INTERNAL_HEADER, parkedIdentity } from '../lib/aiInternal.js';
 import { loadSession, SESSION_COOKIE, setSessionCookie, unauthorized, type AuthContext } from '../services/auth.js';
 import { testAccountAdminRefusal } from '../services/testAccounts.js';
 
@@ -75,6 +78,16 @@ const PUBLIC_PATHS = new Set([
   // 0174: the ClickUp automation's call (34. Cost changed); the route checks
   // the key in the URL (hashed in clickup_automation_hook) and only reads.
   '/api/webhooks/clickup-automation',
+  // 0258: the AI connector. An app signs in with OAuth, then every call to
+  // /api/mcp carries a bearer token; routes/aiConnector.ts checks it. The
+  // documents under /.well-known only say where to sign in.
+  '/.well-known/oauth-protected-resource',
+  '/.well-known/oauth-protected-resource/api/mcp',
+  '/.well-known/oauth-authorization-server',
+  '/.well-known/oauth-authorization-server/api/mcp',
+  '/api/oauth/register',
+  '/api/oauth/token',
+  '/api/mcp',
 ]);
 
 // 0055: a client's read-only tracker link. Exactly a 32-character share token
@@ -139,6 +152,8 @@ export default fp(async function authGuard(app: FastifyInstance) {
     const handler = route.handler;
     route.handler = function viewingAsAware(this: unknown, req, reply) {
       const auth = req.auth;
+      // 0258 · a connected AI app's look-up: the database refuses any write.
+      if (auth?.readOnly) return runReadOnly(() => handler.call(this as never, req, reply));
       if (!auth?.isImpersonating) return handler.call(this as never, req, reply);
       return runWithAuditContext({ realActorId: auth.user.id, viewingAsId: auth.actingAs.id }, () =>
         handler.call(this as never, req, reply),
@@ -147,6 +162,15 @@ export default fp(async function authGuard(app: FastifyInstance) {
   });
 
   app.addHook('preHandler', async (req, reply) => {
+    // 0258 · a look-up made for a connected AI app, from inside this process.
+    // It carries no session and may only GET.
+    const parked = parkedIdentity(req.headers[AI_INTERNAL_HEADER]);
+    if (parked) {
+      if (req.method !== 'GET') throw new ApiError('FORBIDDEN', 'A connected AI app can only read');
+      req.auth = parked;
+      return;
+    }
+
     const cookie = req.cookies?.[SESSION_COOKIE];
     // Always attempt the load, even on public paths: /auth/me needs to be able
     // to answer "yes, and here is who" without being guarded itself.

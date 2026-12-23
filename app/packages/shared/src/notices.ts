@@ -42,6 +42,7 @@ export const NOTICE_TYPES: Record<string, { label: string; group: NoticeGroupId 
   nte_increase_decided: { label: 'NTE increase decisions', group: 'approvals' },
   work_permit: { label: 'Work permits', group: 'approvals' },
   purchasing: { label: 'Purchasing', group: 'approvals' },
+  ai_connected: { label: 'AI apps connected', group: 'other' },
   credit_note: { label: 'Credit notes', group: 'approvals' },
   asset_request: { label: 'Asset requests', group: 'approvals' },
   asset_request_decided: { label: 'Asset request decisions', group: 'approvals' },

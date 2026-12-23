@@ -45,7 +45,7 @@ describe('the connector list', () => {
 describe('integrationOn', () => {
   it('answers on for anything never read (before 0074, or with the database away)…', () => {
     for (const k of INTEGRATION_KEYS) {
-      if (k === 'ecotrak' || k === 'ecotrak_outbound' || k === 'clickup_inbound' || k.startsWith('email_intake_')) continue;
+      if (k === 'ecotrak' || k === 'ecotrak_outbound' || k === 'clickup_inbound' || k === 'mcp' || k.startsWith('email_intake_')) continue;
       expect(integrationOn(k)).toBe(true);
     }
   });
@@ -62,6 +62,7 @@ describe('integrationOn', () => {
       'email_intake_seamgo',
       'email_intake_servicechannel',
       'email_intake_trulieve',
+      'mcp',
     ]);
   });
 });

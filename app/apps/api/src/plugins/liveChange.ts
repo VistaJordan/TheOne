@@ -28,6 +28,10 @@ const QUIET_PREFIXES = [
   '/api/assistant/',
   '/api/activity/',
   '/api/webhooks/clickup-sync',
+  // 0258 · the AI connector reads; its sign-ins change nobody's screen.
+  '/api/mcp',
+  '/api/oauth/',
+  '/api/ai-access',
 ];
 
 const TAB_RE = /^[A-Za-z0-9_-]{1,64}$/;

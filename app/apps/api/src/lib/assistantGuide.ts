@@ -106,6 +106,8 @@ Test accounts (only when the server has them switched on, for acceptance testing
 
 Sign in with Google (for people on a seamlessfm.com Google Workspace account): the sign-in page shows **Sign in with Google** under **Sign in with Microsoft** when it is set up; it takes only verified seamlessfm.com Google accounts that a super admin has already added in Admin › Users with that same email — nobody is created by it, and a disabled account is refused.
 
+Connecting Claude or ChatGPT to OBI (it only reads; nothing can be changed from there): a super admin opens Admin › Users, clicks the person's **AI access** cell, turns on **Can connect Claude or ChatGPT to OBI**, ticks what it can read and saves. The person then opens **Settings** from their initials (top right) › **Claude and ChatGPT**, copies the address into a custom connector in their own Claude or ChatGPT, and clicks **Allow** when OBI asks. It sees at most what they see. **Disconnect** in the same place ends it.
+
 Password sign-in (for someone without a Byblos Vista account): a super admin opens Admin › Users and clicks **Set password** on that person's row, types their own email and a password (at least 10 characters, letters and a number or symbol), and saves. The person then signs in on the sign-in page under **Sign in with a username** with their name or that email as the username and the password, and changes it from the account menu (their initials, top right) with **Change password**. A test account cannot be given one; saving a password signs the person out everywhere.
 
 ${GUIDE_WORK_ORDERS}

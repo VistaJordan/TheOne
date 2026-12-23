@@ -61,6 +61,23 @@ export const ADMIN_PART: DocPart = {
           audit: ['user_invited', 'user_updated (name, email, role, status, super admin)', 'user_disabled', 'user_clients_changed', 'user_permissions_set', 'user_site_access_changed'],
         },
         {
+          name: 'AI access (Claude and ChatGPT)',
+          what: 'The AI access column, seen by super admins, reads Off, or On with how many apps are connected. It opens a dialog: "Can connect Claude or ChatGPT to OBI", a tick for each thing the app can read (Work orders; Dashboards; Quotes; Costs, payments and invoices; Approvals; Messages and calls; Vendors and technicians; Clients, sites and assets; Prices and contracts), the Connected apps with Disconnect, and What it read lately. Once it is on, the person finds the address in Settings › Claude and ChatGPT, adds it in their own Claude or ChatGPT, and OBI asks them to Allow it. The app can then search and read records, read the dashboards the person can open, and work out totals and trends for a chart or a slide.',
+          value: 'People get answers, charts and presentations from OBI data in the AI app they already use, and OBI decides who and how much.',
+          rules: [
+            'It only reads, for everyone: no look-up can change, approve or send anything, and the database refuses a write made during one.',
+            'Off for everyone until a super admin, signed in as themselves, turns it on; test and service accounts never.',
+            'The app sees at most what the person sees in OBI (role, which work orders, entities, sites, hidden fields), less what is not ticked. A super admin\'s app never reads the Admin console. The Client NTE stays with the work order, whatever is ticked.',
+            'A change of role, ticks or status applies from the next look-up; turning it off, or Disconnect, ends the connection at once.',
+            'With Costs, payments and invoices not ticked, cost, profit, margin and paid amounts are taken out of quotes and approvals too. Messages are sent as written, and people do write prices in them.',
+            'Only Claude and ChatGPT can connect; at most 500 look-ups a day, 60 a minute and 4 at once per person; a connection is asked for again after 90 days. The person gets a notification each time an app is connected as them.',
+            'New statuses, fields and dashboards are read as soon as they are in OBI. A new section or kind of record stays closed to the apps until it is given one of the ticks.',
+          ],
+          permissions: ['super admin (who may connect, and what it reads)', 'the person themselves (Allow, Disconnect)'],
+          audit: ['ai_access_changed', 'ai_app_connected', 'ai_app_disconnected', 'each look-up is listed in the dialog'],
+          since: '0258',
+        },
+        {
           name: 'Roles',
           what: 'New role: Name (the code is derived from it), Description, Start from (Copy of <role>), the tree, Create role ("Assignable immediately after saving"). A role card: the tree with Find a section or field…, the legend "Inherited · from the <role> role", × Back to inherited, a section button to clear a whole section, choice rows as radio groups; Save role; Delete → Cancel / Confirm ("Built-in roles are referenced by the seed and by migrations"; "Move its users to another role first").',
           value: 'See Roles, permissions and data visibility.',
@@ -162,6 +179,14 @@ export const ADMIN_PART: DocPart = {
           permissions: ['admin/integrations view / edit'],
           audit: ['integration_turned_on / integration_turned_off', 'clickup_list_set', 'clickup_map_updated', 'clickup_dedupe_changed', 'clickup_reopen_filter_changed'],
           since: '0078, 0080, 0081',
+        },
+        {
+          name: 'AI connector',
+          what: 'The switch for people\'s own Claude and ChatGPT reading OBI, with the address to give the app and the steps. Who may connect and what is read is set per person in Users (AI access). Off until somebody turns it on; off, no app reads anything and nobody connects a new one, and who is allowed is kept.',
+          value: 'One switch closes every outside AI app at once.',
+          permissions: ['admin/integrations view / edit'],
+          audit: ['integration_turned_on / integration_turned_off'],
+          since: '0258',
         },
         {
           name: 'Microsoft Teams',

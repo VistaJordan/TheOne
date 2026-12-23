@@ -4926,6 +4926,43 @@ Messages, then Work orders view), per-person overrides untouched. Not filtered:
 the Logs tab's `message_edited` body, Client Updates (built as the tracker's
 owner), notices raised before 0142.
 
+**The AI connector (MCP): Claude and ChatGPT read OBI** (migration 0258, Elise
+2026-12-23; `packages/shared/src/aiConnector.ts` pure, `services/aiConnector.ts`
+access and tokens, `services/aiConnectorTools.ts` the tools,
+`routes/aiConnector.ts`, `lib/mcpProtocol.ts`, `lib/aiOauth.ts`,
+`lib/aiInternal.ts`, `components/AiAccessDialog.tsx`, `MyAiAccess.tsx`,
+`pages/ConnectAiPage.tsx`, `tests/ai-connector.test.ts`). **READ ONLY for
+everyone; never add a writing tool.** Three locks: the tools only GET, the auth
+guard refuses any other method for a parked identity, and the handler runs in
+`runReadOnly` (`packages/db/src/client.ts`: `BEGIN READ ONLY`), so a page whose
+GET writes fails here (such pages are left out of `AI_RESOURCE_AREA`: Planned
+Maintenance, the Pulse; `adoptNewClients` and `ensureSystemDashboards` step
+aside with `isReadOnly()`). **Who and what** is Admin › Users › AI access
+(`ai_access`: enabled, areas; super admins as themselves, `assertMayGrantAi`):
+an area only NARROWS (`narrowPermsForAi` closes paths in the person's own
+permission tree; a super admin's is written out view-only and the flag dropped;
+`admin`, `assistant`, `intake`, `client_updates` always closed). A new assistant
+resource or work-order part is NOT offered until it has a row in
+`AI_RESOURCE_AREA` / `AI_PART_AREA` (or `AI_WITHHELD` with the reason), and a new
+top-level section is closed until `AREA_PATHS` or `AI_ALWAYS_CLOSED` names it:
+the test fails on either. A figure another area's page carries (a quote's cost)
+is taken out by `withoutClosedAreas` (key names: a new money key on a shared
+payload must match its pattern). **Endpoint** `POST /api/mcp`, stateless,
+both protocol generations; tools `obi_guide`, `search_work_orders`,
+`get_work_order`, `lookup` (the assistant's look-ups, `lookupTools`),
+`list_dashboards`, `read_dashboard`, `measure` (`previewWidget`). **Sign-in** is
+OAuth with PKCE: the documents under `/.well-known/oauth-*` (`vercel.json`
+rewrite, Vite proxy), `/api/oauth/register` and `/token`, the Allow page
+`/connect-ai` (sign-in carries `?connect=`). Only `AI_PLATFORMS`' return
+addresses may connect: a new app is a row there. Everything is spelled from
+`PUBLIC_LINK_ORIGIN` (`linkOrigin`), never WEB_ORIGIN, whose host redirects. Tokens are SHA-256 at rest (access 1 h, refresh 30 days, rotated; a connection lives 90 days);
+each request re-reads the switch (`mcp` in Integrations, `default_on: false`), the access, the person
+and the connection. `ai_use` logs each look-up, its row taken first (`takePlace`: 500 a day a person,
+`AI_CONNECTOR_DAILY_LIMIT`, 60 a minute, 4 at once). Disabling a person ends
+their connections; connecting raises an `ai_connected` notice. Audit `ai_access_changed`, `ai_app_connected|
+disconnected` (entity principal). No seed twin: the seed's TRUNCATE of principal
+cascades.
+
 **AI usage, models and limits; Improve message; the assistant keeps
 confidences** (migration 0138, Elise 2026-11-14; `packages/shared/src/aiUsage.ts`
 pure, `services/aiUsage.ts`, `services/aiImprove.ts`, `routes/ai.ts`,

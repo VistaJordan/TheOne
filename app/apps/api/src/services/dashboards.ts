@@ -56,7 +56,7 @@ import {
   type WidgetResult,
   type WidgetWidth,
 } from '@theone/shared';
-import { query, withTransaction } from '../db.js';
+import { isReadOnly, query, withTransaction } from '../db.js';
 import { ApiError, badRequest, notFound } from '../errors.js';
 import { requirePerm } from './permissions.js';
 import type { ActingPrincipal } from './activity.js';
@@ -900,7 +900,8 @@ let ensured = false;
  * it, that is their dashboard now and this leaves it alone.
  */
 export async function ensureSystemDashboards(): Promise<void> {
-  if (ensured) return;
+  // 0258 · a connected AI app may not write; the next person's visit inserts them.
+  if (ensured || isReadOnly()) return;
   ensured = true;
 
   const existing = await query<{ system_key: string }>(

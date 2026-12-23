@@ -47,6 +47,7 @@ import { ContractsPage } from './pages/ContractsPage';
 import { PricesPage } from './pages/PricesPage';
 import { NotificationsPage } from './pages/NotificationsPage';
 import { SettingsPage } from './pages/SettingsPage';
+import { ConnectAiPage } from './pages/ConnectAiPage';
 import { PlannedMaintenancePage } from './pages/PlannedMaintenancePage';
 import { MaintenancePage } from './pages/MaintenancePage';
 import { VendorPortalPage } from './pages/VendorPortalPage';
@@ -87,6 +88,9 @@ function RequireAuth({ children }: { children: ReactNode }) {
     // No destination is carried: every sign-in lands on Work Orders (the
     // home route), whatever page the session ended on (Elise, 2026-11-15).
     // A client dashboard's own link is the exception (0256).
+    // So is the page that allows Claude or ChatGPT in (0258): the app is
+    // waiting for the answer.
+    if (location.pathname === '/connect-ai') return <Navigate to={`/sign-in?connect=${encodeURIComponent(location.search)}`} replace />;
     const report = clientReport(location.pathname.slice(1));
     return <Navigate to={report ? `/sign-in?report=${report.code}` : '/sign-in'} replace />;
   }
@@ -280,6 +284,8 @@ export function App() {
               {/* 2026-11-04 · everyone's own notifications; no permission of its own. */}
               <Route path="/notifications" element={<RequireAuth><NotificationsPage /></RequireAuth>} />
               {/* 2026-12-20 · the person's own settings (account menu); no permission. */}
+              {/* 0258 — Claude or ChatGPT asking to read OBI as this person. */}
+              <Route path="/connect-ai" element={<RequireAuth><ConnectAiPage /></RequireAuth>} />
               <Route path="/settings" element={<RequireAuth><SettingsPage /></RequireAuth>} />
               <Route path="/pulse" element={<RequireAuth><RequireCan perm={PULSE_PERM_KEY} nav="Pulse"><VersionTwo nav="Pulse"><PulsePage /></VersionTwo></RequireCan></RequireAuth>} />
               {/* AR — Receivables: the completion audit (a browser-side prototype

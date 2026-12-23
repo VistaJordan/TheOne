@@ -20,7 +20,7 @@ import { filterRows, lookupResultText, rowsOf } from '@theone/shared';
 
 // ── Tool definitions (what the model is shown) ───────────────────────────────
 
-const WO_PARTS = {
+export const WO_PARTS = {
   details: { path: '', about: 'every field on the work order' },
   updates: { path: '/feed', about: 'comments and activity, newest first' },
   messages: { path: '/messages', about: 'the message thread, internal and to the client' },
@@ -61,7 +61,7 @@ interface Resource {
   limitParam?: string;
 }
 
-const RESOURCES: Record<string, Resource> = {
+export const RESOURCES: Record<string, Resource> = {
   quotes: { path: '/quotes', about: 'every quote: work order, status (draft, pending_correction, pending_approval, approved, sent, client_approved, client_declined), rounds, totals' },
   payments: { path: '/payments', about: 'vendor payment requests: status (requested, approved, rejected, sent, paid), amount, vendor, work order' },
   approvals: { path: '/approvals', about: 'the approvals inbox: NTE increases, status change requests, incoming work orders, with who raised and who decided' },
@@ -102,6 +102,7 @@ const RESOURCES: Record<string, Resource> = {
   work_permits: { path: '/maintenance/permits', about: 'work permits across work orders' },
   intake_drafts: { path: '/intake/drafts', about: 'work orders being drafted before they are submitted' },
   people: { path: '/principals', about: 'the Seamless team: names and roles' },
+  green_thumb: { path: '/client-reports/green-thumb', about: 'the Green Thumb client dashboard, one row per work order: acceptance, stage, IVR check-ins on time, proposals, invoicing times and amounts (only the people named on that dashboard)' },
   kpis: { path: '/kpis', about: 'the headline counts on the dashboard' },
   pulse: { path: '/pulse', about: 'obligations with clocks running: what is close to or past its deadline' },
   saved_views: { path: '/views', about: 'saved work-order views and the filters they hold' },
@@ -144,7 +145,13 @@ const filterRule = {
   required: ['field', 'op'],
 } as const;
 
-export const ASSISTANT_TOOLS: Anthropic.Beta.BetaTool[] = [
+/** The three look-up tools, naming only these work-order parts and resources
+    (a tool left with none is dropped). 0258: a connected AI app is offered the
+    ones its person may read. */
+export function lookupTools(only: { parts: readonly string[]; resources: readonly string[] }): Anthropic.Beta.BetaTool[] {
+  const parts = Object.entries(WO_PARTS).filter(([k]) => only.parts.includes(k));
+  const resources = Object.entries(RESOURCES).filter(([k]) => only.resources.includes(k));
+  const all: Anthropic.Beta.BetaTool[] = [
   {
     name: 'search_work_orders',
     description:
@@ -178,14 +185,14 @@ export const ASSISTANT_TOOLS: Anthropic.Beta.BetaTool[] = [
   {
     name: 'get_work_order',
     description:
-      `Read one work order by its WO number. Ask only for the parts the question needs; several parts come back together. Parts: ${Object.entries(WO_PARTS)
+      `Read one work order by its WO number. Ask only for the parts the question needs; several parts come back together. Parts: ${parts
         .map(([k, v]) => `${k} (${v.about})`)
         .join('; ')}.`,
     input_schema: {
       type: 'object',
       properties: {
         wo: { type: 'string', description: 'The WO number.' },
-        parts: { type: 'array', items: { type: 'string', enum: WO_PART_NAMES }, description: 'Default: ["details"].' },
+        parts: { type: 'array', items: { type: 'string', enum: parts.map(([k]) => k) }, description: 'Default: ["details"].' },
       },
       required: ['wo'],
     },
@@ -193,13 +200,13 @@ export const ASSISTANT_TOOLS: Anthropic.Beta.BetaTool[] = [
   {
     name: 'lookup',
     description:
-      `Read the other records in OBI. Give a resource, and an id to open one record. Resources: ${Object.entries(RESOURCES)
+      `Read the other records in OBI. Give a resource, and an id to open one record. Resources: ${resources
         .map(([k, r]) => `${k} — ${r.about}${r.one ? ' [opens by id]' : ''}${r.params ? ` [params: ${r.params}]` : ''}`)
         .join('; ')}. A resource with params is searched by the server: pass them in \`params\`. The others return their whole list, which you narrow with \`search\` (words that must all appear in a row), \`where\` (a field that must equal a value) and \`count_by\` (count rows per value of a field); read one row first if you do not know the field names.`,
     input_schema: {
       type: 'object',
       properties: {
-        resource: { type: 'string', enum: RESOURCE_NAMES },
+        resource: { type: 'string', enum: resources.map(([k]) => k) },
         id: { type: 'string', description: 'Open this one record.' },
         params: { type: 'object', description: 'Query parameters the resource lists.', additionalProperties: { type: ['string', 'number', 'boolean'] } },
         search: { type: 'string' },
@@ -211,7 +218,11 @@ export const ASSISTANT_TOOLS: Anthropic.Beta.BetaTool[] = [
       required: ['resource'],
     },
   },
-];
+  ];
+  return all.filter((t) => (t.name !== 'get_work_order' || parts.length > 0) && (t.name !== 'lookup' || resources.length > 0));
+}
+
+export const ASSISTANT_TOOLS: Anthropic.Beta.BetaTool[] = lookupTools({ parts: WO_PART_NAMES, resources: RESOURCE_NAMES });
 
 // ── Tool input → requests ────────────────────────────────────────────────────
 
@@ -276,7 +287,11 @@ export interface LookupPlan {
 
 export class LookupInputError extends Error {}
 
-const seg = (s: string) => encodeURIComponent(s);
+/** One step of a path. "." and ".." are not names: they would climb out of it. */
+const seg = (s: string) => {
+  if (/^\.+$/.test(s.trim())) throw new LookupInputError('That is not a number or an id.');
+  return encodeURIComponent(s);
+};
 
 function qs(params: Record<string, unknown>): string {
   const q = new URLSearchParams();

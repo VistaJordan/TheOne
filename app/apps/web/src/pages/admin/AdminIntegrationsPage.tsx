@@ -23,6 +23,7 @@ import { errText } from '../../components/ui/Sheet';
 import { AdminShell } from './AdminShell';
 import { ClickUpPanel } from './ClickUpPanel';
 import { ClickUpInboundPanel } from './ClickUpInboundPanel';
+import { AiConnectorPanel } from './AiConnectorPanel';
 import { GoogleMapsPanel } from './GoogleMapsPanel';
 import { EcotrakPanel } from './EcotrakPanel';
 import { EmailIntakePanel } from './EmailIntakePanel';
@@ -214,6 +215,11 @@ function IntegrationRow({ it, canEdit, busy, onFlip }: { it: IntegrationStatus; 
           {it.key === 'teams' && (
             <div className="intg-extra">
               <TeamsPanel canEdit={canEdit} enabled={it.enabled} />
+            </div>
+          )}
+          {it.key === 'mcp' && (
+            <div className="intg-extra">
+              <AiConnectorPanel />
             </div>
           )}
           {it.key === 'google_maps' && it.configured && (

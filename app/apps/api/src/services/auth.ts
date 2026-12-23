@@ -78,6 +78,9 @@ export interface AuthContext {
   /** Who they are viewing as, when a super admin is impersonating. */
   actingAs: SessionPrincipal;
   isImpersonating: boolean;
+  /** 0258 · a connected AI app reading as this person: GET only, and READ
+      ONLY at the database (lib/aiInternal.ts). */
+  readOnly?: boolean;
   /** "Keep me signed in" (0088): set when this load pushed a remembered
       session's expiry out, so the guard re-sends the cookie with it. */
   renewedExpiresAt?: Date;

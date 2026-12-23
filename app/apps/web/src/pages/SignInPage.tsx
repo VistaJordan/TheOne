@@ -59,6 +59,9 @@ function writeRemember(on: boolean): void {
     longer read. The one exception is a client dashboard (0256): its link is
     sent to people who come for it alone, so signing in opens it. */
 function landingFrom(params: URLSearchParams): string {
+  // 0258 · an AI app is waiting for an answer: always our own page.
+  const connect = params.get('connect');
+  if (connect?.startsWith('?')) return `/connect-ai${connect}`;
   const report = clientReport(params.get('report') ?? '');
   return report ? `/${report.code}` : HOME;
 }
