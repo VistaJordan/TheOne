@@ -1976,11 +1976,14 @@ first card is the whole client whatever the filters. Completion time = received
 to the last completion; start to finish = received to invoice submitted. **Speed**
 (same day): time to accept (`accept_days`; its filter is in hours) and time to
 finish, average or median per month, state or trade (`TimeCard`, Invoicing too).
-**IVR compliance** (same day; `reportArrival` / `reportIvr`, no migration: read off
+**IVR compliance** (same day; `reportArrival` / `reportChecks`, no migration: read off
 the stored history on each load): was our first Arrived on the day we scheduled?
 Scheduled = Ecotrak's `eta` (UTC text in the history) in force at that check-in,
 and only when one of us had set it (Ecotrak fills it from the priority); days are
-the store's own (`intakeTimeZone`). The percentage is of the jobs we scheduled.
+the store's own (`intakeTimeZone`). Due date = what our first `eta`
+change replaced (Ecotrak's own, from the priority), else `current_eta`. Three
+comparisons (`REPORT_CHECKS`), each on time / early / late as a percentage of the
+jobs `reportJudged` counts: check-in vs scheduled, check-in vs due, scheduled vs due.
 Ecotrak's history never says IVR: `Arrived` by phone and by website look alike.
 
 `packages/db/migrations/000N_*.sql` run once each (ledger table). `seed.ts`

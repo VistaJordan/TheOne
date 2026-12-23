@@ -113,18 +113,27 @@ export function reportRevisions(history: EcotrakHistoryEntry[]): { rejections: n
   return { rejections, revisions };
 }
 
-// ── IVR compliance: was the first check-in on the day we scheduled? ──────────
+// ── IVR compliance: the scheduled day, the due date and the first check-in ───
 
-export const REPORT_IVR = ['On the scheduled day', 'Before the scheduled day', 'After the scheduled day', 'Completed, no check-in', 'No date set by us', 'Not checked in yet', 'No visit'] as const;
-export type ReportIvr = (typeof REPORT_IVR)[number];
-/** The groups the section draws; a cancelled job nobody visited is left out. */
-export const REPORT_IVR_COUNTED: readonly ReportIvr[] = REPORT_IVR.slice(0, 6);
-/** The groups that have a date of ours and a verdict: the percentage is of these. */
-export const REPORT_IVR_JUDGED: readonly ReportIvr[] = REPORT_IVR.slice(0, 4);
+/** Three comparisons, each early, on the day or late. Then who has no verdict. */
+export const REPORT_CHECKS = {
+  ivr: { on: 'Arrived on time', early: 'Arrived early', late: 'Arrived late' },
+  ivr_due: { on: 'Arrived on the due date', early: 'Arrived before the due date', late: 'Arrived after the due date' },
+  sched_due: { on: 'Scheduled on the due date', early: 'Scheduled before the due date', late: 'Scheduled after the due date' },
+} as const;
+export type ReportCheck = keyof typeof REPORT_CHECKS;
+export type ReportTiming = 'on' | 'early' | 'late';
+type NoVerdict = 'Completed, no check-in' | 'No date set by us' | 'No due date' | 'Not checked in yet' | 'No visit';
+export type ReportChecks = { [K in ReportCheck]: (typeof REPORT_CHECKS)[K][ReportTiming] | NoVerdict };
+/** What the percentages are of, in drawing order: a finished job nobody checked in to counts against us. */
+export const reportJudged = (c: ReportCheck): readonly string[] =>
+  [REPORT_CHECKS[c].on, REPORT_CHECKS[c].early, REPORT_CHECKS[c].late, ...(c === 'sched_due' ? [] : ['Completed, no check-in'])];
 
 export interface ReportArrival {
   /** The arrival date in force at the first check-in (else now); null = we never set one. */
   scheduled_at: string | null;
+  /** The date Ecotrak gave from the priority, before any change of ours. */
+  due_at: string | null;
   checked_in_at: string | null;
 }
 /** Ecotrak writes a date in its history as UTC text: "Sep 10, 2026 at 11:00 PM". */
@@ -135,28 +144,38 @@ export function reportHistoryDate(text: unknown): number | null {
 /**
  * Checked in = our first Arrived. Ecotrak fills the arrival date itself from
  * the priority, so a date counts as scheduled only once one of us has set it;
- * a change made after the check-in is for a later visit.
+ * a change made after the check-in is for a later visit. What our first change
+ * replaced is the due date; with no change of ours it is still `currentEta`.
  */
-export function reportArrival(history: EcotrakHistoryEntry[]): ReportArrival {
+export function reportArrival(history: EcotrakHistoryEntry[], currentEta: string | null = null): ReportArrival {
   const h = inOrder(history);
   const ours = (e: EcotrakHistoryEntry) => OUR_COMPANY.test(e.user?.companyName ?? '');
   const has = (e: EcotrakHistoryEntry, f: (c: EcotrakHistoryChange) => boolean) => (e.historyChanges ?? []).some(f);
   const arrived = h.find(({ e }) => ours(e) && has(e, (c) => c.field === 'Status Updated' && c.to === 'Arrived'));
   const dates = h.filter(({ e, t }) => (!arrived || t <= arrived.t) && has(e, (c) => c.field === 'eta'));
   const last = dates.some(({ e }) => ours(e)) ? dates[dates.length - 1] : undefined;
-  const at = reportHistoryDate(last?.e.historyChanges?.find((c) => c.field === 'eta')?.newText);
-  return { scheduled_at: at === null ? null : new Date(at).toISOString(), checked_in_at: arrived ? new Date(arrived.t).toISOString() : null };
+  const eta = (x: (typeof h)[number] | undefined) => x?.e.historyChanges?.find((c) => c.field === 'eta');
+  const iso = (t: number | null) => (t === null || !Number.isFinite(t) ? null : new Date(t).toISOString());
+  const first = h.find((x) => ours(x.e) && eta(x));
+  // "…+0000", and no zone at all is UTC.
+  const now = (currentEta ?? '').trim().replace(/([+-]\d\d)(\d\d)$/, '$1:$2').replace(/(T[\d:.]+)$/, '$1Z');
+  return { scheduled_at: iso(reportHistoryDate(eta(last)?.newText)), due_at: iso(first ? reportHistoryDate(eta(first)?.oldText) : Date.parse(now)), checked_in_at: arrived ? new Date(arrived.t).toISOString() : null };
 }
 const dayIn = (at: string, zone: string) => new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(at));
 /** Days are compared where the store is. */
-export function reportIvr(a: ReportArrival, zone: string, stage: ReportStage, acceptance: ReportAcceptance): ReportIvr {
-  if (!a.checked_in_at) {
-    if (stage === 'Cancelled' || acceptance !== 'Accepted') return 'No visit';
-    return stage === 'Completed' ? 'Completed, no check-in' : 'Not checked in yet';
-  }
-  if (!a.scheduled_at) return 'No date set by us';
-  const [due, came] = [dayIn(a.scheduled_at, zone), dayIn(a.checked_in_at, zone)];
-  return came === due ? 'On the scheduled day' : came < due ? 'Before the scheduled day' : 'After the scheduled day';
+export function reportChecks(a: ReportArrival, zone: string, stage: ReportStage, acceptance: ReportAcceptance): ReportChecks {
+  const verdict = <K extends ReportCheck>(k: K, day: string, against: string): (typeof REPORT_CHECKS)[K][ReportTiming] => {
+    const [d, by] = [dayIn(day, zone), dayIn(against, zone)];
+    return REPORT_CHECKS[k][d === by ? 'on' : d < by ? 'early' : 'late'] as (typeof REPORT_CHECKS)[K][ReportTiming];
+  };
+  const nobody = a.checked_in_at ? null
+    : stage === 'Cancelled' || acceptance !== 'Accepted' ? ('No visit' as const)
+    : stage === 'Completed' ? ('Completed, no check-in' as const) : ('Not checked in yet' as const);
+  return {
+    ivr: nobody ?? (a.scheduled_at ? verdict('ivr', a.checked_in_at!, a.scheduled_at) : 'No date set by us'),
+    ivr_due: nobody ?? (a.due_at ? verdict('ivr_due', a.checked_in_at!, a.due_at) : 'No due date'),
+    sched_due: nobody === 'No visit' ? nobody : !a.scheduled_at ? 'No date set by us' : a.due_at ? verdict('sched_due', a.scheduled_at, a.due_at) : 'No due date',
+  };
 }
 
 // ── Time to invoice ──────────────────────────────────────────────────────────
@@ -213,7 +232,7 @@ export const NOT_IN_OBI = 'Not in OBI';
 export type ReportAcceptance = 'Accepted' | 'Not accepted' | 'Waiting for us';
 export type ReportStage = 'Open' | 'Completed' | 'Cancelled';
 
-export interface ClientReportRow {
+export interface ClientReportRow extends ReportChecks {
   wo: string;
   /** OBI's own WO #, null when OBI has no such work order. */
   obi_wo: string | null;
@@ -258,11 +277,11 @@ export interface ClientReportRow {
   complete_days: number | null;
   /** Days from received to the invoice submitted. */
   cycle_days: number | null;
-  /** The day we scheduled and our first check-in on Ecotrak, and the store's time zone. */
+  /** The day we scheduled, the due date and our first check-in on Ecotrak, and the store's time zone. */
   scheduled_at: string | null;
+  due_at: string | null;
   checked_in_at: string | null;
   zone: string;
-  ivr: ReportIvr;
 }
 
 export interface ClientReportResponse {
@@ -275,7 +294,7 @@ export interface ClientReportResponse {
   rows: ClientReportRow[];
 }
 
-export interface ClientReportWoDetail {
+export interface ClientReportWoDetail extends ReportChecks {
   wo: string;
   obi_wo: string | null;
   place: string;
@@ -291,9 +310,9 @@ export interface ClientReportWoDetail {
   invoice_status: string | null;
   invoice_days: number | null;
   scheduled_at: string | null;
+  due_at: string | null;
   checked_in_at: string | null;
   zone: string;
-  ivr: ReportIvr;
   proposal: ReportProposal;
   cost: number | null;
   invoiced: number | null;
@@ -337,7 +356,7 @@ export function reportAcceptance(status: string, acceptedAt: string | null): Rep
 
 // ── Filters: one selection for the whole page ────────────────────────────────
 
-export const REPORT_DIMS = ['period', 'acceptance', 'stage', 'eco', 'obi', 'state', 'trade', 'priority', 'place', 'city', 'proposal', 'invoicing', 'invoice_status', 'ivr'] as const;
+export const REPORT_DIMS = ['period', 'acceptance', 'stage', 'eco', 'obi', 'state', 'trade', 'priority', 'place', 'city', 'proposal', 'invoicing', 'invoice_status', 'ivr', 'ivr_due', 'sched_due'] as const;
 export type ReportDim = (typeof REPORT_DIMS)[number];
 /** Filters on a number, "100..500"; either end may be missing. */
 export const REPORT_RANGES = ['invoiced', 'cost', 'quote', 'profit', 'accept_hours', 'complete_days', 'invoice_days'] as const;
@@ -452,13 +471,16 @@ export function reportPace(rows: ClientReportRow[], months: string[], today: str
 // ── Money ────────────────────────────────────────────────────────────────────
 
 export type ReportMoney = 'cost' | 'quote' | 'profit';
-export type ReportMeasure = ReportMoney | 'invoiced' | 'accept_days' | 'accept_hours' | 'invoice_days' | 'complete_days' | 'cycle_days' | 'ivr_pct';
+export type ReportMeasure = ReportMoney | 'invoiced' | 'accept_days' | 'accept_hours' | 'invoice_days' | 'complete_days' | 'cycle_days' | `${ReportCheck}.${ReportTiming}`;
 /** Profit = Total Invoiced less Cost, only when ClickUp has both. */
 export function reportAmount(r: ClientReportRow, m: ReportMeasure): number | null {
   if (m === 'accept_hours') return r.accept_days === null ? null : r.accept_days * 24;
-  // 100 or 0, so an average of it is the percentage on the scheduled day.
-  if (m === 'ivr_pct') return !REPORT_IVR_JUDGED.includes(r.ivr) ? null : r.ivr === 'On the scheduled day' ? 100 : 0;
-  if (m !== 'profit') return r[m];
+  if (m.includes('.')) {
+    // 100 or 0, so an average of it is a percentage.
+    const [c, t] = m.split('.') as [ReportCheck, ReportTiming];
+    return !reportJudged(c).includes(r[c]) ? null : r[c] === REPORT_CHECKS[c][t] ? 100 : 0;
+  }
+  if (m !== 'profit') return r[m as Exclude<typeof m, `${string}.${string}`>];
   return r.cost === null || r.invoiced === null ? null : Math.round((r.invoiced - r.cost) * 100) / 100;
 }
 

@@ -16,8 +16,10 @@ import {
   REPORT_DIMS,
   REPORT_FILTER_KEYS,
   REPORT_INVOICING_COUNTED,
-  REPORT_IVR_COUNTED,
-  REPORT_IVR_JUDGED,
+  REPORT_CHECKS,
+  reportJudged,
+  type ReportCheck,
+  type ReportTiming,
   REPORT_PROPOSALS,
   REPORT_RANGES,
   clientReport,
@@ -98,7 +100,9 @@ const DIM_LABEL: Record<ReportDim, string> = {
   invoicing: 'Invoicing',
   city: 'City',
   invoice_status: 'Invoice status',
-  ivr: 'IVR check-in',
+  ivr: 'Check-in vs scheduled day',
+  ivr_due: 'Check-in vs due date',
+  sched_due: 'Scheduled day vs due date',
 };
 const RANGE_LABEL: Record<ReportRange, string> = {
   invoiced: 'Total invoiced', cost: 'Cost', quote: 'Quote total', profit: 'Profit', accept_hours: 'Time to accept', complete_days: 'Completion time', invoice_days: 'Time to invoice',
@@ -124,10 +128,13 @@ const PROPOSAL_COLOR: Record<string, string> = {
   Approved: 'var(--chart-6)', Rejected: 'var(--chart-4)', 'Waiting for an answer': 'var(--chart-2)', 'Not sent yet': 'var(--chart-5)', 'Not needed': 'var(--chart-other)',
 };
 
-const IVR_COLOR: Record<string, string> = {
-  'On the scheduled day': 'var(--chart-6)', 'Before the scheduled day': 'var(--chart-1)', 'After the scheduled day': 'var(--chart-4)',
-  'Completed, no check-in': 'var(--chart-7)', 'No date set by us': 'var(--chart-other)', 'Not checked in yet': 'var(--chart-2)',
-};
+const TIMINGS: readonly ReportTiming[] = ['on', 'early', 'late'];
+const TIMING_COLOR: Record<ReportTiming, string> = { on: 'var(--chart-6)', early: 'var(--chart-1)', late: 'var(--chart-4)' };
+const TIMING_LABEL: Record<ReportTiming, string> = { on: 'On time', early: 'Early', late: 'Late' };
+/** Inside a column there is room for one or two words; the title says which dates. */
+const CHECK_SHORT = new Map<string, string>(Object.values(REPORT_CHECKS).flatMap((c) => TIMINGS.map((t) => [c[t], TIMING_LABEL[t]] as const)));
+const checkColor = (c: ReportCheck) => (name: string) =>
+  TIMING_COLOR[TIMINGS.find((t) => REPORT_CHECKS[c][t] === name)!] ?? 'var(--chart-7)';
 
 interface Marks {
   /** One click: filter the page. Double click (or Shift+Enter): the records. */
@@ -233,7 +240,7 @@ function MonthColumns({ rows, months, today, dim, order, color, filters, marks, 
   rows: ClientReportRow[];
   months: string[];
   today: string;
-  dim: 'acceptance' | 'eco' | 'obi' | 'state' | 'trade' | 'proposal' | 'ivr';
+  dim: 'acceptance' | 'eco' | 'obi' | 'state' | 'trade' | 'proposal' | ReportCheck;
   order: string[];
   color: (name: string) => string;
   filters: ReportFilters;
@@ -280,7 +287,7 @@ function MonthColumns({ rows, months, today, dim, order, color, filters, marks, 
                       data-tip={`${monthLong(m)} · ${name}: ${jobs(k)} (${pct(k, n)})`}
                       {...marks.on({ period: m, [dim]: name })}
                     >
-                      <span className="crp-seg-l"><i>{name}</i><b>{num(k)}</b></span>
+                      <span className="crp-seg-l"><i>{CHECK_SHORT.get(name) ?? name}</i><b>{num(k)}</b></span>
                     </button>
                   );
                 })}
@@ -302,7 +309,7 @@ function MonthColumns({ rows, months, today, dim, order, color, filters, marks, 
 /** Totals per status. The swatches are the key of the columns beside it. */
 function StatusBars({ rows, dim, order, color, plain, limit, filters, marks }: {
   rows: ClientReportRow[];
-  dim: 'eco' | 'obi' | 'state' | 'trade' | 'place' | 'proposal' | 'invoicing' | 'ivr';
+  dim: 'eco' | 'obi' | 'state' | 'trade' | 'place' | 'proposal' | 'invoicing' | ReportCheck;
   order: readonly string[];
   color: (name: string) => string;
   /** One color for every bar: no swatches. */
@@ -344,21 +351,24 @@ function StatusBars({ rows, dim, order, color, plain, limit, filters, marks }: {
   );
 }
 
-type Col = 'scheduled_at' | 'checked_in_at' | 'ivr' | 'revisions' | 'accepted_at' | 'accept_days' | 'completed_at' | 'complete_days' | 'cycle_days' | 'ready_at' | 'submitted_at' | 'invoice_days' | 'invoice_status' | 'cost' | 'quote' | 'invoiced' | 'profit' | 'proposal' | 'wo' | 'obi_wo' | 'assigned_at' | 'place' | 'state' | 'trade' | 'priority' | 'acceptance' | 'eco' | 'obi';
+type Col = 'scheduled_at' | 'due_at' | 'checked_in_at' | ReportCheck | 'revisions' | 'accepted_at' | 'accept_days' | 'completed_at' | 'complete_days' | 'cycle_days' | 'ready_at' | 'submitted_at' | 'invoice_days' | 'invoice_status' | 'cost' | 'quote' | 'invoiced' | 'profit' | 'proposal' | 'wo' | 'obi_wo' | 'assigned_at' | 'place' | 'state' | 'trade' | 'priority' | 'acceptance' | 'eco' | 'obi';
 const COLS: [Col, string][] = [
   ['wo', 'Ecotrak WO #'], ['obi_wo', 'OBI WO #'], ['assigned_at', 'Received'], ['place', 'Location'], ['state', 'State'], ['trade', 'Trade'],
   ['priority', 'Priority'], ['acceptance', 'Accepted'], ['eco', 'Status on Ecotrak'], ['obi', 'Status in OBI'],
   ['proposal', 'Proposal'], ['revisions', 'Times revised'], ['quote', 'Quote'], ['cost', 'Cost'], ['invoiced', 'Invoiced'], ['profit', 'Profit'],
   ['accepted_at', 'Accepted on'], ['accept_days', 'Time to accept'], ['completed_at', 'Completed'], ['complete_days', 'Completion time'], ['ready_at', 'Completed'], ['submitted_at', 'Invoice submitted'], ['invoice_days', 'Time to invoice'], ['cycle_days', 'Received to invoiced'], ['invoice_status', 'Invoice on Ecotrak'],
-  ['scheduled_at', 'Scheduled'], ['checked_in_at', 'First check-in'], ['ivr', 'IVR check-in'],
+  ['due_at', 'Due date'], ['scheduled_at', 'Scheduled'], ['checked_in_at', 'First check-in'],
+  ['ivr', DIM_LABEL.ivr], ['ivr_due', DIM_LABEL.ivr_due], ['sched_due', DIM_LABEL.sched_due],
 ];
 const MONEY_COLS: readonly Col[] = ['quote', 'cost', 'invoiced', 'profit'];
 /** Figures to the right, and what a list is worth sorting by from the top. */
 const NUM_COLS: readonly Col[] = ['revisions', ...MONEY_COLS, 'accept_days', 'invoice_days', 'complete_days', 'cycle_days'];
-const DATE_COLS: readonly Col[] = ['assigned_at', 'accepted_at', 'ready_at', 'completed_at', 'submitted_at', 'scheduled_at', 'checked_in_at'];
-type ListKind = 'ivr' | 'revised' | 'accept' | 'completion' | 'cycle' | 'volume' | 'money' | 'proposals' | 'invoicing';
+const DATE_COLS: readonly Col[] = ['assigned_at', 'accepted_at', 'ready_at', 'completed_at', 'submitted_at', 'due_at', 'scheduled_at', 'checked_in_at'];
+type ListKind = ReportCheck | 'revised' | 'accept' | 'completion' | 'cycle' | 'volume' | 'money' | 'proposals' | 'invoicing';
 const DRAWER_COLS: Record<ListKind, Col[]> = {
   ivr: ['wo', 'place', 'scheduled_at', 'checked_in_at', 'ivr'],
+  ivr_due: ['wo', 'place', 'due_at', 'checked_in_at', 'ivr_due'],
+  sched_due: ['wo', 'place', 'due_at', 'scheduled_at', 'sched_due'],
   accept: ['wo', 'place', 'trade', 'assigned_at', 'accepted_at', 'accept_days'],
   completion: ['wo', 'place', 'trade', 'assigned_at', 'completed_at', 'complete_days'],
   cycle: ['wo', 'place', 'assigned_at', 'submitted_at', 'cycle_days'],
@@ -375,7 +385,7 @@ const cellText = (r: ClientReportRow, c: Col, timed?: boolean): ReactNode => {
   if (c === 'obi_wo') return r.obi_wo ?? NOT_IN_OBI;
   if (MONEY_COLS.includes(c)) return usd(cell(r, c) as number | null, true);
   if (c === 'ready_at' || c === 'completed_at' || c === 'accepted_at') return r[c] ? stamp(r[c]) : '–';
-  if (c === 'scheduled_at' || c === 'checked_in_at') return stampThere(r[c], r.zone) ?? (c === 'scheduled_at' ? 'Not set by us' : 'None');
+  if (c === 'scheduled_at' || c === 'due_at' || c === 'checked_in_at') return stampThere(r[c], r.zone) ?? (c === 'scheduled_at' ? 'Not set by us' : c === 'due_at' ? 'Not recorded' : 'None');
   if (c === 'accept_days' || c === 'complete_days' || c === 'cycle_days') return days(r[c]);
   if (c === 'revisions') return r.rejections ? r.revisions : '–';
   if (c === 'submitted_at') return r.submitted_at ? stamp(r.submitted_at) : 'Not yet';
@@ -464,9 +474,10 @@ function Detail({ code, wo }: { code: string; wo: string }) {
         {fact('Received', stamp(d.assigned_at))}
         {fact('Accepted', d.accepted_at ? stamp(d.accepted_at) : 'Not recorded')}
         {d.eco === 'Completed' && fact('Completed', stamp(d.completed_at))}
+        {fact('Due date on Ecotrak', stampThere(d.due_at, d.zone) ?? 'Not recorded')}
         {fact('Scheduled by us', stampThere(d.scheduled_at, d.zone) ?? 'No date set')}
         {fact('First check-in', stampThere(d.checked_in_at, d.zone) ?? 'None')}
-        {fact('IVR check-in', d.ivr)}
+        {(Object.keys(REPORT_CHECKS) as ReportCheck[]).map((c) => fact(DIM_LABEL[c], d[c]))}
         {(d.submitted_at || d.eco === 'Completed') && fact('Invoice submitted', d.submitted_at ? stamp(d.submitted_at) : 'Not yet')}
         {d.invoice_days !== null && fact('Time to invoice', days(d.invoice_days))}
         {d.invoice_status && fact('Invoice on Ecotrak', d.invoice_status)}
@@ -747,22 +758,32 @@ function TimeCard({ chart, title, note, measure, per, color, rowsFor, columns }:
   );
 }
 
-/** The share of first check-ins made on the day we scheduled. */
-function SameDayCard({ rowsFor, columns }: { rowsFor: (by: ReportGroupBy) => ClientReportRow[]; columns: ChartProps }) {
+/** The share that was on time, early or late, in any of the three comparisons. */
+function TimingCard({ rowsFor, columns, marks }: { rowsFor: (by: ReportGroupBy) => ClientReportRow[]; columns: ChartProps; marks: Record<ReportCheck, Marks> }) {
   const [by, setBy] = useState<ReportGroupBy>('month');
+  const [check, setCheck] = useState<ReportCheck>('ivr');
+  const [show, setShow] = useState<ReportTiming>('on');
+  const name = REPORT_CHECKS[check][show];
+  const measure = `${check}.${show}` as const;
   const rows = rowsFor(by);
-  const all = reportStats(rows, 'ivr_pct');
+  const all = reportStats(rows, measure);
   const percent = (v: number) => `${Math.round(v)}%`;
   return (
     <Card
-      chart="ivr-pct" title="Checked in on the scheduled day"
-      note={<Switch label="Group by" value={by} onChange={setBy} options={[['month', 'By month'], ['state', 'By state'], ['trade', 'By trade']]} />}
+      chart="ivr-pct" title={`${name}, % of jobs`}
+      note={
+        <span className="crp-switches">
+          <Switch label="Compare" value={check} onChange={setCheck} options={[['ivr', 'Check-in vs scheduled'], ['ivr_due', 'Check-in vs due'], ['sched_due', 'Scheduled vs due']]} />
+          <Switch label="Bars show" value={show} onChange={setShow} options={TIMINGS.map((t) => [t, TIMING_LABEL[t]] as const)} />
+          <Switch label="Group by" value={by} onChange={setBy} options={[['month', 'By month'], ['state', 'By state'], ['trade', 'By trade']]} />
+        </span>
+      }
     >
       {all.average !== null ? (
         <GroupBars
-          groups={reportGroups(rows, 'ivr_pct', by, columns.months)} value={(g) => g.average ?? 0} by={by} per="over all of them" color="var(--chart-6)"
+          groups={reportGroups(rows, measure, by, columns.months)} value={(g) => g.average ?? 0} by={by} per="over all of them" color={TIMING_COLOR[show]}
           lines={[['Average', all.average]]} text={percent} short={percent}
-          tip={(g) => `${percent(g.average ?? 0)} of ${jobs(g.n)} checked in on the scheduled day`} columns={columns}
+          tip={(g) => `${percent(g.average ?? 0)} of ${jobs(g.n)}: ${name.toLowerCase()}`} columns={{ ...columns, marks: marks[check] }}
         />
       ) : (
         <p className="crp-empty">Nothing matches these filters.</p>
@@ -801,6 +822,7 @@ const HELP: [string, [string, string][]][] = [
     ['Hide labels', 'Beside the filters: takes the names and numbers off every chart. Click again to bring them back.'],
     ['The tag on a chart', 'Shows or hides the labels of that chart only.'],
     ['Buttons above a chart', 'Switch between month, state and trade, and between total, average and median.'],
+    ['IVR compliance', 'Compares three dates from Ecotrak: the day we scheduled, the due date and our first check-in. Each one is on time, early or late.'],
     ['Lines across a chart', 'The dashed line is the average, the dotted one the median: half are below it, half above.'],
   ]],
   ['Make it yours', [
@@ -1025,9 +1047,13 @@ function Report({ data }: { data: ClientReportResponse }) {
   const acceptMarks = useMarks(toggle, opener('accept', (r) => r.accept_days !== null));
   const finishMarks = useMarks(toggle, opener('completion', (r) => r.complete_days !== null));
   const timedMarks = useMarks(toggle, opener('invoicing', (r) => r.invoice_days !== null));
-  const visited = (r: ClientReportRow) => REPORT_IVR_COUNTED.includes(r.ivr);
-  const ivrMarks = useMarks(toggle, opener('ivr', visited));
-  const judgedMarks = useMarks(toggle, opener('ivr', (r) => REPORT_IVR_JUDGED.includes(r.ivr)));
+  const judgedIn = (c: ReportCheck) => (r: ClientReportRow) => reportJudged(c).includes(r[c]);
+  const checkMarks: Record<ReportCheck, Marks> = {
+    ivr: useMarks(toggle, opener('ivr', judgedIn('ivr'))),
+    ivr_due: useMarks(toggle, opener('ivr_due', judgedIn('ivr_due'))),
+    sched_due: useMarks(toggle, opener('sched_due', judgedIn('sched_due'))),
+  };
+  const undatedMarks = useMarks(toggle, opener('ivr', () => true));
   const proposalMarks = useMarks(toggle, opener('proposals', needed));
 
   // A picked month stays among the others; any other period really narrows.
@@ -1071,34 +1097,47 @@ function Report({ data }: { data: ClientReportResponse }) {
   /** The rows a chart of this grouping draws: every bar stays when one is picked. */
   const groupRows = (g: ReportGroupBy) => filterReport(rows, filters, today, g !== 'month' ? [g] : isReportMonth(filters.period) ? ['period'] : []);
 
-  const judged = now.filter((r) => REPORT_IVR_JUDGED.includes(r.ivr)).length;
-  const ivrCount = (name: ClientReportRow['ivr']) => now.filter((r) => r.ivr === name).length;
-  const ivrKpi = (label: string, name: ClientReportRow['ivr'], note: string, share?: boolean) => (
-    <Kpi label={label} value={share ? pct(ivrCount(name), judged) : num(ivrCount(name))} active={filters.ivr === name} note={note} {...ivrMarks.on({ ivr: name })} />
+  const judged = (c: ReportCheck) => now.filter(judgedIn(c)).length;
+  const checkCount = (c: ReportCheck, ...t: ReportTiming[]) => now.filter((r) => t.some((x) => r[c] === REPORT_CHECKS[c][x])).length;
+  const undated = now.filter((r) => r.ivr === 'No date set by us').length;
+  const arrivedKpi = (t: ReportTiming, note: string) => {
+    const name = REPORT_CHECKS.ivr[t];
+    return <Kpi label={name} value={pct(checkCount('ivr', t), judged('ivr'))} active={filters.ivr === name} note={`${num(checkCount('ivr', t))} of ${jobs(judged('ivr'))}, ${note}`} {...checkMarks.ivr.on({ ivr: name })} />;
+  };
+  const byDueKpi = (c: 'ivr_due' | 'sched_due', label: string) => (
+    <Kpi label={label} value={pct(checkCount(c, 'on', 'early'), judged(c))} note={`${num(checkCount(c, 'on', 'early'))} of ${jobs(judged(c))}, on or before it`}
+      onClick={list(c, label, now.filter((r) => r[c] === REPORT_CHECKS[c].on || r[c] === REPORT_CHECKS[c].early))} />
+  );
+  const checkCharts = (c: ReportCheck, title: string, note: string) => (
+    <div className="crp-pair" key={c}>
+      <Card chart={`${c}-total`} title={title} note={note}>
+        <StatusBars rows={filterReport(rows, filters, today, [c]).filter(judgedIn(c))} dim={c} order={reportJudged(c)} color={checkColor(c)} filters={filters} marks={checkMarks[c]} />
+      </Card>
+      <Card chart={`${c}-month`} title={`${title}, by month received`} note="same colors as the totals">
+        <MonthColumns {...columns} marks={checkMarks[c]} rows={filterReport(rows, filters, today, chartExcept(c)).filter(judgedIn(c))} dim={c} order={[...reportJudged(c)]} color={checkColor(c)} />
+      </Card>
+    </div>
   );
 
   const body: Record<SectionKey, ReactNode> = {
     ivr: (
       <>
-        <div className="crp-kpis">
-          {ivrKpi('Checked in on the scheduled day', 'On the scheduled day', `${num(ivrCount('On the scheduled day'))} of ${jobs(judged)} we scheduled`, true)}
-          {ivrKpi('Checked in before that day', 'Before the scheduled day', `${num(ivrCount('Before the scheduled day'))} came early`, true)}
-          {ivrKpi('Checked in after that day', 'After the scheduled day', `${num(ivrCount('After the scheduled day'))} came late`, true)}
-          {ivrKpi('No date set by us', 'No date set by us', "checked in on Ecotrak's own date, not counted")}
-          {ivrKpi('Not checked in yet', 'Not checked in yet', 'accepted and still open')}
+        <div className="crp-kpis is-six">
+          {arrivedKpi('on', 'on the scheduled day')}
+          {arrivedKpi('early', 'before the scheduled day')}
+          {arrivedKpi('late', 'after the scheduled day')}
+          {byDueKpi('ivr_due', 'Arrived by the due date')}
+          {byDueKpi('sched_due', 'Scheduled by the due date')}
+          <Kpi label="No date set by us" value={num(undated)} active={filters.ivr === 'No date set by us'} note="checked in with only Ecotrak's due date" {...undatedMarks.on({ ivr: 'No date set by us' })} />
         </div>
-        <div className="crp-pair">
-          <Card chart="ivr-total" title="First check-in against the scheduled day" note="on Ecotrak">
-            <StatusBars rows={filterReport(rows, filters, today, ['ivr']).filter(visited)} dim="ivr" order={REPORT_IVR_COUNTED} color={(k) => IVR_COLOR[k]} filters={filters} marks={ivrMarks} />
-          </Card>
-          <Card chart="ivr-month" title="First check-in, by month received" note="same colors as the totals">
-            <MonthColumns {...columns} marks={ivrMarks} rows={filterReport(rows, filters, today, chartExcept('ivr')).filter(visited)} dim="ivr" order={[...REPORT_IVR_COUNTED]} color={(k) => IVR_COLOR[k]} />
-          </Card>
-        </div>
-        <SameDayCard rowsFor={groupRows} columns={{ ...columns, marks: judgedMarks }} />
+        {checkCharts('ivr', 'First check-in against the scheduled day', 'jobs we set a date on')}
+        {checkCharts('ivr_due', 'First check-in against the due date', 'every job visited or finished')}
+        {checkCharts('sched_due', 'Scheduled day against the due date', 'jobs we set a date on')}
+        <TimingCard rowsFor={groupRows} columns={columns} marks={checkMarks} />
         <p className="crp-note">
-          Scheduled = the arrival date we set on Ecotrak, as it stood at the first check-in. Check-in = the first time we marked the job Arrived; Ecotrak does not say
-          whether that was by phone or on its website. Days are the store's own. Later visits are not counted.
+          All from Ecotrak. Scheduled = the arrival date we set, as it stood at the first check-in. Due date = the date Ecotrak gave from the priority, before we
+          changed it. Check-in = the first time we marked the job Arrived; Ecotrak does not say whether that was by phone or on its website. Days are the
+          store's own, so a job due in a few hours is on time any time that day. Later visits are not counted.
         </p>
       </>
     ),

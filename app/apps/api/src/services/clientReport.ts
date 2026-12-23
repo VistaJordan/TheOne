@@ -16,7 +16,7 @@ import {
   reportStatusLabel,
   reportAcceptance,
   reportArrival,
-  reportIvr,
+  reportChecks,
   reportDay,
   reportForCustomer,
   reportClickUpKey,
@@ -309,7 +309,7 @@ interface Stored {
   place: string | null; city: string | null; state: string | null; trade: string | null; priority: string | null; problem: string | null;
   quote: string | null; proposal: ReportProposal | null; cost: string | null; invoiced: string | null; cu_status: string | null;
   invoice_status: string | null; invoice_submitted_at: Date | null; invoice_ready_at: Date | null; invoice_checked_at: Date | null;
-  visits: EcotrakHistoryEntry[] | null;
+  current_eta: string | null; visits: EcotrakHistoryEntry[] | null;
 }
 // The state is the ZIP's: Ecotrak leaves it blank on many sites and writes it
 // both ways ("PA", "PENNSYLVANIA") on the rest.
@@ -317,6 +317,7 @@ interface Stored {
 const STORED_SQL = `SELECT r.external_id, r.status, r.assigned_at, r.accepted_at, r.completed_at, r.place, r.city,
          COALESCE(z.state, r.state) AS state, r.trade, r.priority, r.problem, r.quote, r.proposal, k.cost, k.invoiced, k.cu_status,
          r.invoice_status, r.invoice_submitted_at, r.invoice_ready_at, r.invoice_checked_at,
+         r.payload->>'current_eta' AS current_eta,
          (SELECT jsonb_agg(jsonb_build_object('dateCreated', e->'dateCreated', 'historyChanges', e->'historyChanges',
                                               'user', jsonb_build_object('companyName', e#>'{user,companyName}')))
             FROM jsonb_array_elements(CASE WHEN jsonb_typeof(r.history) = 'array' THEN r.history ELSE '[]'::jsonb END) e
@@ -334,9 +335,9 @@ const amounts = (r: Stored) => ({
 });
 const iso = (d: Date | null) => d?.toISOString() ?? null;
 const arrival = (r: Stored) => {
-  const a = reportArrival(r.visits ?? []);
+  const a = reportArrival(r.visits ?? [], r.current_eta);
   const zone = intakeTimeZone(normalizeState(r.state) ?? '');
-  return { ...a, zone, ivr: reportIvr(a, zone, reportStage(r.status), reportAcceptance(r.status, iso(r.accepted_at))) };
+  return { ...a, zone, ...reportChecks(a, zone, reportStage(r.status), reportAcceptance(r.status, iso(r.accepted_at))) };
 };
 /** Not waiting for an invoice until Ecotrak has been asked for one. */
 const invoiceTimes = (r: Stored) => {

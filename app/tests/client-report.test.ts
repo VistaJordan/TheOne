@@ -21,7 +21,7 @@ import {
   reportAcceptance,
   reportAmount,
   reportArrival,
-  reportIvr,
+  reportChecks,
   reportForCustomer,
   reportMoments,
   reportMonths,
@@ -40,7 +40,7 @@ const status = (at: string, from: string, to: string, companyName = 'Seamlessfm 
 const row = (r: Partial<ClientReportRow>): ClientReportRow => ({
   wo: '1', obi_wo: null, assigned_at: '', accepted_at: null, month: '2026-11', day: '2026-11-10', acceptance: 'Accepted', stage: 'Completed',
   eco: 'Completed', obi: 'Invoiced', place: 'A', city: '', state: 'PA', trade: 'Electric', priority: 'P1',
-  proposal: 'Not needed', rejections: 0, revisions: 0, cost: null, invoiced: null, quote: null, finished: true, ready_at: null, submitted_at: null, invoice_status: null, invoice_days: null, waiting_days: null, invoicing: 'Not completed', accept_days: null, completed_at: null, complete_days: null, cycle_days: null, scheduled_at: null, checked_in_at: null, zone: 'America/New_York', ivr: 'No visit', ...r,
+  proposal: 'Not needed', rejections: 0, revisions: 0, cost: null, invoiced: null, quote: null, finished: true, ready_at: null, submitted_at: null, invoice_status: null, invoice_days: null, waiting_days: null, invoicing: 'Not completed', accept_days: null, completed_at: null, complete_days: null, cycle_days: null, scheduled_at: null, due_at: null, checked_in_at: null, zone: 'America/New_York', ivr: 'No visit', ivr_due: 'No visit', sched_due: 'No visit', ...r,
 });
 
 describe('reading Ecotrak', () => {
@@ -73,32 +73,45 @@ describe('reading Ecotrak', () => {
 describe('IVR compliance', () => {
   const eta = (at: string, newText: string, companyName = 'Seamlessfm LLC ') => ({ dateCreated: at, user: { companyName }, historyChanges: [{ field: 'eta', oldText: '', newText }] });
   const came = (at: string) => status(at, 'En Route', 'Arrived');
-  const ivr = (h: Parameters<typeof reportArrival>[0], zone = 'America/New_York') => reportIvr(reportArrival(h), zone, 'Completed', 'Accepted');
+  const ivr = (h: Parameters<typeof reportArrival>[0], zone = 'America/New_York') => reportChecks(reportArrival(h), zone, 'Completed', 'Accepted').ivr;
   it('takes the date in force at the first check-in; a later change is for a later visit', () => {
     const h = [
       eta('2026-10-01T10:00:00Z', 'Oct 3, 2026 at 6:00 PM'), eta('2026-10-02T10:00:00Z', 'Oct 5, 2026 at 6:00 PM'), came('2026-10-05T15:00:00Z'),
       eta('2026-10-06T10:00:00Z', 'Oct 9, 2026 at 6:00 PM'), came('2026-10-09T15:00:00Z'),
     ];
-    expect(reportArrival(h)).toEqual({ scheduled_at: '2026-10-05T18:00:00.000Z', checked_in_at: '2026-10-05T15:00:00.000Z' });
-    expect(ivr(h)).toBe('On the scheduled day');
+    expect(reportArrival(h)).toEqual({ scheduled_at: '2026-10-05T18:00:00.000Z', due_at: null, checked_in_at: '2026-10-05T15:00:00.000Z' });
+    expect(ivr(h)).toBe('Arrived on time');
   });
   it('early, late, and the day is the one at the store', () => {
-    expect(ivr([eta('2026-10-01T10:00:00Z', 'Oct 5, 2026 at 6:00 PM'), came('2026-10-04T15:00:00Z')])).toBe('Before the scheduled day');
-    expect(ivr([eta('2026-10-01T10:00:00Z', 'Oct 5, 2026 at 6:00 PM'), came('2026-10-06T15:00:00Z')])).toBe('After the scheduled day');
+    expect(ivr([eta('2026-10-01T10:00:00Z', 'Oct 5, 2026 at 6:00 PM'), came('2026-10-04T15:00:00Z')])).toBe('Arrived early');
+    expect(ivr([eta('2026-10-01T10:00:00Z', 'Oct 5, 2026 at 6:00 PM'), came('2026-10-06T15:00:00Z')])).toBe('Arrived late');
     // 05:00 UTC on the 6th: still the 5th in Las Vegas, already the 6th in New York.
     const night = [eta('2026-10-01T10:00:00Z', 'Oct 5, 2026 at 6:00 PM'), came('2026-10-06T05:00:00Z')];
-    expect([ivr(night, 'America/Los_Angeles'), ivr(night)]).toEqual(['On the scheduled day', 'After the scheduled day']);
+    expect([ivr(night, 'America/Los_Angeles'), ivr(night)]).toEqual(['Arrived on time', 'Arrived late']);
   });
   it("Ecotrak's own date or the client's is not a date we scheduled; nobody came is its own answer", () => {
     expect(ivr([came('2026-10-05T15:00:00Z')])).toBe('No date set by us');
     expect(ivr([eta('2026-10-01T10:00:00Z', 'Oct 5, 2026 at 6:00 PM', 'Green Thumb Industries (GTI)'), came('2026-10-05T15:00:00Z')])).toBe('No date set by us');
     expect(ivr([])).toBe('Completed, no check-in');
-    expect(reportIvr(reportArrival([]), 'America/New_York', 'Open', 'Accepted')).toBe('Not checked in yet');
-    expect(reportIvr(reportArrival([]), 'America/New_York', 'Cancelled', 'Accepted')).toBe('No visit');
+    expect(reportChecks(reportArrival([]), 'America/New_York', 'Open', 'Accepted').ivr).toBe('Not checked in yet');
+    expect(reportChecks(reportArrival([]), 'America/New_York', 'Cancelled', 'Accepted').ivr).toBe('No visit');
+  });
+  it('the due date is what our first change replaced, else the date Ecotrak still shows', () => {
+    const change = (at: string, oldText: string, newText: string) => ({ dateCreated: at, user: { companyName: 'Seamlessfm LLC ' }, historyChanges: [{ field: 'eta', oldText, newText }] });
+    const h = [change('2026-10-01T10:00:00Z', 'Oct 2, 2026 at 6:00 PM', 'Oct 5, 2026 at 6:00 PM'), change('2026-10-02T10:00:00Z', 'Oct 5, 2026 at 6:00 PM', 'Oct 6, 2026 at 6:00 PM'), came('2026-10-06T15:00:00Z')];
+    const a = reportArrival(h, '2026-10-06T18:00:00.000+0000');
+    expect(a.due_at).toBe('2026-10-02T18:00:00.000Z');
+    expect(reportChecks(a, 'America/New_York', 'Completed', 'Accepted')).toEqual({ ivr: 'Arrived on time', ivr_due: 'Arrived after the due date', sched_due: 'Scheduled after the due date' });
+    const left = reportArrival([came('2026-10-04T15:00:00Z')], '2026-10-06T18:00:00.000+0000');
+    expect(left.due_at).toBe('2026-10-06T18:00:00.000Z');
+    expect(reportArrival([], '2026-10-06T18:00:00').due_at).toBe('2026-10-06T18:00:00.000Z');
+    expect(reportChecks(left, 'America/New_York', 'Completed', 'Accepted')).toEqual({ ivr: 'No date set by us', ivr_due: 'Arrived before the due date', sched_due: 'No date set by us' });
+    // Scheduled and still to be visited: only the schedule has a verdict.
+    expect(reportChecks(reportArrival(h.slice(0, 1)), 'America/New_York', 'Open', 'Accepted')).toEqual({ ivr: 'Not checked in yet', ivr_due: 'Not checked in yet', sched_due: 'Scheduled after the due date' });
   });
   it('the percentage is of the jobs we scheduled', () => {
-    const v = (['On the scheduled day', 'Before the scheduled day', 'No date set by us', 'Not checked in yet'] as const).map((x) => reportAmount(row({ ivr: x }), 'ivr_pct'));
-    expect(v).toEqual([100, 0, null, null]);
+    const v = (m: 'ivr.on' | 'ivr.early' | 'ivr.late') => (['Arrived on time', 'Arrived early', 'Arrived late', 'No date set by us', 'Not checked in yet'] as const).map((x) => reportAmount(row({ ivr: x }), m));
+    expect([v('ivr.on'), v('ivr.early'), v('ivr.late')]).toEqual([[100, 0, 0, null, null], [0, 100, 0, null, null], [0, 0, 100, null, null]]);
   });
 });
 
