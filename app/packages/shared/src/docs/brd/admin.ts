@@ -70,7 +70,7 @@ export const ADMIN_PART: DocPart = {
             'The app sees at most what the person sees in OBI (role, which work orders, entities, sites, hidden fields), less what is not ticked. A super admin\'s app never reads the Admin console. The Client NTE stays with the work order, whatever is ticked.',
             'A change of role, ticks or status applies from the next look-up; turning it off, or Disconnect, ends the connection at once.',
             'With Costs, payments and invoices not ticked, cost, profit, margin and paid amounts are taken out of quotes and approvals too. Messages are sent as written, and people do write prices in them.',
-            'Only Claude and ChatGPT can connect; at most 500 look-ups a day, 60 a minute and 4 at once per person; a connection is asked for again after 90 days. The person gets a notification each time an app is connected as them.',
+            'Only Claude and ChatGPT can connect; at most 500 look-ups a day, 60 a minute and 4 at once per person; a connection is asked for again after 30 days, by the person alone: their access stays on. The person gets a notification each time an app is connected as them.',
             'New statuses, fields and dashboards are read as soon as they are in OBI. A new section or kind of record stays closed to the apps until it is given one of the ticks.',
           ],
           permissions: ['super admin (who may connect, and what it reads)', 'the person themselves (Allow, Disconnect)'],

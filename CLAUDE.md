@@ -4955,7 +4955,7 @@ OAuth with PKCE: the documents under `/.well-known/oauth-*` (`vercel.json`
 rewrite, Vite proxy), `/api/oauth/register` and `/token`, the Allow page
 `/connect-ai` (sign-in carries `?connect=`). Only `AI_PLATFORMS`' return
 addresses may connect: a new app is a row there. Everything is spelled from
-`PUBLIC_LINK_ORIGIN` (`linkOrigin`), never WEB_ORIGIN, whose host redirects. Tokens are SHA-256 at rest (access 1 h, refresh 30 days, rotated; a connection lives 90 days);
+`PUBLIC_LINK_ORIGIN` (`linkOrigin`), never WEB_ORIGIN, whose host redirects. Tokens are SHA-256 at rest (access 1 h, refresh 30 days, rotated; a connection lives 30 days, then the person connects again; their AI access stays on);
 each request re-reads the switch (`mcp` in Integrations, `default_on: false`), the access, the person
 and the connection. `ai_use` logs each look-up, its row taken first (`takePlace`: 500 a day a person,
 `AI_CONNECTOR_DAILY_LIMIT`, 60 a minute, 4 at once). Disabling a person ends

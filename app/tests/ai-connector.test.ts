@@ -189,6 +189,14 @@ describe('the protocol', () => {
   });
 });
 
+describe('how long a connection lasts', () => {
+  it('ends 30 days after it was allowed, however much it is used', () => {
+    const svc = src('apps', 'api', 'src', 'services', 'aiConnector.ts');
+    expect(svc).toContain('const CONNECTION_DAYS = 30;');
+    expect(svc).toContain("c.created_at > now() - interval '${CONNECTION_DAYS} days'");
+  });
+});
+
 describe('on Vercel', () => {
   // ":path*" after "oauth-" answered 502 for every address with a further "/",
   // which is the one an AI app asks for first.

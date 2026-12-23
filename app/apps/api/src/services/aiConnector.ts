@@ -46,7 +46,7 @@ const REFRESH_DAYS = 30;
 /** An app may send the same refresh twice at once, or miss our answer. */
 const ROTATION_GRACE_MS = 60_000;
 /** However much it is used, a connection is asked for again after this. */
-const CONNECTION_DAYS = 90;
+const CONNECTION_DAYS = 30;
 
 /** The address people know OBI by. Not WEB_ORIGIN: that one is kept for the
     Microsoft sign-in, may redirect, and an app does not follow a redirect. */
