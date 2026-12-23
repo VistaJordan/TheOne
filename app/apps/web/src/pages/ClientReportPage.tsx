@@ -288,23 +288,26 @@ function MonthColumns({ rows, months, today, dim, order, color, filters, marks, 
 }
 
 /** Totals per status. The swatches are the key of the columns beside it. */
-function StatusBars({ rows, dim, order, color, plain, filters, marks }: {
+function StatusBars({ rows, dim, order, color, plain, limit, filters, marks }: {
   rows: ClientReportRow[];
-  dim: 'eco' | 'obi' | 'state' | 'trade' | 'proposal' | 'invoicing';
+  dim: 'eco' | 'obi' | 'state' | 'trade' | 'place' | 'proposal' | 'invoicing';
   order: readonly string[];
   color: (name: string) => string;
   /** One color for every bar: no swatches. */
   plain?: boolean;
+  /** A long list, in two columns: only the first ones, and the one picked. */
+  limit?: number;
   filters: ReportFilters;
   marks: Marks;
 }) {
   const n = new Map(countReport(rows, dim).map((c) => [c.name, c.n]));
   const max = Math.max(1, ...n.values());
-  const shown = order.filter((name) => n.get(name) || filters[dim] === name);
-  if (plain && dim !== 'invoicing') shown.sort((a, b) => (n.get(b) ?? 0) - (n.get(a) ?? 0));
+  const all = order.filter((name) => n.get(name) || filters[dim] === name);
+  if (plain && dim !== 'invoicing') all.sort((a, b) => (n.get(b) ?? 0) - (n.get(a) ?? 0));
+  const shown = limit ? all.filter((name, i) => i < limit || filters[dim] === name) : all;
   if (!shown.length) return <p className="crp-empty">Nothing matches these filters.</p>;
   return (
-    <ul className={`crp-bars${plain ? ' is-plain' : ''}`}>
+    <ul className={`crp-bars${plain ? ' is-plain' : ''}${limit ? ' is-two' : ''}`}>
       {shown.map((name) => {
         const k = n.get(name) ?? 0;
         return (
@@ -542,6 +545,22 @@ function BreakdownCard({ dim, rows, monthRows, palette, columns }: { dim: 'state
             ))}
           </div>
         </>
+      )}
+    </Card>
+  );
+}
+
+const PLACES_SHOWN = 20;
+/** Work orders per location: the name of the store on Ecotrak, busiest first. */
+function LocationCard({ rows, order, columns }: { rows: ClientReportRow[]; order: string[]; columns: ChartProps }) {
+  const [all, setAll] = useState(false);
+  const { filters, marks } = columns;
+  const n = countReport(rows, 'place').length;
+  return (
+    <Card chart="place" title="Work orders per location" note={`${num(n)} location${n === 1 ? '' : 's'}, from Ecotrak`}>
+      <StatusBars rows={rows} dim="place" order={order} color={() => 'var(--chart-1)'} plain limit={all ? Infinity : PLACES_SHOWN} filters={filters} marks={marks} />
+      {n > PLACES_SHOWN && (
+        <button type="button" className="crp-btn crp-more" onClick={() => setAll(!all)}>{all ? `Show the top ${PLACES_SHOWN}` : `Show all ${num(n)}`}</button>
       )}
     </Card>
   );
@@ -884,7 +903,7 @@ function Report({ data }: { data: ClientReportResponse }) {
       const slot = new Map(names.map((n, i) => [n, i]));
       return { order: names, color: (name) => ((slot.get(name) ?? 8) < 8 ? `var(--chart-${slot.get(name)! + 1})` : 'var(--chart-other)') };
     };
-    return { eco: make('eco'), obi: make('obi'), state: make('state'), trade: make('trade') };
+    return { place: countReport(rows, 'place').map((c) => c.name), eco: make('eco'), obi: make('obi'), state: make('state'), trade: make('trade') };
   }, [rows]);
 
   const now = filterReport(rows, filters, today);
@@ -977,7 +996,7 @@ function Report({ data }: { data: ClientReportResponse }) {
             onClick={list('invoicing', 'Time to invoice', now.filter((r) => r.invoice_days !== null))} />
           <Kpi label="Average completion time" value={days(completion.average)} note="from assigned to completed"
             onClick={list('completion', 'Completion time', now.filter((r) => r.complete_days !== null))} />
-          <Kpi label="Average invoicing time" value={days(cycle.average)} note="from received to invoice submitted"
+          <Kpi label="Average start to finish" value={days(cycle.average)} note="from received to invoice submitted"
             onClick={list('cycle', 'Received to invoice submitted', now.filter((r) => r.cycle_days !== null))} />
         </div>
 
@@ -1015,6 +1034,7 @@ function Report({ data }: { data: ClientReportResponse }) {
             <BreakdownCard key={dim} dim={dim} rows={filterReport(rows, filters, today, [dim])} monthRows={filterReport(rows, filters, today, chartExcept(dim))} palette={palettes[dim]} columns={columns} />
           ))}
         </div>
+        <LocationCard rows={filterReport(rows, filters, today, ['place'])} order={palettes.place} columns={columns} />
       </>
     ),
 

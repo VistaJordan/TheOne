@@ -193,6 +193,12 @@ it('a click on an empty space takes off only what was clicked on the charts', ()
   expect(page).toContain("closest('button, a, input, select, label, table')");
 });
 
+it('Work orders has a chart per location, busiest first, every location one click away', () => {
+  const page = read('apps', 'web', 'src', 'pages', 'ClientReportPage.tsx');
+  expect(page).toContain("<LocationCard rows={filterReport(rows, filters, today, ['place'])}");
+  expect(page).toContain('limit={all ? Infinity : PLACES_SHOWN}');
+});
+
 it('every chart has its own labels button, and one button turns them all', () => {
   const page = read('apps', 'web', 'src', 'pages', 'ClientReportPage.tsx');
   // Every card but the list of work orders draws a chart.

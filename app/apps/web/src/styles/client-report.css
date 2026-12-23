@@ -107,6 +107,9 @@ button.crp-kpi:hover { border-color: var(--border-strong); }
 
 .crp .crp-search { width: 260px; }
 .crp-bars.is-plain .crp-bar { grid-template-columns: minmax(0, 13em) minmax(30px, 1fr) 3em 3em; }
+.crp-bars.is-two { columns: 2; column-gap: 32px; }
+.crp-bars.is-two li { break-inside: avoid; }
+.crp-bars.is-two .crp-bar { grid-template-columns: minmax(0, 20em) minmax(30px, 1fr) 3em 3em; }
 
 .crp-switches { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
 .crp-switch { display: inline-flex; padding: 2px; border: 1px solid var(--border); border-radius: 6px; background: var(--chip); }
@@ -197,6 +200,7 @@ button.crp-kpi:hover { border-color: var(--border-strong); }
 }
 @media (max-width: 1300px) { .crp-kpis.is-six { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 1080px) {
+  .crp-bars.is-two { columns: 1; }
   .crp-kpis { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
   .crp-pair, .crp-pair.is-even, .crp-trio { grid-template-columns: minmax(0, 1fr); }
 }

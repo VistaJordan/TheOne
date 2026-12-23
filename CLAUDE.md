@@ -1970,7 +1970,7 @@ hourly for a month, then daily). "Not invoiced yet" = completed, asked, none.
 time to invoice; "low..high" in the URL, an amount not recorded matches none)
 and, under the period list, one day or two dates (`SearchSelect` `footer`). The
 first card is the whole client whatever the filters. Completion time = received
-to the last completion; invoicing time = received to invoice submitted. **Speed**
+to the last completion; start to finish = received to invoice submitted. **Speed**
 (same day): time to accept (`accept_days`; its filter is in hours) and time to
 finish, average or median per month, state or trade (`TimeCard`, Invoicing too).
 
