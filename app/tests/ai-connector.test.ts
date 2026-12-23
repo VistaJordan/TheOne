@@ -188,3 +188,15 @@ describe('the protocol', () => {
     expect([n.status, n.body]).toEqual([202, undefined]);
   });
 });
+
+describe('on Vercel', () => {
+  // ":path*" after "oauth-" answered 502 for every address with a further "/",
+  // which is the one an AI app asks for first.
+  it('sends every sign-in document to the API, the longer addresses too', () => {
+    const { rewrites } = JSON.parse(src('vercel.json')) as { rewrites: { source: string; destination: string }[] };
+    const first = (path: string) => rewrites.find((r) => new RegExp(`^${r.source.replace('/:path*', '(?:/.*)?')}$`).test(path))?.destination;
+    for (const doc of ['oauth-protected-resource', 'oauth-authorization-server'])
+      for (const tail of ['', '/api/mcp']) expect(first(`/.well-known/${doc}${tail}`)).toBe('/api');
+    expect(first('/work-orders')).toBe('/index.html');
+  });
+});
