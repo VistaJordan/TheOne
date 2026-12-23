@@ -123,6 +123,8 @@ export const REPORT_CHECKS = {
 } as const;
 export type ReportCheck = keyof typeof REPORT_CHECKS;
 export type ReportTiming = 'on' | 'early' | 'late';
+/** 'by' = on the day or before it. */
+export type ReportShare = ReportTiming | 'by';
 type NoVerdict = 'Completed, no check-in' | 'No date set by us' | 'No due date' | 'Not checked in yet' | 'No visit';
 export type ReportChecks = { [K in ReportCheck]: (typeof REPORT_CHECKS)[K][ReportTiming] | NoVerdict };
 /** What the percentages are of, in drawing order: a finished job nobody checked in to counts against us. */
@@ -471,14 +473,15 @@ export function reportPace(rows: ClientReportRow[], months: string[], today: str
 // ── Money ────────────────────────────────────────────────────────────────────
 
 export type ReportMoney = 'cost' | 'quote' | 'profit';
-export type ReportMeasure = ReportMoney | 'invoiced' | 'accept_days' | 'accept_hours' | 'invoice_days' | 'complete_days' | 'cycle_days' | `${ReportCheck}.${ReportTiming}`;
+export type ReportMeasure = ReportMoney | 'invoiced' | 'accept_days' | 'accept_hours' | 'invoice_days' | 'complete_days' | 'cycle_days' | `${ReportCheck}.${ReportShare}`;
 /** Profit = Total Invoiced less Cost, only when ClickUp has both. */
 export function reportAmount(r: ClientReportRow, m: ReportMeasure): number | null {
   if (m === 'accept_hours') return r.accept_days === null ? null : r.accept_days * 24;
   if (m.includes('.')) {
     // 100 or 0, so an average of it is a percentage.
-    const [c, t] = m.split('.') as [ReportCheck, ReportTiming];
-    return !reportJudged(c).includes(r[c]) ? null : r[c] === REPORT_CHECKS[c][t] ? 100 : 0;
+    const [c, t] = m.split('.') as [ReportCheck, ReportShare];
+    const hit = (x: ReportTiming) => r[c] === REPORT_CHECKS[c][x];
+    return !reportJudged(c).includes(r[c]) ? null : (t === 'by' ? hit('on') || hit('early') : hit(t)) ? 100 : 0;
   }
   if (m !== 'profit') return r[m as Exclude<typeof m, `${string}.${string}`>];
   return r.cost === null || r.invoiced === null ? null : Math.round((r.invoiced - r.cost) * 100) / 100;

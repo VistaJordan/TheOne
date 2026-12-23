@@ -110,8 +110,8 @@ describe('IVR compliance', () => {
     expect(reportChecks(reportArrival(h.slice(0, 1)), 'America/New_York', 'Open', 'Accepted')).toEqual({ ivr: 'Not checked in yet', ivr_due: 'Not checked in yet', sched_due: 'Scheduled after the due date' });
   });
   it('the percentage is of the jobs we scheduled', () => {
-    const v = (m: 'ivr.on' | 'ivr.early' | 'ivr.late') => (['Arrived on time', 'Arrived early', 'Arrived late', 'No date set by us', 'Not checked in yet'] as const).map((x) => reportAmount(row({ ivr: x }), m));
-    expect([v('ivr.on'), v('ivr.early'), v('ivr.late')]).toEqual([[100, 0, 0, null, null], [0, 100, 0, null, null], [0, 0, 100, null, null]]);
+    const v = (m: 'ivr.on' | 'ivr.by' | 'ivr.early' | 'ivr.late') => (['Arrived on time', 'Arrived early', 'Arrived late', 'No date set by us', 'Not checked in yet'] as const).map((x) => reportAmount(row({ ivr: x }), m));
+    expect([v('ivr.on'), v('ivr.by'), v('ivr.early'), v('ivr.late')]).toEqual([[100, 0, 0, null, null], [100, 100, 0, null, null], [0, 100, 0, null, null], [0, 0, 100, null, null]]);
   });
 });
 

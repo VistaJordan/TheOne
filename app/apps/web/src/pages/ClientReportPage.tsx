@@ -19,6 +19,7 @@ import {
   REPORT_CHECKS,
   reportJudged,
   type ReportCheck,
+  type ReportShare,
   type ReportTiming,
   REPORT_PROPOSALS,
   REPORT_RANGES,
@@ -758,12 +759,15 @@ function TimeCard({ chart, title, note, measure, per, color, rowsFor, columns }:
   );
 }
 
+const BY_NAME: Record<ReportCheck, string> = {
+  ivr: 'Arrived on or before the scheduled day', ivr_due: 'Arrived on or before the due date', sched_due: 'Scheduled on or before the due date',
+};
 /** The share that was on time, early or late, in any of the three comparisons. */
 function TimingCard({ rowsFor, columns, marks }: { rowsFor: (by: ReportGroupBy) => ClientReportRow[]; columns: ChartProps; marks: Record<ReportCheck, Marks> }) {
   const [by, setBy] = useState<ReportGroupBy>('month');
   const [check, setCheck] = useState<ReportCheck>('ivr');
-  const [show, setShow] = useState<ReportTiming>('on');
-  const name = REPORT_CHECKS[check][show];
+  const [show, setShow] = useState<ReportShare>('on');
+  const name = show === 'by' ? BY_NAME[check] : REPORT_CHECKS[check][show];
   const measure = `${check}.${show}` as const;
   const rows = rowsFor(by);
   const all = reportStats(rows, measure);
@@ -774,14 +778,14 @@ function TimingCard({ rowsFor, columns, marks }: { rowsFor: (by: ReportGroupBy) 
       note={
         <span className="crp-switches">
           <Switch label="Compare" value={check} onChange={setCheck} options={[['ivr', 'Check-in vs scheduled'], ['ivr_due', 'Check-in vs due'], ['sched_due', 'Scheduled vs due']]} />
-          <Switch label="Bars show" value={show} onChange={setShow} options={TIMINGS.map((t) => [t, TIMING_LABEL[t]] as const)} />
+          <Switch label="Bars show" value={show} onChange={setShow} options={[['on', TIMING_LABEL.on], ['by', 'On time or early'], ['early', TIMING_LABEL.early], ['late', TIMING_LABEL.late]]} />
           <Switch label="Group by" value={by} onChange={setBy} options={[['month', 'By month'], ['state', 'By state'], ['trade', 'By trade']]} />
         </span>
       }
     >
       {all.average !== null ? (
         <GroupBars
-          groups={reportGroups(rows, measure, by, columns.months)} value={(g) => g.average ?? 0} by={by} per="over all of them" color={TIMING_COLOR[show]}
+          groups={reportGroups(rows, measure, by, columns.months)} value={(g) => g.average ?? 0} by={by} per="over all of them" color={TIMING_COLOR[show === 'by' ? 'on' : show]}
           lines={[['Average', all.average]]} text={percent} short={percent}
           tip={(g) => `${percent(g.average ?? 0)} of ${jobs(g.n)}: ${name.toLowerCase()}`} columns={{ ...columns, marks: marks[check] }}
         />
