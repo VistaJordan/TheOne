@@ -65,7 +65,7 @@ export const WORK_ORDERS_PART: DocPart = {
         },
         {
           name: 'Overview',
-          what: 'Since 2026-11-12: Job details (Address, Store, Trade, WO Description, Last Update, Sign-Off Link, editable in place) beside the Dates card, then the Obligations card ("Nothing owed on this work order."; Snooze per row), a short scrolling Updates & activity feed (read-only, "N events · newest first", with a Write a message button) and the Assignment history; the right rail is People, Time, Location and Cost (no Responsibility, no Soft-close checklist). The header opens full on Overview and folds on every other tab. The landing tab since 2026-10-22.',
+          what: 'Since 2026-11-12: Job details (Address, Store, Trade, WO Description, Last Update, Sign-Off Link, editable in place) beside the Dates card, then Above and beyond (since 2026-12-23: an optional open text box for what we pulled off on a difficult job; anyone who can open the work order fills it in, it saves on leaving the box, and it is a field like any other in the list columns, filters and CSV), then the Obligations card ("Nothing owed on this work order."; Snooze per row), a short scrolling Updates & activity feed (read-only, "N events · newest first", with a Write a message button) and the Assignment history; the right rail is People, Time, Location and Cost (no Responsibility, no Soft-close checklist). The header opens full on Overview and folds on every other tab. The landing tab since 2026-10-22.',
           value: 'The story of the job on one tab.',
         },
         {

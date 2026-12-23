@@ -510,6 +510,8 @@ const CURATED_FIELDS: CuratedField[] = [
   { key: 'INV/COLL',                 label: 'INV/COLL',             type: 'checkbox' },
   // 0239 · ClickUp's field, same name (AR; the grants are in the migration). Keep in step.
   { key: 'Invoices Not Paid Comment', label: 'Invoices Not Paid Comment', type: 'long_text' },
+  // 0259 · optional story of a difficult job (Overview; the grants are in the migration). Keep in step.
+  { key: 'Above and Beyond',         label: 'Above and Beyond',     type: 'long_text' },
   { key: 'Zip Code',                 label: 'Zip Code',             type: 'short_text' },
   { key: 'Trade',                    label: 'Trade',                type: 'dropdown', options: null },
   // System field, kept OUT of the founder's curated order: the dispatcher
@@ -1047,6 +1049,8 @@ async function main() {
   await query(`UPDATE field_def SET client_safe = false WHERE key = 'INV/COLL'`);
   // 0190 · the tech-buys tick is internal, like the parts request.
   await query(`UPDATE field_def SET client_safe = false WHERE key = 'Tech Buys Materials'`);
+  // 0259 · Above and Beyond is written for us, not for the client.
+  await query(`UPDATE field_def SET client_safe = false WHERE key = 'Above and Beyond'`);
   // 0236 · the parts tags are internal too.
   await query(`UPDATE field_def SET client_safe = false WHERE key = 'Tags'`);
 

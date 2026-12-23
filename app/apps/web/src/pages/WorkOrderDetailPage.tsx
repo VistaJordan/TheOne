@@ -24,6 +24,7 @@ import { PhotosCard } from '../components/wo/PhotosCard';
 import { SharePointLinkCard } from '../components/wo/SharePointLinkCard';
 import { NotificationsTab } from '../components/wo/NotificationsTab';
 import { OverviewDetailsCard } from '../components/wo/OverviewDetailsCard';
+import { AboveBeyondCard } from '../components/wo/AboveBeyondCard';
 import { OverviewLatestCards } from '../components/wo/OverviewLatestCards';
 import { PenaltiesCard } from '../components/wo/ManagerFlags';
 import { MoneyCard } from '../components/wo/MoneyCard';
@@ -414,6 +415,7 @@ export function WorkOrderDetailPage() {
                 <OverviewDetailsCard wo={wo} />
                 {showDates && <DatesCard wo={wo} />}
               </div>
+              <AboveBeyondCard wo={wo} />
               {/* 2026-11-16 (#43) · the last few messages and the last
                   notification, each behind its own tab's permission. */}
               <OverviewLatestCards
