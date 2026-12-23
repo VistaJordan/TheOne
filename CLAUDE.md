@@ -1933,7 +1933,7 @@ not looked at for a day (open) or a week (finished); a work order Ecotrak stops
 showing keeps its row (`gone_at`). The page never contacts Ecotrak. Received =
 handed to us (`reportMoments`), Eastern; accepted = our own Accepted after that;
 the OBI status is the live work order's (sync link, else Client WO # / Ecotrak
-ID). The browser holds every row: one click filters the page (a chart leaves out
+ID). The browser holds every row: one click filters the page, Ctrl / Cmd + click adds another value of the same chart (`addReport`; a filter holds several joined by `|`, read with `reportPicks` / `reportPicked`, never `===`) (a chart leaves out
 its own filter and fades the rest), a double click opens the records, a click on an
 empty space takes off what charts were clicked for (never a filter box's pick;
 `clicked` in the history state), the selection is in the URL. **Labels:** Hide /

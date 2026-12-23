@@ -29,6 +29,7 @@ import {
   reportStage,
   reportStatusLabel,
   reportSteps,
+  addReport,
   toggleReport,
   type ClientReportRow,
 } from '../packages/shared/src/clientReport';
@@ -126,6 +127,26 @@ describe('filters and pace', () => {
     expect(one).toEqual({ state: 'PA', period: '2026-11', eco: 'Accepted' });
     expect(toggleReport(one, { period: '2026-11', eco: 'Accepted' })).toEqual({ state: 'PA' });
     expect(toggleReport(one, { period: '2026-12', eco: 'Accepted' }).period).toBe('2026-12');
+  });
+  it('Ctrl + click picks several in one chart, and takes one off again', () => {
+    const rows = [row({ wo: '1', state: 'PA' }), row({ wo: '2', state: 'NV' }), row({ wo: '3', state: 'OH' })];
+    const two = addReport(toggleReport({}, { state: 'PA' }), { state: 'NV' });
+    expect(two).toEqual({ state: 'PA|NV' });
+    expect(filterReport(rows, two, '').map((r) => r.wo)).toEqual(['1', '2']);
+    expect(addReport(two, { state: 'PA' })).toEqual({ state: 'NV' });
+    expect(addReport({ state: 'NV' }, { state: 'NV' })).toEqual({});
+    // A plain click on one of them leaves that one alone.
+    expect(toggleReport(two, { state: 'NV' })).toEqual({ state: 'NV' });
+  });
+  it('Ctrl + click on months, and on parts of a column', () => {
+    const months = addReport({ period: '2026-11' }, { period: '2026-12' });
+    expect(isReportMonth(months.period)).toBe(true);
+    expect(filterReport([row({ wo: '1', day: '2026-11-03', month: '2026-11' }), row({ wo: '2', day: '2026-12-03', month: '2026-12' }), row({ wo: '3', day: '2026-10-03', month: '2026-10' })], months, '').map((r) => r.wo)).toEqual(['1', '2']);
+    // The last 30 days are not a month: a month picked in a chart replaces them.
+    expect(addReport({ period: 'last:30' }, { period: '2026-12' }).period).toBe('2026-12');
+    const parts = addReport({ period: '2026-11', eco: 'Accepted' }, { period: '2026-12', eco: 'Accepted' });
+    expect(parts).toEqual({ period: '2026-11|2026-12', eco: 'Accepted' });
+    expect(addReport(parts, { period: '2026-12', eco: 'Accepted' })).toEqual({ period: '2026-11', eco: 'Accepted' });
   });
   it('periods', () => {
     const d = { day: '2026-12-17', month: '2026-12' };

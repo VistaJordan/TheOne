@@ -37,6 +37,9 @@ import {
   reportStats,
   reportMonths,
   reportPace,
+  addReport,
+  reportPicked,
+  reportPicks,
   toggleReport,
   type ClientReportResponse,
   type ClientReportRow,
@@ -116,10 +119,10 @@ const rangeText = (k: ReportRange, v: string) => {
 };
 const PERIODS: [string, string][] = [['last:7', 'Last 7 days'], ['last:30', 'Last 30 days'], ['last:90', 'Last 90 days']];
 const periodText = (p: string) => PERIODS.find(([k]) => k === p)?.[1] ??
-  (p.includes('..') ? p.split('..').map(dayText).join(' to ') : p.length === 10 ? dayText(p) : isReportMonth(p) ? monthLong(p) : p);
+  (p.includes('..') ? p.split('..').map(dayText).join(' to ') : p.length === 10 ? dayText(p) : isReportMonth(p) ? reportPicks(p).map(monthLong).join(', ') : p);
 const pickText = (f: ReportFilters) =>
   REPORT_FILTER_KEYS.filter((d) => f[d])
-    .map((d) => (d === 'period' ? periodText(f.period!) : d in RANGE_LABEL ? rangeText(d as ReportRange, f[d]!) : d === 'text' ? `“${f.text!.trim()}”` : f[d]!))
+    .map((d) => (d === 'period' ? periodText(f.period!) : d in RANGE_LABEL ? rangeText(d as ReportRange, f[d]!) : d === 'text' ? `“${f.text!.trim()}”` : reportPicks(f[d]).join(', ')))
     .join(' · ');
 
 const ACCEPT_COLOR: Record<string, string> = { Accepted: 'var(--chart-1)', 'Not accepted': 'var(--chart-2)', 'Waiting for us': 'var(--chart-3)' };
@@ -138,23 +141,34 @@ const checkColor = (c: ReportCheck) => (name: string) =>
   TIMING_COLOR[TIMINGS.find((t) => REPORT_CHECKS[c][t] === name)!] ?? 'var(--chart-7)';
 
 interface Marks {
-  /** One click: filter the page. Double click (or Shift+Enter): the records. */
+  /** One click: filter the page. Ctrl (or Cmd) + click: add to what is picked
+      in the chart. Double click (or Shift+Enter): the records. */
   on: (pick: ReportFilters, except?: ReportDim[]) => { onClick: (e: MouseEvent) => void };
 }
 
 /** The wait tells a click from the first half of a double click, so opening
     the records never flashes the page through a filter. */
 const DOUBLE_MS = 230;
-function useMarks(toggle: (p: ReportFilters) => void, open: (p: ReportFilters, except: ReportDim[]) => void): Marks {
+function useMarks(toggle: (p: ReportFilters, add?: boolean) => void, open: (p: ReportFilters, except: ReportDim[]) => void): Marks {
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const waiting = useRef<ReportFilters | null>(null);
   useEffect(() => () => clearTimeout(timer.current), []);
   return {
     on: (pick, except = Object.keys(pick) as ReportDim[]) => ({
       onClick: (e) => {
         clearTimeout(timer.current);
-        if (e.shiftKey || e.detail >= 2) open(pick, except);
+        const before = waiting.current;
+        waiting.current = null;
+        if (e.ctrlKey || e.metaKey) {
+          // A click still waiting for its double is a click: it goes first.
+          if (before) toggle(before);
+          toggle(pick, true);
+        } else if (e.shiftKey || e.detail >= 2) open(pick, except);
         else if (e.detail === 0) toggle(pick);
-        else timer.current = setTimeout(() => toggle(pick), DOUBLE_MS);
+        else {
+          waiting.current = pick;
+          timer.current = setTimeout(() => { waiting.current = null; toggle(pick); }, DOUBLE_MS);
+        }
       },
     }),
   };
@@ -257,7 +271,7 @@ function MonthColumns({ rows, months, today, dim, order, color, filters, marks, 
   }
   const total = (m: string) => [...by.get(m)!.values()].reduce((a, b) => a + b, 0);
   const max = Math.max(1, average ?? 0, ...months.map(total));
-  const month = isReportMonth(filters.period) ? filters.period : null;
+  const month = isReportMonth(filters.period) ? filters.period : undefined;
   return (
     <div className="crp-cols" style={{ '--n': months.length } as CSSProperties}>
       {average ? (
@@ -268,7 +282,7 @@ function MonthColumns({ rows, months, today, dim, order, color, filters, marks, 
       {months.map((m) => {
         const n = total(m);
         return (
-          <div key={m} className={`crp-col${month && month !== m ? ' is-dim' : ''}`}>
+          <div key={m} className={`crp-col${month && !reportPicked(month, m) ? ' is-dim' : ''}`}>
             <div className="crp-col-plot">
               <span className="crp-col-n">{num(n)}</span>
               {/* The stack has the total's exact height; thin parts take their minimum from the thick ones. */}
@@ -282,7 +296,7 @@ function MonthColumns({ rows, months, today, dim, order, color, filters, marks, 
                     <button
                       key={name}
                       type="button"
-                      className={`crp-seg${filters[dim] && filters[dim] !== name ? ' is-dim' : ''}`}
+                      className={`crp-seg${filters[dim] && !reportPicked(filters[dim], name) ? ' is-dim' : ''}`}
                       style={{ flexGrow: k, background: color(name) }}
                       aria-label={`${monthLong(m)}, ${name}: ${jobs(k)}`}
                       data-tip={`${monthLong(m)} · ${name}: ${jobs(k)} (${pct(k, n)})`}
@@ -294,7 +308,7 @@ function MonthColumns({ rows, months, today, dim, order, color, filters, marks, 
                 })}
               </div>
             </div>
-            <button type="button" className="crp-col-m" aria-pressed={month === m} data-tip={`${monthLong(m)}: ${jobs(n)}`} {...marks.on({ period: m })}>
+            <button type="button" className="crp-col-m" aria-pressed={reportPicked(month, m)} data-tip={`${monthLong(m)}: ${jobs(n)}`} {...marks.on({ period: m })}>
               {monthShort(m)}
               {(m.endsWith('-01') || m === months[0]) && <em>{m.slice(0, 4)}</em>}
               {m === today.slice(0, 7) && <em>so far</em>}
@@ -322,9 +336,9 @@ function StatusBars({ rows, dim, order, color, plain, limit, filters, marks }: {
 }) {
   const n = new Map(countReport(rows, dim).map((c) => [c.name, c.n]));
   const max = Math.max(1, ...n.values());
-  const all = order.filter((name) => n.get(name) || filters[dim] === name);
+  const all = order.filter((name) => n.get(name) || reportPicked(filters[dim], name));
   if (plain && dim !== 'invoicing') all.sort((a, b) => (n.get(b) ?? 0) - (n.get(a) ?? 0));
-  const shown = limit ? all.filter((name, i) => i < limit || filters[dim] === name) : all;
+  const shown = limit ? all.filter((name, i) => i < limit || reportPicked(filters[dim], name)) : all;
   if (!shown.length) return <p className="crp-empty">Nothing matches these filters.</p>;
   return (
     <ul className={`crp-bars${plain ? ' is-plain' : ''}${limit ? ' is-two' : ''}`}>
@@ -334,8 +348,8 @@ function StatusBars({ rows, dim, order, color, plain, limit, filters, marks }: {
           <li key={name}>
             <button
               type="button"
-              className={`crp-bar${filters[dim] && filters[dim] !== name ? ' is-dim' : ''}`}
-              aria-pressed={filters[dim] === name}
+              className={`crp-bar${filters[dim] && !reportPicked(filters[dim], name) ? ' is-dim' : ''}`}
+              aria-pressed={reportPicked(filters[dim], name)}
               data-tip={`${name}: ${jobs(k)} (${pct(k, rows.length)})`}
               {...marks.on({ [dim]: name })}
             >
@@ -573,7 +587,7 @@ function BreakdownCard({ dim, rows, monthRows, palette, columns }: { dim: 'state
           <MonthColumns {...columns} rows={monthRows} dim={dim} order={palette.order} color={palette.color} />
           <div className="crp-key is-under">
             {palette.order.map((name) => (
-              <button key={name} type="button" aria-pressed={filters[dim] === name} {...marks.on({ [dim]: name })}><i style={{ background: palette.color(name) }} />{name}</button>
+              <button key={name} type="button" aria-pressed={reportPicked(filters[dim], name)} {...marks.on({ [dim]: name })}><i style={{ background: palette.color(name) }} />{name}</button>
             ))}
           </div>
         </>
@@ -640,8 +654,8 @@ function GroupBars({ groups, value, lines, per, by, color, text, short, tip, col
             <button
               key={g.name}
               type="button"
-              className={`crp-val-item${filters[dim] && filters[dim] !== g.name ? ' is-dim' : ''}`}
-              aria-pressed={filters[dim] === g.name}
+              className={`crp-val-item${filters[dim] && !reportPicked(filters[dim], g.name) ? ' is-dim' : ''}`}
+              aria-pressed={reportPicked(filters[dim], g.name)}
               data-tip={`${name}: ${g.n ? tip(g) : 'nothing recorded'}`}
               {...marks.on({ [dim]: g.name })}
             >
@@ -803,7 +817,8 @@ type SectionKey = (typeof SECTIONS)[number][0];
 const HELP: [string, [string, string][]][] = [
   ['Filter the page', [
     ['Click a bar, a month or a color name', 'The whole page shows only those work orders. Click it again to undo it.'],
-    ['Click more than one', 'The filters add up: a state, then a trade, then a month.'],
+    ['Ctrl + click', 'Picks several in the same chart: two states, or three months. Ctrl + click one again to take it off. On a Mac, use Cmd.'],
+    ['Click in more than one chart', 'The filters add up: a state, then a trade, then a month.'],
     ['Click an empty space', 'Takes off the filters you set by clicking charts. The ones picked in the boxes at the top stay.'],
     ['Boxes at the top', 'Pick a value, or type in the list to find it.'],
     ['Work order or location', 'Type part of a work order number, a location or a city.'],
@@ -964,8 +979,13 @@ function Report({ data }: { data: ClientReportResponse }) {
   // Which of the filters came from a click on a chart: a click on an empty
   // space takes those off and leaves what was picked in the filter boxes.
   const clicked = ((useLocation().state as { clicked?: (keyof ReportFilters)[] } | null)?.clicked ?? []).filter((d) => filters[d]);
-  const go = (f: ReportFilters, fromCharts: (keyof ReportFilters)[] = clicked) =>
-    setParams({ ...f }, { replace: true, state: { clicked: fromCharts.filter((d) => f[d]) } });
+  // What is picked this instant: quick clicks come before the page redraws.
+  const latest = useRef({ filters, clicked });
+  latest.current = { filters, clicked };
+  const go = (f: ReportFilters, fromCharts: (keyof ReportFilters)[] = clicked) => {
+    latest.current = { filters: f, clicked: fromCharts.filter((d) => f[d]) };
+    setParams({ ...f }, { replace: true, state: { clicked: latest.current.clicked } });
+  };
   const set = (key: keyof ReportFilters, v: string | null) => {
     const next = { ...filters };
     if (v) next[key] = v;
@@ -1027,7 +1047,8 @@ function Report({ data }: { data: ClientReportResponse }) {
     const all = { ...f, ...pick };
     setOpen({ kind, title: pickText(all) || 'All work orders', rows: filterReport(rows, all, today).filter(counted), wo: null });
   };
-  const toggle = (pick: ReportFilters) => go(toggleReport(filters, pick), [...new Set([...clicked, ...(Object.keys(pick) as (keyof ReportFilters)[])])]);
+  const toggle = (pick: ReportFilters, add = false) =>
+    go((add ? addReport : toggleReport)(latest.current.filters, pick), [...new Set([...latest.current.clicked, ...(Object.keys(pick) as (keyof ReportFilters)[])])]);
   const onEmptyClick = (e: MouseEvent) => {
     if (!clicked.length || (e.target as Element).closest('button, a, input, select, label, table')) return;
     // Text being selected to copy is not a click on an empty space.
@@ -1106,7 +1127,7 @@ function Report({ data }: { data: ClientReportResponse }) {
   const undated = now.filter((r) => r.ivr === 'No date set by us').length;
   const arrivedKpi = (t: ReportTiming, note: string) => {
     const name = REPORT_CHECKS.ivr[t];
-    return <Kpi label={name} value={pct(checkCount('ivr', t), judged('ivr'))} active={filters.ivr === name} note={`${num(checkCount('ivr', t))} of ${jobs(judged('ivr'))}, ${note}`} {...checkMarks.ivr.on({ ivr: name })} />;
+    return <Kpi label={name} value={pct(checkCount('ivr', t), judged('ivr'))} active={reportPicked(filters.ivr, name)} note={`${num(checkCount('ivr', t))} of ${jobs(judged('ivr'))}, ${note}`} {...checkMarks.ivr.on({ ivr: name })} />;
   };
   const byDueKpi = (c: 'ivr_due' | 'sched_due', label: string) => (
     <Kpi label={label} value={pct(checkCount(c, 'on', 'early'), judged(c))} note={`${num(checkCount(c, 'on', 'early'))} of ${jobs(judged(c))}, on or before it`}
@@ -1132,7 +1153,7 @@ function Report({ data }: { data: ClientReportResponse }) {
           {arrivedKpi('late', 'after the scheduled day')}
           {byDueKpi('ivr_due', 'Arrived by the due date')}
           {byDueKpi('sched_due', 'Scheduled by the due date')}
-          <Kpi label="No date set by us" value={num(undated)} active={filters.ivr === 'No date set by us'} note="checked in with only Ecotrak's due date" {...undatedMarks.on({ ivr: 'No date set by us' })} />
+          <Kpi label="No date set by us" value={num(undated)} active={reportPicked(filters.ivr, 'No date set by us')} note="checked in with only Ecotrak's due date" {...undatedMarks.on({ ivr: 'No date set by us' })} />
         </div>
         {checkCharts('ivr', 'First check-in against the scheduled day', 'jobs we set a date on')}
         {checkCharts('ivr_due', 'First check-in against the due date', 'every job visited or finished')}
@@ -1167,7 +1188,7 @@ function Report({ data }: { data: ClientReportResponse }) {
           note={
             <span className="crp-key">
               {ACCEPT_ORDER.filter((a) => rows.some((r) => r.acceptance === a)).map((a) => (
-                <button key={a} type="button" aria-pressed={filters.acceptance === a} {...marks.on({ acceptance: a })}><i style={{ background: ACCEPT_COLOR[a] }} />{a}</button>
+                <button key={a} type="button" aria-pressed={reportPicked(filters.acceptance, a)} {...marks.on({ acceptance: a })}><i style={{ background: ACCEPT_COLOR[a] }} />{a}</button>
               ))}
             </span>
           }
@@ -1236,7 +1257,7 @@ function Report({ data }: { data: ClientReportResponse }) {
           <Kpi label="Average per month" value={needPace.perMonth === null ? '–' : num(Math.round(needPace.perMonth))} note="needed a proposal, finished months" />
           <Kpi label="Proposals sent" value={num(sent.length)} note={need.length > sent.length ? `${num(need.length - sent.length)} not sent yet` : 'every one that needed it'}
             onClick={() => setOpen({ kind: 'proposals', title: 'Proposals sent', rows: sent, wo: null })} />
-          <Kpi label="Approved" value={pct(approved, sent.length)} active={filters.proposal === 'Approved'} note={`${num(approved)} of ${num(sent.length)} sent`} {...proposalMarks.on({ proposal: 'Approved' })} />
+          <Kpi label="Approved" value={pct(approved, sent.length)} active={reportPicked(filters.proposal, 'Approved')} note={`${num(approved)} of ${num(sent.length)} sent`} {...proposalMarks.on({ proposal: 'Approved' })} />
           <Kpi label="Revisions per rejected job" value={rejected.length ? (revisions / rejected.length).toFixed(1) : '–'}
             note={rejected.length ? `${num(revised.length)} of ${num(rejected.length)} rejected were revised and sent again` : 'none rejected'}
             onClick={list('revised', 'Rejected at least once', rejected)} />
@@ -1282,7 +1303,7 @@ function Report({ data }: { data: ClientReportResponse }) {
           <Kpi label="Average time to invoice" value={days(timing.average)} note={`over ${num(timing.n)} invoice${timing.n === 1 ? '' : 's'}`}
             onClick={() => setOpen({ kind: 'invoicing', title: 'Invoiced', rows: now.filter((r) => r.invoice_days !== null), wo: null })} />
           <Kpi label="Median time to invoice" value={days(timing.median)} note="half are faster, half slower" />
-          <Kpi label="Invoiced within 1 day" value={pct(quick, timing.n)} active={filters.invoicing === 'Within 1 day'} note={`${num(quick)} of ${num(timing.n)}`} {...invoiceMarks.on({ invoicing: 'Within 1 day' })} />
+          <Kpi label="Invoiced within 1 day" value={pct(quick, timing.n)} active={reportPicked(filters.invoicing, 'Within 1 day')} note={`${num(quick)} of ${num(timing.n)}`} {...invoiceMarks.on({ invoicing: 'Within 1 day' })} />
           {slowest('Slowest', timing.high, 'invoice_days')}
           <Kpi label="Not invoiced yet" value={num(unbilled.length)} note={unbilled.length ? `completed, the longest ${days(longest)} ago` : 'every completed job is invoiced'}
             onClick={() => setOpen({ kind: 'invoicing', title: 'Completed, not invoiced yet', rows: unbilled, wo: null })} />
@@ -1349,9 +1370,10 @@ function Report({ data }: { data: ClientReportResponse }) {
               footer={d === 'period' ? (close) => <DatePick value={filters.period ?? ''} today={today} onPick={(v) => { close(); set('period', v); }} /> : undefined}
             >
               <option value="">{DIM_LABEL[d]}</option>
+              {d !== 'period' && reportPicks(filters[d]).length > 1 && <option value={filters[d]}>{reportPicks(filters[d]).join(', ')}</option>}
               {d === 'period' ? (
                 <>
-                  {filters.period && /^\d{4}-\d{2}-|\.\./.test(filters.period) && <option value={filters.period}>{periodText(filters.period)}</option>}
+                  {filters.period && /^\d{4}-\d{2}-|\.\.|\|/.test(filters.period) && <option value={filters.period}>{periodText(filters.period)}</option>}
                   {PERIODS.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
                   {years.map((y) => <option key={y} value={y}>{y}</option>)}
                   {[...months].reverse().map((m) => <option key={m} value={m}>{monthLong(m)}</option>)}

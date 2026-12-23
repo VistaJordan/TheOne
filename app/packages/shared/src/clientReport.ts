@@ -380,7 +380,12 @@ export function readReportRange(v: string): { low: number | null; high: number |
   return { low: low ?? null, high: high ?? null };
 }
 
-export const isReportMonth = (period: string | undefined): period is string => /^\d{4}-\d{2}$/.test(period ?? '');
+/** A chart filter can hold several values ("PA|NV"): Ctrl + click adds one. */
+export const reportPicks = (v: string | undefined): string[] => (v ? v.split('|') : []);
+export const reportPicked = (v: string | undefined, name: string): boolean => reportPicks(v).includes(name);
+
+/** One month, or several of them picked together. */
+export const isReportMonth = (period: string | undefined): period is string => /^\d{4}-\d{2}(\|\d{4}-\d{2})*$/.test(period ?? '');
 /** A period is a month (2026-12), a year (2026), the last N days (last:90),
     one day (2026-12-05) or two dates, both counted (2026-12-05..2026-12-20). */
 export function inReportPeriod(row: Pick<ClientReportRow, 'day' | 'month'>, period: string, today: string): boolean {
@@ -399,12 +404,12 @@ export function inReportPeriod(row: Pick<ClientReportRow, 'day' | 'month'>, peri
 /** The rows a selection leaves. A chart passes its own dimensions in `except`,
     so it keeps drawing every bar and highlights the picked one. */
 export function filterReport(rows: ClientReportRow[], f: ReportFilters, today: string, except: readonly ReportDim[] = []): ClientReportRow[] {
-  const on = REPORT_DIMS.filter((d) => f[d] && !except.includes(d));
+  const on = REPORT_DIMS.filter((d) => f[d] && !except.includes(d)).map((d) => ({ d, any: reportPicks(f[d]) }));
   const ranges = REPORT_RANGES.filter((k) => f[k]).map((k) => ({ k, ...readReportRange(f[k]!) }));
   const words = (f.text ?? '').toLowerCase().split(/\s+/).filter(Boolean);
   if (!on.length && !ranges.length && !words.length) return rows;
   return rows.filter((r) => {
-    if (!on.every((d) => (d === 'period' ? inReportPeriod(r, f.period!, today) : reportValue(r, d) === f[d]))) return false;
+    if (!on.every(({ d, any }) => (d === 'period' ? any.some((p) => inReportPeriod(r, p, today)) : any.includes(reportValue(r, d))))) return false;
     // An amount nobody recorded is neither high nor low.
     if (!ranges.every(({ k, low, high }) => { const v = reportAmount(r, k); return v !== null && (low === null || v >= low) && (high === null || v <= high); })) return false;
     const text = words.length ? [r.wo, r.obi_wo, r.place, r.city].join(' ').toLowerCase() : '';
@@ -420,6 +425,23 @@ export function toggleReport(f: ReportFilters, pick: ReportFilters): ReportFilte
   for (const k of keys) {
     if (same) delete next[k];
     else next[k] = pick[k];
+  }
+  return next;
+}
+
+/** Ctrl + click = add these to what is picked; on what is already picked, take
+    it off again. A part of a column carries two values (its month and its
+    status): only the one that has others beside it goes, so the rest stays. */
+export function addReport(f: ReportFilters, pick: ReportFilters): ReportFilters {
+  const keys = Object.keys(pick) as (keyof ReportFilters)[];
+  const held = (k: keyof ReportFilters) => (k === 'period' && !isReportMonth(f.period) ? [] : reportPicks(f[k]));
+  const next = { ...f };
+  if (keys.every((k) => held(k).includes(pick[k]!))) {
+    const several = keys.filter((k) => held(k).length > 1);
+    for (const k of several) next[k] = held(k).filter((v) => v !== pick[k]).join('|');
+    if (!several.length) for (const k of keys) delete next[k];
+  } else {
+    for (const k of keys) next[k] = [...new Set([...held(k), pick[k]!])].join('|');
   }
   return next;
 }
