@@ -18,7 +18,10 @@ import {
   reportForCustomer,
   reportClickUpKey,
   reportClickUpMoney,
+  reportDays,
   reportFinished,
+  reportInvoiceTimes,
+  reportInvoicing,
   reportMoments,
   reportProposal,
   reportStage,
@@ -30,7 +33,7 @@ import {
 } from '@theone/shared';
 import { query } from '../db.js';
 import { ApiError } from '../errors.js';
-import type { EcotrakClient, EcotrakWorkOrder } from '../modules/integrations/ecotrak/client.js';
+import type { EcotrakClient, EcotrakInvoice, EcotrakWorkOrder } from '../modules/integrations/ecotrak/client.js';
 import { ecotrakInstant } from '../modules/integrations/ecotrak/ecotrakFields.js';
 import type { AuthContext } from './auth.js';
 
@@ -177,6 +180,41 @@ export async function recheckReportWorkOrders(client: EcotrakClient): Promise<vo
   }
 }
 
+/** Files what Ecotrak answered about a work order's invoice; null = none yet. */
+export async function saveReportInvoice(report: string, externalId: string, found: EcotrakInvoice | null): Promise<void> {
+  const held = await query<{ history: EcotrakHistoryEntry[] | null }>(`SELECT history FROM client_report_wo WHERE report = $1 AND external_id = $2`, [report, externalId]);
+  const t = found ? reportInvoiceTimes(held.rows[0]?.history ?? [], found.history) : { submitted_at: null, ready_at: null };
+  await query(
+    `UPDATE client_report_wo SET invoice = $3::jsonb, invoice_history = $4::jsonb, invoice_status = $5,
+            invoice_submitted_at = $6::timestamptz, invoice_ready_at = $7::timestamptz, invoice_checked_at = now()
+      WHERE report = $1 AND external_id = $2`,
+    [report, externalId, found && JSON.stringify(found.invoice), found && JSON.stringify(found.history), found?.invoice.status ?? null, t.submitted_at, t.ready_at],
+  );
+}
+
+const INVOICES_PER_RUN = 6;
+/** Ecotrak sends nothing when an invoice is submitted, so a few are asked for
+    each run: finished jobs without one hourly for a month, then daily; an
+    invoice not settled daily, an approved one weekly. The submitted time comes
+    off Ecotrak's history, so asking late never changes it. */
+export async function readReportInvoices(client: EcotrakClient): Promise<void> {
+  try {
+    const due = await query<{ report: string; external_id: string }>(
+      `SELECT report, external_id FROM client_report_wo
+        WHERE gone_at IS NULL AND history IS NOT NULL AND (status = 'COMPLETED' OR invoice IS NOT NULL)
+          AND (invoice_checked_at IS NULL OR invoice_checked_at < now() - CASE
+                 WHEN invoice IS NULL AND completed_at > now() - interval '30 days' THEN interval '1 hour'
+                 WHEN invoice_status = 'APPROVED' THEN interval '7 days'
+                 ELSE interval '1 day' END)
+        ORDER BY invoice_checked_at IS NOT NULL, invoice IS NOT NULL, random() LIMIT $1`,
+      [INVOICES_PER_RUN],
+    );
+    await eachRow('invoice', due.rows, async (d) => saveReportInvoice(d.report, d.external_id, await client.fetchInvoice(d.external_id)));
+  } catch (e) {
+    failed('invoices', '', e);
+  }
+}
+
 // ── ClickUp's cost and invoiced ──────────────────────────────────────────────
 
 export interface ReportClickUpTask {
@@ -266,11 +304,13 @@ interface Stored {
   external_id: string; status: string; assigned_at: Date | null; accepted_at: Date | null; completed_at: Date | null;
   place: string | null; city: string | null; state: string | null; trade: string | null; priority: string | null; problem: string | null;
   quote: string | null; proposal: ReportProposal | null; cost: string | null; invoiced: string | null; cu_status: string | null;
+  invoice_status: string | null; invoice_submitted_at: Date | null; invoice_ready_at: Date | null; invoice_checked_at: Date | null;
 }
 // The state is the ZIP's: Ecotrak leaves it blank on many sites and writes it
 // both ways ("PA", "PENNSYLVANIA") on the rest.
 const STORED_SQL = `SELECT r.external_id, r.status, r.assigned_at, r.accepted_at, r.completed_at, r.place, r.city,
-         COALESCE(z.state, r.state) AS state, r.trade, r.priority, r.problem, r.quote, r.proposal, k.cost, k.invoiced, k.cu_status
+         COALESCE(z.state, r.state) AS state, r.trade, r.priority, r.problem, r.quote, r.proposal, k.cost, k.invoiced, k.cu_status,
+         r.invoice_status, r.invoice_submitted_at, r.invoice_ready_at, r.invoice_checked_at
     FROM client_report_wo r
     LEFT JOIN (SELECT report, external_id, sum(cost) AS cost, sum(invoiced) AS invoiced, string_agg(status, ', ') AS cu_status
                  FROM client_report_clickup GROUP BY 1, 2) k ON k.report = r.report AND k.external_id = r.external_id
@@ -282,6 +322,21 @@ const amounts = (r: Stored) => ({
   proposal: r.proposal ?? ('Not needed' as const),
 });
 const iso = (d: Date | null) => d?.toISOString() ?? null;
+/** Not waiting for an invoice until Ecotrak has been asked for one. */
+const invoiceTimes = (r: Stored) => {
+  const stage = reportStage(r.status);
+  const submitted_at = iso(r.invoice_submitted_at);
+  const days = reportDays(iso(r.invoice_ready_at), submitted_at);
+  const group = reportInvoicing(days, r.invoice_status, stage);
+  const invoicing = group === 'Not invoiced yet' && (!r.invoice_checked_at || submitted_at) ? ('Not read yet' as const) : group;
+  const waiting = invoicing === 'Not invoiced yet';
+  return {
+    submitted_at, invoicing, invoice_status: r.invoice_status ? reportStatusLabel(r.invoice_status) : null,
+    ready_at: waiting ? iso(r.completed_at) : iso(r.invoice_ready_at),
+    invoice_days: invoicing === 'No invoice needed' ? null : days,
+    waiting_days: waiting ? reportDays(iso(r.completed_at), Date.now()) : null,
+  };
+};
 
 export async function getClientReport(code: string): Promise<ClientReportResponse> {
   const def = clientReport(code)!;
@@ -310,7 +365,7 @@ export async function getClientReport(code: string): Promise<ClientReportRespons
         acceptance: reportAcceptance(r.status, accepted), stage: reportStage(r.status),
         eco: reportStatusLabel(r.status), obi: o ? o.status ?? 'No status' : NOT_IN_OBI,
         place: r.place ?? 'Unknown', city: r.city ?? '', state: normalizeState(r.state) ?? r.state ?? 'Unknown', trade: r.trade ?? 'Unknown', priority: r.priority ?? 'None',
-        ...amounts(r), finished: reportFinished(r.status, r.cu_status),
+        ...amounts(r), finished: reportFinished(r.status, r.cu_status), ...invoiceTimes(r),
       };
     }),
   };
@@ -326,6 +381,7 @@ export async function getClientReportWorkOrder(code: string, externalId: string)
   ).rows[0];
   if (!r) throw new ApiError('NOT_FOUND', 'That work order is not on this dashboard');
   const o = (await obiWorkOrders([externalId])).get(externalId);
+  const inv = invoiceTimes(r);
   const t = o
     ? (
         await query<{ description: string | null; address: string | null; assignee: string | null; nte: string | null; due: string | null }>(
@@ -339,6 +395,7 @@ export async function getClientReportWorkOrder(code: string, externalId: string)
     wo: r.external_id, obi_wo: o?.wo_number ?? null, place: r.place ?? 'Unknown', problem: r.problem, priority: r.priority ?? 'None', trade: r.trade ?? 'Unknown',
     eco: reportStatusLabel(r.status), obi: o ? o.status ?? 'No status' : NOT_IN_OBI,
     assigned_at: iso(r.assigned_at), accepted_at: iso(r.accepted_at), completed_at: iso(r.completed_at), ...amounts(r),
+    submitted_at: inv.submitted_at, invoice_status: inv.invoice_status, invoice_days: inv.invoice_days,
     steps: reportSteps(r.history ?? []),
     obi_details: t ? { ...t, nte: t.nte === null ? null : Number(t.nte) } : null,
   };

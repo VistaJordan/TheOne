@@ -12,7 +12,7 @@
 import { createHash } from 'node:crypto';
 import { ecotrakAddressLine, ecotrakSwitchedBag, normalizeZip, type EcotrakFieldSwitches } from '@theone/shared';
 import { query, withTransaction, type Queryable } from '../../../db.js';
-import { captureReportWorkOrders, readReportHistories, recheckReportWorkOrders } from '../../../services/clientReport.js';
+import { captureReportWorkOrders, readReportHistories, readReportInvoices, recheckReportWorkOrders } from '../../../services/clientReport.js';
 import { EcotrakClient, configFromEnv, type EcotrakWorkOrder } from './client.js';
 import { classifyInbound } from './statusMap.js';
 import { resolveTrade } from './tradeMap.js';
@@ -288,6 +288,7 @@ export async function ingestEcotrak(opts: { sinceDays?: number; trigger?: Ingest
     await backfillFields(client, conn, res);
     await backfillDocuments(client, conn, res);
     await recheckReportWorkOrders(client);
+    await readReportInvoices(client);
   } catch (e) {
     // Never the response body: an auth error can echo the request back.
     res.errors.push((e as Error).message);

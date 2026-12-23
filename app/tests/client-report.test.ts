@@ -8,7 +8,10 @@ import {
   reportClickUpKey,
   reportClickUpMoney,
   reportFinished,
+  reportDays,
   reportGroups,
+  reportInvoiceTimes,
+  reportInvoicing,
   reportMedian,
   reportProposal,
   reportStats,
@@ -31,7 +34,7 @@ const status = (at: string, from: string, to: string, companyName = 'Seamlessfm 
 const row = (r: Partial<ClientReportRow>): ClientReportRow => ({
   wo: '1', obi_wo: null, assigned_at: '', accepted_at: null, month: '2026-11', day: '2026-11-10', acceptance: 'Accepted', stage: 'Completed',
   eco: 'Completed', obi: 'Invoiced', place: 'A', city: '', state: 'PA', trade: 'Electric', priority: 'P1',
-  proposal: 'Not needed', cost: null, invoiced: null, quote: null, finished: true, ...r,
+  proposal: 'Not needed', cost: null, invoiced: null, quote: null, finished: true, ready_at: null, submitted_at: null, invoice_status: null, invoice_days: null, waiting_days: null, invoicing: 'Not completed', ...r,
 });
 
 describe('reading Ecotrak', () => {
@@ -114,9 +117,30 @@ describe('proposals and money', () => {
     expect([s.n, s.total, s.average, s.median, s.low?.wo, s.high?.wo]).toEqual([3, 350, 350 / 3, 100, 'a', 'b']);
     expect(reportMedian([4, 1, 3, 2])).toBe(2.5);
     expect(reportGroups(rows, 'cost', 'month', ['2026-10', '2026-11', '2026-12'])).toEqual([
-      { name: '2026-10', n: 0, total: 0, average: 0 }, { name: '2026-11', n: 2, total: 700, average: 350 }, { name: '2026-12', n: 1, total: 200, average: 200 },
+      { name: '2026-10', n: 0, total: 0, average: 0, median: 0 }, { name: '2026-11', n: 2, total: 700, average: 350, median: 350 }, { name: '2026-12', n: 1, total: 200, average: 200, median: 200 },
     ]);
     expect(reportGroups(rows, 'cost', 'state', []).map((g) => g.name)).toEqual(['PA', 'NV']);
+  });
+});
+
+describe('time to invoice', () => {
+  const added = (at: string) => ({ action: 'Add Invoice', dateCreated: at });
+  it('counts from the last completion before the first submission', () => {
+    const wo = [status('2026-08-01T10:00:00Z', 'Arrived', 'Completed'), status('2026-08-03T10:00:00Z', 'Arrived', 'Completed'), status('2026-08-20T10:00:00Z', 'Arrived', 'Completed')];
+    const t = reportInvoiceTimes(wo, [status('2026-08-06T10:00:00Z', 'Rejected', 'Pending Approval'), added('2026-08-04T22:00:00Z')]);
+    expect(t).toEqual({ submitted_at: '2026-08-04T22:00:00.000Z', ready_at: '2026-08-03T10:00:00.000Z' });
+    expect(reportDays(t.ready_at, t.submitted_at)).toBe(1.5);
+    expect(reportInvoiceTimes(wo, [])).toEqual({ submitted_at: null, ready_at: null });
+  });
+  it('groups, and tells waiting from nothing to invoice', () => {
+    expect([0, 1, 1.5, 3, 7, 7.1].map((d) => reportInvoicing(d, 'APPROVED', 'Completed'))).toEqual(['Within 1 day', 'Within 1 day', '1 to 2 days', '2 to 3 days', '3 to 7 days', 'Over 7 days']);
+    expect(reportInvoicing(null, null, 'Completed')).toBe('Not invoiced yet');
+    expect(reportInvoicing(null, null, 'Open')).toBe('Not completed');
+    expect(reportInvoicing(2, 'INVOICE_NOT_REQUIRED', 'Completed')).toBe('No invoice needed');
+  });
+  it('orders states by how many invoices, not by days added up', () => {
+    const rows = [row({ state: 'NV', invoice_days: 60 }), row({ invoice_days: 1 }), row({ invoice_days: 2 })];
+    expect(reportGroups(rows, 'invoice_days', 'state', []).map((g) => [g.name, g.median])).toEqual([['PA', 1.5], ['NV', 60]]);
   });
 });
 
@@ -141,9 +165,9 @@ describe('who may open it', () => {
 
 it('the sync feeds the copy and cannot be stopped by it', () => {
   const ingest = read('apps', 'api', 'src', 'modules', 'integrations', 'ecotrak', 'ingest.ts');
-  for (const f of ['captureReportWorkOrders(orders)', 'readReportHistories(client)', 'recheckReportWorkOrders(client)']) expect(ingest).toContain(`await ${f};`);
+  for (const f of ['captureReportWorkOrders(orders)', 'readReportHistories(client)', 'recheckReportWorkOrders(client)', 'readReportInvoices(client)']) expect(ingest).toContain(`await ${f};`);
   const service = read('apps', 'api', 'src', 'services', 'clientReport.ts');
-  for (const f of ['captureReportWorkOrders', 'readReportHistories', 'recheckReportWorkOrders']) {
+  for (const f of ['captureReportWorkOrders', 'readReportHistories', 'recheckReportWorkOrders', 'readReportInvoices']) {
     expect(service.slice(service.indexOf(`function ${f}`)).split('\n}\n')[0]).toContain('catch (e)');
   }
 });

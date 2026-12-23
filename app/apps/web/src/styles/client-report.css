@@ -82,6 +82,7 @@ button.crp-kpi:hover { border-color: var(--border-strong); }
 .crp .crp-search { width: 260px; }
 .crp-bars.is-plain .crp-bar { grid-template-columns: minmax(0, 13em) minmax(30px, 1fr) 3em 3em; }
 
+.crp-switches { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
 .crp-switch { display: inline-flex; padding: 2px; border: 1px solid var(--border); border-radius: 6px; background: var(--chip); }
 .crp-switch button { padding: 4px 12px; border: 0; border-radius: var(--radius); background: none; color: var(--ink-2); font-size: 12px; white-space: nowrap; }
 .crp-switch button[aria-pressed=true] { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: 0 0 0 1px var(--border-strong); }

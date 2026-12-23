@@ -98,6 +98,12 @@ export interface EcotrakWebhookRow {
 
 /** One document on a work order or an asset. `fileName` is the link to its
  *  bytes; `documentType` "photo" marks a picture. */
+/** 0257 · an invoice as its work order names it, with its history. */
+export interface EcotrakInvoice {
+  invoice: NonNullable<EcotrakWorkOrder['invoice']>;
+  history: EcotrakHistoryEntry[];
+}
+
 export interface EcotrakDocument {
   id?: number | string | null;
   fileName?: string | null;
@@ -283,6 +289,18 @@ export class EcotrakClient implements WorkOrderSource {
       if ((e as Error).message.includes('404')) return null;
       throw e;
     }
+  }
+
+  /** 0257 · the invoice of a work order with its history (submitted, rejected,
+   *  approved), null when there is none. The work order itself names it: the
+   *  search leaves it out, and /api/invoices?workOrderId= misses some that
+   *  exist. The history is undocumented, like fetchHistory. Read only. */
+  async fetchInvoice(externalId: string): Promise<EcotrakInvoice | null> {
+    const invoice = (await this.fetchWorkOrder(externalId))?.invoice;
+    if (!invoice?.id) return null;
+    const h = await this.get<{ history?: EcotrakHistoryEntry[] }>(`/api/invoices/${invoice.id}/history`);
+    if (!Array.isArray(h?.history)) throw new Error('ecotrak invoice history: unexpected answer');
+    return { invoice, history: h.history };
   }
 
   /** 2026-12-01 · the documents (photos, files) on a work order. Note the

@@ -1937,7 +1937,7 @@ ID). The browser holds every row: one click filters the page (a chart leaves out
 its own filter and fades the rest), a double click opens the records, the
 selection is in the URL. The past is loaded once with the script (rows already
 kept are left alone). **Sections** are the tabs, stacked on one page: Work
-orders, Cost and profit, Proposals, All work orders. A click scrolls there; a
+orders, Cost and profit, Proposals, Invoicing, All work orders. A click scrolls there; a
 drag (or Alt + arrow) moves the section for that person only (user_pref
 `report.<code>.order`, `useNavOrder`). State and trade are Ecotrak's own.
 **Money:** cost and Total Invoiced come from ClickUp (`client_report_clickup`,
@@ -1951,7 +1951,16 @@ invoiced (the default) = Completed on Ecotrak AND an invoiced ClickUp status
 (`reportFinished`). Months are the month received; per-month averages and
 medians take finished months only. **Proposals:** a work order needed one when
 Ecotrak holds a proposal or its history went through a proposal status
-(`reportProposal`); "None sent" is the second without the first.
+(`reportProposal`); "None sent" is the second without the first. **Time to
+invoice** (migration 0257, Elise 2026-12-23): days, weekends included, from
+Completed to our "Add Invoice" on Ecotrak (`reportInvoiceTimes`: the last
+completion before the first submission; a rejected invoice sent again keeps its
+first time). `fetchInvoice` takes the invoice from the single work-order read
+and its times from `/api/invoices/:id/history` (undocumented, read only); never
+from `/api/invoices?workOrderId=`, which misses invoices that exist, nor from
+the search, whose `invoice` is always null. Ecotrak announces no invoice, so
+`readReportInvoices` asks for 6 work orders each sync (finished without one:
+hourly for a month, then daily). "Not invoiced yet" = completed, asked, none.
 
 `packages/db/migrations/000N_*.sql` run once each (ledger table). `seed.ts`
 truncates and rebuilds the sample data. Because `setup` runs migrate **then**

@@ -96,6 +96,38 @@ export function reportProposal(history: EcotrakHistoryEntry[], proposal: { propo
   return /approved/i.test(last) ? 'Approved' : /rejected/i.test(last) ? 'Rejected' : 'Waiting for an answer';
 }
 
+// ── Time to invoice ──────────────────────────────────────────────────────────
+
+const DAY_MS = 86_400_000;
+export interface ReportInvoiceTimes {
+  submitted_at: string | null;
+  /** The completion the invoice bills. */
+  ready_at: string | null;
+}
+/**
+ * Submitted = the first time the invoice was put on Ecotrak (a rejected one
+ * sent again keeps its first time). It counts from the last Completed before
+ * that, so a job reopened and finished again counts from the second finish.
+ */
+export function reportInvoiceTimes(history: EcotrakHistoryEntry[], invoiceHistory: EcotrakHistoryEntry[]): ReportInvoiceTimes {
+  const added = inOrder(invoiceHistory).find(({ e }) => e.action === 'Add Invoice');
+  if (!added) return { submitted_at: null, ready_at: null };
+  const done = reportSteps(history).filter((s) => s.status === 'Completed' && Date.parse(s.at) <= added.t);
+  return { submitted_at: new Date(added.t).toISOString(), ready_at: done[done.length - 1]?.at ?? null };
+}
+export const reportDays = (from: string | null, to: string | number | null): number | null =>
+  from === null || to === null ? null : Math.max(0, (new Date(to).getTime() - Date.parse(from)) / DAY_MS);
+
+export const REPORT_INVOICING = ['Within 1 day', '1 to 2 days', '2 to 3 days', '3 to 7 days', 'Over 7 days', 'Not invoiced yet', 'No invoice needed', 'Not completed', 'Not read yet'] as const;
+export type ReportInvoicing = (typeof REPORT_INVOICING)[number];
+/** The groups the Invoicing section counts. */
+export const REPORT_INVOICING_COUNTED = REPORT_INVOICING.slice(0, 6);
+export function reportInvoicing(days: number | null, invoiceStatus: string | null, stage: ReportStage): ReportInvoicing {
+  if (/not[ _]required/i.test(invoiceStatus ?? '')) return 'No invoice needed';
+  if (days !== null) return days <= 1 ? 'Within 1 day' : days <= 2 ? '1 to 2 days' : days <= 3 ? '2 to 3 days' : days <= 7 ? '3 to 7 days' : 'Over 7 days';
+  return stage === 'Completed' ? 'Not invoiced yet' : 'Not completed';
+}
+
 // ── ClickUp's money ──────────────────────────────────────────────────────────
 
 /** ClickUp names the task by the client's number; a split job adds ".01". */
@@ -144,6 +176,15 @@ export interface ClientReportRow {
   quote: number | null;
   /** Completed on Ecotrak and invoiced on ClickUp. */
   finished: boolean;
+  /** Ecotrak: the completion billed (or waiting to be), when the invoice was submitted, and its status. */
+  ready_at: string | null;
+  submitted_at: string | null;
+  invoice_status: string | null;
+  /** Days from ready_at to submitted_at, weekends included. */
+  invoice_days: number | null;
+  /** Completed and not invoiced yet: days since. */
+  waiting_days: number | null;
+  invoicing: ReportInvoicing;
 }
 
 export interface ClientReportResponse {
@@ -168,6 +209,9 @@ export interface ClientReportWoDetail {
   assigned_at: string | null;
   accepted_at: string | null;
   completed_at: string | null;
+  submitted_at: string | null;
+  invoice_status: string | null;
+  invoice_days: number | null;
   proposal: ReportProposal;
   cost: number | null;
   invoiced: number | null;
@@ -211,7 +255,7 @@ export function reportAcceptance(status: string, acceptedAt: string | null): Rep
 
 // ── Filters: one selection for the whole page ────────────────────────────────
 
-export const REPORT_DIMS = ['period', 'acceptance', 'stage', 'eco', 'obi', 'state', 'trade', 'priority', 'place', 'proposal'] as const;
+export const REPORT_DIMS = ['period', 'acceptance', 'stage', 'eco', 'obi', 'state', 'trade', 'priority', 'place', 'proposal', 'invoicing'] as const;
 export type ReportDim = (typeof REPORT_DIMS)[number];
 export type ReportFilters = Partial<Record<ReportDim, string>>;
 
@@ -293,9 +337,10 @@ export function reportPace(rows: ClientReportRow[], months: string[], today: str
 
 // ── Money ────────────────────────────────────────────────────────────────────
 
-export type ReportMeasure = 'cost' | 'quote' | 'profit';
+export type ReportMoney = 'cost' | 'quote' | 'profit';
+export type ReportMeasure = ReportMoney | 'invoice_days';
 /** Profit = Total Invoiced less Cost, only when ClickUp has both. */
-export function reportAmount(r: Pick<ClientReportRow, 'cost' | 'quote' | 'invoiced'>, m: ReportMeasure): number | null {
+export function reportAmount(r: Pick<ClientReportRow, 'cost' | 'quote' | 'invoiced' | 'invoice_days'>, m: ReportMeasure): number | null {
   if (m !== 'profit') return r[m];
   return r.cost === null || r.invoiced === null ? null : Math.round((r.invoiced - r.cost) * 100) / 100;
 }
@@ -331,6 +376,7 @@ export interface ReportGroup {
   n: number;
   total: number;
   average: number;
+  median: number;
 }
 /** Months in calendar order, empty ones kept; states and trades largest first. */
 export function reportGroups(rows: ClientReportRow[], m: ReportMeasure, by: ReportGroupBy, months: string[]): ReportGroup[] {
@@ -341,6 +387,8 @@ export function reportGroups(rows: ClientReportRow[], m: ReportMeasure, by: Repo
     if (!g.has(r[by])) g.set(r[by], []);
     g.get(r[by])!.push(v);
   }
-  const out = [...g].map(([name, v]) => ({ name, n: v.length, total: sum(v), average: reportAverage(v) ?? 0 }));
-  return by === 'month' ? out : out.sort((a, b) => b.total - a.total || (a.name < b.name ? -1 : 1));
+  const out = [...g].map(([name, v]) => ({ name, n: v.length, total: sum(v), average: reportAverage(v) ?? 0, median: reportMedian(v) ?? 0 }));
+  // Days added up mean nothing, so times go by how many there are.
+  const size = (g: ReportGroup) => (m === 'invoice_days' ? g.n : g.total);
+  return by === 'month' ? out : out.sort((a, b) => size(b) - size(a) || (a.name < b.name ? -1 : 1));
 }

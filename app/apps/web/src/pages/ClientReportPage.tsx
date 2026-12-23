@@ -14,6 +14,7 @@ import {
   NOT_IN_OBI,
   OBI_TIME_ZONE,
   REPORT_DIMS,
+  REPORT_INVOICING_COUNTED,
   REPORT_PROPOSALS,
   clientReport,
   countReport,
@@ -31,7 +32,8 @@ import {
   type ReportDim,
   type ReportFilters,
   type ReportGroupBy,
-  type ReportMeasure,
+  type ReportGroup,
+  type ReportMoney,
 } from '@theone/shared';
 import { ApiRequestError, getClientReport, getClientReportWorkOrder } from '../api/client';
 import { Icon, IconSprite } from '../components/Icon';
@@ -53,6 +55,13 @@ const usd = (n: number | null, cents = false) =>
   n === null ? '–' : n.toLocaleString('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: cents ? 2 : 0, maximumFractionDigits: cents ? 2 : 0 });
 /** For the figure on a bar: $950, $3.4K, $378K. */
 const usdShort = (n: number) => (Math.abs(n) < 1000 ? usd(n) : `${n < 0 ? '-' : ''}$${(Math.abs(n) / 1000).toFixed(Math.abs(n) < 10_000 ? 1 : 0)}K`);
+/** 5 hours, 1.1 days. */
+const days = (n: number | null) => {
+  if (n === null) return '–';
+  const h = Math.round(n * 24);
+  return h < 1 ? 'under 1 hour' : h < 24 ? `${h} hour${h === 1 ? '' : 's'}` : `${n.toFixed(1)} days`;
+};
+const daysShort = (n: number) => (n < 1 ? `${Math.round(n * 24)}h` : `${n.toFixed(1)}d`);
 const utc = (ymd: string) => new Date(`${ymd.length === 7 ? `${ymd}-01` : ymd}T12:00:00Z`);
 const monthShort = (m: string) => utc(m).toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' });
 const monthLong = (m: string) => utc(m).toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
@@ -71,6 +80,7 @@ const DIM_LABEL: Record<ReportDim, string> = {
   priority: 'Priority',
   place: 'Location',
   proposal: 'Proposal',
+  invoicing: 'Time to invoice',
 };
 const PERIODS: [string, string][] = [['last:7', 'Last 7 days'], ['last:30', 'Last 30 days'], ['last:90', 'Last 90 days']];
 const periodText = (p: string) => PERIODS.find(([k]) => k === p)?.[1] ?? (p.length === 4 ? p : monthLong(p));
@@ -231,8 +241,8 @@ function MonthColumns({ rows, months, today, dim, order, color, filters, marks, 
 /** Totals per status. The swatches are the key of the columns beside it. */
 function StatusBars({ rows, dim, order, color, plain, filters, marks }: {
   rows: ClientReportRow[];
-  dim: 'eco' | 'obi' | 'state' | 'trade' | 'proposal';
-  order: string[];
+  dim: 'eco' | 'obi' | 'state' | 'trade' | 'proposal' | 'invoicing';
+  order: readonly string[];
   color: (name: string) => string;
   /** One color for every bar: no swatches. */
   plain?: boolean;
@@ -242,7 +252,7 @@ function StatusBars({ rows, dim, order, color, plain, filters, marks }: {
   const n = new Map(countReport(rows, dim).map((c) => [c.name, c.n]));
   const max = Math.max(1, ...n.values());
   const shown = order.filter((name) => n.get(name) || filters[dim] === name);
-  if (plain) shown.sort((a, b) => (n.get(b) ?? 0) - (n.get(a) ?? 0));
+  if (plain && dim !== 'invoicing') shown.sort((a, b) => (n.get(b) ?? 0) - (n.get(a) ?? 0));
   if (!shown.length) return <p className="crp-empty">Nothing matches these filters.</p>;
   return (
     <ul className={`crp-bars${plain ? ' is-plain' : ''}`}>
@@ -270,24 +280,39 @@ function StatusBars({ rows, dim, order, color, plain, filters, marks }: {
   );
 }
 
-type Col = 'cost' | 'quote' | 'invoiced' | 'profit' | 'proposal' | 'wo' | 'obi_wo' | 'assigned_at' | 'place' | 'state' | 'trade' | 'priority' | 'acceptance' | 'eco' | 'obi';
+type Col = 'ready_at' | 'submitted_at' | 'invoice_days' | 'invoice_status' | 'cost' | 'quote' | 'invoiced' | 'profit' | 'proposal' | 'wo' | 'obi_wo' | 'assigned_at' | 'place' | 'state' | 'trade' | 'priority' | 'acceptance' | 'eco' | 'obi';
 const COLS: [Col, string][] = [
   ['wo', 'Ecotrak WO #'], ['obi_wo', 'OBI WO #'], ['assigned_at', 'Received'], ['place', 'Location'], ['state', 'State'], ['trade', 'Trade'],
   ['priority', 'Priority'], ['acceptance', 'Accepted'], ['eco', 'Status on Ecotrak'], ['obi', 'Status in OBI'],
   ['proposal', 'Proposal'], ['quote', 'Quote'], ['cost', 'Cost'], ['invoiced', 'Invoiced'], ['profit', 'Profit'],
+  ['ready_at', 'Completed'], ['submitted_at', 'Invoice submitted'], ['invoice_days', 'Time to invoice'], ['invoice_status', 'Invoice on Ecotrak'],
 ];
 const MONEY_COLS: readonly Col[] = ['quote', 'cost', 'invoiced', 'profit'];
-type ListKind = 'volume' | 'money' | 'proposals';
+/** Figures to the right, and what a list is worth sorting by from the top. */
+const NUM_COLS: readonly Col[] = [...MONEY_COLS, 'invoice_days'];
+const DATE_COLS: readonly Col[] = ['assigned_at', 'ready_at', 'submitted_at'];
+type ListKind = 'volume' | 'money' | 'proposals' | 'invoicing';
 const DRAWER_COLS: Record<ListKind, Col[]> = {
   volume: ['wo', 'assigned_at', 'place', 'eco', 'obi'],
   money: ['wo', 'place', 'quote', 'cost', 'invoiced', 'profit'],
   proposals: ['wo', 'assigned_at', 'place', 'proposal', 'quote'],
+  invoicing: ['wo', 'place', 'ready_at', 'submitted_at', 'invoice_days', 'invoice_status'],
 };
-const cell = (r: ClientReportRow, c: Col): string | number | null => (c === 'profit' ? reportAmount(r, 'profit') : r[c]);
+const cell = (r: ClientReportRow, c: Col): string | number | null =>
+  c === 'profit' ? reportAmount(r, 'profit') : c === 'invoice_days' ? r.invoice_days ?? r.waiting_days : r[c];
+const cellText = (r: ClientReportRow, c: Col): ReactNode => {
+  if (c === 'assigned_at') return dayText(r.day);
+  if (c === 'obi_wo') return r.obi_wo ?? NOT_IN_OBI;
+  if (MONEY_COLS.includes(c)) return usd(cell(r, c) as number | null, true);
+  if (c === 'ready_at') return r.ready_at ? stamp(r.ready_at) : '–';
+  if (c === 'submitted_at') return r.submitted_at ? stamp(r.submitted_at) : 'Not yet';
+  if (c === 'invoice_days') return r.waiting_days !== null ? `${days(r.waiting_days)} so far` : days(r.invoice_days);
+  return cell(r, c) ?? '–';
+};
 const PAGE = 25;
 
 function RowsTable({ rows, kind, onOpen }: { rows: ClientReportRow[]; kind?: ListKind; onOpen: (wo: string) => void }) {
-  const [sort, setSort] = useState<{ col: Col; up: boolean }>({ col: 'assigned_at', up: false });
+  const [sort, setSort] = useState<{ col: Col; up: boolean }>({ col: kind === 'invoicing' ? 'invoice_days' : 'assigned_at', up: false });
   const [limit, setLimit] = useState(PAGE);
   const cols = kind ? COLS.filter(([c]) => DRAWER_COLS[kind].includes(c)) : COLS;
   const sorted = useMemo(
@@ -308,8 +333,8 @@ function RowsTable({ rows, kind, onOpen }: { rows: ClientReportRow[]; kind?: Lis
           <thead>
             <tr>
               {cols.map(([c, label]) => (
-                <th key={c} className={MONEY_COLS.includes(c) ? 'is-num' : undefined} aria-sort={sort.col === c ? (sort.up ? 'ascending' : 'descending') : 'none'}>
-                  <button type="button" onClick={() => setSort({ col: c, up: sort.col === c ? !sort.up : c !== 'assigned_at' && !MONEY_COLS.includes(c) })}>
+                <th key={c} className={NUM_COLS.includes(c) ? 'is-num' : undefined} aria-sort={sort.col === c ? (sort.up ? 'ascending' : 'descending') : 'none'}>
+                  <button type="button" onClick={() => setSort({ col: c, up: sort.col === c ? !sort.up : !DATE_COLS.includes(c) && !NUM_COLS.includes(c) })}>
                     {label}
                     {sort.col === c && <Icon name={sort.up ? 'chev-u' : 'chev-d'} size={12} />}
                   </button>
@@ -321,10 +346,10 @@ function RowsTable({ rows, kind, onOpen }: { rows: ClientReportRow[]; kind?: Lis
             {sorted.slice(0, limit).map((r) => (
               <tr key={r.wo} onClick={() => onOpen(r.wo)}>
                 {cols.map(([c]) => (
-                  <td key={c} className={MONEY_COLS.includes(c) ? 'is-num' : undefined}>
+                  <td key={c} className={NUM_COLS.includes(c) ? 'is-num' : undefined}>
                     {c === 'wo' ? (
                       <button type="button" className="crp-link" onClick={(e) => { e.stopPropagation(); onOpen(r.wo); }}>{r.wo}</button>
-                    ) : c === 'assigned_at' ? dayText(r.day) : c === 'obi_wo' ? r.obi_wo ?? NOT_IN_OBI : MONEY_COLS.includes(c) ? usd(cell(r, c) as number | null, true) : cell(r, c)}
+                    ) : cellText(r, c)}
                   </td>
                 ))}
               </tr>
@@ -365,6 +390,10 @@ function Detail({ code, wo }: { code: string; wo: string }) {
         {o && fact('Client NTE', o.nte === null ? '' : o.nte.toLocaleString('en-US', { style: 'currency', currency: 'USD' }))}
         {fact('Received', stamp(d.assigned_at))}
         {fact('Accepted', d.accepted_at ? stamp(d.accepted_at) : 'Not recorded')}
+        {d.eco === 'Completed' && fact('Completed', stamp(d.completed_at))}
+        {(d.submitted_at || d.eco === 'Completed') && fact('Invoice submitted', d.submitted_at ? stamp(d.submitted_at) : 'Not yet')}
+        {d.invoice_days !== null && fact('Time to invoice', days(d.invoice_days))}
+        {d.invoice_status && fact('Invoice on Ecotrak', d.invoice_status)}
         {fact('Proposal', d.proposal)}
         {fact('Quote on Ecotrak', d.quote === null ? 'None' : usd(d.quote, true))}
         {fact('Cost on ClickUp', d.cost === null ? 'Not recorded' : usd(d.cost, true))}
@@ -465,17 +494,76 @@ function BreakdownCard({ dim, rows, monthRows, palette, columns }: { dim: 'state
   );
 }
 
-const MEASURES: Record<ReportMeasure, { title: string; from: string; color: string }> = {
+const MEASURES: Record<ReportMoney, { title: string; from: string; color: string }> = {
   cost: { title: 'Cost', from: 'from ClickUp', color: 'var(--chart-1)' },
   quote: { title: 'Quote total', from: 'from Ecotrak', color: 'var(--chart-5)' },
   profit: { title: 'Profit', from: 'invoiced less cost, from ClickUp', color: 'var(--chart-3)' },
 };
 type Show = 'total' | 'average';
 
+type Line = readonly ['Average' | 'Median', number];
+const averageAndMedian = (v: number[]): Line[] =>
+  ([['Average', reportAverage(v)], ['Median', reportMedian(v)]] as const).filter((l): l is Line => l[1] !== null);
+
+/** A bar per month, state or trade, the average and the median drawn across. */
+function GroupBars({ groups, value, lines, per, by, color, text, short, tip, columns }: {
+  groups: ReportGroup[];
+  value: (g: ReportGroup) => number;
+  lines: Line[];
+  /** What the lines are an average of: "per job". */
+  per: string;
+  by: ReportGroupBy;
+  color: string;
+  text: (v: number) => string;
+  /** On the bar. */
+  short: (v: number) => string;
+  tip: (g: ReportGroup) => string;
+  columns: ChartProps;
+}) {
+  const { filters, marks } = columns;
+  const top = Math.max(...groups.map(value), ...lines.map((l) => l[1])) || 1;
+  const low = Math.min(0, ...groups.map(value));
+  const span = top - low || 1;
+  const at = (v: number) => (v - low) / span;
+  const dim: ReportDim = by === 'month' ? 'period' : by;
+  return (
+    <>
+      <div className={`crp-val ${by === 'month' ? 'is-cols' : 'is-rows'}`} style={{ '--n': groups.length, '--zero': at(0) } as CSSProperties}>
+        {groups.map((g) => {
+          const v = value(g);
+          const name = by === 'month' ? monthLong(g.name) : g.name;
+          return (
+            <button
+              key={g.name}
+              type="button"
+              className={`crp-val-item${filters[dim] && filters[dim] !== g.name ? ' is-dim' : ''}`}
+              aria-pressed={filters[dim] === g.name}
+              data-tip={`${name}: ${g.n ? tip(g) : 'nothing recorded'}`}
+              {...marks.on({ [dim]: g.name })}
+            >
+              <span className="crp-val-name">{by === 'month' ? monthShort(g.name) : g.name}</span>
+              <span className="crp-val-plot">
+                <b style={{ '--from': at(Math.min(v, 0)), '--size': Math.abs(v) / span, background: v < 0 ? 'var(--chart-4)' : color } as CSSProperties} />
+                <em style={{ '--end': at(Math.max(v, 0)) } as CSSProperties}>{g.n ? short(v) : ''}</em>
+              </span>
+            </button>
+          );
+        })}
+        <div className="crp-lines" aria-hidden="true">
+          {lines.map(([k, v]) => <i key={k} className={`is-${k.toLowerCase()}`} style={{ '--at': at(v) } as CSSProperties} />)}
+        </div>
+      </div>
+      <div className="crp-linekey">
+        {lines.map(([k, v]) => <span key={k}><i className={`is-${k.toLowerCase()}`} />{k} {per} {text(v)}</span>)}
+      </div>
+    </>
+  );
+}
+
 /** One amount: its figures, then a bar per month, state or trade with the
     average and the median drawn across. A loss hangs below the line. */
 function MoneyCard({ measure, rows, chartRows, paceRows, by, show, columns, onOpen }: {
-  measure: ReportMeasure;
+  measure: ReportMoney;
   rows: ClientReportRow[];
   /** Without the filter the chart itself sets. */
   chartRows: ClientReportRow[];
@@ -486,7 +574,7 @@ function MoneyCard({ measure, rows, chartRows, paceRows, by, show, columns, onOp
   columns: ChartProps;
   onOpen: (r: ClientReportRow) => void;
 }) {
-  const { months, today, filters, marks } = columns;
+  const { months, today } = columns;
   const { title, from, color } = MEASURES[measure];
   const s = reportStats(rows, measure);
   const finishedMonths = months.filter((m) => m < today.slice(0, 7));
@@ -494,13 +582,7 @@ function MoneyCard({ measure, rows, chartRows, paceRows, by, show, columns, onOp
   const groups = reportGroups(chartRows, measure, by, months);
   const jobsIn = chartRows.map((r) => reportAmount(r, measure)).filter((v): v is number => v !== null);
   const base = show === 'average' ? jobsIn : by === 'month' ? groups.filter((g) => finishedMonths.includes(g.name)).map((g) => g.total) : groups.map((g) => g.total);
-  const lines = ([['Average', reportAverage(base)], ['Median', reportMedian(base)]] as const).filter((l): l is readonly ['Average' | 'Median', number] => l[1] !== null);
-  const val = (g: { total: number; average: number }) => (show === 'total' ? g.total : g.average);
-  const top = Math.max(1, ...groups.map(val), ...lines.map((l) => l[1]));
-  const low = Math.min(0, ...groups.map(val));
-  const span = top - low;
-  const at = (v: number) => (v - low) / span;
-  const dim: ReportDim = by === 'month' ? 'period' : by;
+  const lines = averageAndMedian(base);
   const extreme = (label: string, r: ClientReportRow | null) => (
     <div>
       <dt>{label}</dt>
@@ -522,43 +604,17 @@ function MoneyCard({ measure, rows, chartRows, paceRows, by, show, columns, onOp
         <p className="crp-empty">Nothing matches these filters.</p>
       ) : (
         <>
-          <div className={`crp-val ${by === 'month' ? 'is-cols' : 'is-rows'}`} style={{ '--n': groups.length, '--zero': at(0) } as CSSProperties}>
-            {groups.map((g) => {
-              const v = val(g);
-              const name = by === 'month' ? monthLong(g.name) : g.name;
-              return (
-                <button
-                  key={g.name}
-                  type="button"
-                  className={`crp-val-item${filters[dim] && filters[dim] !== g.name ? ' is-dim' : ''}`}
-                  aria-pressed={filters[dim] === g.name}
-                  data-tip={g.n ? `${name}: ${usd(g.total)} in total, ${usd(g.average)} per job, ${jobs(g.n)}` : `${name}: nothing recorded`}
-                  {...marks.on({ [dim]: g.name })}
-                >
-                  <span className="crp-val-name">{by === 'month' ? monthShort(g.name) : g.name}</span>
-                  <span className="crp-val-plot">
-                    <b style={{ '--from': at(Math.min(v, 0)), '--size': Math.abs(v) / span, background: v < 0 ? 'var(--chart-4)' : color } as CSSProperties} />
-                    <em style={{ '--end': at(Math.max(v, 0)) } as CSSProperties}>{g.n ? usdShort(v) : ''}</em>
-                  </span>
-                </button>
-              );
-            })}
-            <div className="crp-lines" aria-hidden="true">
-              {lines.map(([k, v]) => <i key={k} className={`is-${k.toLowerCase()}`} style={{ '--at': at(v) } as CSSProperties} />)}
-            </div>
-          </div>
-          <div className="crp-linekey">
-            {lines.map(([k, v]) => (
-              <span key={k}><i className={`is-${k.toLowerCase()}`} />{k} {show === 'average' ? 'per job' : `per ${by}`} {usd(v)}</span>
-            ))}
-          </div>
+          <GroupBars
+            groups={groups} value={(g) => (show === 'total' ? g.total : g.average)} lines={lines} per={show === 'average' ? 'per job' : `per ${by}`} by={by} color={color}
+            text={usd} short={usdShort} tip={(g) => `${usd(g.total)} in total, ${usd(g.average)} per job, ${jobs(g.n)}`} columns={columns}
+          />
         </>
       )}
     </Card>
   );
 }
 
-const SECTIONS = [['work-orders', 'Work orders'], ['cost', 'Cost and profit'], ['proposals', 'Proposals'], ['list', 'All work orders']] as const;
+const SECTIONS = [['work-orders', 'Work orders'], ['cost', 'Cost and profit'], ['proposals', 'Proposals'], ['invoicing', 'Invoicing'], ['list', 'All work orders']] as const;
 type SectionKey = (typeof SECTIONS)[number][0];
 
 /** The tabs: a click goes to the section, a drag (or Alt + arrow) moves it. */
@@ -605,6 +661,8 @@ function Report({ data }: { data: ClientReportResponse }) {
   const [finishedOnly, setFinishedOnly] = useState(true);
   const [by, setBy] = useState<ReportGroupBy>('month');
   const [show, setShow] = useState<Show>('total');
+  const [invoiceBy, setInvoiceBy] = useState<ReportGroupBy>('month');
+  const [invoiceShow, setInvoiceShow] = useState<'average' | 'median'>('average');
   const [proposalBy, setProposalBy] = useState<'state' | 'trade'>('trade');
 
   const filters = useMemo(() => {
@@ -667,12 +725,15 @@ function Report({ data }: { data: ClientReportResponse }) {
   const needed = (r: ClientReportRow) => r.proposal !== 'Not needed';
   const marks = useMarks(toggle, opener('volume', () => true));
   // Each amount lists the jobs it adds up, so the list and the bar agree.
-  const amountIn = (m: ReportMeasure) => (r: ClientReportRow) => inMoney(r) && reportAmount(r, m) !== null;
-  const moneyMarks: Record<ReportMeasure, Marks> = {
+  const amountIn = (m: ReportMoney) => (r: ClientReportRow) => inMoney(r) && reportAmount(r, m) !== null;
+  const moneyMarks: Record<ReportMoney, Marks> = {
     cost: useMarks(toggle, opener('money', amountIn('cost'))),
     quote: useMarks(toggle, opener('money', amountIn('quote'))),
     profit: useMarks(toggle, opener('money', amountIn('profit'))),
   };
+  const billing = (r: ClientReportRow) => r.invoice_days !== null || r.waiting_days !== null;
+  const invoiceMarks = useMarks(toggle, opener('invoicing', billing));
+  const timedMarks = useMarks(toggle, opener('invoicing', (r) => r.invoice_days !== null));
   const proposalMarks = useMarks(toggle, opener('proposals', needed));
 
   // A picked month stays among the others; any other period really narrows.
@@ -697,6 +758,14 @@ function Report({ data }: { data: ClientReportResponse }) {
   const proposalMonthRows = filterReport(rows, filters, today, chartExcept('proposal'));
   const monthTotals = new Map(countReport(proposalMonthRows, 'month').map((c) => [c.name, c.n]));
   const outcomes = REPORT_PROPOSALS.filter((p) => p !== 'Not needed');
+
+  const timing = reportStats(now, 'invoice_days');
+  const quick = now.filter((r) => r.invoicing === 'Within 1 day').length;
+  const unbilled = now.filter((r) => r.waiting_days !== null);
+  const longest = Math.max(0, ...unbilled.map((r) => r.waiting_days!));
+  /** The rows a chart of this grouping draws: every bar stays when one is picked. */
+  const groupRows = (g: ReportGroupBy) => filterReport(rows, filters, today, g !== 'month' ? [g] : filters.period?.length === 7 ? ['period'] : []);
+  const timed = groupRows(invoiceBy);
 
   const body: Record<SectionKey, ReactNode> = {
     'work-orders': (
@@ -769,7 +838,7 @@ function Report({ data }: { data: ClientReportResponse }) {
           {(['cost', 'quote', 'profit'] as const).map((m) => (
             <MoneyCard
               key={m} measure={m} by={by} show={show} rows={money}
-              chartRows={filterReport(rows, filters, today, by !== 'month' ? [by] : filters.period?.length === 7 ? ['period'] : []).filter(inMoney)}
+              chartRows={groupRows(by).filter(inMoney)}
               paceRows={everyPeriod.filter(inMoney)}
               columns={{ ...columns, marks: moneyMarks[m] }}
               onOpen={(r) => setOpen({ title: '', rows: null, wo: r.wo })}
@@ -801,6 +870,47 @@ function Report({ data }: { data: ClientReportResponse }) {
         <Card title={`Needed a proposal, per ${proposalBy}`} note={<Switch label="Group by" value={proposalBy} onChange={setProposalBy} options={[['trade', 'Trade'], ['state', 'State']]} />}>
           <StatusBars rows={filterReport(rows, filters, today, [proposalBy]).filter(needed)} dim={proposalBy} order={palettes[proposalBy].order} color={() => 'var(--chart-1)'} plain filters={filters} marks={proposalMarks} />
         </Card>
+      </>
+    ),
+
+    invoicing: (
+      <>
+        <div className="crp-kpis">
+          <Kpi label="Average time to invoice" value={days(timing.average)} note={`over ${num(timing.n)} invoice${timing.n === 1 ? '' : 's'}`}
+            onClick={() => setOpen({ kind: 'invoicing', title: 'Invoiced', rows: now.filter((r) => r.invoice_days !== null), wo: null })} />
+          <Kpi label="Median time to invoice" value={days(timing.median)} note="half are faster, half slower" />
+          <Kpi label="Invoiced within 1 day" value={pct(quick, timing.n)} active={filters.invoicing === 'Within 1 day'} note={`${num(quick)} of ${num(timing.n)}`} {...invoiceMarks.on({ invoicing: 'Within 1 day' })} />
+          <Kpi label="Slowest" value={days(timing.high?.invoice_days ?? null)} note={timing.high ? `${timing.high.wo} · ${timing.high.place}` : ''}
+            onClick={timing.high ? () => setOpen({ title: '', rows: null, wo: timing.high!.wo }) : undefined} />
+          <Kpi label="Not invoiced yet" value={num(unbilled.length)} note={unbilled.length ? `completed, the longest ${days(longest)} ago` : 'every completed job is invoiced'}
+            onClick={() => setOpen({ kind: 'invoicing', title: 'Completed, not invoiced yet', rows: unbilled, wo: null })} />
+        </div>
+        <div className="crp-pair">
+          <Card title="How long invoices took" note="from completed to submitted, on Ecotrak">
+            <StatusBars rows={filterReport(rows, filters, today, ['invoicing']).filter(billing)} dim="invoicing" order={REPORT_INVOICING_COUNTED} plain
+              color={(k) => (k === 'Not invoiced yet' ? 'var(--chart-2)' : 'var(--chart-1)')} filters={filters} marks={invoiceMarks} />
+          </Card>
+          <Card
+            title="Time to invoice"
+            note={
+              <span className="crp-switches">
+                <Switch label="Group by" value={invoiceBy} onChange={setInvoiceBy} options={[['month', 'By month'], ['state', 'By state'], ['trade', 'By trade']]} />
+                <Switch label="Bars show" value={invoiceShow} onChange={setInvoiceShow} options={[['average', 'Average'], ['median', 'Median']]} />
+              </span>
+            }
+          >
+            {timed.some((r) => r.invoice_days !== null) ? (
+              <GroupBars
+                groups={reportGroups(timed, 'invoice_days', invoiceBy, chartMonths)} value={(g) => g[invoiceShow]} by={invoiceBy} per="per invoice" color="var(--chart-1)"
+                lines={averageAndMedian(timed.flatMap((r) => r.invoice_days ?? []))} text={days} short={daysShort}
+                tip={(g) => `average ${days(g.average)}, median ${days(g.median)}, ${num(g.n)} invoice${g.n === 1 ? '' : 's'}`} columns={{ ...columns, marks: timedMarks }}
+              />
+            ) : (
+              <p className="crp-empty">Nothing matches these filters.</p>
+            )}
+          </Card>
+        </div>
+        <p className="crp-note">Weekends are counted. Months are when the work order was received. A job finished again after being reopened counts from the last finish before its invoice.</p>
       </>
     ),
 
