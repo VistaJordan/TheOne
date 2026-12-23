@@ -44,6 +44,7 @@ import {
 import { isBlank, sig } from '../lib/clickupValues.js';
 import { addressKey, type PlaceOutcome } from './addressGeo.js';
 import { logAdminEvent } from './adminAudit.js';
+import { captureReportTasks, fillReportTasks } from './clientReport.js';
 import {
   getConfig,
   peopleMap,
@@ -176,6 +177,7 @@ async function readUpdated(cfg: ConfigRow, s: Setting, reads: Reads, calls: Call
     calls.n++;
     pages++;
     const r = await getTasksUpdatedPage<CuReadTask>(teamId, cfg.space_id, cursor, page);
+    await captureReportTasks(r.tasks); // 0256 · the client dashboards' cost and invoiced
     for (const t of r.tasks) {
       reads.set(t.id, t);
       const u = Number(t.date_updated);
@@ -538,6 +540,11 @@ async function runOnce(reason: string, force: boolean): Promise<{ note: string }
       if (pass.finished) {
         const n = await rereadStale(SCOPE_FROM, reads, calls, CONFIRM_MAX);
         if (n) notes.push(`${n} task${n === 1 ? '' : 's'} re-read`);
+        // 0256 · tasks of the client dashboards nobody has read yet.
+        await fillReportTasks(async (id) => {
+          if (!reads.has(id)) await readOne(id, reads, calls);
+          return reads.get(id) ?? null;
+        }, Math.max(0, Math.min(5, calls.left() - CONFIRM_MAX)));
       }
     } catch (e) {
       if (!(e instanceof ClickUpRateLimited) && !(e instanceof ClickUpError)) throw e;

@@ -1,0 +1,908 @@
+// A client's dashboard (migration 0256, /green-thumb): a page on its own, no
+// OBI menus. Every row is in the browser (shared/clientReport.ts does the
+// counting), so one click filters the whole page at once and a double click
+// opens the work orders behind the mark. A chart keeps all its bars when one
+// is picked and fades the others. The selection lives in the address bar.
+//
+// The sections are stacked on one page; the tabs jump to them, and dragging a
+// tab moves its section for that person only (user_pref report.<code>.order).
+
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { Link, useSearchParams } from 'react-router-dom';
+import {
+  NOT_IN_OBI,
+  OBI_TIME_ZONE,
+  REPORT_DIMS,
+  REPORT_PROPOSALS,
+  clientReport,
+  countReport,
+  filterReport,
+  reportAmount,
+  reportAverage,
+  reportGroups,
+  reportMedian,
+  reportStats,
+  reportMonths,
+  reportPace,
+  toggleReport,
+  type ClientReportResponse,
+  type ClientReportRow,
+  type ReportDim,
+  type ReportFilters,
+  type ReportGroupBy,
+  type ReportMeasure,
+} from '@theone/shared';
+import { ApiRequestError, getClientReport, getClientReportWorkOrder } from '../api/client';
+import { Icon, IconSprite } from '../components/Icon';
+import { SearchSelect } from '../components/ui/SearchSelect';
+import { applyNavOrder, moveNavTab, useNavOrder } from '../lib/navOrder';
+import { OBI_HEADER_LOGO, OBI_HEADER_LOGO_SRCSET } from '../lib/brand';
+import { useTheme } from '../theme/ThemeProvider';
+import '../styles/client-report.css';
+
+const REFRESH_MS = 60_000;
+const num = (n: number) => n.toLocaleString('en-US');
+const jobs = (n: number) => `${num(n)} work order${n === 1 ? '' : 's'}`;
+const pct = (n: number, of: number) => {
+  if (!of) return '0%';
+  const p = (n / of) * 100;
+  return p > 0 && p < 1 ? '<1%' : p > 99 && p < 100 ? '>99%' : `${Math.round(p)}%`;
+};
+const usd = (n: number | null, cents = false) =>
+  n === null ? '–' : n.toLocaleString('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: cents ? 2 : 0, maximumFractionDigits: cents ? 2 : 0 });
+/** For the figure on a bar: $950, $3.4K, $378K. */
+const usdShort = (n: number) => (Math.abs(n) < 1000 ? usd(n) : `${n < 0 ? '-' : ''}$${(Math.abs(n) / 1000).toFixed(Math.abs(n) < 10_000 ? 1 : 0)}K`);
+const utc = (ymd: string) => new Date(`${ymd.length === 7 ? `${ymd}-01` : ymd}T12:00:00Z`);
+const monthShort = (m: string) => utc(m).toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' });
+const monthLong = (m: string) => utc(m).toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+const dayText = (d: string) => utc(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+const stamp = (at: string | null) =>
+  at ? new Date(at).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: OBI_TIME_ZONE }) : 'Not recorded';
+
+const DIM_LABEL: Record<ReportDim, string> = {
+  period: 'Any time',
+  acceptance: 'Accepted',
+  stage: 'Progress',
+  eco: 'Ecotrak status',
+  obi: 'OBI status',
+  state: 'State',
+  trade: 'Trade',
+  priority: 'Priority',
+  place: 'Location',
+  proposal: 'Proposal',
+};
+const PERIODS: [string, string][] = [['last:7', 'Last 7 days'], ['last:30', 'Last 30 days'], ['last:90', 'Last 90 days']];
+const periodText = (p: string) => PERIODS.find(([k]) => k === p)?.[1] ?? (p.length === 4 ? p : monthLong(p));
+const pickText = (f: ReportFilters) =>
+  REPORT_DIMS.filter((d) => f[d])
+    .map((d) => (d === 'period' ? periodText(f.period!) : f[d]!))
+    .join(' · ');
+
+const ACCEPT_COLOR: Record<string, string> = { Accepted: 'var(--chart-1)', 'Not accepted': 'var(--chart-2)', 'Waiting for us': 'var(--chart-3)' };
+const ACCEPT_ORDER = ['Accepted', 'Waiting for us', 'Not accepted'];
+
+const PROPOSAL_COLOR: Record<string, string> = {
+  Approved: 'var(--chart-6)', Rejected: 'var(--chart-4)', 'Waiting for an answer': 'var(--chart-2)', 'None sent': 'var(--chart-5)', 'Not needed': 'var(--chart-other)',
+};
+
+interface Marks {
+  /** One click: filter the page. Double click (or Shift+Enter): the records. */
+  on: (pick: ReportFilters, except?: ReportDim[]) => { onClick: (e: MouseEvent) => void };
+}
+
+/** The wait tells a click from the first half of a double click, so opening
+    the records never flashes the page through a filter. */
+const DOUBLE_MS = 230;
+function useMarks(toggle: (p: ReportFilters) => void, open: (p: ReportFilters, except: ReportDim[]) => void): Marks {
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  return {
+    on: (pick, except = Object.keys(pick) as ReportDim[]) => ({
+      onClick: (e) => {
+        clearTimeout(timer.current);
+        if (e.shiftKey || e.detail >= 2) open(pick, except);
+        else if (e.detail === 0) toggle(pick);
+        else timer.current = setTimeout(() => toggle(pick), DOUBLE_MS);
+      },
+    }),
+  };
+}
+
+/** One tooltip for every mark: whatever carries data-tip. */
+function Tip() {
+  const [tip, setTip] = useState<{ text: string; x: number; y: number } | null>(null);
+  useEffect(() => {
+    const show = (e: Event) => {
+      const el = (e.target as Element | null)?.closest?.('[data-tip]');
+      if (!el) return setTip(null);
+      const r = el.getBoundingClientRect();
+      setTip({ text: el.getAttribute('data-tip')!, x: Math.min(Math.max(r.left + r.width / 2, 110), window.innerWidth - 110), y: r.top });
+    };
+    const hide = () => setTip(null);
+    document.addEventListener('pointerover', show);
+    document.addEventListener('focusin', show);
+    document.addEventListener('scroll', hide, true);
+    return () => {
+      document.removeEventListener('pointerover', show);
+      document.removeEventListener('focusin', show);
+      document.removeEventListener('scroll', hide, true);
+    };
+  }, []);
+  return tip ? <div className="crp-tip" style={{ left: tip.x, top: tip.y }}>{tip.text}</div> : null;
+}
+
+function Card({ title, note, children }: { title: string; note?: ReactNode; children: ReactNode }) {
+  return (
+    <section className="crp-card">
+      <header>
+        <h3>{title}</h3>
+        {note && <span className="crp-note">{note}</span>}
+      </header>
+      {children}
+    </section>
+  );
+}
+
+function Kpi({ label, value, note, active, ...mark }: { label: string; value: string; note: string; active?: boolean; onClick?: (e: MouseEvent) => void }) {
+  const inner = (
+    <>
+      <span className="crp-kpi-label">{label}</span>
+      <span className="crp-kpi-value">{value}</span>
+      <span className="crp-kpi-note">{note}</span>
+    </>
+  );
+  return mark.onClick ? (
+    <button type="button" className={`crp-kpi${active ? ' is-on' : ''}`} aria-pressed={active} {...mark}>{inner}</button>
+  ) : (
+    <div className="crp-kpi">{inner}</div>
+  );
+}
+
+/** Stacked columns: one per month, one part per value of `dim`. */
+function MonthColumns({ rows, months, today, dim, order, color, filters, marks, average, under }: {
+  rows: ClientReportRow[];
+  months: string[];
+  today: string;
+  dim: 'acceptance' | 'eco' | 'obi' | 'state' | 'trade' | 'proposal';
+  order: string[];
+  color: (name: string) => string;
+  filters: ReportFilters;
+  marks: Marks;
+  average?: number | null;
+  /** A second line under each month's name. */
+  under?: (month: string, n: number) => string;
+}) {
+  const by = new Map<string, Map<string, number>>(months.map((m) => [m, new Map()]));
+  for (const r of rows) {
+    const m = by.get(r.month);
+    m?.set(r[dim], (m.get(r[dim]) ?? 0) + 1);
+  }
+  const total = (m: string) => [...by.get(m)!.values()].reduce((a, b) => a + b, 0);
+  const max = Math.max(1, average ?? 0, ...months.map(total));
+  const month = filters.period && filters.period.length === 7 ? filters.period : null;
+  return (
+    <div className="crp-cols" style={{ '--n': months.length } as CSSProperties}>
+      {average ? (
+        <div className="crp-avg" style={{ '--at': average / max } as CSSProperties}>
+          <span>Average {num(Math.round(average))}</span>
+        </div>
+      ) : null}
+      {months.map((m) => {
+        const n = total(m);
+        return (
+          <div key={m} className={`crp-col${month && month !== m ? ' is-dim' : ''}`}>
+            <div className="crp-col-plot">
+              <span className="crp-col-n">{num(n)}</span>
+              {/* The stack has the total's exact height; thin parts take their minimum from the thick ones. */}
+              <div className="crp-stack" style={{ height: `calc(var(--plot) * ${n / max})` }}>
+              {order
+                .filter((name) => by.get(m)!.get(name))
+                .reverse()
+                .map((name) => {
+                  const k = by.get(m)!.get(name)!;
+                  return (
+                    <button
+                      key={name}
+                      type="button"
+                      className={`crp-seg${filters[dim] && filters[dim] !== name ? ' is-dim' : ''}`}
+                      style={{ flexGrow: k, background: color(name) }}
+                      aria-label={`${monthLong(m)}, ${name}: ${jobs(k)}`}
+                      data-tip={`${monthLong(m)} · ${name}: ${jobs(k)} (${pct(k, n)})`}
+                      {...marks.on({ period: m, [dim]: name })}
+                    />
+                  );
+                })}
+              </div>
+            </div>
+            <button type="button" className="crp-col-m" aria-pressed={month === m} data-tip={`${monthLong(m)}: ${jobs(n)}`} {...marks.on({ period: m })}>
+              {monthShort(m)}
+              {(m.endsWith('-01') || m === months[0]) && <em>{m.slice(0, 4)}</em>}
+              {m === today.slice(0, 7) && <em>so far</em>}
+              {under && <em>{under(m, n)}</em>}
+            </button>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Totals per status. The swatches are the key of the columns beside it. */
+function StatusBars({ rows, dim, order, color, plain, filters, marks }: {
+  rows: ClientReportRow[];
+  dim: 'eco' | 'obi' | 'state' | 'trade' | 'proposal';
+  order: string[];
+  color: (name: string) => string;
+  /** One color for every bar: no swatches. */
+  plain?: boolean;
+  filters: ReportFilters;
+  marks: Marks;
+}) {
+  const n = new Map(countReport(rows, dim).map((c) => [c.name, c.n]));
+  const max = Math.max(1, ...n.values());
+  const shown = order.filter((name) => n.get(name) || filters[dim] === name);
+  if (plain) shown.sort((a, b) => (n.get(b) ?? 0) - (n.get(a) ?? 0));
+  if (!shown.length) return <p className="crp-empty">Nothing matches these filters.</p>;
+  return (
+    <ul className={`crp-bars${plain ? ' is-plain' : ''}`}>
+      {shown.map((name) => {
+        const k = n.get(name) ?? 0;
+        return (
+          <li key={name}>
+            <button
+              type="button"
+              className={`crp-bar${filters[dim] && filters[dim] !== name ? ' is-dim' : ''}`}
+              aria-pressed={filters[dim] === name}
+              data-tip={`${name}: ${jobs(k)} (${pct(k, rows.length)})`}
+              {...marks.on({ [dim]: name })}
+            >
+              {!plain && <i style={{ background: color(name) }} />}
+              <span className="crp-bar-name">{name}</span>
+              <span className="crp-bar-track"><b style={{ width: `${(k / max) * 100}%`, background: color(name) }} /></span>
+              <span className="crp-bar-n">{num(k)}</span>
+              <span className="crp-bar-p">{pct(k, rows.length)}</span>
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+type Col = 'cost' | 'quote' | 'invoiced' | 'profit' | 'proposal' | 'wo' | 'obi_wo' | 'assigned_at' | 'place' | 'state' | 'trade' | 'priority' | 'acceptance' | 'eco' | 'obi';
+const COLS: [Col, string][] = [
+  ['wo', 'Ecotrak WO #'], ['obi_wo', 'OBI WO #'], ['assigned_at', 'Received'], ['place', 'Location'], ['state', 'State'], ['trade', 'Trade'],
+  ['priority', 'Priority'], ['acceptance', 'Accepted'], ['eco', 'Status on Ecotrak'], ['obi', 'Status in OBI'],
+  ['proposal', 'Proposal'], ['quote', 'Quote'], ['cost', 'Cost'], ['invoiced', 'Invoiced'], ['profit', 'Profit'],
+];
+const MONEY_COLS: readonly Col[] = ['quote', 'cost', 'invoiced', 'profit'];
+type ListKind = 'volume' | 'money' | 'proposals';
+const DRAWER_COLS: Record<ListKind, Col[]> = {
+  volume: ['wo', 'assigned_at', 'place', 'eco', 'obi'],
+  money: ['wo', 'place', 'quote', 'cost', 'invoiced', 'profit'],
+  proposals: ['wo', 'assigned_at', 'place', 'proposal', 'quote'],
+};
+const cell = (r: ClientReportRow, c: Col): string | number | null => (c === 'profit' ? reportAmount(r, 'profit') : r[c]);
+const PAGE = 25;
+
+function RowsTable({ rows, kind, onOpen }: { rows: ClientReportRow[]; kind?: ListKind; onOpen: (wo: string) => void }) {
+  const [sort, setSort] = useState<{ col: Col; up: boolean }>({ col: 'assigned_at', up: false });
+  const [limit, setLimit] = useState(PAGE);
+  const cols = kind ? COLS.filter(([c]) => DRAWER_COLS[kind].includes(c)) : COLS;
+  const sorted = useMemo(
+    () =>
+      [...rows].sort((a, b) => {
+        const [x, y] = [cell(a, sort.col), cell(b, sort.col)];
+        // Not recorded goes last either way.
+        if (x === null || y === null) return x === y ? 0 : x === null ? 1 : -1;
+        return (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'en', { numeric: true })) * (sort.up ? 1 : -1);
+      }),
+    [rows, sort],
+  );
+  if (!rows.length) return <p className="crp-empty">Nothing matches these filters.</p>;
+  return (
+    <>
+      <div className="crp-tablewrap">
+        <table className="crp-table">
+          <thead>
+            <tr>
+              {cols.map(([c, label]) => (
+                <th key={c} className={MONEY_COLS.includes(c) ? 'is-num' : undefined} aria-sort={sort.col === c ? (sort.up ? 'ascending' : 'descending') : 'none'}>
+                  <button type="button" onClick={() => setSort({ col: c, up: sort.col === c ? !sort.up : c !== 'assigned_at' && !MONEY_COLS.includes(c) })}>
+                    {label}
+                    {sort.col === c && <Icon name={sort.up ? 'chev-u' : 'chev-d'} size={12} />}
+                  </button>
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {sorted.slice(0, limit).map((r) => (
+              <tr key={r.wo} onClick={() => onOpen(r.wo)}>
+                {cols.map(([c]) => (
+                  <td key={c} className={MONEY_COLS.includes(c) ? 'is-num' : undefined}>
+                    {c === 'wo' ? (
+                      <button type="button" className="crp-link" onClick={(e) => { e.stopPropagation(); onOpen(r.wo); }}>{r.wo}</button>
+                    ) : c === 'assigned_at' ? dayText(r.day) : c === 'obi_wo' ? r.obi_wo ?? NOT_IN_OBI : MONEY_COLS.includes(c) ? usd(cell(r, c) as number | null, true) : cell(r, c)}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {sorted.length > limit && (
+        <button type="button" className="crp-btn crp-more" onClick={() => setLimit(limit + 100)}>Show more ({num(sorted.length - limit)} left)</button>
+      )}
+    </>
+  );
+}
+
+function Detail({ code, wo }: { code: string; wo: string }) {
+  const q = useQuery({ queryKey: ['client-report', code, 'wo', wo], queryFn: () => getClientReportWorkOrder(code, wo) });
+  if (q.isPending) return <p className="crp-empty">Loading…</p>;
+  if (q.isError) return <p className="crp-empty" role="alert">{(q.error as Error).message}</p>;
+  const d = q.data;
+  const o = d.obi_details;
+  const fact = (label: string, value: ReactNode) => (
+    <div>
+      <dt>{label}</dt>
+      <dd>{value || 'Not filled'}</dd>
+    </div>
+  );
+  return (
+    <div className="crp-detail">
+      <p className="crp-desc">{o?.description || d.problem || 'No description'}</p>
+      <dl>
+        {fact('Status in OBI', d.obi)}
+        {fact('Status on Ecotrak', d.eco)}
+        {fact('Location', d.place)}
+        {o && fact('Address', o.address)}
+        {fact('Trade', d.trade)}
+        {fact('Priority', d.priority)}
+        {o && fact('Dispatcher', o.assignee)}
+        {o && fact('Client NTE', o.nte === null ? '' : o.nte.toLocaleString('en-US', { style: 'currency', currency: 'USD' }))}
+        {fact('Received', stamp(d.assigned_at))}
+        {fact('Accepted', d.accepted_at ? stamp(d.accepted_at) : 'Not recorded')}
+        {fact('Proposal', d.proposal)}
+        {fact('Quote on Ecotrak', d.quote === null ? 'None' : usd(d.quote, true))}
+        {fact('Cost on ClickUp', d.cost === null ? 'Not recorded' : usd(d.cost, true))}
+        {fact('Invoiced on ClickUp', d.invoiced === null ? 'Not recorded' : usd(d.invoiced, true))}
+        {d.cost !== null && d.invoiced !== null && fact('Profit', usd(d.invoiced - d.cost, true))}
+      </dl>
+      {d.obi_wo ? (
+        <a className="crp-btn" href={`/work-orders/${encodeURIComponent(d.obi_wo)}`} target="_blank" rel="noreferrer">
+          Open {d.obi_wo} in OBI <Icon name="ext" size={14} />
+        </a>
+      ) : (
+        <p className="crp-note">OBI has no work order with this number, so these details come from Ecotrak.</p>
+      )}
+      <h3>Status changes on Ecotrak</h3>
+      {d.steps.length ? (
+        <ol className="crp-steps">
+          {d.steps.map((s, i) => <li key={i}><b>{s.status}</b><span>{stamp(s.at)}</span></li>)}
+        </ol>
+      ) : (
+        <p className="crp-note">None read yet.</p>
+      )}
+    </div>
+  );
+}
+
+interface Open { kind?: ListKind; title: string; rows: ClientReportRow[] | null; wo: string | null }
+function Drawer({ code, open, onChange }: { code: string; open: Open; onChange: (o: Open | null) => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const before = document.activeElement as HTMLElement | null;
+    ref.current?.focus();
+    return () => before?.focus?.();
+  }, []);
+  return (
+    <div className="crp-scrim" onClick={() => onChange(null)}>
+      <div
+        className="crp-drawer" role="dialog" aria-modal="true" aria-label={open.title} tabIndex={-1} ref={ref}
+        onClick={(e) => e.stopPropagation()}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') return onChange(null);
+          if (e.key !== 'Tab') return;
+          const all = ref.current!.querySelectorAll<HTMLElement>('button, a[href]');
+          const [first, last] = [all[0], all[all.length - 1]];
+          if (e.shiftKey ? document.activeElement === first || document.activeElement === ref.current : document.activeElement === last) {
+            e.preventDefault();
+            (e.shiftKey ? last : first).focus();
+          }
+        }}
+      >
+        <header>
+          {open.wo && open.rows && (
+            <button type="button" className="crp-icon" aria-label="Back to the list" onClick={() => onChange({ ...open, wo: null })}><Icon name="arrow-l" size={16} /></button>
+          )}
+          <h2>{open.wo ? `Work order ${open.wo}` : open.title}</h2>
+          {!open.wo && <span className="crp-note">{jobs(open.rows!.length)}</span>}
+          <button type="button" className="crp-icon crp-close" aria-label="Close" onClick={() => onChange(null)}><Icon name="x" size={16} /></button>
+        </header>
+        <div className="crp-drawer-body">
+          {open.wo ? <Detail code={code} wo={open.wo} /> : <RowsTable kind={open.kind ?? 'volume'} rows={open.rows!} onOpen={(wo) => onChange({ ...open, wo })} />}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Switch<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: readonly (readonly [T, string])[]; onChange: (v: T) => void }) {
+  return (
+    <div className="crp-switch" role="group" aria-label={label}>
+      {options.map(([k, text]) => (
+        <button key={k} type="button" aria-pressed={value === k} onClick={() => onChange(k)}>{text}</button>
+      ))}
+    </div>
+  );
+}
+
+interface Palette { order: string[]; color: (name: string) => string }
+interface ChartProps { months: string[]; today: string; filters: ReportFilters; marks: Marks }
+
+/** Work orders per state or per trade: totals, or the months split by it. */
+function BreakdownCard({ dim, rows, monthRows, palette, columns }: { dim: 'state' | 'trade'; rows: ClientReportRow[]; monthRows: ClientReportRow[]; palette: Palette; columns: ChartProps }) {
+  const [view, setView] = useState<'total' | 'month'>('total');
+  const { filters, marks } = columns;
+  return (
+    <Card title={`Work orders per ${dim}`} note={<Switch label={`Work orders per ${dim}`} value={view} onChange={setView} options={[['total', 'Total'], ['month', 'By month']]} />}>
+      {view === 'total' ? (
+        <StatusBars rows={rows} dim={dim} order={palette.order} color={() => 'var(--chart-1)'} plain filters={filters} marks={marks} />
+      ) : (
+        <>
+          <MonthColumns {...columns} rows={monthRows} dim={dim} order={palette.order} color={palette.color} />
+          <div className="crp-key is-under">
+            {palette.order.map((name) => (
+              <button key={name} type="button" aria-pressed={filters[dim] === name} {...marks.on({ [dim]: name })}><i style={{ background: palette.color(name) }} />{name}</button>
+            ))}
+          </div>
+        </>
+      )}
+    </Card>
+  );
+}
+
+const MEASURES: Record<ReportMeasure, { title: string; from: string; color: string }> = {
+  cost: { title: 'Cost', from: 'from ClickUp', color: 'var(--chart-1)' },
+  quote: { title: 'Quote total', from: 'from Ecotrak', color: 'var(--chart-5)' },
+  profit: { title: 'Profit', from: 'invoiced less cost, from ClickUp', color: 'var(--chart-3)' },
+};
+type Show = 'total' | 'average';
+
+/** One amount: its figures, then a bar per month, state or trade with the
+    average and the median drawn across. A loss hangs below the line. */
+function MoneyCard({ measure, rows, chartRows, paceRows, by, show, columns, onOpen }: {
+  measure: ReportMeasure;
+  rows: ClientReportRow[];
+  /** Without the filter the chart itself sets. */
+  chartRows: ClientReportRow[];
+  /** Without the period, for the monthly average. */
+  paceRows: ClientReportRow[];
+  by: ReportGroupBy;
+  show: Show;
+  columns: ChartProps;
+  onOpen: (r: ClientReportRow) => void;
+}) {
+  const { months, today, filters, marks } = columns;
+  const { title, from, color } = MEASURES[measure];
+  const s = reportStats(rows, measure);
+  const finishedMonths = months.filter((m) => m < today.slice(0, 7));
+  const monthly = reportGroups(paceRows, measure, 'month', months).filter((g) => finishedMonths.includes(g.name)).map((g) => g.total);
+  const groups = reportGroups(chartRows, measure, by, months);
+  const jobsIn = chartRows.map((r) => reportAmount(r, measure)).filter((v): v is number => v !== null);
+  const base = show === 'average' ? jobsIn : by === 'month' ? groups.filter((g) => finishedMonths.includes(g.name)).map((g) => g.total) : groups.map((g) => g.total);
+  const lines = ([['Average', reportAverage(base)], ['Median', reportMedian(base)]] as const).filter((l): l is readonly ['Average' | 'Median', number] => l[1] !== null);
+  const val = (g: { total: number; average: number }) => (show === 'total' ? g.total : g.average);
+  const top = Math.max(1, ...groups.map(val), ...lines.map((l) => l[1]));
+  const low = Math.min(0, ...groups.map(val));
+  const span = top - low;
+  const at = (v: number) => (v - low) / span;
+  const dim: ReportDim = by === 'month' ? 'period' : by;
+  const extreme = (label: string, r: ClientReportRow | null) => (
+    <div>
+      <dt>{label}</dt>
+      <dd>{r ? <button type="button" className="crp-link" data-tip={`${r.wo} · ${r.place}`} onClick={() => onOpen(r)}>{usd(reportAmount(r, measure))}</button> : '–'}</dd>
+    </div>
+  );
+  return (
+    <Card title={title} note={from}>
+      <p className="crp-money-total">{usd(s.total)}<span>{s.n ? `total of ${jobs(s.n)}` : 'nothing recorded'}</span></p>
+      <dl className="crp-stats">
+        <div><dt>Average per job</dt><dd>{usd(s.average)}</dd></div>
+        <div><dt>Median per job</dt><dd>{usd(s.median)}</dd></div>
+        <div><dt>Average per month</dt><dd>{usd(reportAverage(monthly))}</dd></div>
+        <div><dt>Median per month</dt><dd>{usd(reportMedian(monthly))}</dd></div>
+        {extreme('Lowest', s.low)}
+        {extreme('Highest', s.high)}
+      </dl>
+      {!jobsIn.length ? (
+        <p className="crp-empty">Nothing matches these filters.</p>
+      ) : (
+        <>
+          <div className={`crp-val ${by === 'month' ? 'is-cols' : 'is-rows'}`} style={{ '--n': groups.length, '--zero': at(0) } as CSSProperties}>
+            {groups.map((g) => {
+              const v = val(g);
+              const name = by === 'month' ? monthLong(g.name) : g.name;
+              return (
+                <button
+                  key={g.name}
+                  type="button"
+                  className={`crp-val-item${filters[dim] && filters[dim] !== g.name ? ' is-dim' : ''}`}
+                  aria-pressed={filters[dim] === g.name}
+                  data-tip={g.n ? `${name}: ${usd(g.total)} in total, ${usd(g.average)} per job, ${jobs(g.n)}` : `${name}: nothing recorded`}
+                  {...marks.on({ [dim]: g.name })}
+                >
+                  <span className="crp-val-name">{by === 'month' ? monthShort(g.name) : g.name}</span>
+                  <span className="crp-val-plot">
+                    <b style={{ '--from': at(Math.min(v, 0)), '--size': Math.abs(v) / span, background: v < 0 ? 'var(--chart-4)' : color } as CSSProperties} />
+                    <em style={{ '--end': at(Math.max(v, 0)) } as CSSProperties}>{g.n ? usdShort(v) : ''}</em>
+                  </span>
+                </button>
+              );
+            })}
+            <div className="crp-lines" aria-hidden="true">
+              {lines.map(([k, v]) => <i key={k} className={`is-${k.toLowerCase()}`} style={{ '--at': at(v) } as CSSProperties} />)}
+            </div>
+          </div>
+          <div className="crp-linekey">
+            {lines.map(([k, v]) => (
+              <span key={k}><i className={`is-${k.toLowerCase()}`} />{k} {show === 'average' ? 'per job' : `per ${by}`} {usd(v)}</span>
+            ))}
+          </div>
+        </>
+      )}
+    </Card>
+  );
+}
+
+const SECTIONS = [['work-orders', 'Work orders'], ['cost', 'Cost and profit'], ['proposals', 'Proposals'], ['list', 'All work orders']] as const;
+type SectionKey = (typeof SECTIONS)[number][0];
+
+/** The tabs: a click goes to the section, a drag (or Alt + arrow) moves it. */
+function SectionTabs({ order, current, onGo, onMove }: { order: SectionKey[]; current: SectionKey; onGo: (k: SectionKey) => void; onMove: (from: number, to: number) => void }) {
+  const [from, setFrom] = useState<number | null>(null);
+  const [over, setOver] = useState<number | null>(null);
+  const end = () => { setFrom(null); setOver(null); };
+  return (
+    <nav className="crp-tabs" aria-label="Sections">
+      {order.map((k, i) => (
+        <button
+          key={k}
+          type="button"
+          draggable
+          title="Drag to reorder the page"
+          aria-current={current === k ? 'true' : undefined}
+          aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight"
+          className={from === i ? 'is-dragging' : from !== null && over === i ? (from < i ? 'is-after' : 'is-before') : undefined}
+          onClick={() => onGo(k)}
+          onKeyDown={(e: KeyboardEvent) => {
+            const step = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
+            if (!e.altKey || !step) return;
+            e.preventDefault();
+            onMove(i, i + step);
+          }}
+          onDragStart={(e: DragEvent) => { setFrom(i); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', k); }}
+          onDragOver={(e: DragEvent) => { if (from !== null) { e.preventDefault(); setOver(i); } }}
+          onDrop={(e: DragEvent) => { e.preventDefault(); if (from !== null) onMove(from, i); end(); }}
+          onDragEnd={end}
+        >
+          {SECTIONS.find(([x]) => x === k)![1]}
+        </button>
+      ))}
+    </nav>
+  );
+}
+
+function Report({ data }: { data: ClientReportResponse }) {
+  const { rows, today } = data;
+  const { theme, toggle: toggleTheme } = useTheme();
+  const [params, setParams] = useSearchParams();
+  const [open, setOpen] = useState<Open | null>(null);
+  const [search, setSearch] = useState('');
+  const [finishedOnly, setFinishedOnly] = useState(true);
+  const [by, setBy] = useState<ReportGroupBy>('month');
+  const [show, setShow] = useState<Show>('total');
+  const [proposalBy, setProposalBy] = useState<'state' | 'trade'>('trade');
+
+  const filters = useMemo(() => {
+    const f: ReportFilters = {};
+    for (const d of REPORT_DIMS) if (params.get(d)) f[d] = params.get(d)!;
+    return f;
+  }, [params]);
+  const go = (f: ReportFilters) => setParams({ ...f }, { replace: true });
+  const active = REPORT_DIMS.some((d) => filters[d]);
+
+  const saved = useNavOrder(true, `report.${data.report}.order`);
+  const order = applyNavOrder(SECTIONS.map(([k]) => k), saved.order, (k) => k);
+  const page = useRef<HTMLDivElement>(null);
+  const [current, setCurrent] = useState<SectionKey | null>(null);
+  const sections = () => [...(page.current?.querySelectorAll<HTMLElement>('[data-section]') ?? [])];
+  const onScroll = () => {
+    const el = page.current!;
+    const line = el.querySelector('.crp-top')!.getBoundingClientRect().bottom + 60;
+    const all = sections();
+    const past = all.filter((x) => x.getBoundingClientRect().top <= line);
+    const at = el.scrollTop + el.clientHeight >= el.scrollHeight - 2 ? all[all.length - 1] : past[past.length - 1] ?? all[0];
+    setCurrent((at?.dataset.section as SectionKey) ?? null);
+  };
+  const goTo = (k: SectionKey) => {
+    const el = sections().find((x) => x.dataset.section === k);
+    const top = page.current!.querySelector('.crp-top')!.getBoundingClientRect();
+    if (el) page.current!.scrollBy({ top: el.getBoundingClientRect().top - top.bottom - 16, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  };
+
+  const months = useMemo(() => reportMonths(rows, today), [rows, today]);
+  // Fixed by the whole client's totals, so a filter never repaints a status.
+  const palettes = useMemo(() => {
+    const make = (dim: 'eco' | 'obi' | 'state' | 'trade'): Palette => {
+      const names = countReport(rows, dim).map((c) => c.name);
+      const slot = new Map(names.map((n, i) => [n, i]));
+      return { order: names, color: (name) => ((slot.get(name) ?? 8) < 8 ? `var(--chart-${slot.get(name)! + 1})` : 'var(--chart-other)') };
+    };
+    return { eco: make('eco'), obi: make('obi'), state: make('state'), trade: make('trade') };
+  }, [rows]);
+
+  const now = filterReport(rows, filters, today);
+  // The pace compares months, so a picked period does not narrow it.
+  const everyPeriod = filterReport(rows, filters, today, ['period']);
+  const pace = reportPace(everyPeriod, months, today);
+  const accepted = now.filter((r) => r.acceptance === 'Accepted').length;
+  const waiting = now.filter((r) => r.acceptance === 'Waiting for us').length;
+  const refused = now.length - accepted - waiting;
+  const openNow = now.filter((r) => r.stage === 'Open').length;
+  const first = rows.length ? rows[rows.length - 1].day : null;
+
+  /** Each section's double click lists only the work orders that section counts. */
+  const opener = (kind: ListKind, counted: (r: ClientReportRow) => boolean) => (pick: ReportFilters, except: ReportDim[]) => {
+    const f = { ...filters };
+    for (const d of except) delete f[d];
+    const all = { ...f, ...pick };
+    setOpen({ kind, title: pickText(all) || 'All work orders', rows: filterReport(rows, all, today).filter(counted), wo: null });
+  };
+  const toggle = (pick: ReportFilters) => go(toggleReport(filters, pick));
+  const inMoney = (r: ClientReportRow) => !finishedOnly || r.finished;
+  const needed = (r: ClientReportRow) => r.proposal !== 'Not needed';
+  const marks = useMarks(toggle, opener('volume', () => true));
+  // Each amount lists the jobs it adds up, so the list and the bar agree.
+  const amountIn = (m: ReportMeasure) => (r: ClientReportRow) => inMoney(r) && reportAmount(r, m) !== null;
+  const moneyMarks: Record<ReportMeasure, Marks> = {
+    cost: useMarks(toggle, opener('money', amountIn('cost'))),
+    quote: useMarks(toggle, opener('money', amountIn('quote'))),
+    profit: useMarks(toggle, opener('money', amountIn('profit'))),
+  };
+  const proposalMarks = useMarks(toggle, opener('proposals', needed));
+
+  // A picked month stays among the others; any other period really narrows.
+  const chartExcept = (dim: ReportDim): ReportDim[] => (filters.period?.length === 7 ? [dim, 'period'] : [dim]);
+  const chartMonths = months.filter((m) => !filters.period || filters.period.length === 7 || filterReport(rows, { period: filters.period }, today).some((r) => r.month === m));
+  const columns: ChartProps = { months: chartMonths, today, filters, marks };
+
+  const found = useMemo(() => {
+    const words = search.toLowerCase().split(/\s+/).filter(Boolean);
+    return words.length ? now.filter((r) => { const t = COLS.map(([c]) => cell(r, c)).join(' ').toLowerCase(); return words.every((w) => t.includes(w)); }) : now;
+  }, [now, search]);
+
+  const years = [...new Set(months.map((m) => m.slice(0, 4)))].reverse();
+  const thisMonth = today.slice(0, 7);
+
+  const money = now.filter(inMoney);
+  const noCost = money.filter((r) => r.finished && r.cost === null);
+  const need = now.filter(needed);
+  const sent = need.filter((r) => r.proposal !== 'None sent');
+  const approved = need.filter((r) => r.proposal === 'Approved').length;
+  const needPace = reportPace(everyPeriod.filter(needed), months, today);
+  const proposalMonthRows = filterReport(rows, filters, today, chartExcept('proposal'));
+  const monthTotals = new Map(countReport(proposalMonthRows, 'month').map((c) => [c.name, c.n]));
+  const outcomes = REPORT_PROPOSALS.filter((p) => p !== 'Not needed');
+
+  const body: Record<SectionKey, ReactNode> = {
+    'work-orders': (
+      <>
+        <div className="crp-kpis">
+          <Kpi label="Received so far" value={num(now.length)} note={active ? `of ${num(rows.length)} in total` : first ? `since ${dayText(first)}` : ''}
+            onClick={() => setOpen({ title: pickText(filters) || 'All work orders', rows: now, wo: null })} />
+          <Kpi label="Average per month" value={pace.perMonth === null ? '–' : num(Math.round(pace.perMonth))}
+            note={pace.months ? `over ${pace.months} finished month${pace.months === 1 ? '' : 's'}` : 'after the first full month'} />
+          <Kpi label={`${monthLong(thisMonth)} so far`} value={num(pace.thisMonth)} active={filters.period === thisMonth}
+            note={pace.lastMonth ? `${num(pace.lastMonthByNow)} by this day in ${utc(pace.lastMonth).toLocaleDateString('en-US', { month: 'long', timeZone: 'UTC' })}` : ''}
+            {...marks.on({ period: thisMonth })} />
+          <Kpi label="Accepted by us" value={pct(accepted, now.length)} active={filters.acceptance === 'Accepted'}
+            note={`${num(accepted)} accepted, ${num(refused)} not${waiting ? `, ${num(waiting)} waiting` : ''}`} {...marks.on({ acceptance: 'Accepted' })} />
+          <Kpi label="Open now" value={num(openNow)} active={filters.stage === 'Open'} note="not completed or cancelled on Ecotrak" {...marks.on({ stage: 'Open' })} />
+        </div>
+
+        <Card
+          title="Work orders received per month"
+          note={
+            <span className="crp-key">
+              {ACCEPT_ORDER.filter((a) => rows.some((r) => r.acceptance === a)).map((a) => (
+                <button key={a} type="button" aria-pressed={filters.acceptance === a} {...marks.on({ acceptance: a })}><i style={{ background: ACCEPT_COLOR[a] }} />{a}</button>
+              ))}
+            </span>
+          }
+        >
+          <MonthColumns {...columns} rows={filterReport(rows, filters, today, chartExcept('acceptance'))} dim="acceptance" order={ACCEPT_ORDER} color={(a) => ACCEPT_COLOR[a]}
+            average={filters.acceptance || filters.period ? null : pace.perMonth} />
+        </Card>
+
+        {(['eco', 'obi'] as const).map((dim) => {
+          const where = dim === 'eco' ? 'on Ecotrak' : 'in OBI';
+          return (
+            <div className="crp-pair" key={dim}>
+              <Card title={`Status ${where}, in total`} note="now">
+                <StatusBars rows={filterReport(rows, filters, today, [dim])} dim={dim} {...palettes[dim]} filters={filters} marks={marks} />
+              </Card>
+              <Card title={`Status ${where}, by month received`} note="same colors as the totals">
+                <MonthColumns {...columns} rows={filterReport(rows, filters, today, chartExcept(dim))} dim={dim} {...palettes[dim]} />
+              </Card>
+            </div>
+          );
+        })}
+
+        <div className="crp-pair is-even">
+          {(['state', 'trade'] as const).map((dim) => (
+            <BreakdownCard key={dim} dim={dim} rows={filterReport(rows, filters, today, [dim])} monthRows={filterReport(rows, filters, today, chartExcept(dim))} palette={palettes[dim]} columns={columns} />
+          ))}
+        </div>
+      </>
+    ),
+
+    cost: (
+      <>
+        <div className="crp-controls">
+          <Switch label="Jobs counted" value={finishedOnly ? 'done' : 'all'} onChange={(v) => setFinishedOnly(v === 'done')} options={[['done', 'Completed and invoiced'], ['all', 'All jobs']]} />
+          <Switch label="Group by" value={by} onChange={setBy} options={[['month', 'By month'], ['state', 'By state'], ['trade', 'By trade']]} />
+          <Switch label="Bars show" value={show} onChange={setShow} options={[['total', 'Total'], ['average', 'Average per job']]} />
+          <span className="crp-note">
+            Months are when the work order was received.{' '}
+            {noCost.length > 0 && (
+              <button type="button" className="crp-link" onClick={() => setOpen({ kind: 'money', title: 'Invoiced, no cost on ClickUp', rows: noCost, wo: null })}>
+                {num(noCost.length)} invoiced job{noCost.length === 1 ? ' has' : 's have'} no cost on ClickUp and {noCost.length === 1 ? 'is' : 'are'} left out of cost and profit
+              </button>
+            )}
+          </span>
+        </div>
+        <div className="crp-trio">
+          {(['cost', 'quote', 'profit'] as const).map((m) => (
+            <MoneyCard
+              key={m} measure={m} by={by} show={show} rows={money}
+              chartRows={filterReport(rows, filters, today, by !== 'month' ? [by] : filters.period?.length === 7 ? ['period'] : []).filter(inMoney)}
+              paceRows={everyPeriod.filter(inMoney)}
+              columns={{ ...columns, marks: moneyMarks[m] }}
+              onOpen={(r) => setOpen({ title: '', rows: null, wo: r.wo })}
+            />
+          ))}
+        </div>
+      </>
+    ),
+
+    proposals: (
+      <>
+        <div className="crp-kpis is-four">
+          <Kpi label="Needed a proposal" value={num(need.length)} note={`${pct(need.length, now.length)} of ${jobs(now.length)}`}
+            onClick={() => setOpen({ kind: 'proposals', title: 'Needed a proposal', rows: need, wo: null })} />
+          <Kpi label="Average per month" value={needPace.perMonth === null ? '–' : num(Math.round(needPace.perMonth))} note="needed a proposal, finished months" />
+          <Kpi label="Proposals sent" value={num(sent.length)} note={need.length > sent.length ? `${num(need.length - sent.length)} more went to proposal, none sent` : 'every one that needed it'}
+            onClick={() => setOpen({ kind: 'proposals', title: 'Proposals sent', rows: sent, wo: null })} />
+          <Kpi label="Approved" value={pct(approved, sent.length)} active={filters.proposal === 'Approved'} note={`${num(approved)} of ${num(sent.length)} sent`} {...proposalMarks.on({ proposal: 'Approved' })} />
+        </div>
+        <div className="crp-pair">
+          <Card title="How the proposals ended" note="on Ecotrak">
+            <StatusBars rows={filterReport(rows, filters, today, ['proposal']).filter(needed)} dim="proposal" order={outcomes} color={(p) => PROPOSAL_COLOR[p]} filters={filters} marks={proposalMarks} />
+          </Card>
+          <Card title="Needed a proposal, by month received" note="% of the month's work orders">
+            <MonthColumns {...columns} marks={proposalMarks} rows={proposalMonthRows.filter(needed)} dim="proposal" order={outcomes} color={(p) => PROPOSAL_COLOR[p]}
+              under={(m, n) => pct(n, monthTotals.get(m) ?? 0)} />
+          </Card>
+        </div>
+        <Card title={`Needed a proposal, per ${proposalBy}`} note={<Switch label="Group by" value={proposalBy} onChange={setProposalBy} options={[['trade', 'Trade'], ['state', 'State']]} />}>
+          <StatusBars rows={filterReport(rows, filters, today, [proposalBy]).filter(needed)} dim={proposalBy} order={palettes[proposalBy].order} color={() => 'var(--chart-1)'} plain filters={filters} marks={proposalMarks} />
+        </Card>
+      </>
+    ),
+
+    list: (
+      <Card
+        title={jobs(found.length)}
+        note={<input className="fld crp-search" type="search" placeholder="Search" aria-label="Search work orders" value={search} onChange={(e) => setSearch(e.target.value)} />}
+      >
+        <RowsTable rows={found} onOpen={(wo) => setOpen({ title: '', rows: null, wo })} />
+      </Card>
+    ),
+  };
+
+  return (
+    <div className="crp" ref={page} onScroll={onScroll}>
+      <IconSprite />
+      <div className="crp-top">
+        <div className="crp-head">
+          <img src={OBI_HEADER_LOGO} srcSet={OBI_HEADER_LOGO_SRCSET} width={121} height={26} alt="OBI" />
+          <h1>{data.title}</h1>
+          {saved.ready && (
+            <SectionTabs order={order} current={current && order.includes(current) ? current : order[0]} onGo={goTo} onMove={(from, to) => saved.setOrder(moveNavTab(order, from, to))} />
+          )}
+          <span className="crp-updated">{data.updated_at ? `Updated ${stamp(data.updated_at)} ET` : 'Not read from Ecotrak yet'}</span>
+          <button type="button" className="crp-icon" onClick={toggleTheme} aria-label={theme === 'night' ? 'Switch to day' : 'Switch to night'}>
+            <Icon name={theme === 'night' ? 'sun' : 'moon'} size={16} />
+          </button>
+        </div>
+        <div className="crp-filters" role="group" aria-label="Filters">
+          {REPORT_DIMS.map((d) => (
+            <SearchSelect
+              key={d}
+              className={`fld crp-f${filters[d] ? ' is-on' : ''}`}
+              aria-label={DIM_LABEL[d]}
+              value={filters[d] ?? ''}
+              onChange={(e) => {
+                const next = { ...filters };
+                if (e.target.value) next[d] = e.target.value;
+                else delete next[d];
+                go(next);
+              }}
+            >
+              <option value="">{DIM_LABEL[d]}</option>
+              {d === 'period' ? (
+                <>
+                  {PERIODS.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+                  {years.map((y) => <option key={y} value={y}>{y}</option>)}
+                  {[...months].reverse().map((m) => <option key={m} value={m}>{monthLong(m)}</option>)}
+                </>
+              ) : (
+                countReport(filterReport(rows, filters, today, [d]), d).map((c) => <option key={c.name} value={c.name}>{`${c.name} (${num(c.n)})`}</option>)
+              )}
+            </SearchSelect>
+          ))}
+          <button type="button" className="crp-btn" disabled={!active} onClick={() => go({})}>Clear filters</button>
+        </div>
+      </div>
+
+      <main className="crp-main">
+        <p className="crp-hint">Click any bar to filter the whole page. Double click it to see its work orders. Drag a tab to move its section.</p>
+        {saved.ready && order.map((k) => (
+          <section key={k} data-section={k} className="crp-section" aria-label={SECTIONS.find(([x]) => x === k)![1]}>
+            <h2 className="crp-section-h">{SECTIONS.find(([x]) => x === k)![1]}</h2>
+            {body[k]}
+          </section>
+        ))}
+      </main>
+      {open && <Drawer code={data.report} open={open} onChange={setOpen} />}
+      <Tip />
+    </div>
+  );
+}
+
+export function ClientReportPage({ code }: { code: string }) {
+  const q = useQuery({
+    queryKey: ['client-report', code],
+    queryFn: () => getClientReport(code),
+    refetchInterval: REFRESH_MS,
+    retry: (n, e) => n < 1 && !(e instanceof ApiRequestError && e.status === 403),
+  });
+  useEffect(() => {
+    const before = document.title;
+    if (q.data) document.title = `${clientReport(code)?.title ?? 'Dashboard'} · OBI`;
+    return () => { document.title = before; };
+  }, [code, q.data]);
+
+  // A refresh that fails keeps the figures on screen, with their own time.
+  // A 403 does not: access taken away empties the page.
+  const refused = q.error instanceof ApiRequestError && q.error.status === 403;
+  if (q.data && !refused) return <Report data={q.data} />;
+  return (
+    <div className="crp crp-state">
+      <IconSprite />
+      {q.isPending ? (
+        <p>Loading…</p>
+      ) : (
+        <>
+          <Icon name={refused ? 'lock' : 'alert'} size={22} />
+          <p role="alert">{refused ? 'This page is not available to you.' : (q.error as Error).message}</p>
+          {refused ? <Link className="crp-btn" to="/">Go to OBI</Link> : <button type="button" className="crp-btn" onClick={() => void q.refetch()}>Try again</button>}
+        </>
+      )}
+    </div>
+  );
+}

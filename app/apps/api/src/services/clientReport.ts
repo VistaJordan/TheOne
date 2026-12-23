@@ -1,0 +1,345 @@
+// The client dashboards (migration 0256, /green-thumb): OBI's own copy of
+// every Ecotrak work order of the client, who may read it, and the page's data.
+//
+// The page never contacts Ecotrak. The copy follows the Ecotrak sync: each
+// work order a webhook or the poll brings (accepted or not) is kept here with
+// its whole history, and every sync looks again at a few of the rows checked
+// longest ago, so a missed webhook is caught. It is only ever GETs, behind the
+// "Ecotrak → OBI" switch like the rest of the sync.
+
+import { createHash } from 'node:crypto';
+import {
+  NOT_IN_OBI,
+  clientReport,
+  normalizeState,
+  reportStatusLabel,
+  reportAcceptance,
+  reportDay,
+  reportForCustomer,
+  reportClickUpKey,
+  reportClickUpMoney,
+  reportFinished,
+  reportMoments,
+  reportProposal,
+  reportStage,
+  reportSteps,
+  type ClientReportResponse,
+  type ClientReportWoDetail,
+  type EcotrakHistoryEntry,
+  type ReportProposal,
+} from '@theone/shared';
+import { query } from '../db.js';
+import { ApiError } from '../errors.js';
+import type { EcotrakClient, EcotrakWorkOrder } from '../modules/integrations/ecotrak/client.js';
+import { ecotrakInstant } from '../modules/integrations/ecotrak/ecotrakFields.js';
+import type { AuthContext } from './auth.js';
+
+// ── Who may open it ──────────────────────────────────────────────────────────
+
+/**
+ * Named people only. A super admin who is not named does not pass, and neither
+ * does one viewing as a person who is: the person signed in AND the person
+ * acted as must both be on the list.
+ */
+export async function reportsFor(auth: Pick<AuthContext, 'user' | 'actingAs'>): Promise<string[]> {
+  const ids = [...new Set([auth.user.id, auth.actingAs.id])];
+  const r = await query<{ report: string }>(
+    `SELECT report FROM client_report_access WHERE principal_id = ANY($1::uuid[]) GROUP BY report HAVING count(*) = $2`,
+    [ids, ids.length],
+  );
+  return r.rows.map((x) => x.report);
+}
+
+export async function assertReportAccess(auth: Pick<AuthContext, 'user' | 'actingAs'>, code: string): Promise<void> {
+  if (!clientReport(code) || !(await reportsFor(auth)).includes(code)) {
+    throw new ApiError('FORBIDDEN', 'This dashboard is not available to you');
+  }
+}
+
+// ── Keeping the copy ─────────────────────────────────────────────────────────
+
+/** jsonb hands a payload back with its keys in another order, so the
+    fingerprint is taken with them sorted. */
+const sorted = (_k: string, v: unknown): unknown =>
+  v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v;
+
+/** Files one work order; `history` undefined = not read this time. */
+export async function saveReportWorkOrder(report: string, wo: EcotrakWorkOrder, history?: EcotrakHistoryEntry[]): Promise<void> {
+  const created = ecotrakInstant(wo.date_created)?.toISOString() ?? null;
+  const m = reportMoments(history ?? [], created);
+  const clean = (v: unknown) => String(v ?? '').trim().replace(/\s+/g, ' ') || null;
+  const payload = JSON.stringify(wo, sorted);
+  const quote = Number(wo.proposal?.total_amount) || null;
+  await query(
+    `INSERT INTO client_report_wo AS r
+       (report, external_id, status, assigned_at, accepted_at, completed_at, place, city, state, zip, trade, priority, problem,
+        payload, payload_hash, history, history_due, quote, proposal)
+     VALUES ($1, $2, $3, $4::timestamptz, $5::timestamptz, $6::timestamptz, $7, $8, $9, $10, $11, $12, $13, $14::jsonb, $15, $16::jsonb, $16::jsonb IS NULL, $17, $18)
+     ON CONFLICT (report, external_id) DO UPDATE SET
+       status = EXCLUDED.status, place = EXCLUDED.place, city = EXCLUDED.city, state = EXCLUDED.state, zip = EXCLUDED.zip,
+       trade = EXCLUDED.trade, priority = EXCLUDED.priority, problem = EXCLUDED.problem, payload = EXCLUDED.payload,
+       assigned_at  = CASE WHEN EXCLUDED.history IS NULL THEN COALESCE(r.assigned_at, EXCLUDED.assigned_at) ELSE EXCLUDED.assigned_at END,
+       accepted_at  = CASE WHEN EXCLUDED.history IS NULL THEN r.accepted_at  ELSE EXCLUDED.accepted_at  END,
+       completed_at = CASE WHEN EXCLUDED.history IS NULL THEN r.completed_at ELSE EXCLUDED.completed_at END,
+       quote        = COALESCE(EXCLUDED.quote, r.quote),
+       proposal     = CASE WHEN EXCLUDED.history IS NULL THEN COALESCE(r.proposal, EXCLUDED.proposal) ELSE EXCLUDED.proposal END,
+       history      = COALESCE(EXCLUDED.history, r.history),
+       history_due  = EXCLUDED.history IS NULL AND (r.history_due OR r.payload_hash <> EXCLUDED.payload_hash),
+       updated_at   = CASE WHEN r.payload_hash <> EXCLUDED.payload_hash OR EXCLUDED.history IS NOT NULL THEN now() ELSE r.updated_at END,
+       payload_hash = EXCLUDED.payload_hash, checked_at = now(), gone_at = NULL`,
+    [
+      report, String(wo.id), String(wo.status ?? 'UNKNOWN'), m.assigned_at, m.accepted_at, m.completed_at,
+      clean(wo.location?.name), clean(wo.location?.city), clean(wo.location?.state)?.toUpperCase() ?? null,
+      clean(wo.location?.zip)?.slice(0, 5) ?? null, clean(wo.trade)?.replace(/^misc$/i, 'Miscellaneous') ?? null, clean(wo.priority_type), clean(wo.problem_type),
+      payload, createHash('sha256').update(payload).digest('hex'), history ? JSON.stringify(history) : null,
+      quote, reportProposal(history ?? [], wo.proposal),
+    ],
+  );
+}
+
+/** Histories read per pass; the rest stay due and are read by the next ones. */
+const HISTORY_PER_PASS = 20;
+const RECHECK_PER_RUN = 10;
+const FINISHED = `status IN ('COMPLETED', 'CANCELLED', 'REJECTED')`;
+
+const failed = (what: string, id: string, e: unknown) => console.error(`client report: ${what} ${id}: ${(e as Error).message}`);
+
+/** One work order Ecotrak cannot answer for does not hold up the others; three
+    in a row means Ecotrak itself is down, so the pass ends. */
+async function eachRow<T extends { external_id: string }>(what: string, rows: T[], work: (row: T) => Promise<unknown>): Promise<void> {
+  let bad = 0;
+  for (const row of rows) {
+    try {
+      await work(row);
+      bad = 0;
+    } catch (e) {
+      failed(what, row.external_id, e);
+      if (++bad === 3) return;
+    }
+  }
+}
+
+/** Keeps whatever the sync just read. Nothing here throws: the dashboard must
+    not be able to stop the sync. */
+export async function captureReportWorkOrders(orders: EcotrakWorkOrder[]): Promise<void> {
+  for (const wo of orders) {
+    const report = reportForCustomer(wo.customer?.customer_id);
+    if (!report) continue;
+    try {
+      await saveReportWorkOrder(report.code, wo);
+    } catch (e) {
+      failed('save', String(wo.id), e);
+    }
+  }
+}
+
+const markGone = (report: string, id: string) =>
+  query(
+    `UPDATE client_report_wo SET gone_at = COALESCE(gone_at, now()), history_due = false, checked_at = now() WHERE report = $1 AND external_id = $2`,
+    [report, id],
+  );
+
+/** The histories of what changed, at the end of a pass. */
+export async function readReportHistories(client: EcotrakClient): Promise<void> {
+  try {
+    const due = await query<{ report: string; external_id: string; payload: EcotrakWorkOrder }>(
+      `SELECT report, external_id, payload FROM client_report_wo
+        WHERE history_due AND gone_at IS NULL ORDER BY history IS NOT NULL, random() LIMIT $1`,
+      [HISTORY_PER_PASS],
+    );
+    await eachRow('history', due.rows, async (d) => {
+      const history = await client.fetchHistory(d.external_id);
+      if (history) await saveReportWorkOrder(d.report, d.payload, history);
+      else await markGone(d.report, d.external_id);
+    });
+  } catch (e) {
+    failed('histories', '', e);
+  }
+}
+
+/** The safety net for a missed webhook: open work orders are looked at again
+    once a day, finished ones once a week, a few at random. */
+export async function recheckReportWorkOrders(client: EcotrakClient): Promise<void> {
+  try {
+    const old = await query<{ report: string; external_id: string }>(
+      `SELECT report, external_id FROM client_report_wo
+        WHERE gone_at IS NULL AND checked_at < now() - CASE WHEN ${FINISHED} THEN interval '7 days' ELSE interval '1 day' END
+        ORDER BY ${FINISHED}, random() LIMIT $1`,
+      [RECHECK_PER_RUN],
+    );
+    await eachRow('re-check', old.rows, async (o) => {
+      const wo = await client.fetchWorkOrder(o.external_id);
+      if (wo) await saveReportWorkOrder(o.report, wo);
+      else await markGone(o.report, o.external_id);
+    });
+  } catch (e) {
+    failed('re-check', '', e);
+  }
+}
+
+// ── ClickUp's cost and invoiced ──────────────────────────────────────────────
+
+export interface ReportClickUpTask {
+  id: string;
+  name?: string;
+  status?: { status?: string } | null;
+  custom_fields?: { name?: string; value?: unknown }[];
+}
+
+/** Keeps the money of whichever tasks belong to a reported work order. Fed by
+    the ClickUp monitor's reads, so it costs no call of its own. Never throws. */
+export async function captureReportTasks(tasks: ReportClickUpTask[]): Promise<number> {
+  try {
+    const named = tasks.map((t) => ({ t, key: reportClickUpKey(t.name) })).filter((x) => x.key !== '');
+    if (!named.length) return 0;
+    const ours = new Map(
+      (
+        await query<{ external_id: string; report: string }>(`SELECT external_id, report FROM client_report_wo WHERE external_id = ANY($1::text[])`, [named.map((x) => x.key)])
+      ).rows.map((r) => [r.external_id, r.report]),
+    );
+    const rows = named
+      .filter((x) => ours.has(x.key))
+      .map(({ t, key }) => ({ id: t.id, report: ours.get(key), key, status: t.status?.status ?? null, ...reportClickUpMoney(t.custom_fields) }));
+    if (rows.length) {
+      await query(
+        `INSERT INTO client_report_clickup (cu_task_id, report, external_id, status, cost, invoiced)
+         SELECT x.id, x.report, x.key, x.status, x.cost, x.invoiced
+           FROM jsonb_to_recordset($1::jsonb) AS x(id text, report text, key text, status text, cost numeric, invoiced numeric)
+         ON CONFLICT (cu_task_id) DO UPDATE SET report = EXCLUDED.report, external_id = EXCLUDED.external_id, status = EXCLUDED.status,
+           cost = EXCLUDED.cost, invoiced = EXCLUDED.invoiced, read_at = now()`,
+        [JSON.stringify(rows)],
+      );
+    }
+    return rows.length;
+  } catch (e) {
+    failed('ClickUp', '', e);
+    return 0;
+  }
+}
+
+/** The tasks the monitor has not brought: a work order with no task read yet
+    (found in OBI's copy of the ClickUp space), then those last read a week
+    ago. `read` answers null for a deleted task. Never throws. */
+export async function fillReportTasks(read: (cuTaskId: string) => Promise<ReportClickUpTask | null>, limit = 5): Promise<void> {
+  try {
+    const due = await query<{ external_id: string }>(
+      `SELECT x.id AS external_id /* the ClickUp task */ FROM (
+         SELECT s.cu_task_id AS id, 0 AS rank FROM client_report_wo r
+           JOIN LATERAL (SELECT c.cu_task_id FROM clickup_recent_task c WHERE c.name_key = r.external_id LIMIT 1) s ON true
+          WHERE NOT EXISTS (SELECT 1 FROM client_report_clickup k WHERE k.report = r.report AND k.external_id = r.external_id)
+         UNION ALL
+         SELECT cu_task_id, 1 FROM client_report_clickup WHERE read_at < now() - interval '7 days') x
+       ORDER BY x.rank, random() LIMIT $1`,
+      [limit],
+    );
+    await eachRow('ClickUp task', due.rows, async (d) => {
+      const t = await read(d.external_id);
+      if (t) await captureReportTasks([t]);
+      else await query(`DELETE FROM client_report_clickup WHERE cu_task_id = $1`, [d.external_id]);
+    });
+  } catch (e) {
+    failed('ClickUp', '', e);
+  }
+}
+
+// ── The page ─────────────────────────────────────────────────────────────────
+
+/** Ecotrak id → the live OBI work order: the sync's link first, else the one
+    whose Client WO # (or Ecotrak ID) is that number. */
+async function obiWorkOrders(ids: string[]): Promise<Map<string, { id: string; wo_number: string; status: string | null }>> {
+  const r = await query<{ ext: string; id: string; wo_number: string; status: string | null }>(
+    `SELECT DISTINCT ON (x.ext) x.ext, t.id::text AS id, t.wo_number, s.name AS status
+       FROM (SELECT l.external_id AS ext, l.task_id, 1 AS rank FROM cmms_wo_link l WHERE l.external_id = ANY($1::text[])
+             UNION ALL
+             SELECT btrim(k.ext_name), k.id, 2 FROM task k WHERE btrim(k.ext_name) = ANY($1::text[])
+             UNION ALL
+             SELECT btrim(k.fields->>'Ecotrak ID'), k.id, 3 FROM task k WHERE btrim(k.fields->>'Ecotrak ID') = ANY($1::text[])) x
+       JOIN task t ON t.id = x.task_id AND t.deleted_at IS NULL
+       LEFT JOIN status s ON s.id = t.status_id
+      ORDER BY x.ext, x.rank, t.created_at`,
+    [ids],
+  );
+  return new Map(r.rows.map((x) => [x.ext, x]));
+}
+
+interface Stored {
+  external_id: string; status: string; assigned_at: Date | null; accepted_at: Date | null; completed_at: Date | null;
+  place: string | null; city: string | null; state: string | null; trade: string | null; priority: string | null; problem: string | null;
+  quote: string | null; proposal: ReportProposal | null; cost: string | null; invoiced: string | null; cu_status: string | null;
+}
+// The state is the ZIP's: Ecotrak leaves it blank on many sites and writes it
+// both ways ("PA", "PENNSYLVANIA") on the rest.
+const STORED_SQL = `SELECT r.external_id, r.status, r.assigned_at, r.accepted_at, r.completed_at, r.place, r.city,
+         COALESCE(z.state, r.state) AS state, r.trade, r.priority, r.problem, r.quote, r.proposal, k.cost, k.invoiced, k.cu_status
+    FROM client_report_wo r
+    LEFT JOIN (SELECT report, external_id, sum(cost) AS cost, sum(invoiced) AS invoiced, string_agg(status, ', ') AS cu_status
+                 FROM client_report_clickup GROUP BY 1, 2) k ON k.report = r.report AND k.external_id = r.external_id
+    LEFT JOIN LATERAL (SELECT g.state FROM geo_zip g WHERE g.zip = r.zip LIMIT 1) z ON true`;
+const amounts = (r: Stored) => ({
+  cost: r.cost === null ? null : Number(r.cost),
+  invoiced: r.invoiced === null ? null : Number(r.invoiced),
+  quote: r.quote === null ? null : Number(r.quote),
+  proposal: r.proposal ?? ('Not needed' as const),
+});
+const iso = (d: Date | null) => d?.toISOString() ?? null;
+
+export async function getClientReport(code: string): Promise<ClientReportResponse> {
+  const def = clientReport(code)!;
+  const [stored, seen] = await Promise.all([
+    query<Stored>(`${STORED_SQL} WHERE r.report = $1 AND r.assigned_at IS NOT NULL ORDER BY r.assigned_at DESC`, [code]),
+    // The last finished read of Ecotrak, whether or not it brought this client anything.
+    query<{ at: Date | null }>(
+      `SELECT GREATEST((SELECT max(checked_at) FROM client_report_wo WHERE report = $1),
+                       (SELECT max(last_synced_at) FROM cmms_connection WHERE provider = 'ecotrak' AND active)) AS at`,
+      [code],
+    ),
+  ]);
+  const obi = await obiWorkOrders(stored.rows.map((r) => r.external_id));
+  return {
+    report: code,
+    title: def.title,
+    updated_at: iso(seen.rows[0]?.at ?? null),
+    today: reportDay(Date.now()),
+    rows: stored.rows.map((r) => {
+      const o = obi.get(r.external_id);
+      const day = reportDay(r.assigned_at!);
+      const accepted = iso(r.accepted_at);
+      return {
+        wo: r.external_id, obi_wo: o?.wo_number ?? null, assigned_at: iso(r.assigned_at)!, accepted_at: accepted,
+        month: day.slice(0, 7), day,
+        acceptance: reportAcceptance(r.status, accepted), stage: reportStage(r.status),
+        eco: reportStatusLabel(r.status), obi: o ? o.status ?? 'No status' : NOT_IN_OBI,
+        place: r.place ?? 'Unknown', city: r.city ?? '', state: normalizeState(r.state) ?? r.state ?? 'Unknown', trade: r.trade ?? 'Unknown', priority: r.priority ?? 'None',
+        ...amounts(r), finished: reportFinished(r.status, r.cu_status),
+      };
+    }),
+  };
+}
+
+export async function getClientReportWorkOrder(code: string, externalId: string): Promise<ClientReportWoDetail> {
+  const r = (
+    await query<Stored & { history: EcotrakHistoryEntry[] | null }>(
+      `SELECT s.*, h.history FROM (${STORED_SQL} WHERE r.report = $1 AND r.external_id = $2) s
+         JOIN client_report_wo h ON h.report = $1 AND h.external_id = $2`,
+      [code, externalId],
+    )
+  ).rows[0];
+  if (!r) throw new ApiError('NOT_FOUND', 'That work order is not on this dashboard');
+  const o = (await obiWorkOrders([externalId])).get(externalId);
+  const t = o
+    ? (
+        await query<{ description: string | null; address: string | null; assignee: string | null; nte: string | null; due: string | null }>(
+          `SELECT description, fields->>'17. Address' AS address, fields->>'Assignee' AS assignee, nte::text AS nte, fields->>'Due Date' AS due
+             FROM task WHERE id = $1`,
+          [o.id],
+        )
+      ).rows[0]
+    : null;
+  return {
+    wo: r.external_id, obi_wo: o?.wo_number ?? null, place: r.place ?? 'Unknown', problem: r.problem, priority: r.priority ?? 'None', trade: r.trade ?? 'Unknown',
+    eco: reportStatusLabel(r.status), obi: o ? o.status ?? 'No status' : NOT_IN_OBI,
+    assigned_at: iso(r.assigned_at), accepted_at: iso(r.accepted_at), completed_at: iso(r.completed_at), ...amounts(r),
+    steps: reportSteps(r.history ?? []),
+    obi_details: t ? { ...t, nte: t.nte === null ? null : Number(t.nte) } : null,
+  };
+}

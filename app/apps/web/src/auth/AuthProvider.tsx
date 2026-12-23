@@ -48,6 +48,8 @@ interface AuthState {
   googleSignIn: boolean;
   /** 0167 · the signed-in person signs in with a password. */
   hasPassword: boolean;
+  /** 0256 · the client dashboards this person may open. */
+  reports: string[];
   /** The human who signed in. Only the "Viewing as" switcher keys off this. */
   user: SessionUser | null;
   /** Who the app behaves as — differs from `user` only while impersonating. */
@@ -129,6 +131,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       passwordSignIn: Boolean(me.password_sign_in),
       googleSignIn: Boolean(me.google_sign_in),
       hasPassword: Boolean(me.has_password),
+      reports: me.reports ?? [],
       user: me.user,
       actingAs,
       isImpersonating: Boolean(me.is_impersonating),

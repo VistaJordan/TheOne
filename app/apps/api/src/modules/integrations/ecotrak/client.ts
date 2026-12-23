@@ -135,6 +135,7 @@ export function configFromEnv(ref = 'ECOTRAK'): EcotrakConfig {
   };
 }
 
+import type { EcotrakHistoryEntry } from '@theone/shared';
 import { integrationOn } from '../../../services/integrations.js';
 
 const ymd = (d: Date): string => d.toISOString().slice(0, 10);
@@ -266,6 +267,20 @@ export class EcotrakClient implements WorkOrderSource {
       return list.filter((n) => n && n.id != null);
     } catch (e) {
       if ((e as Error).message.includes('404')) return [];
+      throw e;
+    }
+  }
+
+  /** 0256 · every change Ecotrak recorded on a work order: statuses, who had
+   *  it, ETA, NTE. Not in their public docs, so callers must cope with it
+   *  failing. Read only; null when Ecotrak no longer shows it to us. */
+  async fetchHistory(externalId: string): Promise<EcotrakHistoryEntry[] | null> {
+    try {
+      const r = await this.get<{ history?: EcotrakHistoryEntry[] }>(`/api/workorders/${encodeURIComponent(externalId)}/history`);
+      if (!Array.isArray(r?.history)) throw new Error('ecotrak history: unexpected answer');
+      return r.history;
+    } catch (e) {
+      if ((e as Error).message.includes('404')) return null;
       throw e;
     }
   }

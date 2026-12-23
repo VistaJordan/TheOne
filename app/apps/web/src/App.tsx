@@ -4,7 +4,7 @@ import { queryClient } from './lib/queryClient';
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom';
 import { Suspense, lazy, type ReactNode } from 'react';
 import { ThemeProvider } from './theme/ThemeProvider';
-import { INTAKE_PERM_KEY, PAYMENTS_PAGE_PERM_KEY, PULSE_PERM_KEY, QUOTES_PAGE_PERM_KEY } from '@theone/shared';
+import { CLIENT_REPORTS, clientReport, INTAKE_PERM_KEY, PAYMENTS_PAGE_PERM_KEY, PULSE_PERM_KEY, QUOTES_PAGE_PERM_KEY } from '@theone/shared';
 import { AuthProvider, useAuth } from './auth/AuthProvider';
 import { AppShell, type NavKey } from './components/AppShell';
 import { Icon } from './components/Icon';
@@ -39,6 +39,8 @@ import { ClickUpMonitorPage } from './pages/admin/ClickUpMonitorPage';
 import { ClickUpChangesPage } from './pages/admin/ClickUpChangesPage';
 // L5 (UAT Wave D): its own chunk — only someone who opens Documentation downloads it.
 const AdminDocsPage = lazy(() => import('./pages/admin/AdminDocsPage').then((m) => ({ default: m.AdminDocsPage })));
+// 0256: its own chunk — a page on its own, for the people named on it.
+const ClientReportPage = lazy(() => import('./pages/ClientReportPage').then((m) => ({ default: m.ClientReportPage })));
 import { RequestPaymentPage } from './pages/RequestPaymentPage';
 import { QuotesPage } from './pages/QuotesPage';
 import { ContractsPage } from './pages/ContractsPage';
@@ -84,7 +86,9 @@ function RequireAuth({ children }: { children: ReactNode }) {
   if (!authenticated) {
     // No destination is carried: every sign-in lands on Work Orders (the
     // home route), whatever page the session ended on (Elise, 2026-11-15).
-    return <Navigate to="/sign-in" replace />;
+    // A client dashboard's own link is the exception (0256).
+    const report = clientReport(location.pathname.slice(1));
+    return <Navigate to={report ? `/sign-in?report=${report.code}` : '/sign-in'} replace />;
   }
 
   return <>{children}</>;
@@ -183,6 +187,11 @@ export function App() {
               {/* 0156 — the sign-off form a manager on site signs: no sign-in, the token is the credential. */}
               <Route path="/signoff/:token" element={<SignoffFormPage />} />
 
+              {/* 0256 — /green-thumb: a client's dashboard, no AppShell. The API
+                  decides who may read it (client_report_access). */}
+              {CLIENT_REPORTS.map((r) => (
+                <Route key={r.code} path={`/${r.code}`} element={<RequireAuth><Suspense fallback={null}><ClientReportPage code={r.code} /></Suspense></RequireAuth>} />
+              ))}
               <Route
                 path="/dashboard"
                 element={<RequireAuth><RequireCan perm="dashboard" nav="Dashboard"><VersionTwo nav="Dashboard"><DashboardPage /></VersionTwo></RequireCan></RequireAuth>}

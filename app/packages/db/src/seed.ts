@@ -1641,6 +1641,17 @@ async function main() {
      ON CONFLICT DO NOTHING`,
   );
 
+  // 0256 · who may open /green-thumb. The TRUNCATE of principal emptied the
+  // list; the same seven people as the migration — KEEP IN STEP.
+  await query(
+    `INSERT INTO client_report_access (report, principal_id)
+     SELECT 'green-thumb', (array_agg(p.id))[1]
+       FROM unnest(ARRAY['Elise%', 'Jordan Brown', 'Ashley Reitzer', 'Michael Khoury', 'Bernard Khoury', 'Steven Khoury', 'Peter Hope']) who
+       JOIN principal p ON p.kind = 'human' AND p.status <> 'disabled' AND p.display_name ILIKE who
+      GROUP BY who HAVING count(*) = 1
+     ON CONFLICT DO NOTHING`,
+  );
+
   // ── Last: the seed marker (W4-11) ──────────────────────────────────────────
   // app_meta is migration 0082's (`npm run setup` migrates before it seeds) and
   // is NOT on the TRUNCATE list above — no FK reaches it, the row is simply

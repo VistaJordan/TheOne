@@ -1,0 +1,149 @@
+// The client dashboards (migration 0256, /green-thumb).
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import {
+  filterReport,
+  inReportPeriod,
+  reportClickUpKey,
+  reportClickUpMoney,
+  reportFinished,
+  reportGroups,
+  reportMedian,
+  reportProposal,
+  reportStats,
+  reportAcceptance,
+  reportForCustomer,
+  reportMoments,
+  reportMonths,
+  reportPace,
+  reportStage,
+  reportStatusLabel,
+  reportSteps,
+  toggleReport,
+  type ClientReportRow,
+} from '../packages/shared/src/clientReport';
+
+const read = (...p: string[]) => readFileSync(join(__dirname, '..', ...p), 'utf8').replace(/\r\n/g, '\n');
+const status = (at: string, from: string, to: string, companyName = 'Seamlessfm LLC ') => ({
+  dateCreated: at, user: { companyName }, historyChanges: [{ field: 'Status Updated', from, to }],
+});
+const row = (r: Partial<ClientReportRow>): ClientReportRow => ({
+  wo: '1', obi_wo: null, assigned_at: '', accepted_at: null, month: '2026-11', day: '2026-11-10', acceptance: 'Accepted', stage: 'Completed',
+  eco: 'Completed', obi: 'Invoiced', place: 'A', city: '', state: 'PA', trade: 'Electric', priority: 'P1',
+  proposal: 'Not needed', cost: null, invoiced: null, quote: null, finished: true, ...r,
+});
+
+describe('reading Ecotrak', () => {
+  it('starts from the hand-over to us, and takes only our own Accepted after it', () => {
+    const h = [
+      status('2026-08-05T15:00:00Z', 'Pending', 'Accepted'),
+      { dateCreated: '2026-08-05T14:00:00Z', historyChanges: [{ field: 'serviceProvider', oldText: 'Other', newText: 'Seamlessfm LLC' }] },
+      status('2026-08-04T10:00:00Z', 'Pending', 'Accepted', 'Other Vendor'),
+      status('2026-08-06T10:00:00Z', 'Arrived', 'Completed'),
+    ];
+    expect(reportMoments(h, '2026-08-01T00:00:00Z')).toEqual({
+      assigned_at: '2026-08-05T14:00:00.000Z', accepted_at: '2026-08-05T15:00:00.000Z', completed_at: '2026-08-06T10:00:00.000Z',
+    });
+    expect(reportSteps(h).map((s) => s.status)).toEqual(['Accepted', 'Accepted', 'Completed']);
+    expect(reportMoments([], '2026-08-01T00:00:00Z')).toEqual({ assigned_at: '2026-08-01T00:00:00.000Z', accepted_at: null, completed_at: null });
+  });
+
+  it('says whether we took it and how far it is', () => {
+    expect(reportAcceptance('CANCELLED', null)).toBe('Not accepted');
+    expect(reportAcceptance('CANCELLED', '2026-08-05T15:00:00Z')).toBe('Accepted');
+    expect(reportAcceptance('PENDING_SP_ACCEPTANCE', null)).toBe('Waiting for us');
+    expect(reportAcceptance('COMPLETED', null)).toBe('Accepted');
+    expect([reportStage('COMPLETED'), reportStage('CANCELLED'), reportStage('PROPOSAL_APPROVED')]).toEqual(['Completed', 'Cancelled', 'Open']);
+    expect(reportStatusLabel('PROPOSAL_APPROVED')).toBe('Proposal approved');
+    expect(reportForCustomer(1471915)?.code).toBe('green-thumb');
+    expect(reportForCustomer(1)).toBeNull();
+  });
+});
+
+describe('filters and pace', () => {
+  it('a chart leaves out its own filter only', () => {
+    const rows = [row({ wo: '1' }), row({ wo: '2', eco: 'Accepted' }), row({ wo: '3', eco: 'Accepted', state: 'NV' })];
+    expect(filterReport(rows, { eco: 'Accepted', state: 'PA' }, '2026-12-23').map((r) => r.wo)).toEqual(['2']);
+    expect(filterReport(rows, { eco: 'Accepted', state: 'PA' }, '2026-12-23', ['eco']).map((r) => r.wo)).toEqual(['1', '2']);
+  });
+  it('a second click clears, a different part replaces', () => {
+    const one = toggleReport({ state: 'PA' }, { period: '2026-11', eco: 'Accepted' });
+    expect(one).toEqual({ state: 'PA', period: '2026-11', eco: 'Accepted' });
+    expect(toggleReport(one, { period: '2026-11', eco: 'Accepted' })).toEqual({ state: 'PA' });
+    expect(toggleReport(one, { period: '2026-12', eco: 'Accepted' }).period).toBe('2026-12');
+  });
+  it('periods', () => {
+    const d = { day: '2026-12-17', month: '2026-12' };
+    expect([inReportPeriod(d, 'last:7', '2026-12-23'), inReportPeriod(d, 'last:7', '2026-12-24')]).toEqual([true, false]);
+    expect([inReportPeriod(d, '2026-12', ''), inReportPeriod(d, '2026', ''), inReportPeriod(d, '2025', '')]).toEqual([true, true, false]);
+  });
+  it('averages finished months, quiet ones included', () => {
+    const rows = [
+      row({ month: '2026-10', day: '2026-10-05' }), row({ month: '2026-10', day: '2026-10-06' }), row({ month: '2026-10', day: '2026-10-07' }),
+      row({ month: '2026-12', day: '2026-12-02' }), row({ month: '2026-11', day: '2026-11-28' }),
+    ];
+    const months = reportMonths(rows, '2026-12-23');
+    expect(months).toEqual(['2026-10', '2026-11', '2026-12']);
+    expect(reportPace(rows, months, '2026-12-23')).toEqual({ perMonth: 2, months: 2, thisMonth: 1, lastMonthByNow: 0, lastMonth: '2026-11' });
+    expect(reportMonths([{ month: '2026-12' }], '2027-01-02')).toEqual(['2026-12', '2027-01']);
+  });
+});
+
+describe('proposals and money', () => {
+  const steps = (...to: string[]) => to.map((t, i) => status(`2026-08-0${i + 1}T10:00:00Z`, '', t));
+  it('a proposal ends as Ecotrak says, a closed one as its history says', () => {
+    expect(reportProposal(steps('Accepted', 'Completed'), null)).toBe('Not needed');
+    expect(reportProposal(steps('Accepted', 'Submitting Proposal', 'Completed'), null)).toBe('None sent');
+    expect(reportProposal(steps('Proposal Submitted', 'Proposal Rejected', 'Completed'), { proposal_status: { id: 1, name: 'Closed' } })).toBe('Rejected');
+    expect(reportProposal(steps('Proposal Submitted', 'Completed'), { proposal_status: 'Closed' })).toBe('Waiting for an answer');
+    expect(reportProposal(steps('Proposal Rejected', 'Proposal Submitted'), { proposal_status: 'Approved' })).toBe('Approved');
+  });
+  it('reads Total Invoiced back from ClickUp profit and cost; zero is not recorded', () => {
+    expect(reportClickUpMoney([{ name: '34. Cost', value: '320' }, { name: 'Profit', value: '131.01000000000002' }])).toEqual({ cost: 320, invoiced: 451.01 });
+    expect(reportClickUpMoney([{ name: '34. Cost', value: '0' }, { name: 'Profit' }])).toEqual({ cost: null, invoiced: null });
+    expect([reportClickUpKey(' 7978246.01 '), reportClickUpKey('GTI-1097-001')]).toEqual(['7978246', 'GTI-1097-001']);
+    expect([reportFinished('COMPLETED', '<< invoiced not paid >>'), reportFinished('COMPLETED', '!! ready to invoice'), reportFinished('ACCEPTED', 'invoiced')]).toEqual([true, false, false]);
+  });
+  it('totals, average, median, lowest and highest, leaving out what is not recorded', () => {
+    const rows = [
+      row({ wo: 'a', cost: 100, invoiced: 50 }), row({ wo: 'b', cost: 200, invoiced: 500, month: '2026-12', state: 'NV' }),
+      row({ wo: 'c', cost: 600, invoiced: 700 }), row({ wo: 'd', invoiced: 900 }),
+    ];
+    const s = reportStats(rows, 'profit');
+    expect([s.n, s.total, s.average, s.median, s.low?.wo, s.high?.wo]).toEqual([3, 350, 350 / 3, 100, 'a', 'b']);
+    expect(reportMedian([4, 1, 3, 2])).toBe(2.5);
+    expect(reportGroups(rows, 'cost', 'month', ['2026-10', '2026-11', '2026-12'])).toEqual([
+      { name: '2026-10', n: 0, total: 0, average: 0 }, { name: '2026-11', n: 2, total: 700, average: 350 }, { name: '2026-12', n: 1, total: 200, average: 200 },
+    ]);
+    expect(reportGroups(rows, 'cost', 'state', []).map((g) => g.name)).toEqual(['PA', 'NV']);
+  });
+});
+
+describe('who may open it', () => {
+  const service = read('apps', 'api', 'src', 'services', 'clientReport.ts');
+  it('asks the list for the person signed in and the person viewed as, with no super admin way round', () => {
+    expect(service).toContain('new Set([auth.user.id, auth.actingAs.id])');
+    expect(service).not.toMatch(/isSuperAdmin/);
+    const routes = read('apps', 'api', 'src', 'routes', 'clientReport.ts');
+    expect(routes.match(/app\.get\(/g)!.length).toBe(routes.match(/await assertReportAccess\(req\.auth, code\);/g)!.length);
+  });
+  it('the migration and the seed name the same people', () => {
+    const names = (s: string) => /ARRAY\[('Elise%'[^\]]*)\]/.exec(s)?.[1];
+    expect(names(read('packages', 'db', 'migrations', '0256_client_report.sql'))).toBe(names(read('packages', 'db', 'src', 'seed.ts')));
+    expect(names(read('packages', 'db', 'src', 'seed.ts'))!.split(',')).toHaveLength(7);
+  });
+  it('signing in from the link opens it; every other sign-in still lands on Work Orders', () => {
+    const page = read('apps', 'web', 'src', 'pages', 'SignInPage.tsx');
+    expect(page).toContain("return report ? `/${report.code}` : HOME;");
+  });
+});
+
+it('the sync feeds the copy and cannot be stopped by it', () => {
+  const ingest = read('apps', 'api', 'src', 'modules', 'integrations', 'ecotrak', 'ingest.ts');
+  for (const f of ['captureReportWorkOrders(orders)', 'readReportHistories(client)', 'recheckReportWorkOrders(client)']) expect(ingest).toContain(`await ${f};`);
+  const service = read('apps', 'api', 'src', 'services', 'clientReport.ts');
+  for (const f of ['captureReportWorkOrders', 'readReportHistories', 'recheckReportWorkOrders']) {
+    expect(service.slice(service.indexOf(`function ${f}`)).split('\n}\n')[0]).toContain('catch (e)');
+  }
+});

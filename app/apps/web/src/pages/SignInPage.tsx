@@ -18,6 +18,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
+import { clientReport } from '@theone/shared';
 import { ObiLogo } from '../components/ObiLogo';
 import { useAuth } from '../auth/AuthProvider';
 import { Icon, IconSprite, type IconName } from '../components/Icon';
@@ -55,9 +56,11 @@ function writeRemember(on: boolean): void {
     account, test ones included. It used to return to the page the person was
     on when their session ended (?redirect_to), which opened Vendors or
     whatever was last on screen as "the first page". The parameter is no
-    longer read. */
-function landingFrom(_params: URLSearchParams): string {
-  return HOME;
+    longer read. The one exception is a client dashboard (0256): its link is
+    sent to people who come for it alone, so signing in opens it. */
+function landingFrom(params: URLSearchParams): string {
+  const report = clientReport(params.get('report') ?? '');
+  return report ? `/${report.code}` : HOME;
 }
 
 export function SignInPage() {

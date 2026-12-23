@@ -47,6 +47,7 @@ import {
 import { listSignInCandidates } from '../services/users.js';
 import { testAccountSignIn, testAccountsEnabled, testSessionFingerprint } from '../services/testAccounts.js';
 import { recordAuthEvent } from '../services/activity.js';
+import { reportsFor } from '../services/clientReport.js';
 import {
   GOOGLE_STATE_PREFIX,
   GoogleSignInError,
@@ -369,6 +370,8 @@ export default async function authRoutes(app: FastifyInstance): Promise<void> {
       user: publicPrincipal(req.auth.user),
       acting_as: publicPrincipal(req.auth.actingAs),
       is_impersonating: req.auth.isImpersonating,
+      // 0256 · the client dashboards this person may open (/green-thumb).
+      reports: await reportsFor(req.auth),
     };
   });
 

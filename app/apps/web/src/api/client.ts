@@ -1,6 +1,7 @@
 // Typed fetch wrappers over same-origin /api/* (Vite proxies to :5174).
 // TYPE-ONLY imports from @theone/shared — no runtime value ever crosses this
 // boundary (SPRINT1-SPEC §8 Card C). Web never imports @theone/db.
+import type { ClientReportResponse, ClientReportWoDetail } from '@theone/shared';
 import type { PermDashboardInfo, PermFieldInfo, PermMap, PermissionSet } from '@theone/shared';
 // 0070: sign-off sheets.
 import type { SignoffFormSubmit, SignoffFormView, SignoffShareInput, SignoffShareResult, WoSignoffResponse } from '@theone/shared';
@@ -1666,6 +1667,8 @@ export interface MeResponse {
   user: SessionUser | null;
   acting_as: SessionUser | null;
   is_impersonating?: boolean;
+  /** 0256 · the client dashboards this person may open. */
+  reports?: string[];
 }
 
 // ── Admin › Audit log ────────────────────────────────────────────────────────
@@ -4594,3 +4597,7 @@ export const saveAssistantNote = (id: string | null, input: AssistantNoteInput) 
 export const deleteAssistantNote = (id: string) => post<void>(`/assistant/notes/${enc(id)}`, undefined, 'DELETE');
 export const getAssistantFeedback = () => request<AssistantFeedbackResponse>('/assistant/feedback');
 export const markAssistantReviewed = (messageId: string, reviewed: boolean) => post<void>(`/assistant/feedback/${enc(messageId)}/reviewed`, { reviewed });
+
+// ── 0256 · the client dashboards (/green-thumb) ──────────────────────────────
+export const getClientReport = (code: string) => request<ClientReportResponse>(`/client-reports/${enc(code)}`);
+export const getClientReportWorkOrder = (code: string, wo: string) => request<ClientReportWoDetail>(`/client-reports/${enc(code)}/work-orders/${enc(wo)}`);

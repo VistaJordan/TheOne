@@ -2,7 +2,7 @@ import type { DragEvent, ReactNode } from 'react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { ASSISTANT_PERM_KEY, INTAKE_PERM_KEY, adminPermKey, tourEligible } from '@theone/shared';
+import { ASSISTANT_PERM_KEY, CLIENT_REPORTS, INTAKE_PERM_KEY, adminPermKey, tourEligible } from '@theone/shared';
 import { getApprovalCounts, getNoticeCount, listIntakeDrafts } from '../api/client';
 import { OBI_HEADER_LOGO, OBI_HEADER_LOGO_SRCSET } from '../lib/brand';
 import { ThemeToggle } from '../theme/ThemeToggle';
@@ -181,7 +181,7 @@ export function AppShell({ children, total, breadcrumb, active = 'Work Orders', 
   const { pathname } = useLocation();
   // S5 — identity comes from the session, not from a client-side pin. `actingAs`
   // is who the app behaves as; `user` is the human who actually signed in.
-  const { user, actingAs, isImpersonating, signOut, can, hasPassword } = useAuth();
+  const { user, actingAs, isImpersonating, signOut, can, hasPassword, reports } = useAuth();
   const superAdminView = Boolean(actingAs?.is_super_admin);
 
   // 2026-11-05 · other people's changes reach every screen (lists, queues,
@@ -518,6 +518,13 @@ export function AppShell({ children, total, breadcrumb, active = 'Work Orders', 
                     <Icon name="sliders" size={14} />
                     Settings
                   </Link>
+                  {/* 0256 · a client's dashboard, for the people named on it. */}
+                  {CLIENT_REPORTS.filter((r) => reports.includes(r.code)).map((r) => (
+                    <a key={r.code} role="menuitem" className="tnav-menu-item" href={`/${r.code}`} target="_blank" rel="noreferrer" onClick={() => setMenu(null)}>
+                      <Icon name="grid" size={14} />
+                      {r.title}
+                    </a>
+                  ))}
                   {hasPassword && !isImpersonating && (
                     <button
                       type="button"

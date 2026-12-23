@@ -1,0 +1,346 @@
+// The client dashboards (migration 0256): which client each one is about, how
+// a row is read off Ecotrak's answer and history, and every figure on the
+// page. Pure: the API and the browser share it, tests/client-report.test.ts
+// pins it. The browser holds every row, so a click re-counts without a request.
+
+import { clickUpMoney } from './clickupInbound';
+import { OBI_TIME_ZONE } from './easternTime';
+
+export interface ClientReportDef {
+  code: string;
+  title: string;
+  /** Ecotrak's customer_id. */
+  ecotrakCustomerId: string;
+}
+
+export const CLIENT_REPORTS: ClientReportDef[] = [
+  { code: 'green-thumb', title: 'Green Thumb Industries', ecotrakCustomerId: '1471915' },
+];
+export const clientReport = (code: string): ClientReportDef | null => CLIENT_REPORTS.find((r) => r.code === code) ?? null;
+export const reportForCustomer = (customerId: unknown): ClientReportDef | null =>
+  CLIENT_REPORTS.find((r) => r.ecotrakCustomerId === String(customerId ?? '')) ?? null;
+
+// ── Ecotrak's history ────────────────────────────────────────────────────────
+
+export interface EcotrakHistoryChange {
+  field?: string | null;
+  from?: string | null;
+  to?: string | null;
+  oldText?: string | null;
+  newText?: string | null;
+}
+export interface EcotrakHistoryEntry {
+  action?: string | null;
+  dateCreated?: string | null;
+  user?: { companyName?: string | null } | null;
+  historyChanges?: EcotrakHistoryChange[] | null;
+}
+export interface ReportStep {
+  at: string;
+  status: string;
+}
+export interface ReportMoments {
+  assigned_at: string | null;
+  accepted_at: string | null;
+  completed_at: string | null;
+}
+
+const OUR_COMPANY = /seamless/i;
+const inOrder = (h: EcotrakHistoryEntry[]) =>
+  h
+    .map((e) => ({ e, t: Date.parse(String(e.dateCreated ?? '')) }))
+    .filter((x) => Number.isFinite(x.t))
+    .sort((a, b) => a.t - b.t);
+
+/** Every status change, oldest first. */
+export function reportSteps(history: EcotrakHistoryEntry[]): ReportStep[] {
+  return inOrder(history).flatMap(({ e, t }) =>
+    (e.historyChanges ?? [])
+      .filter((c) => c.field === 'Status Updated' && c.to)
+      .map((c) => ({ at: new Date(t).toISOString(), status: String(c.to) })),
+  );
+}
+
+/**
+ * Assigned = the first time Ecotrak handed it to our company (the client may
+ * have created it earlier, or given it to someone else first); with no hand-over
+ * on record, when it was created. Accepted = our own first Accepted after that.
+ */
+export function reportMoments(history: EcotrakHistoryEntry[], createdAt: string | null): ReportMoments {
+  const h = inOrder(history);
+  const val = (c?: EcotrakHistoryChange) => c?.to ?? c?.newText ?? '';
+  const handed = h.find(({ e }) => (e.historyChanges ?? []).some((c) => c.field === 'serviceProvider' && OUR_COMPANY.test(val(c))));
+  const created = createdAt ? Date.parse(createdAt) : NaN;
+  const assigned = handed?.t ?? (Number.isFinite(created) ? created : null);
+  const changed = (e: EcotrakHistoryEntry, to: string) => (e.historyChanges ?? []).some((c) => c.field === 'Status Updated' && c.to === to);
+  const accepted = h.find(
+    ({ e, t }) => changed(e, 'Accepted') && OUR_COMPANY.test(e.user?.companyName ?? '') && (assigned === null || t >= assigned - 60_000),
+  );
+  const completed = h.filter(({ e }) => changed(e, 'Completed')).pop();
+  const iso = (t: number | null | undefined) => (t == null ? null : new Date(t).toISOString());
+  return { assigned_at: iso(assigned), accepted_at: iso(accepted?.t), completed_at: iso(completed?.t) };
+}
+
+/** How the proposal ended. Needed = the job moved to a proposal status on
+    Ecotrak, or has a proposal; Ecotrak later shows a rejected one as Closed,
+    so the history has the last word then. */
+export const REPORT_PROPOSALS = ['Approved', 'Rejected', 'Waiting for an answer', 'None sent', 'Not needed'] as const;
+export type ReportProposal = (typeof REPORT_PROPOSALS)[number];
+
+export function reportProposal(history: EcotrakHistoryEntry[], proposal: { proposal_status?: unknown } | null | undefined): ReportProposal {
+  const steps = reportSteps(history).map((s) => s.status);
+  if (!proposal) return steps.some((s) => /proposal/i.test(s)) ? 'None sent' : 'Not needed';
+  const raw = proposal.proposal_status as { name?: string } | string | null | undefined;
+  const now = String((typeof raw === 'object' ? raw?.name : raw) ?? '');
+  const last = [now, ...steps.filter((s) => /^proposal (approved|rejected|submitted)$/i.test(s)).reverse()].find((s) => /approved|rejected|submitted/i.test(s)) ?? '';
+  return /approved/i.test(last) ? 'Approved' : /rejected/i.test(last) ? 'Rejected' : 'Waiting for an answer';
+}
+
+// ── ClickUp's money ──────────────────────────────────────────────────────────
+
+/** ClickUp names the task by the client's number; a split job adds ".01". */
+export const reportClickUpKey = (name: string | null | undefined): string => (name ?? '').trim().replace(/\.\d+$/, '');
+
+/** ClickUp's API leaves the Total Invoiced field out, but its Profit formula is
+    Total Invoiced less Cost, so the two give it back to the cent. */
+export function reportClickUpMoney(fields: readonly { name?: string; value?: unknown }[] | undefined): { cost: number | null; invoiced: number | null } {
+  const money = (name: string) => clickUpMoney(fields?.find((f) => f.name?.trim() === name)?.value);
+  const cost = money('34. Cost');
+  const profit = money('Profit');
+  const invoiced = money('Total Invoiced') ?? (profit === null ? null : Math.round((profit + (cost ?? 0)) * 100) / 100);
+  // Zero is ClickUp's "nobody filled it", not a free job.
+  return { cost: cost || null, invoiced: invoiced || null };
+}
+
+// ── Rows ─────────────────────────────────────────────────────────────────────
+
+export const NOT_IN_OBI = 'Not in OBI';
+export type ReportAcceptance = 'Accepted' | 'Not accepted' | 'Waiting for us';
+export type ReportStage = 'Open' | 'Completed' | 'Cancelled';
+
+export interface ClientReportRow {
+  wo: string;
+  /** OBI's own WO #, null when OBI has no such work order. */
+  obi_wo: string | null;
+  assigned_at: string;
+  accepted_at: string | null;
+  /** YYYY-MM and YYYY-MM-DD of assigned_at, Eastern. */
+  month: string;
+  day: string;
+  acceptance: ReportAcceptance;
+  stage: ReportStage;
+  eco: string;
+  obi: string;
+  place: string;
+  city: string;
+  state: string;
+  trade: string;
+  priority: string;
+  proposal: ReportProposal;
+  /** ClickUp: what the job cost us and what we invoiced; null = not recorded. */
+  cost: number | null;
+  invoiced: number | null;
+  /** The proposal's total on Ecotrak. */
+  quote: number | null;
+  /** Completed on Ecotrak and invoiced on ClickUp. */
+  finished: boolean;
+}
+
+export interface ClientReportResponse {
+  report: string;
+  title: string;
+  /** The newest look at Ecotrak, null before the first one. */
+  updated_at: string | null;
+  /** Today, Eastern. */
+  today: string;
+  rows: ClientReportRow[];
+}
+
+export interface ClientReportWoDetail {
+  wo: string;
+  obi_wo: string | null;
+  place: string;
+  problem: string | null;
+  priority: string;
+  trade: string;
+  eco: string;
+  obi: string;
+  assigned_at: string | null;
+  accepted_at: string | null;
+  completed_at: string | null;
+  proposal: ReportProposal;
+  cost: number | null;
+  invoiced: number | null;
+  quote: number | null;
+  steps: ReportStep[];
+  /** From OBI; null when OBI has no such work order. */
+  obi_details: {
+    description: string | null;
+    address: string | null;
+    assignee: string | null;
+    nte: number | null;
+    due: string | null;
+  } | null;
+}
+
+const YMD = new Intl.DateTimeFormat('en-CA', { timeZone: OBI_TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit' });
+export const reportDay = (at: string | number | Date): string => YMD.format(new Date(at));
+
+const WAITING = new Set(['PENDING_SP_ACCEPTANCE', 'UNASSIGNED', 'REASSIGN']);
+const CANCELLED = new Set(['CANCELLED', 'REJECTED']);
+/** Invoiced and Invoiced Not Paid; Ready to Invoice is not there yet. */
+export const reportFinished = (status: string, clickUpStatus: string | null): boolean => reportStage(status) === 'Completed' && /\binvoiced\b/i.test(clickUpStatus ?? '');
+const code = (s: string) => s.trim().toUpperCase().replace(/[\s-]+/g, '_');
+/** "PROPOSAL_APPROVED" → "Proposal approved". */
+export function reportStatusLabel(status: string): string {
+  if (code(status) === 'PENDING_SP_ACCEPTANCE') return 'Waiting for us to accept';
+  const t = status.trim().toLowerCase().replace(/_/g, ' ');
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
+export function reportStage(status: string): ReportStage {
+  const s = code(status);
+  return s === 'COMPLETED' ? 'Completed' : CANCELLED.has(s) ? 'Cancelled' : 'Open';
+}
+export function reportAcceptance(status: string, acceptedAt: string | null): ReportAcceptance {
+  if (acceptedAt) return 'Accepted';
+  const s = code(status);
+  if (WAITING.has(s)) return 'Waiting for us';
+  // Further along with no Accepted on record: it was taken all the same.
+  return CANCELLED.has(s) ? 'Not accepted' : 'Accepted';
+}
+
+// ── Filters: one selection for the whole page ────────────────────────────────
+
+export const REPORT_DIMS = ['period', 'acceptance', 'stage', 'eco', 'obi', 'state', 'trade', 'priority', 'place', 'proposal'] as const;
+export type ReportDim = (typeof REPORT_DIMS)[number];
+export type ReportFilters = Partial<Record<ReportDim, string>>;
+
+/** A period is a month (2026-12), a year (2026) or the last N days (last:90). */
+export function inReportPeriod(row: Pick<ClientReportRow, 'day' | 'month'>, period: string, today: string): boolean {
+  const last = /^last:(\d+)$/.exec(period);
+  if (last) {
+    const from = new Date(Date.parse(`${today}T12:00:00Z`) - (Number(last[1]) - 1) * 86_400_000).toISOString().slice(0, 10);
+    return row.day >= from && row.day <= today;
+  }
+  return row.day.startsWith(`${period}-`);
+}
+
+/** The rows a selection leaves. A chart passes its own dimensions in `except`,
+    so it keeps drawing every bar and highlights the picked one. */
+export function filterReport(rows: ClientReportRow[], f: ReportFilters, today: string, except: readonly ReportDim[] = []): ClientReportRow[] {
+  const on = REPORT_DIMS.filter((d) => f[d] && !except.includes(d));
+  if (!on.length) return rows;
+  return rows.filter((r) => on.every((d) => (d === 'period' ? inReportPeriod(r, f.period!, today) : r[d] === f[d])));
+}
+
+/** Click = set these; clicking what is already picked clears them. */
+export function toggleReport(f: ReportFilters, pick: ReportFilters): ReportFilters {
+  const keys = Object.keys(pick) as ReportDim[];
+  const same = keys.every((k) => f[k] === pick[k]);
+  const next = { ...f };
+  for (const k of keys) {
+    if (same) delete next[k];
+    else next[k] = pick[k];
+  }
+  return next;
+}
+
+// ── Figures ──────────────────────────────────────────────────────────────────
+
+export function countReport(rows: ClientReportRow[], dim: Exclude<ReportDim, 'period'> | 'month'): { name: string; n: number }[] {
+  const m = new Map<string, number>();
+  for (const r of rows) m.set(r[dim], (m.get(r[dim]) ?? 0) + 1);
+  return [...m].map(([name, n]) => ({ name, n })).sort((a, b) => b.n - a.n || (a.name < b.name ? -1 : 1));
+}
+
+/** Every month from the first work order to today, quiet ones included. */
+export function reportMonths(rows: Pick<ClientReportRow, 'month'>[], today: string): string[] {
+  if (!rows.length) return [];
+  const first = rows.reduce((a, r) => (r.month < a ? r.month : a), rows[0].month);
+  const out: string[] = [];
+  let [y, m] = first.split('-').map(Number);
+  for (let key = first; key <= today.slice(0, 7); key = `${y}-${String(m).padStart(2, '0')}`) {
+    out.push(key);
+    m += 1;
+    if (m > 12) { m = 1; y += 1; }
+  }
+  return out;
+}
+
+export interface ReportPace {
+  /** Over finished months only: the running month would pull it down. */
+  perMonth: number | null;
+  months: number;
+  thisMonth: number;
+  /** The month before, up to the same day of the month. */
+  lastMonthByNow: number;
+  lastMonth: string | null;
+}
+/** `months` comes from the whole client, so a quiet month counts as zero. */
+export function reportPace(rows: ClientReportRow[], months: string[], today: string): ReportPace {
+  const now = today.slice(0, 7);
+  const done = months.filter((m) => m < now);
+  const last = done.length ? done[done.length - 1] : null;
+  const n = rows.filter((r) => r.month < now).length;
+  return {
+    perMonth: done.length ? n / done.length : null,
+    months: done.length,
+    thisMonth: rows.filter((r) => r.month === now).length,
+    lastMonthByNow: last ? rows.filter((r) => r.month === last && r.day.slice(8) <= today.slice(8)).length : 0,
+    lastMonth: last,
+  };
+}
+
+// ── Money ────────────────────────────────────────────────────────────────────
+
+export type ReportMeasure = 'cost' | 'quote' | 'profit';
+/** Profit = Total Invoiced less Cost, only when ClickUp has both. */
+export function reportAmount(r: Pick<ClientReportRow, 'cost' | 'quote' | 'invoiced'>, m: ReportMeasure): number | null {
+  if (m !== 'profit') return r[m];
+  return r.cost === null || r.invoiced === null ? null : Math.round((r.invoiced - r.cost) * 100) / 100;
+}
+
+const sum = (v: number[]) => Math.round(v.reduce((a, b) => a + b, 0) * 100) / 100;
+export const reportAverage = (v: number[]): number | null => (v.length ? sum(v) / v.length : null);
+export function reportMedian(v: number[]): number | null {
+  if (!v.length) return null;
+  const s = [...v].sort((a, b) => a - b);
+  const mid = s.length >> 1;
+  return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
+}
+
+export interface ReportStats {
+  n: number;
+  total: number;
+  average: number | null;
+  median: number | null;
+  low: ClientReportRow | null;
+  high: ClientReportRow | null;
+}
+export function reportStats(rows: ClientReportRow[], m: ReportMeasure): ReportStats {
+  const has = rows.filter((r) => reportAmount(r, m) !== null);
+  const v = has.map((r) => reportAmount(r, m)!);
+  const pick = (better: (a: number, b: number) => boolean) =>
+    has.reduce<ClientReportRow | null>((best, r) => (best === null || better(reportAmount(r, m)!, reportAmount(best, m)!) ? r : best), null);
+  return { n: v.length, total: sum(v), average: reportAverage(v), median: reportMedian(v), low: pick((a, b) => a < b), high: pick((a, b) => a > b) };
+}
+
+export type ReportGroupBy = 'month' | 'state' | 'trade';
+export interface ReportGroup {
+  name: string;
+  n: number;
+  total: number;
+  average: number;
+}
+/** Months in calendar order, empty ones kept; states and trades largest first. */
+export function reportGroups(rows: ClientReportRow[], m: ReportMeasure, by: ReportGroupBy, months: string[]): ReportGroup[] {
+  const g = new Map<string, number[]>(by === 'month' ? months.map((x) => [x, []]) : []);
+  for (const r of rows) {
+    const v = reportAmount(r, m);
+    if (v === null) continue;
+    if (!g.has(r[by])) g.set(r[by], []);
+    g.get(r[by])!.push(v);
+  }
+  const out = [...g].map(([name, v]) => ({ name, n: v.length, total: sum(v), average: reportAverage(v) ?? 0 }));
+  return by === 'month' ? out : out.sort((a, b) => b.total - a.total || (a.name < b.name ? -1 : 1));
+}

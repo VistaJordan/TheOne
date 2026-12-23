@@ -9,7 +9,6 @@ import { getUserPref, setUserPref } from '../api/client';
 export const NAV_ORDER_PREF_KEY = 'nav.order';
 const MAX = 60;
 
-const QUERY_KEY = ['pref', NAV_ORDER_PREF_KEY] as const;
 
 /** A stored value of any shape read as a clean list of labels (non-strings
     and repeats dropped). Pure, exported for the test. */
@@ -58,16 +57,18 @@ export function moveNavTab(labels: string[], from: number, to: number): string[]
   return next;
 }
 
-export function useNavOrder(enabled: boolean) {
+/** `prefKey`: another strip of tabs keeps its own order (the client dashboard's sections, 0256). */
+export function useNavOrder(enabled: boolean, prefKey: string = NAV_ORDER_PREF_KEY) {
+  const QUERY_KEY = ['pref', prefKey] as const;
   const qc = useQueryClient();
   const q = useQuery({
     queryKey: QUERY_KEY,
-    queryFn: async () => cleanNavOrder((await getUserPref<unknown>(NAV_ORDER_PREF_KEY)).value),
+    queryFn: async () => cleanNavOrder((await getUserPref<unknown>(prefKey)).value),
     enabled,
     staleTime: 5 * 60_000,
   });
   const save = useMutation({
-    mutationFn: (next: string[]) => setUserPref(NAV_ORDER_PREF_KEY, next.length ? next : null),
+    mutationFn: (next: string[]) => setUserPref(prefKey, next.length ? next : null),
     // Drawn at once; a failed save puts the order back as the server has it.
     onMutate: async (next) => {
       await qc.cancelQueries({ queryKey: QUERY_KEY });
@@ -82,6 +83,8 @@ export function useNavOrder(enabled: boolean) {
   });
   return {
     order: q.data ?? [],
+    /** False until the stored order has been asked for. */
+    ready: !q.isPending,
     setOrder: (next: string[]) => save.mutate(next),
     reset: () => save.mutate([]),
   };

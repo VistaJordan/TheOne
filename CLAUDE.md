@@ -1910,6 +1910,49 @@ _deleted|_link_*|_exported`, token never logged); a real send also writes
 obligation counts as a chase. Grants (0055): admin/tl/atl/am full + share;
 om tiers and ops_coord view.
 
+**The Green Thumb dashboard, `/green-thumb`** (migration 0256, Elise 2026-12-23;
+shared `clientReport.ts` pure, `services/clientReport.ts`,
+`routes/clientReport.ts`, `pages/ClientReportPage.tsx`,
+`styles/client-report.css`, `scripts/load-client-report.mts`,
+`tests/client-report.test.ts`). A page on its own (no AppShell, its own chunk)
+about one client, `CLIENT_REPORTS` (code = the address, Ecotrak's customer id;
+a second client = a row there and its people in `client_report_access`).
+**Access is a list of named people** (Elise, Jordan, Ashley Reitzer, Michael, Bernard,
+Steven, Peter), not a permission: `assertReportAccess` wants the person signed
+in AND the person viewed as on it, super admins included; 0256 and seed.ts carry
+the same names (keep in step; a name matching no account, or several, is skipped
+with a NOTICE). `/auth/me` `reports` draws the link in the account menu.
+Signing in from the link opens it (`/sign-in?report=`), the one exception to
+"every sign-in lands on Work Orders". **Data:** `client_report_wo` keeps every
+Ecotrak work order of the client, accepted or not, with the whole payload and
+the whole history (`GET /api/workorders/:id/history`, read only, undocumented),
+so a new metric is a calculation over what is kept. `processOrders` files what
+each webhook or poll reads (`captureReportWorkOrders`, never throws), histories
+are read when the payload changed (20 a pass), and every poll re-checks 10 rows
+not looked at for a day (open) or a week (finished); a work order Ecotrak stops
+showing keeps its row (`gone_at`). The page never contacts Ecotrak. Received =
+handed to us (`reportMoments`), Eastern; accepted = our own Accepted after that;
+the OBI status is the live work order's (sync link, else Client WO # / Ecotrak
+ID). The browser holds every row: one click filters the page (a chart leaves out
+its own filter and fades the rest), a double click opens the records, the
+selection is in the URL. The past is loaded once with the script (rows already
+kept are left alone). **Sections** are the tabs, stacked on one page: Work
+orders, Cost and profit, Proposals, All work orders. A click scrolls there; a
+drag (or Alt + arrow) moves the section for that person only (user_pref
+`report.<code>.order`, `useNavOrder`). State and trade are Ecotrak's own.
+**Money:** cost and Total Invoiced come from ClickUp (`client_report_clickup`,
+filed by the ClickUp monitor's reads, `captureReportTasks`, and
+`fillReportTasks`, so nothing moves while the monitor is off); the API does not
+return Total Invoiced, so it is `Profit` + `34. Cost`. A cost of 0 or blank is
+not recorded and is left out of cost and profit, never counted as zero; a split
+job's tasks ("7978246.01") add up on one work order. The quote total is the
+proposal's `total_amount` on Ecotrak, rejected ones included. Completed and
+invoiced (the default) = Completed on Ecotrak AND an invoiced ClickUp status
+(`reportFinished`). Months are the month received; per-month averages and
+medians take finished months only. **Proposals:** a work order needed one when
+Ecotrak holds a proposal or its history went through a proposal status
+(`reportProposal`); "None sent" is the second without the first.
+
 `packages/db/migrations/000N_*.sql` run once each (ledger table). `seed.ts`
 truncates and rebuilds the sample data. Because `setup` runs migrate **then**
 seed, any *data* a migration inserts (super admins in 0004, roles in 0005) is

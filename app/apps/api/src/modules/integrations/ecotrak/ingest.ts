@@ -12,6 +12,7 @@
 import { createHash } from 'node:crypto';
 import { ecotrakAddressLine, ecotrakSwitchedBag, normalizeZip, type EcotrakFieldSwitches } from '@theone/shared';
 import { query, withTransaction, type Queryable } from '../../../db.js';
+import { captureReportWorkOrders, readReportHistories, recheckReportWorkOrders } from '../../../services/clientReport.js';
 import { EcotrakClient, configFromEnv, type EcotrakWorkOrder } from './client.js';
 import { classifyInbound } from './statusMap.js';
 import { resolveTrade } from './tradeMap.js';
@@ -286,6 +287,7 @@ export async function ingestEcotrak(opts: { sinceDays?: number; trigger?: Ingest
     await backfillNotes(client, conn, res);
     await backfillFields(client, conn, res);
     await backfillDocuments(client, conn, res);
+    await recheckReportWorkOrders(client);
   } catch (e) {
     // Never the response body: an auth error can echo the request back.
     res.errors.push((e as Error).message);
@@ -361,6 +363,10 @@ async function processOrders(
   // 0223 · what the sync brings in (Admin › Integrations › Ecotrak).
   const on = await ecotrakFieldSwitchesNow();
 
+  // 0256 · the client dashboards keep their own copy, waiting and cancelled
+  // work orders included. Never throws.
+  await captureReportWorkOrders(orders);
+
   // Rule 7.1.1 (0036): every work order this run CREATES goes to the
   // manager's Pending Acceptance queue. Raised after each commit (the queue
   // row must never fail the sync), signed by the sync's own service
@@ -431,6 +437,7 @@ async function processOrders(
       [conn.id, later],
     );
   }
+  await readReportHistories(client);
 }
 
 /** 0114 · work orders linked before notes were read: a few per run, newest

@@ -67,6 +67,7 @@ import clientUpdateRoutes from './routes/clientUpdates.js';
 import assistantRoutes from './routes/assistant.js';
 import aiRoutes from './routes/ai.js';
 import addressRoutes from './routes/address.js';
+import clientReportRoutes from './routes/clientReport.js';
 
 export async function buildApp(): Promise<FastifyInstance> {
   const app = Fastify({ logger: true });
@@ -182,6 +183,8 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(billingProposalRoutes, { prefix: '/api' });
   // 0055 — per-client trackers, shared by link or email.
   await app.register(clientUpdateRoutes, { prefix: '/api' });
+  // 0256 — /green-thumb: a client's own dashboard, for the people named on it.
+  await app.register(clientReportRoutes, { prefix: '/api' });
   // 0068 — the assistant: questions answered from live look-ups, as the asker.
   await app.register(assistantRoutes, { prefix: '/api' });
   // 0138 — AI usage: the model, daily limit and monthly budget per AI feature.
