@@ -150,6 +150,19 @@ describe('NTE increase requests (2026-12-20)', () => {
   });
 });
 
+describe('Request increase on site (2026-12-23)', () => {
+  it('posts to the NTE groups, only above the NTE with the technician on site', () => {
+    const quotes = src('apps/api/src/services/quotes.ts');
+    const submit = quotes.slice(quotes.indexOf('export async function submitQuote('), quotes.indexOf('export async function approveQuote('));
+    expect(submit).toMatch(/if \(path === 'ios'\) \{[^}]*\} = await import\('\.\/teams\.js'\);\n\s+quote\.teams_note = await postNteIncreaseToTeams\(taskId, actor\);/);
+    expect(submit.indexOf('postNteIncreaseToTeams')).toBeGreaterThan(submit.indexOf('await transition('));
+    expect(quotes.match(/await postNteIncreaseToTeams\(/g)).toHaveLength(1);
+  });
+  it('the builder says why when Teams did not take it', () => {
+    expect(src('apps/web/src/pages/QuoteBuilderPage.tsx')).toContain('res.quote.teams_note');
+  });
+});
+
 describe('the check-in note', () => {
   const visits = src('apps/api/src/services/visits.ts');
   it('is optional (2026-12-22), and the check-in is posted with or without it', () => {

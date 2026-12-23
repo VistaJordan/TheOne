@@ -5728,6 +5728,10 @@ block (up to its first empty line), an empty line, "<Task name> - <Total Cost>"
 `&nbsp;`. 0252 adds the team's group "NTE increase" (all companies, all day,
 off; an existing row for that chat only gains the tick). The posting core is
 `postToGroups` (routing, the real sender, the log); a new event calls it.
+Since 2026-12-23 (Elise) **Request increase on site** posts it: `submitQuote`
+calls `postNteIncreaseToTeams` when the path is `ios` (Request NTE increase had
+left the screen on 2026-12-03, so nothing was ever posted); a refusal rides on
+`Quote.teams_note`, which the builder prints.
 
 **BFI and Dispatcher Completed** (migration 0213, Elise 2026-12-07;
 `BFI_STATUS_NAME` / `DISPATCHER_COMPLETED_STATUS_NAME` / `isPreOpsStatus` /

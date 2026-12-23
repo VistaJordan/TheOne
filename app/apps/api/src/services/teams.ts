@@ -164,8 +164,10 @@ async function postToGroups(
 
 /**
  * Elise, 2026-12-20 · an NTE increase request, as it is sent, from the account
- * of whoever clicked Request NTE increase: the work order, the quote's text and
- * its Total Cost. Deciding it posts nothing. Never throws.
+ * of whoever sent it: the work order, the quote's text and its Total Cost.
+ * Since 2026-12-23 that is Request increase on site (submitQuote); the old
+ * Request NTE increase left the screen on 2026-12-03. Deciding it posts
+ * nothing. Never throws.
  */
 export async function postNteIncreaseToTeams(taskId: string, actor: Parameters<typeof import('./quotes.js').getQuote>[1]): Promise<string | null> {
   try {

@@ -2728,6 +2728,12 @@ export async function submitQuote(taskId: string, actor: ActingPrincipal): Promi
   // Ready without a status request (a refusal rides on status_move).
   // 2026-12-03: only a quote above the NTE with nobody on site moves it.
   if (path === 'off_site') return withStatusMove(taskId, quote, 'submitted_for_correction', actor);
+  // Elise, 2026-12-23 · Request increase on site is posted to the Teams groups
+  // that take NTE increases, from this person's account (never throws).
+  if (path === 'ios') {
+    const { postNteIncreaseToTeams } = await import('./teams.js');
+    quote.teams_note = await postNteIncreaseToTeams(taskId, actor);
+  }
   // 0213: a finished job whose quote was the last thing missing becomes
   // Dispatcher Completed.
   return afterOpsCheck(taskId, quote, actor);

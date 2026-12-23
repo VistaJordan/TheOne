@@ -1228,6 +1228,9 @@ export interface Quote {
       decline — the work-order status the event moved to, or why it did not
       (the quote action stands either way). Absent on every other read. */
   status_move?: VisitStatusMove | null;
+  /** 2026-12-23 · on the reply to Request increase on site: why Teams did not
+      take the message, or null. Absent on every other read. */
+  teams_note?: string | null;
 }
 
 /** GET/POST/PUT /api/work-orders/:id/quote and every lifecycle POST. */

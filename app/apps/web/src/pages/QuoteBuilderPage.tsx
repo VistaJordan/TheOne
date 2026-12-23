@@ -501,9 +501,8 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
     return fn()
       .then((res) => {
         const m = res.quote.status_move;
-        setStatusNote(
-          m ? (m.moved ? `The work order moved to ${m.status}.` : m.reason ? `The work order stayed where it was (not moved to ${m.status}): ${m.reason}` : null) : null,
-        );
+        const moved = m ? (m.moved ? `The work order moved to ${m.status}.` : m.reason ? `The work order stayed where it was (not moved to ${m.status}): ${m.reason}` : null) : null;
+        setStatusNote([moved, res.quote.teams_note].filter(Boolean).join(' ') || null);
         queryClient.setQueryData(quoteKey, { quote: res.quote, permissions });
         // A transition changes status (and reject bumps rev) → the effect above
         // re-seeds the form from the returned quote.
