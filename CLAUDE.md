@@ -1941,7 +1941,7 @@ Show labels beside the filters turns the names and numbers on every chart off or
 on, the tag button on a card only that chart's (localStorage
 `theone.report.labels`; a new chart card needs a `chart` name). The past is loaded once with the script (rows already
 kept are left alone). **Sections** are the tabs, stacked on one page: Work
-orders, Cost and profit, Proposals, Speed, Invoicing, All work orders. A click scrolls there; a
+orders, Cost and profit, Proposals, Speed, IVR compliance, Invoicing, All work orders. A click scrolls there; a
 drag (or Alt + arrow) moves the section for that person only (user_pref
 `report.<code>.order`, `useNavOrder`). State and trade are Ecotrak's own.
 **Money:** cost and Total Invoiced come from ClickUp (`client_report_clickup`,
@@ -1973,6 +1973,12 @@ first card is the whole client whatever the filters. Completion time = received
 to the last completion; start to finish = received to invoice submitted. **Speed**
 (same day): time to accept (`accept_days`; its filter is in hours) and time to
 finish, average or median per month, state or trade (`TimeCard`, Invoicing too).
+**IVR compliance** (same day; `reportArrival` / `reportIvr`, no migration: read off
+the stored history on each load): was our first Arrived on the day we scheduled?
+Scheduled = Ecotrak's `eta` (UTC text in the history) in force at that check-in,
+and only when one of us had set it (Ecotrak fills it from the priority); days are
+the store's own (`intakeTimeZone`). The percentage is of the jobs we scheduled.
+Ecotrak's history never says IVR: `Arrived` by phone and by website look alike.
 
 `packages/db/migrations/000N_*.sql` run once each (ledger table). `seed.ts`
 truncates and rebuilds the sample data. Because `setup` runs migrate **then**

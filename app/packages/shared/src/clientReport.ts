@@ -96,6 +96,52 @@ export function reportProposal(history: EcotrakHistoryEntry[], proposal: { propo
   return /approved/i.test(last) ? 'Approved' : /rejected/i.test(last) ? 'Rejected' : 'Waiting for an answer';
 }
 
+// ── IVR compliance: was the first check-in on the day we scheduled? ──────────
+
+export const REPORT_IVR = ['On the scheduled day', 'Before the scheduled day', 'After the scheduled day', 'Completed, no check-in', 'No date set by us', 'Not checked in yet', 'No visit'] as const;
+export type ReportIvr = (typeof REPORT_IVR)[number];
+/** The groups the section draws; a cancelled job nobody visited is left out. */
+export const REPORT_IVR_COUNTED: readonly ReportIvr[] = REPORT_IVR.slice(0, 6);
+/** The groups that have a date of ours and a verdict: the percentage is of these. */
+export const REPORT_IVR_JUDGED: readonly ReportIvr[] = REPORT_IVR.slice(0, 4);
+
+export interface ReportArrival {
+  /** The arrival date in force at the first check-in (else now); null = we never set one. */
+  scheduled_at: string | null;
+  checked_in_at: string | null;
+}
+/** Ecotrak writes a date in its history as UTC text: "Sep 10, 2026 at 11:00 PM". */
+export function reportHistoryDate(text: unknown): number | null {
+  const t = Date.parse(`${String(text ?? '').replace(' at ', ' ')} UTC`);
+  return Number.isFinite(t) ? t : null;
+}
+/**
+ * Checked in = our first Arrived. Ecotrak fills the arrival date itself from
+ * the priority, so a date counts as scheduled only once one of us has set it;
+ * a change made after the check-in is for a later visit.
+ */
+export function reportArrival(history: EcotrakHistoryEntry[]): ReportArrival {
+  const h = inOrder(history);
+  const ours = (e: EcotrakHistoryEntry) => OUR_COMPANY.test(e.user?.companyName ?? '');
+  const has = (e: EcotrakHistoryEntry, f: (c: EcotrakHistoryChange) => boolean) => (e.historyChanges ?? []).some(f);
+  const arrived = h.find(({ e }) => ours(e) && has(e, (c) => c.field === 'Status Updated' && c.to === 'Arrived'));
+  const dates = h.filter(({ e, t }) => (!arrived || t <= arrived.t) && has(e, (c) => c.field === 'eta'));
+  const last = dates.some(({ e }) => ours(e)) ? dates[dates.length - 1] : undefined;
+  const at = reportHistoryDate(last?.e.historyChanges?.find((c) => c.field === 'eta')?.newText);
+  return { scheduled_at: at === null ? null : new Date(at).toISOString(), checked_in_at: arrived ? new Date(arrived.t).toISOString() : null };
+}
+const dayIn = (at: string, zone: string) => new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(at));
+/** Days are compared where the store is. */
+export function reportIvr(a: ReportArrival, zone: string, stage: ReportStage, acceptance: ReportAcceptance): ReportIvr {
+  if (!a.checked_in_at) {
+    if (stage === 'Cancelled' || acceptance !== 'Accepted') return 'No visit';
+    return stage === 'Completed' ? 'Completed, no check-in' : 'Not checked in yet';
+  }
+  if (!a.scheduled_at) return 'No date set by us';
+  const [due, came] = [dayIn(a.scheduled_at, zone), dayIn(a.checked_in_at, zone)];
+  return came === due ? 'On the scheduled day' : came < due ? 'Before the scheduled day' : 'After the scheduled day';
+}
+
 // ── Time to invoice ──────────────────────────────────────────────────────────
 
 const DAY_MS = 86_400_000;
@@ -192,6 +238,11 @@ export interface ClientReportRow {
   complete_days: number | null;
   /** Days from received to the invoice submitted. */
   cycle_days: number | null;
+  /** The day we scheduled and our first check-in on Ecotrak, and the store's time zone. */
+  scheduled_at: string | null;
+  checked_in_at: string | null;
+  zone: string;
+  ivr: ReportIvr;
 }
 
 export interface ClientReportResponse {
@@ -219,6 +270,10 @@ export interface ClientReportWoDetail {
   submitted_at: string | null;
   invoice_status: string | null;
   invoice_days: number | null;
+  scheduled_at: string | null;
+  checked_in_at: string | null;
+  zone: string;
+  ivr: ReportIvr;
   proposal: ReportProposal;
   cost: number | null;
   invoiced: number | null;
@@ -262,7 +317,7 @@ export function reportAcceptance(status: string, acceptedAt: string | null): Rep
 
 // ── Filters: one selection for the whole page ────────────────────────────────
 
-export const REPORT_DIMS = ['period', 'acceptance', 'stage', 'eco', 'obi', 'state', 'trade', 'priority', 'place', 'city', 'proposal', 'invoicing', 'invoice_status'] as const;
+export const REPORT_DIMS = ['period', 'acceptance', 'stage', 'eco', 'obi', 'state', 'trade', 'priority', 'place', 'city', 'proposal', 'invoicing', 'invoice_status', 'ivr'] as const;
 export type ReportDim = (typeof REPORT_DIMS)[number];
 /** Filters on a number, "100..500"; either end may be missing. */
 export const REPORT_RANGES = ['invoiced', 'cost', 'quote', 'profit', 'accept_hours', 'complete_days', 'invoice_days'] as const;
@@ -377,10 +432,12 @@ export function reportPace(rows: ClientReportRow[], months: string[], today: str
 // ── Money ────────────────────────────────────────────────────────────────────
 
 export type ReportMoney = 'cost' | 'quote' | 'profit';
-export type ReportMeasure = ReportMoney | 'invoiced' | 'accept_days' | 'accept_hours' | 'invoice_days' | 'complete_days' | 'cycle_days';
+export type ReportMeasure = ReportMoney | 'invoiced' | 'accept_days' | 'accept_hours' | 'invoice_days' | 'complete_days' | 'cycle_days' | 'ivr_pct';
 /** Profit = Total Invoiced less Cost, only when ClickUp has both. */
 export function reportAmount(r: ClientReportRow, m: ReportMeasure): number | null {
   if (m === 'accept_hours') return r.accept_days === null ? null : r.accept_days * 24;
+  // 100 or 0, so an average of it is the percentage on the scheduled day.
+  if (m === 'ivr_pct') return !REPORT_IVR_JUDGED.includes(r.ivr) ? null : r.ivr === 'On the scheduled day' ? 100 : 0;
   if (m !== 'profit') return r[m];
   return r.cost === null || r.invoiced === null ? null : Math.round((r.invoiced - r.cost) * 100) / 100;
 }

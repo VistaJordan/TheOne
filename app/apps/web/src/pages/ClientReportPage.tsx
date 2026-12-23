@@ -16,6 +16,8 @@ import {
   REPORT_DIMS,
   REPORT_FILTER_KEYS,
   REPORT_INVOICING_COUNTED,
+  REPORT_IVR_COUNTED,
+  REPORT_IVR_JUDGED,
   REPORT_PROPOSALS,
   REPORT_RANGES,
   clientReport,
@@ -78,6 +80,10 @@ const dayText = (d: string) => utc(d).toLocaleDateString('en-US', { month: 'shor
 const stamp = (at: string | null) =>
   at ? new Date(at).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: OBI_TIME_ZONE }) : 'Not recorded';
 
+/** In the store's own time, as the day is judged. */
+const stampThere = (at: string | null, zone: string) =>
+  at ? new Date(at).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: zone, timeZoneName: 'short' }) : null;
+
 const DIM_LABEL: Record<ReportDim, string> = {
   period: 'Any time',
   acceptance: 'Accepted',
@@ -92,6 +98,7 @@ const DIM_LABEL: Record<ReportDim, string> = {
   invoicing: 'Invoicing',
   city: 'City',
   invoice_status: 'Invoice status',
+  ivr: 'IVR check-in',
 };
 const RANGE_LABEL: Record<ReportRange, string> = {
   invoiced: 'Total invoiced', cost: 'Cost', quote: 'Quote total', profit: 'Profit', accept_hours: 'Time to accept', complete_days: 'Completion time', invoice_days: 'Time to invoice',
@@ -115,6 +122,11 @@ const ACCEPT_ORDER = ['Accepted', 'Waiting for us', 'Not accepted'];
 
 const PROPOSAL_COLOR: Record<string, string> = {
   Approved: 'var(--chart-6)', Rejected: 'var(--chart-4)', 'Waiting for an answer': 'var(--chart-2)', 'None sent': 'var(--chart-5)', 'Not needed': 'var(--chart-other)',
+};
+
+const IVR_COLOR: Record<string, string> = {
+  'On the scheduled day': 'var(--chart-6)', 'Before the scheduled day': 'var(--chart-1)', 'After the scheduled day': 'var(--chart-4)',
+  'Completed, no check-in': 'var(--chart-7)', 'No date set by us': 'var(--chart-other)', 'Not checked in yet': 'var(--chart-2)',
 };
 
 interface Marks {
@@ -221,7 +233,7 @@ function MonthColumns({ rows, months, today, dim, order, color, filters, marks, 
   rows: ClientReportRow[];
   months: string[];
   today: string;
-  dim: 'acceptance' | 'eco' | 'obi' | 'state' | 'trade' | 'proposal';
+  dim: 'acceptance' | 'eco' | 'obi' | 'state' | 'trade' | 'proposal' | 'ivr';
   order: string[];
   color: (name: string) => string;
   filters: ReportFilters;
@@ -290,7 +302,7 @@ function MonthColumns({ rows, months, today, dim, order, color, filters, marks, 
 /** Totals per status. The swatches are the key of the columns beside it. */
 function StatusBars({ rows, dim, order, color, plain, limit, filters, marks }: {
   rows: ClientReportRow[];
-  dim: 'eco' | 'obi' | 'state' | 'trade' | 'place' | 'proposal' | 'invoicing';
+  dim: 'eco' | 'obi' | 'state' | 'trade' | 'place' | 'proposal' | 'invoicing' | 'ivr';
   order: readonly string[];
   color: (name: string) => string;
   /** One color for every bar: no swatches. */
@@ -332,19 +344,21 @@ function StatusBars({ rows, dim, order, color, plain, limit, filters, marks }: {
   );
 }
 
-type Col = 'accepted_at' | 'accept_days' | 'completed_at' | 'complete_days' | 'cycle_days' | 'ready_at' | 'submitted_at' | 'invoice_days' | 'invoice_status' | 'cost' | 'quote' | 'invoiced' | 'profit' | 'proposal' | 'wo' | 'obi_wo' | 'assigned_at' | 'place' | 'state' | 'trade' | 'priority' | 'acceptance' | 'eco' | 'obi';
+type Col = 'scheduled_at' | 'checked_in_at' | 'ivr' | 'accepted_at' | 'accept_days' | 'completed_at' | 'complete_days' | 'cycle_days' | 'ready_at' | 'submitted_at' | 'invoice_days' | 'invoice_status' | 'cost' | 'quote' | 'invoiced' | 'profit' | 'proposal' | 'wo' | 'obi_wo' | 'assigned_at' | 'place' | 'state' | 'trade' | 'priority' | 'acceptance' | 'eco' | 'obi';
 const COLS: [Col, string][] = [
   ['wo', 'Ecotrak WO #'], ['obi_wo', 'OBI WO #'], ['assigned_at', 'Received'], ['place', 'Location'], ['state', 'State'], ['trade', 'Trade'],
   ['priority', 'Priority'], ['acceptance', 'Accepted'], ['eco', 'Status on Ecotrak'], ['obi', 'Status in OBI'],
   ['proposal', 'Proposal'], ['quote', 'Quote'], ['cost', 'Cost'], ['invoiced', 'Invoiced'], ['profit', 'Profit'],
   ['accepted_at', 'Accepted on'], ['accept_days', 'Time to accept'], ['completed_at', 'Completed'], ['complete_days', 'Completion time'], ['ready_at', 'Completed'], ['submitted_at', 'Invoice submitted'], ['invoice_days', 'Time to invoice'], ['cycle_days', 'Received to invoiced'], ['invoice_status', 'Invoice on Ecotrak'],
+  ['scheduled_at', 'Scheduled'], ['checked_in_at', 'First check-in'], ['ivr', 'IVR check-in'],
 ];
 const MONEY_COLS: readonly Col[] = ['quote', 'cost', 'invoiced', 'profit'];
 /** Figures to the right, and what a list is worth sorting by from the top. */
 const NUM_COLS: readonly Col[] = [...MONEY_COLS, 'accept_days', 'invoice_days', 'complete_days', 'cycle_days'];
-const DATE_COLS: readonly Col[] = ['assigned_at', 'accepted_at', 'ready_at', 'completed_at', 'submitted_at'];
-type ListKind = 'accept' | 'completion' | 'cycle' | 'volume' | 'money' | 'proposals' | 'invoicing';
+const DATE_COLS: readonly Col[] = ['assigned_at', 'accepted_at', 'ready_at', 'completed_at', 'submitted_at', 'scheduled_at', 'checked_in_at'];
+type ListKind = 'ivr' | 'accept' | 'completion' | 'cycle' | 'volume' | 'money' | 'proposals' | 'invoicing';
 const DRAWER_COLS: Record<ListKind, Col[]> = {
+  ivr: ['wo', 'place', 'scheduled_at', 'checked_in_at', 'ivr'],
   accept: ['wo', 'place', 'trade', 'assigned_at', 'accepted_at', 'accept_days'],
   completion: ['wo', 'place', 'trade', 'assigned_at', 'completed_at', 'complete_days'],
   cycle: ['wo', 'place', 'assigned_at', 'submitted_at', 'cycle_days'],
@@ -360,6 +374,7 @@ const cellText = (r: ClientReportRow, c: Col, timed?: boolean): ReactNode => {
   if (c === 'obi_wo') return r.obi_wo ?? NOT_IN_OBI;
   if (MONEY_COLS.includes(c)) return usd(cell(r, c) as number | null, true);
   if (c === 'ready_at' || c === 'completed_at' || c === 'accepted_at') return r[c] ? stamp(r[c]) : '–';
+  if (c === 'scheduled_at' || c === 'checked_in_at') return stampThere(r[c], r.zone) ?? (c === 'scheduled_at' ? 'Not set by us' : 'None');
   if (c === 'accept_days' || c === 'complete_days' || c === 'cycle_days') return days(r[c]);
   if (c === 'submitted_at') return r.submitted_at ? stamp(r.submitted_at) : 'Not yet';
   if (c === 'invoice_days') return r.waiting_days !== null ? `${days(r.waiting_days)} so far` : days(r.invoice_days);
@@ -447,6 +462,9 @@ function Detail({ code, wo }: { code: string; wo: string }) {
         {fact('Received', stamp(d.assigned_at))}
         {fact('Accepted', d.accepted_at ? stamp(d.accepted_at) : 'Not recorded')}
         {d.eco === 'Completed' && fact('Completed', stamp(d.completed_at))}
+        {fact('Scheduled by us', stampThere(d.scheduled_at, d.zone) ?? 'No date set')}
+        {fact('First check-in', stampThere(d.checked_in_at, d.zone) ?? 'None')}
+        {fact('IVR check-in', d.ivr)}
         {(d.submitted_at || d.eco === 'Completed') && fact('Invoice submitted', d.submitted_at ? stamp(d.submitted_at) : 'Not yet')}
         {d.invoice_days !== null && fact('Time to invoice', days(d.invoice_days))}
         {d.invoice_status && fact('Invoice on Ecotrak', d.invoice_status)}
@@ -727,7 +745,31 @@ function TimeCard({ chart, title, note, measure, per, color, rowsFor, columns }:
   );
 }
 
-const SECTIONS = [['work-orders', 'Work orders'], ['cost', 'Cost and profit'], ['proposals', 'Proposals'], ['speed', 'Speed'], ['invoicing', 'Invoicing'], ['list', 'All work orders']] as const;
+/** The share of first check-ins made on the day we scheduled. */
+function SameDayCard({ rowsFor, columns }: { rowsFor: (by: ReportGroupBy) => ClientReportRow[]; columns: ChartProps }) {
+  const [by, setBy] = useState<ReportGroupBy>('month');
+  const rows = rowsFor(by);
+  const all = reportStats(rows, 'ivr_pct');
+  const percent = (v: number) => `${Math.round(v)}%`;
+  return (
+    <Card
+      chart="ivr-pct" title="Checked in on the scheduled day"
+      note={<Switch label="Group by" value={by} onChange={setBy} options={[['month', 'By month'], ['state', 'By state'], ['trade', 'By trade']]} />}
+    >
+      {all.average !== null ? (
+        <GroupBars
+          groups={reportGroups(rows, 'ivr_pct', by, columns.months)} value={(g) => g.average ?? 0} by={by} per="over all of them" color="var(--chart-6)"
+          lines={[['Average', all.average]]} text={percent} short={percent}
+          tip={(g) => `${percent(g.average ?? 0)} of ${jobs(g.n)} checked in on the scheduled day`} columns={columns}
+        />
+      ) : (
+        <p className="crp-empty">Nothing matches these filters.</p>
+      )}
+    </Card>
+  );
+}
+
+const SECTIONS = [['work-orders', 'Work orders'], ['cost', 'Cost and profit'], ['proposals', 'Proposals'], ['speed', 'Speed'], ['ivr', 'IVR compliance'], ['invoicing', 'Invoicing'], ['list', 'All work orders']] as const;
 type SectionKey = (typeof SECTIONS)[number][0];
 
 /** The tabs: a click goes to the section, a drag (or Alt + arrow) moves it. */
@@ -943,6 +985,9 @@ function Report({ data }: { data: ClientReportResponse }) {
   const acceptMarks = useMarks(toggle, opener('accept', (r) => r.accept_days !== null));
   const finishMarks = useMarks(toggle, opener('completion', (r) => r.complete_days !== null));
   const timedMarks = useMarks(toggle, opener('invoicing', (r) => r.invoice_days !== null));
+  const visited = (r: ClientReportRow) => REPORT_IVR_COUNTED.includes(r.ivr);
+  const ivrMarks = useMarks(toggle, opener('ivr', visited));
+  const judgedMarks = useMarks(toggle, opener('ivr', (r) => REPORT_IVR_JUDGED.includes(r.ivr)));
   const proposalMarks = useMarks(toggle, opener('proposals', needed));
 
   // A picked month stays among the others; any other period really narrows.
@@ -983,7 +1028,37 @@ function Report({ data }: { data: ClientReportResponse }) {
   /** The rows a chart of this grouping draws: every bar stays when one is picked. */
   const groupRows = (g: ReportGroupBy) => filterReport(rows, filters, today, g !== 'month' ? [g] : isReportMonth(filters.period) ? ['period'] : []);
 
+  const judged = now.filter((r) => REPORT_IVR_JUDGED.includes(r.ivr)).length;
+  const ivrCount = (name: ClientReportRow['ivr']) => now.filter((r) => r.ivr === name).length;
+  const ivrKpi = (label: string, name: ClientReportRow['ivr'], note: string, share?: boolean) => (
+    <Kpi label={label} value={share ? pct(ivrCount(name), judged) : num(ivrCount(name))} active={filters.ivr === name} note={note} {...ivrMarks.on({ ivr: name })} />
+  );
+
   const body: Record<SectionKey, ReactNode> = {
+    ivr: (
+      <>
+        <div className="crp-kpis">
+          {ivrKpi('Checked in on the scheduled day', 'On the scheduled day', `${num(ivrCount('On the scheduled day'))} of ${jobs(judged)} we scheduled`, true)}
+          {ivrKpi('Checked in before that day', 'Before the scheduled day', `${num(ivrCount('Before the scheduled day'))} came early`, true)}
+          {ivrKpi('Checked in after that day', 'After the scheduled day', `${num(ivrCount('After the scheduled day'))} came late`, true)}
+          {ivrKpi('No date set by us', 'No date set by us', "checked in on Ecotrak's own date, not counted")}
+          {ivrKpi('Not checked in yet', 'Not checked in yet', 'accepted and still open')}
+        </div>
+        <div className="crp-pair">
+          <Card chart="ivr-total" title="First check-in against the scheduled day" note="on Ecotrak">
+            <StatusBars rows={filterReport(rows, filters, today, ['ivr']).filter(visited)} dim="ivr" order={REPORT_IVR_COUNTED} color={(k) => IVR_COLOR[k]} filters={filters} marks={ivrMarks} />
+          </Card>
+          <Card chart="ivr-month" title="First check-in, by month received" note="same colors as the totals">
+            <MonthColumns {...columns} marks={ivrMarks} rows={filterReport(rows, filters, today, chartExcept('ivr')).filter(visited)} dim="ivr" order={[...REPORT_IVR_COUNTED]} color={(k) => IVR_COLOR[k]} />
+          </Card>
+        </div>
+        <SameDayCard rowsFor={groupRows} columns={{ ...columns, marks: judgedMarks }} />
+        <p className="crp-note">
+          Scheduled = the arrival date we set on Ecotrak, as it stood at the first check-in. Check-in = the first time we marked the job Arrived; Ecotrak does not say
+          whether that was by phone or on its website. Days are the store's own. Later visits are not counted.
+        </p>
+      </>
+    ),
     'work-orders': (
       <>
         <div className="crp-kpis is-six">
