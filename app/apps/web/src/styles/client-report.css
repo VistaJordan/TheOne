@@ -7,7 +7,7 @@
 .crp-state { display: grid; place-content: center; justify-items: center; gap: 12px; }
 
 .crp-top { position: sticky; top: 0; z-index: 5; background: var(--surface); border-bottom: 1px solid var(--border); }
-.crp-head, .crp-filters, .crp-main { max-width: 1480px; margin: 0 auto; padding-inline: 24px; box-sizing: border-box; }
+.crp-head, .crp-filters, .crp-main { padding-inline: 24px; box-sizing: border-box; }
 .crp-head { display: flex; align-items: center; gap: 16px; min-height: 54px; }
 .crp-head h1 { font-size: 18px; font-weight: 600; }
 .crp-tabs { display: flex; align-self: stretch; gap: 4px; margin-left: 8px; }
@@ -112,7 +112,7 @@ button.crp-kpi:hover { border-color: var(--border-strong); }
 .is-cols .crp-val-plot { width: min(46px, 68%); height: var(--plot); }
 .is-cols .crp-val-plot b { inset-inline: 0; bottom: calc(var(--from) * 100%); height: calc(var(--size) * 100%); border-radius: 4px 4px 0 0; }
 .is-cols .crp-val-plot em { left: 50%; transform: translateX(-50%); bottom: calc(var(--end) * 100% + 3px); padding: 0 2px; background: var(--surface); z-index: 1; }
-.is-cols .crp-lines { inset: 20px 0 auto; height: 180px; background: linear-gradient(var(--border-strong), var(--border-strong)) 0 calc((1 - var(--zero)) * 100%) / 100% 1px no-repeat; }
+.is-cols .crp-lines { inset: 20px 0 auto; height: var(--plot); background: linear-gradient(var(--border-strong), var(--border-strong)) 0 calc((1 - var(--zero)) * 100%) / 100% 1px no-repeat; }
 .is-cols .crp-lines i { inset-inline: 0; bottom: calc(var(--at) * 100%); border-top: 1.5px dashed var(--ink-2); }
 .crp-val.is-rows { gap: 2px; }
 .is-rows .crp-val-item { display: grid; grid-template-columns: 8.5em minmax(0, 1fr); align-items: center; gap: 10px; min-height: 26px; text-align: left; }
@@ -158,6 +158,13 @@ button.crp-kpi:hover { border-color: var(--border-strong); }
 
 .crp-tip { position: fixed; z-index: 30; transform: translate(-50%, calc(-100% - 8px)); max-width: 260px; padding: 6px 10px; border-radius: var(--radius); background: var(--ink); color: var(--surface); font-size: 12px; pointer-events: none; }
 
+/* A wide screen is filled: taller charts, wider columns. */
+@media (min-width: 1600px) {
+  .crp-cols { --plot: 270px; }
+  .crp-col-plot { width: min(110px, 68%); }
+  .crp-val.is-cols { --plot: 230px; }
+  .is-cols .crp-val-plot { width: min(72px, 68%); }
+}
 @media (max-width: 1080px) {
   .crp-kpis { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
   .crp-pair, .crp-pair.is-even, .crp-trio { grid-template-columns: minmax(0, 1fr); }
