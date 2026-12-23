@@ -10,7 +10,7 @@
  */
 
 import { createHash } from 'node:crypto';
-import { ecotrakAddressLine, ecotrakSwitchedBag, normalizeZip, type EcotrakFieldSwitches } from '@theone/shared';
+import { ecotrakAddressLine, ecotrakSwitchedBag, normalizeZip, reportMoments, type EcotrakFieldSwitches } from '@theone/shared';
 import { query, withTransaction, type Queryable } from '../../../db.js';
 import { captureReportWorkOrders, readReportHistories, readReportInvoices, recheckReportWorkOrders } from '../../../services/clientReport.js';
 import { EcotrakClient, configFromEnv, type EcotrakWorkOrder } from './client.js';
@@ -32,6 +32,8 @@ import {
   resolveEcotrakClient,
 } from './ecotrakFields.js';
 import { integrationOnNow, integrationOnSince, requireIntegration } from '../../../services/integrations.js';
+import { K_DATE_CREATED } from '../../../services/dateCreated.js';
+import { wallStamp } from '../../../lib/businessDays.js';
 import { logTaskChanges, type TaskChange } from '../../../services/woAudit.js';
 import { K_NTE } from '../../../services/money.js';
 import { ecotrakSyncActorId } from '../../../services/serviceActors.js';
@@ -377,7 +379,7 @@ async function processOrders(
   for (const wo of orders) {
     try {
       await withTransaction(async (tx) => {
-        await upsertOne(tx, conn, wo, statusByName, res, createdIds, actorId, settle, onSince, on, force);
+        await upsertOne(tx, client, conn, wo, statusByName, res, createdIds, actorId, settle, onSince, on, force);
       });
     } catch (e) {
       res.errors.push(`WO ${wo.id}: ${(e as Error).message}`);
@@ -787,8 +789,35 @@ function same(a: unknown, b: unknown, numeric = false): boolean {
   return String(a ?? '') === String(b ?? '');
 }
 
+/** How long the history of a new work order may take before OBI goes on without it. */
+const HISTORY_WAIT_MS = 10_000;
+
+/**
+ * 2026-12-23 (Elise) · when the client assigned a new work order to us and when
+ * we accepted it, off Ecotrak's own history (the Green Thumb dashboard's rule,
+ * shared `reportMoments`). Null when the history cannot be read: the work order
+ * still comes in, on what the sync saw itself.
+ */
+async function newWorkOrderMoments(client: EcotrakClient, wo: EcotrakWorkOrder): Promise<{ assigned: Date | null; accepted: Date | null } | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const history = await Promise.race([
+      client.fetchHistory(String(wo.id)),
+      new Promise<null>((done) => { timer = setTimeout(() => done(null), HISTORY_WAIT_MS); }),
+    ]);
+    if (!history?.length) return null;
+    const m = reportMoments(history, ecotrakInstant(wo.date_created)?.toISOString() ?? null);
+    return { assigned: ecotrakInstant(m.assigned_at), accepted: ecotrakInstant(m.accepted_at) };
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function upsertOne(
   tx: Queryable,
+  ecotrak: EcotrakClient,
   conn: ConnectionRow,
   wo: EcotrakWorkOrder,
   statusByName: Map<string, { id: string; name: string; status_group: string }>,
@@ -960,6 +989,13 @@ async function upsertOne(
   // moves ours (below).
   const status = on.status && statusKnown ? mapped : (startStatus ?? mapped);
 
+  // 2026-12-23 (Elise) · a new work order: Received on = when the client
+  // assigned it to us, Date Created = when we accepted it on Ecotrak, which is
+  // when it comes into OBI. Both off Ecotrak's history; without it, the first
+  // time we saw it waiting, and now.
+  const moments = prior ? null : await newWorkOrderMoments(ecotrak, wo);
+  if (moments?.assigned) assignedAt = moments.assigned;
+
   const tradeRule = resolveTrade(wo.trade);
   if (!tradeRule && wo.trade && !res.unmappedTrade.includes(wo.trade)) {
     res.unmappedTrade.push(wo.trade);
@@ -996,10 +1032,6 @@ async function upsertOne(
     'Requested By': wo.requested_by ?? null,
     'PO': wo.purchase_order ?? null,
     'Subtrade': tradeRule?.sub ?? null,
-    // When the work order was raised on Ecotrak's side, to the minute when
-    // the feed says so (the bag's datetime shape, 'YYYY-MM-DDTHH:MM'). A
-    // refresh keeps whatever is already stored — see the UPDATEs below.
-    'Date Created': ecotrakWallTime(wo.date_created),
   };
   // 0114 · the address, as the team writes it, and its parts (rule 11.1.1
   // asks for all four). Only what Ecotrak actually sends: a blank there never
@@ -1069,7 +1101,8 @@ async function upsertOne(
     //     collide with a ClickUp-seeded WO-#####.
     // 0119 · the new work order's Client NTE field holds Ecotrak's NTE too.
     // 2026-12-01 · with Trade, Comp, the dates and the client's account team.
-    let newBag: Record<string, unknown> = { ...fields, ...fill };
+    // 2026-12-23 · Date Created = our acceptance; a refresh never writes it.
+    let newBag: Record<string, unknown> = { ...fields, ...fill, [K_DATE_CREATED]: wallStamp(moments?.accepted ?? new Date()) };
     if (writeNte) newBag[K_NTE] = ecoNte;
     if (on.team) await fillTeam(newBag);
     newBag = ecotrakSwitchedBag(newBag, on);
@@ -1177,7 +1210,7 @@ async function upsertOne(
   // key a person set (Assignee, FM, Comp, …) survives a refresh. Before 0079
   // the refresh replaced the whole bag with Ecotrak's ten keys.
   const mergedFields = (p: string) =>
-    `COALESCE(fields, '{}'::jsonb) || ${p}::jsonb || jsonb_build_object('Date Created', COALESCE(fields->'Date Created', ${p}::jsonb->'Date Created'))`;
+    `COALESCE(fields, '{}'::jsonb) || ${p}::jsonb`;
   // 0119 · neither UPDATE touches the NTE: it is written below, through the
   // field, whenever Ecotrak's figure differs from ours (2026-11-16).
   {
@@ -1246,7 +1279,6 @@ async function upsertOne(
     col('asset_id', before.asset_id, colAsset);
     const bagBefore = before.fields ?? {};
     for (const [k, v] of Object.entries(patch)) {
-      if (k === 'Date Created' && bagBefore[k] != null) continue; // kept, never overwritten
       col(`fields.${k}`, bagBefore[k], v);
     }
 

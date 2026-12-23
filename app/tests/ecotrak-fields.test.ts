@@ -13,7 +13,7 @@ import {
   ecotrakWallTime,
   resolveEcotrakClient,
 } from '../apps/api/src/modules/integrations/ecotrak/ecotrakFields';
-import { INTAKE_REQUIRED_FIELDS } from '@theone/shared';
+import { INTAKE_REQUIRED_FIELDS, reportMoments } from '@theone/shared';
 
 const records = [
   { name: 'Flynn', is_active: true },
@@ -72,6 +72,22 @@ describe('the fields', () => {
   it('leaves out an unmapped trade and an ETA before the day it was received', () => {
     const f = ecotrakFillWhenEmpty({ date_created: '2026-11-30T18:00:00Z', current_eta: '2026-11-28T15:00:00Z' }, null);
     expect(f).toEqual({ '21. Comp': 'SFM', 'Date-Time Received': '2026-11-30T13:00' });
+  });
+  it('a new one reads both dates off the history: assigned = Received on, accepted = Date Created (2026-12-23)', () => {
+    const step = (at: string, field: string, to: string, companyName: string) => ({ dateCreated: at, user: { companyName }, historyChanges: [{ field, to }] });
+    const m = reportMoments([
+      step('2026-12-06T21:40:00Z', 'Status Updated', 'Accepted', 'Seamlessfm LLC'),
+      step('2026-12-06T21:33:00Z', 'serviceProvider', 'Seamlessfm LLC', 'The client'),
+      step('2026-12-01T15:00:00Z', 'Status Updated', 'Accepted', 'Another vendor'),
+    ] as Parameters<typeof reportMoments>[0], '2026-11-30T20:19:00Z');
+    expect(ecotrakWallTime(m.assigned_at)).toBe('2026-12-06T16:33');
+    expect(ecotrakWallTime(m.accepted_at)).toBe('2026-12-06T16:40');
+    const ingest = readFileSync(new URL('../apps/api/src/modules/integrations/ecotrak/ingest.ts', import.meta.url), 'utf8');
+    // Read once, for a new work order only; a refresh never writes Date Created.
+    expect(ingest).toContain('prior ? null : await newWorkOrderMoments(ecotrak, wo)');
+    expect(ingest).toContain('if (moments?.assigned) assignedAt = moments.assigned;');
+    expect(ingest.match(/K_DATE_CREATED\]/g)).toHaveLength(1);
+    expect(ingest).not.toContain("'Date Created'");
   });
   it('Received on is when it was assigned to us, not when the client raised it (2026-12-08)', () => {
     // 8127273: raised 30 Nov 3:19 PM, first seen waiting for us 6 Dec 4:33 PM (Eastern).

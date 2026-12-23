@@ -127,10 +127,10 @@ const FIELDS: readonly Def[] = [
   { key: 'requested_by', label: 'Requested By', from: 'Requested by', mode: 'follows', default_on: true },
   { key: 'po', label: 'PO', from: 'Purchase order', mode: 'follows', default_on: true },
   { key: 'subtrade', label: 'Subtrade', from: 'Trade (our trade map)', mode: 'follows', default_on: true },
-  { key: 'date_created', label: 'Date Created', from: 'Date created', mode: 'once', default_on: true },
+  { key: 'date_created', label: 'Date Created', from: 'When we accepted it', mode: 'once', default_on: true },
   { key: 'trade', label: 'Trade', from: 'Trade (our trade map, else Handyman)', mode: 'fills_empty', default_on: true },
   { key: 'comp', label: 'Comp', from: '“SFM”', mode: 'fills_empty', default_on: true },
-  { key: 'received', label: 'Received on', from: 'Date created', mode: 'fills_empty', default_on: true },
+  { key: 'received', label: 'Received on', from: 'When the client assigned it to us', mode: 'fills_empty', default_on: true },
   { key: 'due', label: 'Due Date', from: 'Current ETA', mode: 'fills_empty', default_on: true },
   { key: 'team', label: 'AM, TL, ATL', from: 'The client’s account team', mode: 'fills_empty', default_on: true },
 ];

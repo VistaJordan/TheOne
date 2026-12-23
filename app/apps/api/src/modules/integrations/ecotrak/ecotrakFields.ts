@@ -103,7 +103,8 @@ export function ecotrakWallTime(raw: string | null | undefined): string | null {
  * work order was received (the editor would refuse that pair).
  *
  * Received on (Elise, 2026-12-08) is when the work order was ASSIGNED to us
- * (`assignedAt`: the first time the sync saw it waiting for our acceptance),
+ * (`assignedAt`: Ecotrak's history on a new one, else the first time the sync
+ * saw it waiting for our acceptance),
  * not when the client raised it; Ecotrak's creation time only when we never
  * saw it waiting.
  */

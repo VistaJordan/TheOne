@@ -2262,6 +2262,14 @@ the paragraph below still settles acceptance tasks raised before this rule.
 
 **A switch per Ecotrak field** (migration 0223, Elise 2026-12-09; shared `ecotrakFieldSwitches.ts` pure, `services/ecotrakFieldSwitches.ts`, `PUT /admin/integrations/ecotrak/fields/:key {enabled}` (`admin/integrations` edit, logged `ecotrak_field_turned_on|off`), the **Fields from Ecotrak** table in the Ecotrak panel, `tests/ecotrak-field-switches.test.ts`). `ECOTRAK_FIELDS` lists, under **Work orders, comments and files**, New work orders (off = nothing new is created, `IngestResult.newOff`), Comments (`syncEcotrakNotes` returns before asking Ecotrak), the Ecotrak sheet (PDF) and Photos and files (`fileEcotrakDocuments`, each alone), Site and asset records (no upsert, the work order keeps its own) and Acceptance in Incoming (no settle); then, under **Fields**, every field the sync writes (Status, Client Portal Type, Client, Store, Title, WO Description, Address + City / State / Zip Code, Client NTE, Priority, Asset, Category, Requested By, PO, Subtrade, Date Created, and the fill-when-empty Trade, Comp, Received on, Due Date, AM / TL / ATL); `ecotrak_field_setting` holds the flipped ones (no row = default: all on, **Status off**; Ecotrak ID and Ecotrak Status are locked on). Off = the ingest neither writes the bag key nor its mirror column, on create or refresh (`ecotrakSwitchedBag`, `ECOTRAK_BAG_KEY_SWITCH`); NTE off also lifts the `NTE_SYNCED` lock (`nteSync.ts`) and stops the re-read while NTEs differ. **Status on** restores the old rule: a new work order starts in the mapped status, and a refresh moves ours (`status_id` row, `via: 'ecotrak'`) only when Ecotrak's status changed since the last look. A flip applies from the next payload Ecotrak sends or changes; unchanged work orders are not re-read. A new bag key the ingest writes needs an `ECOTRAK_BAG_KEY_SWITCH` entry (the test reads the ingest for them).
 
+**Ecotrak dates** (Elise, 2026-12-23, no migration; `newWorkOrderMoments` in
+`ecotrak/ingest.ts`, `tests/ecotrak-fields.test.ts`): on a work order the sync
+creates, **Received on** is when the client assigned it to us and **Date
+Created** when we accepted it on Ecotrak, both read once off Ecotrak's history
+(`reportMoments`, the Green Thumb dashboard's rule). History unreadable (10 s)
+= the first time we saw it waiting, and now. A refresh never writes Date
+Created; Ecotrak's own creation date is no longer stored in it.
+
 **What Ecotrak fills** (Elise, 2026-12-01, no migration; `ecotrak/ecotrakFields.ts`
 pure, `tests/ecotrak-fields.test.ts`; mapped from `C:\Ecotrak-Automation`
 `lib/map.js`, the old Ecotrak → ClickUp automation). Ecotrak's own, written on

@@ -6,8 +6,8 @@
 // INSERTs a task calls stampDateCreated() on the bag first: the Add work
 // order form, Submit & assign on an intake draft, a planned-maintenance
 // occurrence, a new row in a CSV import (a file that supplies the column is a
-// backdated import and keeps its value). The Ecotrak sync carries Ecotrak's
-// own creation date instead — see modules/integrations/ecotrak/ingest.ts.
+// backdated import and keeps its value). The Ecotrak sync writes when
+// we accepted the work order on Ecotrak (its history says) — see modules/integrations/ecotrak/ingest.ts.
 //
 // The value is the Eastern wall clock to the minute, zoneless — the same shape
 // the datetime editor writes ('YYYY-MM-DDTHH:MM', woFieldValues.ts), so a
