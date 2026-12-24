@@ -1065,6 +1065,31 @@
   text-decoration: underline;
 }
 
+/* Elise, 2026-12-24 · a status with no work orders, and the foot of an open
+   group that has more rows than it shows. */
+.ct tr.ct-group.is-zero .group-toggle {
+  color: var(--ink-3);
+  cursor: default;
+}
+.ct tr.ct-more td,
+.ct tr.ct-more:hover td {
+  padding: 8px 12px 8px 36px;
+  background: transparent;
+  color: var(--ink-3);
+  font-size: 12px;
+}
+.ct-more-btn {
+  margin-left: 10px;
+  border: 0;
+  background: transparent;
+  color: var(--accent-text);
+  font-size: 12px;
+  font-weight: 700;
+}
+.ct-more-btn:hover {
+  text-decoration: underline;
+}
+
 /* Elise, 2026-12-14 · a group heading drags to another place (lib/groupOrder.ts). */
 .ct tr.ct-group.is-draggable td {
   cursor: grab;

@@ -72,6 +72,8 @@ describe('list status request chip', () => {
     const src = read('apps', 'web', 'src', 'components', 'WorkOrdersTable.tsx');
     expect(src).toMatch(/item\.status_request && \(/);
     expect(src).toMatch(/listStatusRequestText\(item\.status_request\)/);
-    expect(src).toMatch(/groupRequestCounts\(bucket\.rows\)/);
+    // 2026-12-24 · counted by the API over the whole group, folded or not.
+    expect(src).toMatch(/waiting === 1 \? 'request' : 'requests'/);
+    expect(read('apps', 'api', 'src', 'services', 'workOrders.ts')).toMatch(/FILTER \(WHERE rq\.held IS FALSE\)/);
   });
 });

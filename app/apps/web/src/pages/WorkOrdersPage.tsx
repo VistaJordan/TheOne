@@ -9,6 +9,7 @@ import { useAuth } from '../auth/AuthProvider';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { WorkOrdersTable } from '../components/WorkOrdersTable';
 import { useGroupOrders } from '../lib/groupOrder';
+import { useOpenGroups } from '../lib/openGroups';
 import { useRowOrder } from '../lib/rowOrder';
 import { movedRowOrder } from '@theone/shared';
 import { Icon } from '../components/Icon';
@@ -79,8 +80,8 @@ const QUICK_FILTERS: { key: string; label: string; managersOnly?: boolean }[] = 
 ];
 
 // Pagination is the footer bar (ListPagination); 200 rows is the default page
-// (Elise, 2026-12-01; the other lists keep 25). Grouping groups the PAGE it loaded — "act on everything that
-// matches" is still a separate, explicit request (`/work-orders/ids`).
+// (Elise, 2026-12-01; the other lists keep 25). A grouped list has no pages (Elise, 2026-12-24): every
+// group's heading shows, folded, and an opened one loads its own rows (lib/openGroups.ts).
 
 /** The pinned view (user_pref, so it follows the account across machines):
     its tab leads the strip and the page opens on it. */
@@ -238,6 +239,8 @@ export function WorkOrdersPage() {
   // list), per grouping field; the API orders by it so paging follows it.
   const groupOrders = useGroupOrders();
   const pickedGroupOrder = view.group_by ? (groupOrders.orders[view.group_by] ?? null) : null;
+  // A grouping this person may not see (someone else's shared view) is not applied.
+  const groupBy = view.group_by && (fieldByKey.size === 0 || fieldByKey.has(view.group_by)) ? view.group_by : null;
   const criteria = useMemo(
     () => ({
       filters: sendableFilters(
@@ -246,7 +249,7 @@ export function WorkOrdersPage() {
           : view.filters,
       ),
       sort: view.sort ?? undefined,
-      group_by: view.group_by ?? undefined,
+      group_by: groupBy ?? undefined,
       group_order: pickedGroupOrder ?? undefined,
       // Elise, 2026-12-20 · with no column picked the list reads by Due Date,
       // in the person's own dragged order when they have one (the API reads it).
@@ -254,7 +257,7 @@ export function WorkOrdersPage() {
       columns: view.columns,
       breach: byBreach || undefined,
     }),
-    [view, byBreach, isDueToday, dueSection, dueDay, today, owedStatuses, pickedGroupOrder],
+    [view, byBreach, isDueToday, dueSection, dueDay, today, owedStatuses, groupBy, pickedGroupOrder],
   );
 
   // ── The status tabs ────────────────────────────────────────────────────────
@@ -304,9 +307,13 @@ export function WorkOrdersPage() {
   const [pageSize, setPageSize] = useState(savedPosition?.pageSize ?? PAGE_SIZES[PAGE_SIZES.length - 1]);
   const [offset, setOffset] = useState(savedPosition?.offset ?? 0);
 
+  // Not part of `criteria`: opening a group changes neither what matches nor
+  // what is selected. All open groups come back in the one read.
+  const openGroups = useOpenGroups(groupBy ? `${activeViewId ?? 'all'}|${groupBy}` : null);
+  const page = groupBy ? { open_groups: openGroups.open } : { limit: pageSize, offset };
   const woQuery = useQuery({
-    queryKey: ['work-orders', criteria, pageSize, offset],
-    queryFn: () => listWorkOrders({ ...criteria, limit: pageSize, offset }),
+    queryKey: ['work-orders', criteria, page],
+    queryFn: () => listWorkOrders({ ...criteria, ...page }),
     // Due Today's Quote section is written from the status list — wait for
     // it rather than show one wrong page first.
     enabled: (!isDueToday || statusesQuery.isSuccess) && (!view.group_by || groupOrders.ready),
@@ -359,6 +366,22 @@ export function WorkOrdersPage() {
     onSuccess: (res) => {
       setSelected(new Set(res.ids));
       setAllMatchingSelected(true);
+    },
+  });
+
+  // The whole group, loaded or not; a second press takes it off again.
+  const selectGroup = useMutation({
+    mutationFn: ({ key }: { key: string; asked: string }) =>
+      listMatchingWorkOrderIds({ ...criteria, in_group: { key } }),
+    onSuccess: ({ ids }, { asked }) => {
+      if (criteriaSeen.current !== asked) return; // another list by now
+      setSelected((prev) => {
+        const next = new Set(prev);
+        const all = ids.every((id) => next.has(id));
+        for (const id of ids) if (all) next.delete(id); else next.add(id);
+        return next;
+      });
+      setAllMatchingSelected(false);
     },
   });
 
@@ -473,7 +496,7 @@ export function WorkOrdersPage() {
 
   // The scrolling card.
   const cardRef = useRef<HTMLDivElement>(null);
-  useListPosition(positionKey, cardRef, { offset, pageSize }, !woQuery.isLoading && !fieldsQuery.isLoading && items.length > 0);
+  useListPosition(positionKey, cardRef, { offset, pageSize }, !woQuery.isLoading && !fieldsQuery.isLoading && (items.length > 0 || (!!groupBy && !!woQuery.data?.groups)));
 
   return (
     <AppShell total={total} active="Work Orders">
@@ -730,7 +753,7 @@ export function WorkOrdersPage() {
           items={items}
           columns={shownColumns}
           fields={fields}
-          loading={woQuery.isLoading || fieldsQuery.isLoading}
+          loading={woQuery.isLoading || fieldsQuery.isLoading || (!!groupBy && !woQuery.isError && !woQuery.data?.groups)}
           error={
             woQuery.isError
               ? 'Failed to load work orders. Is the API running on :5174?'
@@ -745,8 +768,14 @@ export function WorkOrdersPage() {
           }}
           sort={view.sort}
           onSortChange={(sort) => setView({ ...view, sort })}
-          groupBy={view.group_by}
+          groupBy={groupBy}
           groupCounts={woQuery.data?.groups}
+          openGroups={openGroups.open}
+          onToggleGroup={openGroups.toggle}
+          onShowMore={openGroups.showMore}
+          onSelectGroup={(key) => selectGroup.mutate({ key, asked: criteriaSeen.current ?? '' })}
+          selectingGroup={selectGroup.isPending ? selectGroup.variables.key : null}
+          refreshing={woQuery.isPlaceholderData}
           customGroupOrder={!!pickedGroupOrder}
           onGroupOrderChange={(order) => {
             if (view.group_by) groupOrders.setOrder(view.group_by, order);
@@ -764,20 +793,29 @@ export function WorkOrdersPage() {
                   if (view.sort) setView({ ...view, sort: null });
                 }
           }
-          foldKey={activeViewId ?? 'all'}
           wrapRef={cardRef}
         />
-        <ListPagination
-          total={total}
-          offset={offset}
-          limit={pageSize}
-          noun="work orders"
-          onOffsetChange={setOffset}
-          onLimitChange={(n) => {
-            setPageSize(n);
-            setOffset(0);
-          }}
-        />
+        {groupBy ? (
+          <nav className="list-pgn" aria-label="Work orders in the groups">
+            <span className="pgn-sum">
+              {total == null
+                ? 'Loading…'
+                : `${total.toLocaleString('en-US')} ${total === 1 ? 'work order' : 'work orders'} · open a group to see its work orders`}
+            </span>
+          </nav>
+        ) : (
+          <ListPagination
+            total={total}
+            offset={offset}
+            limit={pageSize}
+            noun="work orders"
+            onOffsetChange={setOffset}
+            onLimitChange={(n) => {
+              setPageSize(n);
+              setOffset(0);
+            }}
+          />
+        )}
       </div>
 
       {showImport && <ImportDialog fields={fields} onClose={() => setShowImport(false)} />}

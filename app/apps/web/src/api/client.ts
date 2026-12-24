@@ -391,6 +391,12 @@ export interface ListWorkOrdersParams {
   /** Elise, 2026-12-20 · read the rows in the person's own dragged order
       (user_pref `wo.row_order`, which the API reads). Ignored under a sort. */
   manual_order?: boolean;
+  /** Elise, 2026-12-24 · grouped: the open groups ('' = the empty one) and how
+      many rows of each. The reply then holds only those rows, every group's
+      count, and each row's `group_key`. */
+  open_groups?: Record<string, number>;
+  /** Only this group of `group_by` (the id sweep behind Select group). */
+  in_group?: { key: string };
   /** Which columns to project. Custom fields arrive on `item.custom`. */
   columns?: string[];
   limit?: number;
@@ -1170,6 +1176,8 @@ export interface WorkOrderListItemV2 extends WorkOrderListItem {
   worst_obligation?: ObligationSummary | null;
   /** 2026-12-08 · the open status change request, a chip beside the Status pill. */
   status_request?: import('@theone/shared').ListStatusRequest | null;
+  /** 2026-12-24 · the group the row was read for, on a grouped list. */
+  group_key?: string;
 }
 
 export interface WorkOrderListResponseV2 extends Omit<WorkOrderListResponse, 'items'> {

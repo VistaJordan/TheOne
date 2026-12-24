@@ -170,6 +170,10 @@ export interface WorkOrderListItem {
 export interface WorkOrderGroupCount {
   key: string | null;
   count: number;
+  /** 2026-12-24 · with `open_groups`: the group's open status requests,
+      waiting and on hold, over the whole group. */
+  waiting?: number;
+  on_hold?: number;
 }
 
 export interface WorkOrderListResponse {
@@ -2581,6 +2585,7 @@ export * from './woName';
 export * from './listStatusRequest';
 export * from './teams';
 export * from './groupOrder';
+export * from './groupedList';
 export * from './rowOrder';
 export * from './clientReport';
 export * from './aiConnector';

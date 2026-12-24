@@ -14,7 +14,7 @@
 //
 // (Registered under the /api prefix in index.ts.)
 
-import { easternDay, GROUP_ORDER_MAX, ROW_ORDER_PREF_KEY, cleanRowOrder } from '@theone/shared';
+import { easternDay, GROUP_ORDER_MAX, GROUP_ROWS_MAX, OPEN_GROUPS_MAX, ROW_ORDER_PREF_KEY, cleanRowOrder } from '@theone/shared';
 import { getPref } from '../services/prefs.js';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
@@ -187,6 +187,12 @@ const listQuerySchema = listCriteriaSchema.extend({
   // grouped by trade over a few hundred work orders is an ordinary thing to ask.
   limit: z.coerce.number().int().min(1).max(500).default(50),
   offset: z.coerce.number().int().min(0).default(0),
+  /** Elise, 2026-12-24 · grouped: the open groups, key → rows wanted (shared groupedList.ts). */
+  open_groups: jsonParam(
+    z
+      .record(z.string().max(4000), z.number().int().min(1).max(GROUP_ROWS_MAX))
+      .refine((o) => Object.keys(o).length <= OPEN_GROUPS_MAX, 'Too many open groups'),
+  ).optional(),
   /** S5 · the board's "Sort by breach" toggle — ahead of (not instead of) `sort`. */
   breach: z.coerce.boolean().optional(),
 });
@@ -465,10 +471,16 @@ export default async function workOrdersRoutes(app: FastifyInstance): Promise<vo
         columns: visibleColumns(allow, q.columns),
         limit: q.limit,
         offset: q.offset,
+        open_groups: q.open_groups ?? null,
       },
       p,
     );
-    for (const item of page.items) redactWorkOrder(allow, item);
+    // A row does not say its group when the person may not see that field.
+    const hideGroup = !!q.group_by && !canViewField(allow, q.group_by);
+    for (const item of page.items) {
+      redactWorkOrder(allow, item);
+      if (hideGroup) delete item.group_key;
+    }
     return page;
   });
 
@@ -497,8 +509,15 @@ export default async function workOrdersRoutes(app: FastifyInstance): Promise<vo
   // result set and not just the page the browser happens to be holding.
   app.get('/work-orders/ids', async (req) => {
     const { p } = requireView(req);
-    const q = parse(listCriteriaSchema, req.query);
-    const ids = await listMatchingIds({ ...criteriaOf(q), row_order: await rowOrderFor(req, q) }, p);
+    // `in_group` = only that group of the grouping (Select group, 2026-12-24).
+    const q = parse(
+      listCriteriaSchema.extend({ in_group: jsonParam(z.object({ key: z.string().max(4000) })).optional() }),
+      req.query,
+    );
+    const ids = await listMatchingIds(
+      { ...criteriaOf(q), row_order: await rowOrderFor(req, q), in_group: q.in_group ?? null },
+      p,
+    );
     return { ids, total: ids.length };
   });
 

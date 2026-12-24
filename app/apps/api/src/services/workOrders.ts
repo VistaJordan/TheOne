@@ -48,6 +48,7 @@ import { visitRequestLabel } from '@theone/shared';
 import { STATUS_GROUPING_ORDER, cleanGroupOrder, completeGroupOrder } from '@theone/shared';
 import { DEFAULT_LIST_SORT, ROW_ORDER_LIST_MAX, arrangeRows, cleanRowOrder } from '@theone/shared';
 import type { ListStatusRequest } from '@theone/shared';
+import { GROUP_ROWS_MAX, statusOnlyFilters, type WorkOrderGroupCount } from '@theone/shared';
 import { assertStatusOrder } from './statusOrder.js';
 import { intakeMissingFor } from './intakeGate.js';
 import { obligationsReady, worstObligationsByTask, evaluateForTask } from './obligations.js';
@@ -101,6 +102,13 @@ export interface ListFilters {
   offset: number;
   /** S5 · worst obligation first (tier desc, then closest to breach), ahead of `sort`. */
   breach?: boolean;
+  /** Elise, 2026-12-24 · the groups open on a grouped list (key, '' = the
+      empty group → how many of its rows). Present = the rows are those groups'
+      first rows, `limit` / `offset` are not read, and `groups` carries every
+      group (every status, when grouped by Status) with its request counts. */
+  open_groups?: Record<string, number> | null;
+  /** Elise, 2026-12-24 · only this group of `group_by` (Select group). */
+  in_group?: { key: string } | null;
 }
 
 /**
@@ -116,6 +124,8 @@ export interface WorkOrderListItemS5 extends WorkOrderListItem {
   /** 2026-12-08 · the open status change / check-in / check-out request, drawn
       as a chip beside the Status pill (shared `listStatusRequest.ts`). */
   status_request: ListStatusRequest | null;
+  /** 2026-12-24 · with `open_groups`: the group the row was read for ('' = the empty one). */
+  group_key?: string;
 }
 
 /**
@@ -293,6 +303,10 @@ async function buildListWhere(
   const compiled = await compileFilters(f.filters ?? { match: 'all', rules: [] }, p);
   if (compiled) where.push(compiled);
 
+  if (f.in_group && f.group_by) {
+    where.push(`COALESCE(${await compileGroupExpr(f.group_by, p)}, '') = ${p.add(f.in_group.key)}`);
+  }
+
   return { sql: `WHERE ${where.join(' AND ')}`, p };
 }
 
@@ -302,14 +316,28 @@ async function groupCounts(
   f: Omit<ListFilters, 'limit' | 'offset'>,
   whereSql: string,
   whereParams: unknown[],
-): Promise<{ key: string | null; count: number }[]> {
+): Promise<WorkOrderGroupCount[]> {
   const p = new Params();
   for (const v of whereParams) p.add(v);
   const expr = await compileGroupExpr(f.group_by as string, p);
 
-  const res = await query<{ gkey: string | null; n: number | string }>(
-    `SELECT ${expr} AS gkey, COUNT(*)::int AS n
-       ${WO_FROM} ${whereSql}
+  // A folded group's requests are not on the page, so they are counted here.
+  const whole = !!f.open_groups;
+  const asksSql = whole
+    ? `, COUNT(*) FILTER (WHERE rq.held IS FALSE)::int AS waiting, COUNT(*) FILTER (WHERE rq.held)::int AS on_hold`
+    : '';
+  const asksJoin = whole
+    ? `LEFT JOIN (
+         SELECT DISTINCT ON (a.task_id) a.task_id, (a.held_at IS NOT NULL) AS held
+           FROM approval_task a
+          WHERE a.type = 'status_change' AND a.status = 'open'
+          ORDER BY a.task_id, a.updated_at DESC
+       ) rq ON rq.task_id = t.id`
+    : '';
+
+  const res = await query<{ gkey: string | null; n: number | string; waiting?: number; on_hold?: number }>(
+    `SELECT ${expr} AS gkey, COUNT(*)::int AS n${asksSql}
+       ${WO_FROM} ${asksJoin} ${whereSql}
       GROUP BY 1
       ORDER BY ${[
         ...(await pickedGroupRankSql(f, expr, p)).map((r) => `min(${r})`),
@@ -318,11 +346,91 @@ async function groupCounts(
       ].join(', ')}`,
     p.values,
   );
-  return res.rows.map((r) => ({
+  const out: WorkOrderGroupCount[] = [];
+  for (const r of res.rows) {
     // '' and NULL are the same thing to a reader — one "(empty)" bucket.
-    key: r.gkey == null || r.gkey === '' ? null : r.gkey,
-    count: Number(r.n),
-  }));
+    const key = r.gkey == null || r.gkey === '' ? null : r.gkey;
+    const g: WorkOrderGroupCount = {
+      key,
+      count: Number(r.n),
+      ...(whole ? { waiting: Number(r.waiting ?? 0), on_hold: Number(r.on_hold ?? 0) } : {}),
+    };
+    const twin = key === null ? out.findIndex((x) => x.key === null) : -1;
+    if (twin >= 0) {
+      const [t] = out.splice(twin, 1);
+      g.count += t.count;
+      if (whole) {
+        g.waiting = (g.waiting ?? 0) + (t.waiting ?? 0);
+        g.on_hold = (g.on_hold ?? 0) + (t.on_hold ?? 0);
+      }
+    }
+    out.push(g);
+  }
+  return whole && f.group_by === 'status' ? withEmptyStatuses(f, out) : out;
+}
+
+/** Elise, 2026-12-24 · grouped by Status, a status with no work orders shows
+    too, at 0, in its place in the order. One the filter itself leaves out (the
+    status tabs, the Status chip) does not: its 0 would not be true. */
+async function withEmptyStatuses(
+  f: Omit<ListFilters, 'limit' | 'offset'>,
+  groups: WorkOrderGroupCount[],
+): Promise<WorkOrderGroupCount[]> {
+  const p = new Params();
+  const only = statusOnlyFilters(f.filters);
+  const where = only ? await compileFilters(only, p) : null;
+  // `t` stands in for a work order in the status, so the list's own rules run as they are.
+  const allowed = await query<{ name: string }>(
+    `SELECT s.name FROM status s
+      CROSS JOIN LATERAL (SELECT s.id AS status_id, s.status_group AS status_group) t
+      ${where ? `WHERE ${where}` : ''}`,
+    p.values,
+  );
+  const have = new Set(groups.map((g) => g.key));
+  const all = [
+    ...groups,
+    ...allowed.rows.filter((r) => !have.has(r.name)).map((r) => ({ key: r.name, count: 0, waiting: 0, on_hold: 0 })),
+  ];
+  const order = completeGroupOrder(cleanGroupOrder(f.group_order ?? null), await statusesInUsualOrder());
+  const at = (g: WorkOrderGroupCount) => {
+    const i = order.indexOf(g.key ?? '');
+    return i < 0 ? order.length : i;
+  };
+  return all.sort((a, b) => at(a) - at(b));
+}
+
+/** Elise, 2026-12-24 · the first rows of each open group, in the list's own
+    order (`ranked` = the order worked out here: margin or dragged rows). */
+async function openGroupRows(
+  f: ListFilters,
+  whereSql: string,
+  whereParams: unknown[],
+  breachJoin: string,
+  ranked: string[] | null,
+): Promise<{ id: string; g: string }[]> {
+  const open = Object.entries(f.open_groups ?? {});
+  if (!f.group_by || open.length === 0) return [];
+  const p = new Params();
+  for (const v of whereParams) p.add(v);
+  const g = `COALESCE(${await compileGroupExpr(f.group_by, p)}, '')`;
+  const rankJoin = ranked
+    ? `JOIN unnest(${p.add(ranked)}::uuid[]) WITH ORDINALITY AS rk(id, pos) ON rk.id = t.id`
+    : '';
+  const orderSql = ranked ? 'rk.pos' : await listOrderSql(f, p, !!breachJoin);
+  const res = await query<{ id: string; g: string }>(
+    `SELECT x.id, x.g
+       FROM (SELECT t.id, ${g} AS g,
+                    row_number() OVER (PARTITION BY ${g} ORDER BY ${orderSql}) AS n,
+                    row_number() OVER (ORDER BY ${orderSql}) AS pos
+               ${WO_FROM} ${rankJoin} ${breachJoin} ${whereSql}) x
+       JOIN unnest(${p.add(open.map(([k]) => k))}::text[], ${p.add(open.map(([, n]) => n))}::int[]) AS o(g, lim)
+         ON o.g = x.g
+      WHERE x.n <= o.lim
+      ORDER BY x.pos
+      LIMIT ${GROUP_ROWS_MAX}`,
+    p.values,
+  );
+  return res.rows;
 }
 
 export async function listWorkOrders(
@@ -380,16 +488,20 @@ export async function listWorkOrders(
     : !breachSort && total <= ROW_ORDER_LIST_MAX
       ? await rowOrderedIds(f, whereSql, whereParams)
       : null;
-  if (ranked) {
-    if (marginSort) marginSortMode = 'record';
-    const pageIds = ranked.ids.slice(f.offset, f.offset + f.limit);
+  const opened = f.group_by && f.open_groups
+    ? await openGroupRows(f, whereSql, whereParams, breachJoin, ranked?.ids ?? null)
+    : null;
+  const groupOf = new Map((opened ?? []).map((r) => [r.id, r.g]));
+  if (ranked || opened) {
+    if (marginSort) marginSortMode = ranked ? 'record' : 'sql';
+    const pageIds = opened ? opened.map((r) => r.id) : (ranked?.ids ?? []).slice(f.offset, f.offset + f.limit);
     const got = await query<WoRow>(
       `SELECT ${WO_SELECT}${selectSql} ${WO_FROM} ${breachJoin} ${whereSql} AND t.id = ANY(${p.add(pageIds)}::uuid[])`,
       p.values,
     );
     const at = new Map(pageIds.map((id, i) => [id, i]));
     rows = { rows: got.rows.sort((a, b) => (at.get(a.id) ?? 0) - (at.get(b.id) ?? 0)) };
-    pageMargins = ranked.margins ?? null;
+    pageMargins = ranked?.margins ?? null;
   } else {
     if (marginSort) marginSortMode = 'sql';
     const orderSql = await listOrderSql(f, p, breachSort);
@@ -414,6 +526,7 @@ export async function listWorkOrders(
     return {
       ...mapListItem(r, customByAlias),
       status_request: requests.get(r.id) ?? null,
+      ...(opened ? { group_key: groupOf.get(r.id) ?? '' } : {}),
       worst_obligation: w
         ? {
             id: w.id,
