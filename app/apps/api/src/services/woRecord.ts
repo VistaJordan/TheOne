@@ -32,6 +32,8 @@ import {
   permAllows,
   recordMarginFrom,
   isCancelStatusName,
+  STATUS_LOCKED_CODE,
+  isCompletedLockStatus,
   isReopenableStatusName,
   mayReopenWorkOrder,
   REOPEN_FORBIDDEN_SENTENCE,
@@ -400,7 +402,7 @@ export async function getWoRecord(taskId: string, actor: ActingPrincipal): Promi
       see_vendors: seeVendors,
       lifecycle: can(actor, 'work_orders', 'edit') && can(actor, LIFECYCLE_PERM_KEY, 'edit'),
       cancel_blocked: t.cancelled_at ? null : await cancelBlocked(taskId),
-      reopen: Boolean(t.cancelled_at) || isReopenableStatusName(t.status_name),
+      reopen: !isCompletedLockStatus(t.status_name) && (Boolean(t.cancelled_at) || isReopenableStatusName(t.status_name)),
       may_reopen: mayReopenWorkOrder(actor.role, actor.isSuperAdmin),
     },
   };
@@ -744,6 +746,8 @@ export async function cancelWo(taskId: string, reason: string | null, actor: Act
   // BRD 2.7: asked before anything is stamped, so a cancel the portal's
   // steps refuse (On Site, the billing statuses) leaves the work order as it was.
   if (cancelStatus.rows[0]) {
+    const { assertHandMove } = await import('./completedLock.js');
+    await assertHandMove({ query }, [taskId], cancelStatus.rows[0].name, actor);
     const { assertStatusOrder } = await import('./statusOrder.js');
     await assertStatusOrder({ query }, taskId, cancelStatus.rows[0].name, t.status_name);
   }
@@ -782,6 +786,10 @@ export async function reopenWo(taskId: string, reason: string | null, actor: Act
   // Elise, 2026-11-17: by role, not the lifecycle grant (OP Admin has none).
   if (!mayReopenWorkOrder(actor.role, actor.isSuperAdmin)) throw forbidden(REOPEN_FORBIDDEN_SENTENCE);
   const t = await loadTask(taskId);
+  // 2026-12-24 (Elise): a completed job is reopened in ClickUp, never here.
+  if (isCompletedLockStatus(t.status_name)) {
+    throw conflict(`This work order is ${t.status_name}. Reopen it in ClickUp and OBI follows.`, { code: STATUS_LOCKED_CODE });
+  }
   const inCancelStatus = isReopenableStatusName(t.status_name);
   if (!t.cancelled_at && !inCancelStatus) throw conflict('This work order is not cancelled or done');
   const why = clean(reason);

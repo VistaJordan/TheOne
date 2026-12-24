@@ -18,7 +18,7 @@ import { Params, listCustomFields, resolveField } from './woFields.js';
 import { woScopeSql } from './woScope.js';
 import { changed, logTaskChanges, type TaskChange } from './woAudit.js';
 import { addressWritten, fillFromAddress } from './addressFill.js';
-import { WO_NAME_FORBIDDEN_CODE, WO_NAME_FORBIDDEN_SENTENCE, mayEditWoName, CHECK_IN_REQUIRED_CODE, CHECK_OUT_REQUIRED_CODE, describeOnSiteMoveProblem, onSiteMoveProblem, ADDRESS_KEY, CLIENT_QUOTE_KEY, NO_CHARGE_KEY, noChargeClientQuote, CLIENT_PORTAL_TYPE_KEY, EMERGENCY_KEY, ESCALATED_KEY, RECALL_KEY, STATUS_ORDER_CODE, checkStatusOrder, flagTicked, statusOrderRefused, WO_SUBCATEGORY_KEY, WO_TRADE_KEY, subcategoriesOfTrade, subcategoryCheck } from '@theone/shared';
+import { handMoveProblem, mayMoveCompleted, WO_NAME_FORBIDDEN_CODE, WO_NAME_FORBIDDEN_SENTENCE, mayEditWoName, CHECK_IN_REQUIRED_CODE, CHECK_OUT_REQUIRED_CODE, describeOnSiteMoveProblem, onSiteMoveProblem, ADDRESS_KEY, CLIENT_QUOTE_KEY, NO_CHARGE_KEY, noChargeClientQuote, CLIENT_PORTAL_TYPE_KEY, EMERGENCY_KEY, ESCALATED_KEY, RECALL_KEY, STATUS_ORDER_CODE, checkStatusOrder, flagTicked, statusOrderRefused, WO_SUBCATEGORY_KEY, WO_TRADE_KEY, subcategoriesOfTrade, subcategoryCheck } from '@theone/shared';
 import { statusOrderError } from './statusOrder.js';
 import { dispatchAutomations } from './automations.js';
 import { raiseAcceptanceTasks } from './approvals.js';
@@ -1190,6 +1190,14 @@ export async function importWorkOrders(
         return;
       }
       status = found;
+      // 2026-12-24 (Elise): a file does not move a completed work order either.
+      const locked = match
+        ? handMoveProblem({ from: match.status_name, to: found.name, mayMove: mayMoveCompleted(actor.perms, actor.isSuperAdmin) })
+        : null;
+      if (locked) {
+        results.push({ row: rowNo, wo_number: woNumber, action: 'error', message: locked.message });
+        return;
+      }
     }
 
     let homeList = defaultList;

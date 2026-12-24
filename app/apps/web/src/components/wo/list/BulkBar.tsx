@@ -18,7 +18,7 @@ import { bucketStatuses, useStatusGroups } from '../../../lib/statusGroups';
 import { Popover } from './Popover';
 import { FieldPicker } from './FieldPicker';
 import { useWoPins, type WoPin } from '../../../lib/woPins';
-import { ADDRESS_ZIP_KEY, SCHEDULED_DATE_KEY, numericInputValue, statusMoveNeedsScheduledDate, zipInputValue } from '@theone/shared';
+import { ADDRESS_ZIP_KEY, isAutomaticStatus, SCHEDULED_DATE_KEY, numericInputValue, statusMoveNeedsScheduledDate, zipInputValue } from '@theone/shared';
 import { ScheduledDateDialog } from '../../ScheduledDateDialog';
 import { isSubcategoryField, useSubcategoryList } from '../fieldEdit';
 
@@ -337,7 +337,8 @@ function BulkStatusMenu({
   const { groups } = useStatusGroups();
 
   const buckets = useMemo(
-    () => bucketStatuses(statuses.data ?? [], groups),
+    // 2026-12-24 (Elise): the completed statuses are reached automatically only.
+    () => bucketStatuses((statuses.data ?? []).filter((s) => !isAutomaticStatus(s.name)), groups),
     [statuses.data, groups],
   );
 

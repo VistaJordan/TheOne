@@ -145,6 +145,9 @@ export interface OpsPending {
   done_before_ops: boolean;
   /** Elise, 2026-12-14 · a BFI job (isBfiJob): the client is not asked. */
   bfi?: boolean;
+  /** 2026-12-24 · its last status change took it out of Ops Completed, so it
+      does not move there by itself again (completedLock.ts). */
+  taken_out?: boolean;
 }
 
 /** `details.code` on the 409 a refused move returns; `details.gate` says which. */

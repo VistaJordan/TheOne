@@ -134,6 +134,7 @@ import {
 import { ApiError, badRequest, conflict, forbidden } from '../errors.js';
 import type { QuoteTaxBasis } from '@theone/shared';
 import type { WoAction } from '@theone/shared';
+import { isCompletedLockStatus } from '@theone/shared';
 import { QUOTE_TOTAL_MAX, QUOTE_TOTAL_MAX_CODE, quoteTotalMaxSentence } from '@theone/shared';
 import type { ActingPrincipal } from './activity.js';
 import type { AutomationEvent } from './automations.js';
@@ -2552,6 +2553,8 @@ async function moveForQuote(
     `SELECT s.name FROM task t JOIN status s ON s.id = t.status_id WHERE t.id = $1 LIMIT 1`,
     [taskId],
   );
+  // 2026-12-24 (Elise): the quote never moves a completed work order.
+  if (isCompletedLockStatus(cur.rows[0]?.name)) return null;
   const target = targetFor(cur.rows[0]?.name ?? null);
   if (!target) return null;
   const st = await query<{ id: string; name: string }>(

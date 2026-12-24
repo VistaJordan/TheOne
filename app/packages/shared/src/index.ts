@@ -2554,6 +2554,7 @@ export * from './nteSync';
 export * from './access';
 // UAT round 1, Wave C (0085): request mode, quote-driven status, visit stamps, cancel / reopen.
 export * from './workflow';
+export * from './completedLock';
 export * from './statusOrder';
 export * from './quoteSubmit';
 export * from './quotePath';

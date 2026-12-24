@@ -47,7 +47,10 @@ import {
   intakeMissing,
   APPROVAL_TASK_TYPES,
   PURCHASING_PERM,
+  STATUS_LOCKED_CODE,
   STATUS_PERM_KEY,
+  checkInLockedText,
+  isCompletedLockStatus,
   approvalSectionOf,
   approvalSectionPermKey,
   ECOTRAK_STATUS_KEY,
@@ -85,6 +88,7 @@ import { allowFor, canViewField, requirePerm } from './permissions.js';
 import { K_COST } from './money.js';
 import { assertCheckOutGate, assertOnSiteMove, assertStatusGate } from './statusGates.js';
 import { assertStatusOrder } from './statusOrder.js';
+import { assertHandMove } from './completedLock.js';
 import { assertReadyToAssign } from './intakeGate.js';
 
 const ISO = (col: string) => `to_char((${col} AT TIME ZONE 'UTC'), 'YYYY-MM-DD"T"HH24:MI:SS"Z"')`;
@@ -848,6 +852,9 @@ async function decide(
         approval_task_id: id,
       });
     }
+    // 2026-12-24 (Elise): a request raised before the work order was completed
+    // stays open, but only who may move completed work orders approves it.
+    await assertHandMove({ query }, [cur.task_id], hit.rows[0].name, actor);
     // Rules 11.2.1 / 11.2.2: asked again at approval time — the quote or the
     // parts list may have been emptied since the request — and BEFORE the
     // decision commits, so a refused move leaves the request open (409).
@@ -899,6 +906,7 @@ async function decide(
         { approval_task_id: id, status_name: ACCEPTANCE_REJECT_STATUS_NAME },
       );
     }
+    await assertHandMove({ query }, [cur.task_id], ACCEPTANCE_REJECT_STATUS_NAME, actor);
     moveTo = hit.rows[0].id;
   }
 
@@ -1718,6 +1726,8 @@ export async function requestStatusChange(
         status_name: to.rows[0].name,
       });
     }
+    // 2026-12-24 (Elise): nobody asks to move a completed work order.
+    await assertHandMove({ query }, [taskId], to.rows[0].name, actor);
     await assertStatusGate({ query }, taskId, to.rows[0].name);
     // 2026-11-30: On Site only while checked in (in needs a check-in, out a check-out).
     await assertOnSiteMove({ query }, taskId, to.rows[0].name);
@@ -1792,6 +1802,12 @@ export async function visitRequestPlan(
   );
   const from = cur.rows[0];
   if (!from) throw new ApiError('NOT_FOUND', 'Work order not found');
+  // 2026-12-24 (Elise): no check-in on a completed work order; a check-out
+  // still owed there is stamped and moves nothing.
+  if (isCompletedLockStatus(from.name)) {
+    if (action === 'check_in') throw conflict(checkInLockedText(from.name)!, { code: STATUS_LOCKED_CODE });
+    return { from, to: from, moves: false };
+  }
   const targetName = action === 'check_in' ? onSiteStatusNameForVisitType(visitType) : checkOutStatusName(outcome);
   if (!targetName) return { from, to: from, moves: false };
   const hit = await query<{ id: string; name: string; request_hidden: boolean }>(

@@ -658,7 +658,8 @@ export interface ApprovalsScope {
   entities: string[];
 }
 
-const exactGrant = (set: PermissionSet | null | undefined, key: string, action: PermAction): boolean | undefined => {
+/** One grant at its exact path: the person's own, else the role's; undefined = unset. */
+export const exactGrant = (set: PermissionSet | null | undefined, key: string, action: PermAction): boolean | undefined => {
   const own = set?.overrides?.[key]?.[action];
   if (typeof own === 'boolean') return own;
   const role = set?.role?.[key]?.[action];
@@ -817,6 +818,16 @@ export function buildPermissionTree(
           actions: ['create', 'edit'],
           note: 'Change directly, or must ask a manager. Set per role here; per person from Adjust.',
           choices: STATUS_MODE_CHOICES,
+          children: [
+            {
+              // 0260 · COMPLETED_STATUS_PERM_KEY (completedLock.ts).
+              key: 'work_orders/status/completed',
+              label: 'Move completed work orders',
+              actions: ['edit'],
+              exact: true,
+              note: 'Change the status of a work order that is Dispatcher Completed, Ops Completed, Ready to Invoice, Invoiced or Invoiced Not Paid. Not inherited from the row above. Unticked, the status is locked there; it still moves by itself and from ClickUp.',
+            },
+          ],
         },
         {
           // 2026-10-27 · the Pulse page and the bell's Pulse alerts. Unset

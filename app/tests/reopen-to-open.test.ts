@@ -54,7 +54,7 @@ describe('the wiring (source pins)', () => {
   });
 
   it('the record offers Reopen for a Cancel… status', () => {
-    expect(rec).toContain('reopen: Boolean(t.cancelled_at) || isReopenableStatusName(t.status_name),');
+    expect(rec).toContain('reopen: !isCompletedLockStatus(t.status_name) && (Boolean(t.cancelled_at) || isReopenableStatusName(t.status_name)),');
     const menu = read('apps/web/src/components/wo/record/RecordParts.tsx');
     expect(menu).toContain('const cancelled = Boolean(s.cancelled) || Boolean(record.can.reopen);');
     expect(menu).toContain('{lifecycle && (cancelled ? (');

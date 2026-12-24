@@ -35,6 +35,7 @@ import {
   describeStatusGate,
   gateHoldingField,
   isDoneStatus,
+  isOpsCompletedStatus,
   opsGateMissing,
   quoteCorrected,
   quoteGateMissing,
@@ -196,6 +197,7 @@ export async function opsPendingFor(q: Queryable, taskId: string): Promise<OpsPe
     done_before_ops: boolean;
     current_status: string | null;
     entered_dc_from: string | null;
+    last_left: string | null;
   }>(
     `SELECT EXISTS (SELECT 1 FROM wo_visit v
                      WHERE v.task_id = t.id
@@ -228,7 +230,11 @@ export async function opsPendingFor(q: Queryable, taskId: string): Promise<OpsPe
             (SELECT a.before ->> 'status_name' FROM activity_log a
               WHERE a.entity_type = 'task' AND a.entity_id = t.id::text
                 AND a.action = 'status_changed' AND a.after ->> 'status_name' = $6
-              ORDER BY a.id DESC LIMIT 1) AS entered_dc_from
+              ORDER BY a.id DESC LIMIT 1) AS entered_dc_from,
+            (SELECT a.before ->> 'status_name' FROM activity_log a
+              WHERE a.entity_type = 'task' AND a.entity_id = t.id::text
+                AND a.action = 'status_changed'
+              ORDER BY a.id DESC LIMIT 1) AS last_left
        FROM task t
       WHERE t.id = $1
       LIMIT 1`,
@@ -269,6 +275,7 @@ export async function opsPendingFor(q: Queryable, taskId: string): Promise<OpsPe
     }),
     done_before_ops: row?.done_before_ops === true,
     bfi,
+    taken_out: isOpsCompletedStatus(row?.last_left),
   };
 }
 

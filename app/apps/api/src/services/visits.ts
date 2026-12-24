@@ -76,6 +76,9 @@ import {
   VISIT_LOCKED_CODE,
   VISIT_NOT_CHECKED_IN_CODE,
   checkOutBlockedText,
+  STATUS_LOCKED_CODE,
+  checkInLockedText,
+  isCompletedLockStatus,
   jobCompletedText,
   visitLockedText,
   visitTypeLockedText,
@@ -701,9 +704,10 @@ async function moveAfterCheckOut(taskId: string, outcome: CheckOutOutcome | null
 async function moveForVisit(taskId: string, name: string | null, actor: ActingPrincipal): Promise<VisitStatusMove | null> {
   const actorId = actor.id;
   if (!name) return null;
-  const res = await query<{ current: string; target: string | null }>(
-    `SELECT t.status_id::text AS current, s.id::text AS target
+  const res = await query<{ current: string; current_name: string; target: string | null }>(
+    `SELECT t.status_id::text AS current, cs.name AS current_name, s.id::text AS target
        FROM task t
+       JOIN status cs ON cs.id = t.status_id
        LEFT JOIN status s ON lower(s.name) = lower($2)
       WHERE t.id = $1
       LIMIT 1`,
@@ -713,6 +717,10 @@ async function moveForVisit(taskId: string, name: string | null, actor: ActingPr
   if (!row) return null;
   if (!row.target) return { status: name, moved: false, reason: `There is no "${name}" status` };
   if (row.current === row.target) return { status: name, moved: false, reason: null };
+  // 2026-12-24 (Elise): a check-out on a completed work order moves nothing.
+  if (isCompletedLockStatus(row.current_name)) {
+    return { status: name, moved: false, reason: `This work order is ${row.current_name}, so its status is locked` };
+  }
   try {
     // Dynamic: workOrders.ts sits above this module in the import graph.
     const { changeStatus } = await import('./workOrders.js');
@@ -800,6 +808,9 @@ function assertCheckedInFirst(actor: ActingPrincipal, status: string): void {
 /** 409 when a dispatcher checks in on a job already completed. */
 async function assertJobNotCompleted(actor: ActingPrincipal, taskId: string): Promise<void> {
   const s = await query<{ name: string }>(`SELECT s.name FROM task t JOIN status s ON s.id = t.status_id WHERE t.id = $1`, [taskId]);
+  // 2026-12-24 (Elise): from Dispatcher Completed on nobody checks in.
+  const locked = checkInLockedText(s.rows[0]?.name);
+  if (locked) throw new ApiError('CONFLICT', locked, { code: STATUS_LOCKED_CODE });
   const why = jobCompletedText(personOf(actor), s.rows[0]?.name, await rowsForTask({ query }, taskId));
   if (why) throw new ApiError('CONFLICT', why, { code: VISIT_JOB_COMPLETED_CODE });
 }

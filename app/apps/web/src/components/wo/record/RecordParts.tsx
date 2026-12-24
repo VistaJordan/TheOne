@@ -276,14 +276,13 @@ export function RecordActions({ woId, woNumber, record, onNote }: { woId: string
 }
 
 /** Elise, 2026-11-17: the More menu is gone; Reopen is its own header button,
-    drawn on a cancelled work order or one in Done or Ops Completed (since the same
-    day, `record.can.reopen`), and only for OP Admin, TL, ATL, AM,
+    drawn on a cancelled work order or one in Done or BFI (`record.can.reopen`;
+    not a completed one since 2026-12-24, that is reopened in ClickUp), and only for OP Admin, TL, ATL, AM,
     Admin and super admins (`record.can.may_reopen`, asked again by the API). */
 export function ReopenButton({ woId, woNumber, record, onNote }: { woId: string; woNumber: string; record: WoRecord | undefined; onNote: (note: string | null) => void }) {
   const [open, setOpen] = useState(false);
   if (!record) return null;
-  const cancelled = Boolean(record.state.cancelled) || Boolean(record.can.reopen);
-  if (!cancelled || !record.can.may_reopen) return null;
+  if (!record.can.reopen || !record.can.may_reopen) return null;
   const report = (r: WoRecord): WoRecord => {
     const m = r.status_move;
     onNote(m && !m.moved && m.reason ? `Status not moved to ${m.status}: ${m.reason}` : null);

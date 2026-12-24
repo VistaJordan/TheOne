@@ -389,8 +389,10 @@ export function isCancelStatusName(name: string | null | undefined): boolean {
 }
 
 /** Statuses besides a Cancel… one that Reopen takes a work order out of
-    (Elise, 2026-11-17): a finished job that has to be worked again. */
-export const REOPEN_DONE_STATUS_NAMES: readonly string[] = ['Done', 'BFI', 'Dispatcher Completed', 'Ops Completed'];
+    (Elise, 2026-11-17): a finished job that has to be worked again. Since
+    2026-12-24 (Elise) not Dispatcher Completed nor Ops Completed: a completed
+    job is reopened in ClickUp and OBI follows (completedLock.ts). */
+export const REOPEN_DONE_STATUS_NAMES: readonly string[] = ['Done', 'BFI'];
 
 /** Reopen is offered (and accepted) for a work order in one of these. */
 export function isReopenableStatusName(name: string | null | undefined): boolean {

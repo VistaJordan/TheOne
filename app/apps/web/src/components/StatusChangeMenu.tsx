@@ -16,6 +16,9 @@ import {
   ecotrakTransitionRefused,
   partsGateMet,
   REOPEN_REQUIRED_MESSAGE,
+  handMoveProblem,
+  isCompletedLockStatus,
+  mayMoveCompleted,
   isCancelStatusName,
   requestableStatuses,
   statusGateFor,
@@ -148,7 +151,12 @@ export function StatusChangeMenu({
   // 2026-11-19 · an OP Admin on the job moves the status directly while
   // OBI → Ecotrak is off (the API's oaInterimFor; WorkOrderDetail.oa_interim).
   const roleMode = useStatusMenuMode();
-  const mode: StatusMenuMode = forceDirect ? 'direct' : roleMode;
+  // 2026-12-24 (Elise): from Dispatcher Completed on the status is locked but
+  // for whoever may move completed work orders: no menu, no request.
+  const { actingAs } = useAuth();
+  const mayMove = mayMoveCompleted(actingAs?.perms, actingAs?.is_super_admin === true);
+  const completedLock = isCompletedLockStatus(current.name) && !mayMove;
+  const mode: StatusMenuMode = completedLock ? 'none' : forceDirect ? 'direct' : roleMode;
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
   const [sent, setSent] = useState<string | null>(null);
@@ -298,9 +306,16 @@ export function StatusChangeMenu({
   // current status stays, drawn as current). The Cancel… status stays out of
   // a cancelled work order's list as before — Reopen is the way back.
   const portal = statusOrderPortal(portalType);
+  // 2026-12-24 (Elise): Dispatcher Completed and Ops Completed are automatic
+  // only, but for the way back of one taken out of Ops Completed by hand.
+  const pickable = requestable.filter(
+    (s) =>
+      s.id === current.id ||
+      handMoveProblem({ from: current.name, to: s.name, mayMove, takenOutOfOps: gateHints?.opsPending?.taken_out }) === null,
+  );
   const offered = portal
-    ? requestable.filter((s) => s.id === current.id || !statusOrderRefused(checkStatusOrder(portalType, current.name, s.name)))
-    : requestable;
+    ? pickable.filter((s) => s.id === current.id || !statusOrderRefused(checkStatusOrder(portalType, current.name, s.name)))
+    : pickable;
   // 2026-10-29 (Elise): a direct mover cannot pick their way out of a
   // cancelled status — Reopen (More menu) asks why and goes to Open. A
   // request still goes to a manager, who decides it.

@@ -85,6 +85,7 @@ import { evaluateForTask } from '../services/obligations.js';
 import { listWorkOrderNotices } from '../services/notices.js';
 import { listPendingApprovals, sendApprovalReminder } from '../services/approvalReminders.js';
 import { opsPendingFor } from '../services/statusGates.js';
+import { assertHandMove } from '../services/completedLock.js';
 import { scheduledDateForMove, writeScheduledDate } from '../services/scheduledDate.js';
 import { assertAllIncoming, bulkDelete, bulkUpdate, exportCsv, importWorkOrders, IMPORT_CAP } from '../services/woBulk.js';
 import { assertIdsInScope } from '../services/woScope.js';
@@ -563,9 +564,13 @@ export default async function workOrdersRoutes(app: FastifyInstance): Promise<vo
       dateWithMove = statusMoveNeedsScheduledDate(target.rows[0]?.name);
       await scheduledDateForMove(target.rows[0]?.name, patch.fields?.[dateKey]);
     }
+    const bulkTarget = patch.status_id
+      ? (await query<{ name: string }>(`SELECT name FROM status WHERE id = $1 LIMIT 1`, [patch.status_id])).rows[0]?.name
+      : null;
     const keys = patchKeys(patch).filter((k) => !(dateWithMove && k === dateKey));
     if (keys.length > 0) requireFieldEdit(req, keys);
     await assertIdsInScope(p, ids);
+    if (bulkTarget) await assertHandMove({ query }, ids, bulkTarget, p);
     return bulkUpdate(ids, patch, actorIdFromRequest(req));
   });
 
@@ -875,6 +880,9 @@ export default async function workOrdersRoutes(app: FastifyInstance): Promise<vo
     if (row && isCancelStatusName(row.cur) && !isCancelStatusName(row.target)) {
       throw new ApiError('CONFLICT', REOPEN_REQUIRED_MESSAGE, { code: REOPEN_REQUIRED_CODE });
     }
+    // 2026-12-24 (Elise): a completed work order's status is locked, and the
+    // completed statuses are reached automatically only.
+    if (row) await assertHandMove({ query }, [taskId], row.target, p);
     // 2026-11-04 (Elise): moving to Approved records the client's approval on
     // a sent quote (the option becomes incurred work). Everything is asked
     // before the move; the quote is decided right after it.

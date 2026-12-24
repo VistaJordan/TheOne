@@ -44,6 +44,7 @@ import {
   checkOutAfter,
   scheduledCheckOutEditable,
   scheduledCheckOutProblem,
+  checkInLockedText,
   jobCompletedText,
   visitLockedText,
   visitTechMissingText,
@@ -394,7 +395,7 @@ function VisitLog({
   const openVisit = visits.find((v) => v.status === 'checked_in') ?? null;
   const checkInBlockedText = openVisit
     ? `Visit ${openVisit.seq}${openVisit.tech_name ? ` (${openVisit.tech_name})` : ''} is still checked in — check it out first`
-    : jobCompletedText(person, wo.status?.name, visits);
+    : (checkInLockedText(wo.status?.name) ?? jobCompletedText(person, wo.status?.name, visits));
   useEffect(() => {
     if (!hasOpen) return;
     setNow(Date.now());
