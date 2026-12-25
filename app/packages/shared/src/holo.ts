@@ -331,7 +331,7 @@ export function holoPageWo(path: string | null | undefined): string | null {
 export type HoloInboxAccess = 'none' | 'read' | 'work';
 
 export interface HoloState {
-  /** Draw Holo: on for everyone, or the person is on the Innovation Team. */
+  /** Draw Holo: on for everyone, or the person is on the Innovation Team or in the trial. */
   visible: boolean;
   inbox: HoloInboxAccess;
   /** The person's own requests still open. */
@@ -447,11 +447,26 @@ export interface HoloInbox {
   access: Exclude<HoloInboxAccess, 'none'>;
   tickets: HoloTicket[];
   team: { id: string; name: string }[];
-  /** On for everyone, or only for the Innovation Team. */
+  /** On for everyone, or only for the Innovation Team and the trial. */
   everyone: boolean;
+  /** How many people are in the trial. */
+  trial: number;
   /** The last Teams message that did not go through, until one does. */
   teams_error: string | null;
 }
+/** Who sees Holo (0264): the Innovation Team always does. */
+export interface HoloShownTo {
+  everyone: boolean;
+  /** The people in the trial. */
+  trial: string[];
+  /** Who can be picked: active people who are not on the team. */
+  people: { id: string; name: string; role: string | null }[];
+  team: string[];
+}
+/** "The team and 3 people", on the button. */
+export const holoShownToText = (t: { everyone: boolean; trial: number }): string =>
+  t.everyone ? 'Everyone' : t.trial === 0 ? 'Only the team' : `The team and ${t.trial} ${t.trial === 1 ? 'person' : 'people'}`;
+
 export interface HoloSettings {
   teams_link: string | null;
   teams: Record<HoloNotifyEvent, boolean>;

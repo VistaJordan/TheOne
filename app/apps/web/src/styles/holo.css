@@ -260,6 +260,9 @@ body.holo-corner .canvas { padding-bottom: 84px; }
 .hin-talk { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 12px; border-radius: 6px; background: var(--warn-bg); color: var(--warn); font-weight: 600; }
 .hin-empty { padding: 48px 16px; text-align: center; color: var(--ink-2); }
 .hin-empty .holo-badge { margin: 0 auto 10px; }
+/* The list shared with the dashboards' Share dialog, taller here. */
+.hin-people { max-height: min(320px, 40vh); margin: 8px 0; }
+.sheet > .sw:has(+ .pf-field) { margin: 6px 0 14px; }
 .hin-choices { width: 100%; border-collapse: collapse; font-size: 13.5px; }
 .hin-choices th, .hin-choices td { padding: 8px 10px; border-bottom: 1px solid var(--row-border); text-align: center; }
 .hin-choices th:first-child { text-align: left; font-weight: 400; }

@@ -1467,11 +1467,12 @@ function Report({ data }: { data: ClientReportResponse }) {
               key={d}
               className={`fld crp-f${filters[d] ? ' is-on' : ''}`}
               aria-label={DIM_LABEL[d]}
+              emptyLabel={DIM_LABEL[d]}
               value={filters[d] ?? ''}
               onChange={(e) => set(d, e.target.value)}
               footer={d === 'period' ? (close) => <DatePick value={filters.period ?? ''} today={today} onPick={(v) => { close(); set('period', v); }} /> : undefined}
             >
-              <option value="">{DIM_LABEL[d]}</option>
+              <option value="">{d === 'period' ? DIM_LABEL[d] : 'All'}</option>
               {d !== 'period' && reportPicks(filters[d]).length > 1 && <option value={filters[d]}>{reportPicks(filters[d]).join(', ')}</option>}
               {d === 'period' ? (
                 <>

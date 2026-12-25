@@ -21,20 +21,22 @@ import {
   holoDueText,
   holoFinished,
   holoInTab,
+  holoShownToText,
   holoStatusNeedsReason,
 } from '@theone/shared';
-import type { HoloEvent, HoloInbox, HoloKind, HoloNotifyEvent, HoloSettings, HoloStatus, HoloTab, HoloTicket, HoloTicketDetail, HoloTicketPatch } from '@theone/shared';
+import type { HoloEvent, HoloInbox, HoloKind, HoloNotifyEvent, HoloSettings, HoloShownTo, HoloStatus, HoloTab, HoloTicket, HoloTicketDetail, HoloTicketPatch } from '@theone/shared';
 import {
   HOLO_EXPORT_URL,
   getHoloInbox,
   getHoloSettings,
+  getHoloShownTo,
   getHoloTicket,
   holoPictureUrl,
   mergeHolo,
   patchHolo,
   replyHolo,
   saveHoloSettings,
-  setHoloEveryone,
+  setHoloShownTo,
   testHoloTeams,
 } from '../../api/client';
 import { useAuth } from '../../auth/AuthProvider';
@@ -55,6 +57,7 @@ export function HoloInboxPage() {
   const picked = params.get('t');
   const [find, setFind] = useState('');
   const [settings, setSettings] = useState(false);
+  const [shown, setShown] = useState(false);
   const q = useQuery({ queryKey: ['holo', 'inbox', actingAs?.id], queryFn: getHoloInbox, retry: 0 });
   const go = (patch: Record<string, string | null>) =>
     setParams((p) => {
@@ -85,7 +88,9 @@ export function HoloInboxPage() {
     <AppShell active="Admin">
       <div className="hin-head">
         <h1>Innovation inbox</h1>
-        {box && actingAs?.is_super_admin && <EveryoneSwitch box={box} />}
+        {box && actingAs?.is_super_admin && (
+          <button type="button" className="btn" onClick={() => setShown(true)}><Icon name="user-plus" size={14} />Who sees Holo<span className="faint">{holoShownToText(box)}</span></button>
+        )}
         <a className="btn" href={HOLO_EXPORT_URL}><Icon name="export" size={14} />Export CSV</a>
         {box?.access === 'work' && (
           <button type="button" className="btn" onClick={() => setSettings(true)}><Icon name="bell" size={14} />Notifications</button>
@@ -140,6 +145,7 @@ export function HoloInboxPage() {
         {box && picked && <TicketPanel key={picked} id={picked} box={box} onClose={() => go({ t: null })} onOpen={(id) => go({ t: id })} />}
       </div>
       {settings && <SettingsSheet onClose={() => setSettings(false)} />}
+      {shown && <ShownToSheet onClose={() => setShown(false)} />}
     </AppShell>
   );
 }
@@ -151,19 +157,79 @@ function Clock({ t }: { t: HoloTicket }) {
   return <><span className={`holo-chip is-${c === 'late' ? 'late' : 'new'}`}>{c === 'late' ? 'Late' : 'Less than 12 hours'}</span><small>By {holoDueText(t.due_at)}</small></>;
 }
 
-/** Super admins: Holo on every page for everyone, or only for the team. */
-function EveryoneSwitch({ box }: { box: HoloInbox }) {
+/** Super admins: Holo for the team, for a few people trying it, or for all. */
+function ShownToSheet({ onClose }: { onClose: () => void }) {
+  const q = useQuery({ queryKey: ['holo', 'shown-to'], queryFn: getHoloShownTo, retry: 0, gcTime: 0 });
+  if (!q.data) {
+    return (
+      <Sheet title="Who sees Holo" icon="user-plus" onClose={onClose} problem={q.isError ? errText(q.error, 'The list could not be loaded.') : null} footer={<button type="button" className="btn" onClick={onClose}>Close</button>}>
+        {q.isLoading && <p>Loading…</p>}
+      </Sheet>
+    );
+  }
+  return <ShownToForm s={q.data} onClose={onClose} />;
+}
+
+function ShownToForm({ s, onClose }: { s: HoloShownTo; onClose: () => void }) {
   const qc = useQueryClient();
+  const [everyone, setEveryone] = useState(s.everyone);
+  const [on, setOn] = useState(() => new Set(s.trial));
+  const [find, setFind] = useState('');
   const save = useMutation({
-    mutationFn: setHoloEveryone,
-    onSuccess: () => void qc.invalidateQueries({ queryKey: ['holo'] }),
+    mutationFn: () => setHoloShownTo({ everyone, trial: [...on] }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['holo'] });
+      onClose();
+    },
+  });
+  const text = find.trim().toLowerCase();
+  // The ones picked when it opened come first; ticking never moves a row.
+  const rows = [...s.people].sort((a, b) => Number(s.trial.includes(b.id)) - Number(s.trial.includes(a.id)))
+    .filter((p) => !text || p.name.toLowerCase().includes(text) || p.role?.toLowerCase().includes(text));
+  const picked = s.people.filter((p) => on.has(p.id));
+  const toggle = (id: string) => setOn((was) => {
+    const next = new Set(was);
+    if (!next.delete(id)) next.add(id);
+    return next;
   });
   return (
-    <label className="sw sm" title={box.everyone ? 'Everyone who signs in sees Holo' : 'Only the Innovation Team sees Holo'}>
-      <input type="checkbox" checked={box.everyone} disabled={save.isPending} onChange={(e) => save.mutate(e.target.checked)} />
-      <span className="sw-track" aria-hidden="true" />
-      <span>{save.isError ? errText(save.error, 'It could not be changed') : 'Show Holo to everyone'}</span>
-    </label>
+    <Sheet
+      title="Who sees Holo"
+      icon="user-plus"
+      onClose={onClose}
+      problem={save.isError ? errText(save.error, 'It could not be saved.') : null}
+      footer={
+        <>
+          <button type="button" className="btn" onClick={onClose}>Cancel</button>
+          <button type="button" className="btn btn-primary" disabled={save.isPending} onClick={() => save.mutate()}>Save</button>
+        </>
+      }
+    >
+      <p className="hint">The Innovation Team always sees it: {s.team.join(', ') || 'nobody yet'}.</p>
+      <label className="sw sm">
+        <input type="checkbox" checked={everyone} onChange={(e) => setEveryone(e.target.checked)} />
+        <span className="sw-track" aria-hidden="true" />
+        <span>Show Holo to everyone</span>
+      </label>
+      {!everyone && (
+        <>
+          <F label="People trying it" wide hint="They see Holo on every page and can send requests. They do not see this inbox.">
+            <input className="fld" type="search" placeholder="Search a name or a role" value={find} onChange={(e) => setFind(e.target.value)} />
+          </F>
+          <div className="dash-share-list hin-people">
+            {rows.map((p) => (
+              <label key={p.id}>
+                <input type="checkbox" checked={on.has(p.id)} onChange={() => toggle(p.id)} />
+                <span title={p.name}>{p.name}</span>
+                {p.role && <small>{p.role}</small>}
+              </label>
+            ))}
+            {rows.length === 0 && <p className="hint">Nobody matches your search.</p>}
+          </div>
+          <p className="hint" aria-live="polite">{picked.length === 0 ? 'Nobody picked: only the team sees Holo.' : `Picked: ${picked.map((p) => p.name).join(', ')}.`}</p>
+        </>
+      )}
+    </Sheet>
   );
 }
 

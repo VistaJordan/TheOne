@@ -73,6 +73,7 @@ import type {
   HoloSendInput,
   HoloSendResult,
   HoloSettings,
+  HoloShownTo,
   HoloState,
   HoloTicketDetail,
   HoloTicketPatch,
@@ -4675,6 +4676,7 @@ export const HOLO_EXPORT_URL = '/api/holo/inbox/export.csv';
 export const getHoloSettings = () => request<HoloSettings>('/holo/settings');
 export const saveHoloSettings = (input: { teams_link?: string | null; teams?: HoloChoices; mine?: HoloChoices }) => post<HoloSettings>('/holo/settings', input, 'PUT');
 export const testHoloTeams = () => post<{ ok: true }>('/holo/settings/test', {});
-export const setHoloEveryone = (everyone: boolean) => post<HoloInbox>('/holo/everyone', { everyone }, 'PUT');
+export const getHoloShownTo = () => request<HoloShownTo>('/holo/shown-to');
+export const setHoloShownTo = (input: { everyone: boolean; trial: string[] }) => post<HoloShownTo>('/holo/shown-to', input, 'PUT');
 export const listInnovationTeam = () => request<{ ids: string[] }>('/admin/innovation-team');
 export const setInnovationTeam = (id: string, on: boolean) => post<{ ids: string[] }>(`/admin/innovation-team/${enc(id)}`, { on }, 'PUT');

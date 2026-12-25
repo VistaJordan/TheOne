@@ -49,15 +49,16 @@ export function HoloHost() {
   const navigate = useNavigate();
   const visible = st?.visible ?? false;
 
-  // A notice about a request opens it here (?holo=<id>).
+  // A notice about a request opens it here (?holo=<id>), also for somebody
+  // who has left the trial since they sent it.
   const wanted = new URLSearchParams(search).get('holo');
   useEffect(() => {
-    if (!wanted || !visible) return;
+    if (!wanted || !st) return;
     setHolo({ open: true, view: 'request', requestId: wanted });
     const rest = new URLSearchParams(search);
     rest.delete('holo');
     navigate({ pathname, search: rest.toString() }, { replace: true });
-  }, [wanted, visible]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [wanted, Boolean(st)]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Need help with this?, beside a refusal.
   useEffect(() => {
@@ -98,7 +99,7 @@ export function HoloHost() {
     return () => document.body.classList.remove('holo-corner');
   }, [corner]);
   // The team works its inbox without the button on top of the reply box.
-  if (!st || !visible || (!open && pathname === '/admin/innovation')) return null;
+  if (!st || (!visible && !open) || (!open && pathname === '/admin/innovation')) return null;
   return open ? (
     <Panel openCount={st.open} spot={spot} place={place} />
   ) : (
