@@ -62,7 +62,7 @@ const status = (at: string, from: string, to: string, companyName = 'Seamlessfm 
 const row = (r: Partial<ClientReportRow>): ClientReportRow => ({
   wo: '1', obi_wo: null, assigned_at: '', accepted_at: null, month: '2026-11', day: '2026-11-10', acceptance: 'Accepted', stage: 'Completed',
   eco: 'Completed', obi: 'Invoiced', place: 'A', city: '', state: 'PA', trade: 'Electric', priority: 'P1',
-  proposal: 'Not needed', rejections: 0, revisions: 0, cost: null, invoiced: null, quote: null, finished: true, ready_at: null, submitted_at: null, invoice_status: null, invoice_days: null, waiting_days: null, invoicing: 'Not completed', accept_days: null, completed_at: null, complete_days: null, cycle_days: null, scheduled_at: null, due_at: null, checked_in_at: null, zone: 'America/New_York', ivr: 'No visit', ivr_due: 'No visit', sched_due: 'No visit', fix: 'Fixed first time', fix_why: 'No second visit', visits: 1, quote_sent_at: null, quote_days: null, approval_days: null, nte_first: null, nte_sent: null, nte: null, asset: 'Doors', problem_type: '', description: '', reopened: 0, repeat: 'Not a repeat', repeat_of: null, store: 'No result recorded', store_note: '', store_on: null, ...r,
+  proposal: 'Not needed', ask: 'No proposal sent', rejections: 0, revisions: 0, cost: null, invoiced: null, quote: null, finished: true, ready_at: null, submitted_at: null, invoice_status: null, invoice_days: null, waiting_days: null, invoicing: 'Not completed', accept_days: null, completed_at: null, complete_days: null, cycle_days: null, scheduled_at: null, due_at: null, checked_in_at: null, zone: 'America/New_York', ivr: 'No visit', ivr_due: 'No visit', sched_due: 'No visit', fix: 'Fixed first time', fix_why: 'No second visit', visits: 1, quote_sent_at: null, quote_days: null, approval_days: null, nte_first: null, nte_sent: null, nte: null, asset: 'Doors', problem_type: '', description: '', reopened: 0, repeat: 'Not a repeat', repeat_of: null, store: 'No result recorded', store_note: '', store_on: null, ...r,
 });
 
 describe('reading Ecotrak', () => {
@@ -439,7 +439,7 @@ describe('quote turnaround and the NTE', () => {
   it('runs from the first check-in to the first sending, and holds the quote against the NTE of then', () => {
     const h = [step(4, 'Proposal Submitted'), step(7, 'Proposal Approved'), nte(7, '$1,000.00', '$2380.18'), step(5, 'Proposal Rejected'), step(6, 'Proposal Submitted')];
     const q = reportQuote(h, d(1), d(2), 2380.18);
-    expect(q).toEqual({ quote_sent_at: d(4), quote_days: 2, approval_days: 1, nte_first: 1000, nte_sent: 1000, nte: 2380.18 });
+    expect(q).toEqual({ ask: 'Required quote approval', quote_sent_at: d(4), quote_days: 2, approval_days: 1, nte_first: 1000, nte_sent: 1000, nte: 2380.18 });
     expect(reportAmount(row({ quote: 2380.18, ...q }), 'over_nte')).toBe(100);
     expect(reportAmount(row({ quote: 900, ...q }), 'over_nte')).toBe(0);
     expect(reportAmount(row({}), 'over_nte')).toBeNull();
@@ -447,6 +447,18 @@ describe('quote turnaround and the NTE', () => {
   it('has no turnaround without a check-in before the quote', () => {
     expect(reportQuote([step(4, 'Proposal Submitted')], d(1), null, 500).quote_days).toBeNull();
     expect(reportQuote([step(4, 'Proposal Submitted')], d(1), d(5), 500)).toMatchObject({ quote_days: null, nte_sent: 500, approval_days: null });
+  });
+  it('tells work that exceeded the NTE from a quote that had to be approved', () => {
+    const at = (h: number, from: string, to: string) => status(new Date(Date.UTC(2026, 10, 2, h)).toISOString(), from, to);
+    const ask = (...h: ReturnType<typeof status>[]) => reportQuote(h, '2026-11-01T00:00:00Z', null, 500).ask;
+    expect(ask(at(10, 'En Route', 'Arrived'), at(12, 'Arrived', 'Proposal Submitted'))).toBe('Work exceeded the NTE');
+    // Left first, or the quote was only being written: not sent from the store.
+    expect(ask(at(10, 'En Route', 'Arrived'), at(12, 'Submitting Proposal', 'Proposal Submitted'))).toBe('Required quote approval');
+    expect(ask(at(12, 'Accepted', 'Proposal Submitted'))).toBe('Required quote approval');
+    expect(ask(at(10, 'En Route', 'Arrived'), at(34, 'Arrived', 'Proposal Submitted'))).toBe('Not clear');
+    // The first one decides, whatever was sent again on site.
+    expect(ask(at(8, 'Accepted', 'Proposal Submitted'), at(10, 'En Route', 'Arrived'), at(11, 'Arrived', 'Proposal Submitted'))).toBe('Required quote approval');
+    expect(ask(at(10, 'En Route', 'Arrived'))).toBe('No proposal sent');
   });
   it('starts the NTE where it stood when the job came to us', () => {
     expect(reportQuote([nte(1, '$1000.00', '$500.00'), nte(3, '$500.00', '$702.12')], d(2), null, null)).toMatchObject({ nte_first: 500, nte_sent: null, nte: null });

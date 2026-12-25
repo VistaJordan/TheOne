@@ -113,7 +113,16 @@ export function reportRevisions(history: EcotrakHistoryEntry[]): { rejections: n
   return { rejections, revisions };
 }
 
+/** Why we sent a proposal, from where the job stood on Ecotrak when we first
+    sent it: checked in = the work turned out to cost more than the NTE;
+    otherwise the quote had to be approved before we could do the work. A
+    check-in left open for more than REPORT_ON_SITE_HOURS says neither. */
+export const REPORT_ASKS = ['Work exceeded the NTE', 'Required quote approval', 'Not clear', 'No proposal sent'] as const;
+export type ReportAsk = (typeof REPORT_ASKS)[number];
+export const REPORT_ON_SITE_HOURS = 12;
+
 export interface ReportQuote {
+  ask: ReportAsk;
   /** The first time we submitted a proposal, and days from our first check-in to it: null without both, in that order. */
   quote_sent_at: string | null;
   quote_days: number | null;
@@ -142,8 +151,15 @@ export function reportQuote(history: EcotrakHistoryEntry[], assignedAt: string |
     const next = changes.find((c) => c.t > t);
     return next ? next.was : changes.length ? changes[changes.length - 1].is : nte;
   };
+  // The change itself says which status it came from.
+  const moves = inOrder(history).flatMap(({ e, t }) => (e.historyChanges ?? []).filter((c) => c.field === 'Status Updated' && t >= from - 60_000).map((c) => ({ t, from: c.from, to: c.to })));
+  const first = moves.findIndex((m) => m.to === 'Proposal Submitted');
+  const arrived = moves.slice(0, Math.max(0, first)).filter((m) => m.to === 'Arrived').pop();
+  const ask: ReportAsk = first < 0 ? 'No proposal sent'
+    : moves[first].from !== 'Arrived' ? 'Required quote approval'
+    : arrived && moves[first].t - arrived.t <= REPORT_ON_SITE_HOURS * 3_600_000 ? 'Work exceeded the NTE' : 'Not clear';
   return {
-    quote_sent_at: sent[0] ?? null,
+    ask, quote_sent_at: sent[0] ?? null,
     quote_days: sent[0] && checkedInAt && checkedInAt < sent[0] ? reportDays(checkedInAt, sent[0]) : null,
     approval_days: approved && answered ? reportDays(answered, approved) : null,
     nte_first: nteAt(from), nte_sent: sent[0] ? nteAt(Date.parse(sent[0])) : null, nte,
@@ -611,7 +627,7 @@ export function reportAcceptance(status: string, acceptedAt: string | null): Rep
 
 // ── Filters: one selection for the whole page ────────────────────────────────
 
-export const REPORT_DIMS = ['period', 'acceptance', 'stage', 'eco', 'obi', 'state', 'trade', 'priority', 'place', 'city', 'proposal', 'invoicing', 'invoice_status', 'ivr', 'ivr_due', 'sched_due', 'fix', 'fix_why', 'repeat', 'asset', 'store'] as const;
+export const REPORT_DIMS = ['period', 'acceptance', 'stage', 'eco', 'obi', 'state', 'trade', 'priority', 'place', 'city', 'proposal', 'ask', 'invoicing', 'invoice_status', 'ivr', 'ivr_due', 'sched_due', 'fix', 'fix_why', 'repeat', 'asset', 'store'] as const;
 export type ReportDim = (typeof REPORT_DIMS)[number];
 /** Filters on a number, "100..500"; either end may be missing. */
 export const REPORT_RANGES = ['invoiced', 'cost', 'quote', 'profit', 'accept_hours', 'complete_days', 'invoice_days'] as const;

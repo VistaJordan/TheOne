@@ -13,7 +13,9 @@ import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import {
   NOT_IN_OBI,
   OBI_TIME_ZONE,
+  REPORT_ASKS,
   REPORT_DIMS,
+  REPORT_ON_SITE_HOURS,
   REPORT_FILTER_KEYS,
   REPORT_INVOICING_COUNTED,
   REPORT_CHECKS,
@@ -38,6 +40,7 @@ import {
   reportLevel,
   REPORT_FIX_WHY,
   reportJudged,
+  type ReportAsk,
   type ReportCheck,
   type ReportShare,
   type ReportTiming,
@@ -132,6 +135,7 @@ const DIM_LABEL: Record<ReportDim, string> = {
   priority: 'Priority',
   place: 'Location',
   proposal: 'Proposal',
+  ask: 'Why we sent a proposal',
   invoicing: 'Invoicing',
   city: 'City',
   invoice_status: 'Invoice status',
@@ -411,11 +415,11 @@ function StatusBars({ rows, dim, order, color, plain, limit, filters, marks }: {
   );
 }
 
-type Col = 'store' | 'store_note' | 'store_on' | 'asset' | 'problem_type' | 'description' | 'reopened' | 'repeat' | 'repeat_of' | 'nte_first' | 'nte_sent' | 'nte' | 'quote_sent_at' | 'quote_days' | 'approval_days' | 'respond_days' | 'visits' | 'fix' | 'fix_why' | 'hours' | 'scheduled_at' | 'due_at' | 'checked_in_at' | ReportCheck | 'revisions' | 'accepted_at' | 'accept_days' | 'completed_at' | 'complete_days' | 'cycle_days' | 'ready_at' | 'submitted_at' | 'invoice_days' | 'invoice_status' | 'cost' | 'quote' | 'invoiced' | 'profit' | 'proposal' | 'wo' | 'obi_wo' | 'assigned_at' | 'place' | 'state' | 'trade' | 'priority' | 'acceptance' | 'eco' | 'obi';
+type Col = 'ask' | 'store' | 'store_note' | 'store_on' | 'asset' | 'problem_type' | 'description' | 'reopened' | 'repeat' | 'repeat_of' | 'nte_first' | 'nte_sent' | 'nte' | 'quote_sent_at' | 'quote_days' | 'approval_days' | 'respond_days' | 'visits' | 'fix' | 'fix_why' | 'hours' | 'scheduled_at' | 'due_at' | 'checked_in_at' | ReportCheck | 'revisions' | 'accepted_at' | 'accept_days' | 'completed_at' | 'complete_days' | 'cycle_days' | 'ready_at' | 'submitted_at' | 'invoice_days' | 'invoice_status' | 'cost' | 'quote' | 'invoiced' | 'profit' | 'proposal' | 'wo' | 'obi_wo' | 'assigned_at' | 'place' | 'state' | 'trade' | 'priority' | 'acceptance' | 'eco' | 'obi';
 const COLS: [Col, string][] = [
   ['wo', 'Ecotrak WO #'], ['obi_wo', 'OBI WO #'], ['assigned_at', 'Received'], ['place', 'Location'], ['state', 'State'], ['trade', 'Trade'],
   ['priority', 'Priority'], ['acceptance', 'Accepted'], ['eco', 'Status on Ecotrak'], ['obi', 'Status in OBI'],
-  ['proposal', 'Proposal'], ['quote_sent_at', 'Quote sent'], ['quote_days', 'Quote turnaround'], ['approval_days', 'Client approval time'], ['revisions', 'Times revised'], ['nte_first', 'NTE at the start'], ['nte_sent', 'NTE when sent'], ['nte', 'NTE now'], ['quote', 'Quote'], ['cost', 'Cost'], ['invoiced', 'Invoiced'], ['profit', 'Profit'],
+  ['proposal', 'Proposal'], ['ask', DIM_LABEL.ask], ['quote_sent_at', 'Quote sent'], ['quote_days', 'Quote turnaround'], ['approval_days', 'Client approval time'], ['revisions', 'Times revised'], ['nte_first', 'NTE at the start'], ['nte_sent', 'NTE when sent'], ['nte', 'NTE now'], ['quote', 'Quote'], ['cost', 'Cost'], ['invoiced', 'Invoiced'], ['profit', 'Profit'],
   ['accepted_at', 'Accepted on'], ['accept_days', 'Time to accept'], ['hours', 'Assigned during'], ['completed_at', 'Completed'], ['complete_days', 'Completion time'], ['ready_at', 'Completed'], ['submitted_at', 'Invoice submitted'], ['invoice_days', 'Time to invoice'], ['cycle_days', 'Received to invoiced'], ['invoice_status', 'Invoice on Ecotrak'],
   ['due_at', 'Due date'], ['scheduled_at', 'Scheduled'], ['checked_in_at', 'First check-in'], ['respond_days', 'Assigned to check-in'],
   ['visits', 'Visits'], ['fix', DIM_LABEL.fix], ['fix_why', DIM_LABEL.fix_why],
@@ -427,7 +431,7 @@ const MONEY_COLS: readonly Col[] = ['nte_first', 'nte_sent', 'nte', 'quote', 'co
 /** Figures to the right, and what a list is worth sorting by from the top. */
 const NUM_COLS: readonly Col[] = ['reopened', 'quote_days', 'approval_days', 'respond_days', 'visits', 'revisions', ...MONEY_COLS, 'accept_days', 'invoice_days', 'complete_days', 'cycle_days'];
 const DATE_COLS: readonly Col[] = ['quote_sent_at', 'assigned_at', 'accepted_at', 'ready_at', 'completed_at', 'submitted_at', 'due_at', 'scheduled_at', 'checked_in_at'];
-type ListKind = ReportCheck | 'store' | 'tocall' | 'repeat' | 'recurring' | 'turnaround' | 'approval' | 'nte' | 'raised' | 'unsent' | 'fix' | 'p1' | 'unvisited' | 'outliers' | 'revised' | 'accept' | 'completion' | 'cycle' | 'volume' | 'money' | 'proposals' | 'invoicing';
+type ListKind = ReportCheck | 'ask' | 'store' | 'tocall' | 'repeat' | 'recurring' | 'turnaround' | 'approval' | 'nte' | 'raised' | 'unsent' | 'fix' | 'p1' | 'unvisited' | 'outliers' | 'revised' | 'accept' | 'completion' | 'cycle' | 'volume' | 'money' | 'proposals' | 'invoicing';
 const DRAWER_COLS: Record<ListKind, Col[]> = {
   ivr: ['wo', 'place', 'scheduled_at', 'checked_in_at', 'ivr'],
   ivr_due: ['wo', 'place', 'due_at', 'checked_in_at', 'ivr_due'],
@@ -438,6 +442,7 @@ const DRAWER_COLS: Record<ListKind, Col[]> = {
   recurring: ['wo', 'assigned_at', 'problem_type', 'description', 'reopened', 'invoiced'],
   turnaround: ['wo', 'place', 'trade', 'checked_in_at', 'quote_sent_at', 'quote_days'],
   approval: ['wo', 'place', 'trade', 'quote_sent_at', 'proposal', 'approval_days'],
+  ask: ['wo', 'place', 'checked_in_at', 'quote_sent_at', 'nte_sent', 'quote', 'approval_days'],
   nte: ['wo', 'place', 'quote_sent_at', 'nte_sent', 'quote', 'proposal'],
   raised: ['wo', 'place', 'eco', 'nte_first', 'nte'],
   unsent: ['wo', 'place', 'trade', 'assigned_at', 'eco', 'obi'],
@@ -576,6 +581,7 @@ function Detail({ code, wo }: { code: string; wo: string }) {
         {d.invoice_days !== null && fact('Time to invoice', days(d.invoice_days))}
         {d.invoice_status && fact('Invoice on Ecotrak', d.invoice_status)}
         {fact('Proposal', d.proposal)}
+        {d.quote_sent_at && fact(DIM_LABEL.ask, d.ask)}
         {d.quote_sent_at && fact('Quote sent', stamp(d.quote_sent_at))}
         {d.quote_days !== null && fact('Quote turnaround', days(d.quote_days))}
         {d.approval_days !== null && fact('Client approval time', days(d.approval_days))}
@@ -1137,6 +1143,7 @@ const HELP: [string, [string, string][]][] = [
     ['P1 emergencies, in Speed', 'How long we take to check in to an emergency after it is assigned to us, and how many we reached within four hours.'],
     ['Work orders and projects, in Cost and profit', 'A job invoiced for $10,000 or more is a project. The buttons show that part of the page for all jobs, for work orders under $10,000, or for projects. The amounts invoiced come from the invoices on Ecotrak.'],
     ['Outliers, in Speed', 'The jobs that took far longer to accept than we usually take. The buttons pick all jobs, the ones assigned to us in normal hours, or the ones after hours; each has its own limit. Click a dot to open the work order.'],
+    ['Why we sent a proposal, in Proposals', 'Work exceeded the NTE: we sent it while checked in on site. Required quote approval: we sent it after leaving, or before any visit. The buttons show the whole page for one of them; the cards list the jobs.'],
     ['Quote turnaround, in Proposals', 'How long we take to send a quote after our first check-in, and how long the client takes to approve it. It also shows the quotes we still have to send, and how many were above the NTE.'],
     ['First time fix', 'The completed jobs that took one visit. Jobs billed for incurred are left out. Click a bar to see which jobs needed more visits, and why.'],
     ['Repeat issues', 'The jobs that came back after we finished them, and the stores where the same thing keeps needing repair. Click a line in the list to see its jobs and what the store asked for.'],
@@ -1441,8 +1448,21 @@ function Report({ data }: { data: ClientReportResponse }) {
   // Raised by the client with no proposal: work above the NTE that skipped the quote.
   const raised = now.filter((r) => !needed(r) && r.stage !== 'Cancelled' && r.nte !== null && r.nte_first !== null && r.nte > r.nte_first);
   const needPace = reportPace(everyPeriod.filter(needed), months, today);
+  // Both kinds stay in view when one is picked, and every share is out of all of them.
+  const anyAsk = filterReport(rows, filters, today, ['ask']);
+  const asked = (kind: ReportAsk) => (r: ClientReportRow) => r.ask === kind;
+  const askSent = anyAsk.filter((r) => r.ask !== 'No proposal sent').length;
+  const askNote = (of: ClientReportRow[]) =>
+    of.length ? `${pct(of.length, askSent)} of proposals sent · ${pct(of.filter((r) => r.proposal === 'Approved').length, of.length)} approved, half within ${days(reportStats(of, 'approval_days').median)}` : 'none';
+  const notClear = anyAsk.filter(asked('Not clear'));
+  const pickAsk = (v: string) => {
+    const next = { ...filters };
+    if (v === 'all') delete next.ask;
+    else next.ask = v;
+    go(next, [...clicked.filter((x) => x !== 'ask'), 'ask']);
+  };
   const proposalMonthRows = filterReport(rows, filters, today, chartExcept('proposal'));
-  const monthTotals = new Map(countReport(proposalMonthRows, 'month').map((c) => [c.name, c.n]));
+  const monthTotals = new Map(countReport(filterReport(rows, filters, today, [...chartExcept('proposal'), 'ask']), 'month').map((c) => [c.name, c.n]));
   const outcomes = REPORT_PROPOSALS.filter((p) => p !== 'Not needed');
 
   const timing = reportStats(now, 'invoice_days');
@@ -1753,8 +1773,21 @@ function Report({ data }: { data: ClientReportResponse }) {
     proposals: (
       <>
         <p className="crp-note">A job needs a proposal when the work costs more than the NTE, so the client has to approve our quote first. We count the ones that went through a proposal on Ecotrak.</p>
+        <div className="crp-switches">
+          <Switch label={DIM_LABEL.ask} value={filters.ask ?? 'all'} onChange={pickAsk} options={[['all', 'All proposals'], ...REPORT_ASKS.slice(0, 2).map((k) => [k, k] as const)]} />
+        </div>
+        <div className="crp-kpis is-two">
+          {REPORT_ASKS.slice(0, 2).map((k) => {
+            const of = anyAsk.filter(asked(k));
+            return <Kpi key={k} label={k} value={num(of.length)} active={reportPicked(filters.ask, k)} note={askNote(of)} whole={whole((all) => num(all.filter(asked(k)).length))} onClick={list('ask', k, of)} />;
+          })}
+        </div>
+        <p className="crp-note">
+          Work exceeded the NTE: we sent the proposal while still checked in on site. Required quote approval: we sent it after leaving, or before any visit, and waited for the answer.
+          {notClear.length > 0 && <>{' '}<button type="button" className="crp-link" onClick={list('ask', 'Not clear: the check-in was left open', notClear)}>{jobs(notClear.length)}</button> {notClear.length === 1 ? 'is' : 'are'} in neither: the check-in was still open more than {REPORT_ON_SITE_HOURS} hours later.</>}
+        </p>
         <div className="crp-kpis">
-          <Kpi label="Needed a proposal" value={num(need.length)} note={`${pct(need.length, now.length)} of ${jobs(now.length)}`} whole={whole((all) => num(all.filter(needed).length))}
+          <Kpi label="Needed a proposal" value={num(need.length)} note={`${pct(need.length, anyAsk.length)} of ${jobs(anyAsk.length)}`} whole={whole((all) => num(all.filter(needed).length))}
             onClick={() => setOpen({ kind: 'proposals', title: 'Needed a proposal', rows: need, wo: null })} />
           <Kpi label="Average per month" value={needPace.perMonth === null ? '–' : num(Math.round(needPace.perMonth))} note="needed a proposal, finished months" whole={wholePace(needed)} />
           <Kpi label="Proposals sent" value={num(sent.length)} note={need.length > sent.length ? `${num(need.length - sent.length)} not sent yet` : 'every one that needed it'} whole={whole((all) => num(all.filter(wasSent).length))}

@@ -1987,6 +1987,12 @@ sending before the approval → the approval. A proposal is needed when the work
 the NTE; Ecotrak raises the NTE to the quote on approval, so a quote is compared with the NTE of
 the moment it was sent, read back from the history's `nte` changes (`STORED_SQL` `visits` keeps
 them: a new thing read from the history must be let through there).
+**Why we sent a proposal** (Proposals, Elise 2026-12-25, no migration; `ReportQuote.ask`, `REPORT_ASKS`):
+read off the first Proposal Submitted's own `from` on Ecotrak. From Arrived within
+`REPORT_ON_SITE_HOURS` (12) of the check-in = Work exceeded the NTE; any other status before it =
+Required quote approval; from an Arrived left open longer = Not clear, listed apart. A page
+filter (`ask`) like any other, set by the switch at the top of Proposals; the two cards always
+show both kinds, out of all proposals sent.
 **Priority** (Elise 2026-12-25, no migration; `reportLevel` in shared): P1 / P2 / P3 = Ecotrak's
 L1 / L2 / L3, every other level Other. **By priority** is a grouping on every month / state /
 trade chart; the Priority filter takes a group or one Ecotrak level. **P1 emergencies** (Speed): assigned to us → first
