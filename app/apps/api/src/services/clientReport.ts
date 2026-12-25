@@ -28,6 +28,7 @@ import {
   reportInvoiced,
   reportFirstFix,
   reportInvoiceRejects,
+  reportFollowKind,
   reportInvoiceTimes,
   reportInvoicing,
   reportMoments,
@@ -441,7 +442,7 @@ const invoiceTimes = (r: Stored) => {
 
 export async function getClientReport(code: string): Promise<ClientReportResponse> {
   const def = clientReport(code)!;
-  const [stored, seen, rejected] = await Promise.all([
+  const [stored, seen, rejected, follow] = await Promise.all([
     query<Stored>(`${STORED_SQL} WHERE r.report = $1 AND r.assigned_at IS NOT NULL ORDER BY r.assigned_at DESC`, [code]),
     // The last finished read of Ecotrak, whether or not it brought this client anything.
     query<{ at: Date | null }>(
@@ -452,6 +453,10 @@ export async function getClientReport(code: string): Promise<ClientReportRespons
     // Only the few rejected ones bring their history along.
     query<{ external_id: string; history: EcotrakHistoryEntry[] }>(
       `SELECT external_id, history FROM client_report_wo WHERE report = $1 AND proposal <> 'Not needed' AND history::text LIKE '%Proposal Rejected%'`,
+      [code],
+    ),
+    query<{ id: string; asked_at: Date; channel: string; wo_number: string | null; ask_kind: string | null; summary: string | null; author: string | null }>(
+      `SELECT id, asked_at, channel, wo_number, ask_kind, summary, author FROM client_report_follow_up WHERE report = $1 AND asks_us ORDER BY asked_at DESC, id`,
       [code],
     ),
   ]);
@@ -474,12 +479,20 @@ export async function getClientReport(code: string): Promise<ClientReportRespons
   });
   // A repeat follows another job, so it takes all of them.
   const repeats = reportRepeats(rows);
+  const wos = new Set(rows.map((r) => r.wo));
   return {
     report: code,
     title: def.title,
     updated_at: iso(seen.rows[0]?.at ?? null),
     today: reportDay(Date.now()),
     rows: rows.map((r) => ({ ...r, ...repeats.get(r.wo)! })),
+    follow_ups: follow.rows.map((u) => {
+      const day = reportDay(u.asked_at);
+      return {
+        id: u.id, at: iso(u.asked_at)!, day, month: day.slice(0, 7), channel: u.channel === 'email' ? ('Email' as const) : ('CMMS' as const),
+        kind: reportFollowKind(u.ask_kind), wo: u.wo_number && wos.has(u.wo_number) ? u.wo_number : null, summary: u.summary ?? '', author: u.author ?? '',
+      };
+    }),
   };
 }
 

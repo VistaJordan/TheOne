@@ -72,6 +72,8 @@ export const DEMO_MODE_SECRET_VARS = [
   // 0171 · the Google OAuth client the email intake's Connect mailbox uses;
   // it also derives the key the stored mailbox tokens are encrypted with.
   'GMAIL_OAUTH_CLIENT_SECRET',
+  // 0267 · reads the escalation bot's follow-ups (services/reportFollowUps.ts).
+  'FOLLOW_UPS_EXPORT_SECRET',
 ] as const;
 
 /** The first real credential set while DEMO_MODE is on, or null. Pure — it
@@ -170,6 +172,7 @@ export interface Config {
       = the receiver answers 503 to everything — the door exists but is
       bolted until someone cuts a key. Never logged. */
   escalationWebhookSecret: string | null;
+  followUpsExportSecret: string | null;
   /** 0051: what the scheduler presents on GET /api/webhooks/planned-
       maintenance-run (Vercel sends `Authorization: Bearer <CRON_SECRET>`).
       Unset = 403; the page read and the Raise now button still raise. */
@@ -385,6 +388,7 @@ function build(): Config {
     signIn: buildSignIn(),
     ecotrakTransitionMode: (str('ECOTRAK_TRANSITION_MODE') ?? 'warn').toLowerCase() === 'block' ? 'block' : 'warn',
     escalationWebhookSecret: str('ESCALATION_WEBHOOK_SECRET') ?? null,
+    followUpsExportSecret: str('FOLLOW_UPS_EXPORT_SECRET') ?? null,
     cronSecret: str('CRON_SECRET') ?? null,
     quoWebhookSecret: str('QUO_WEBHOOK_SECRET') ?? null,
     quoApiKey: str('QUO_API_KEY') ?? null,

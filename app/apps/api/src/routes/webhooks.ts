@@ -119,8 +119,10 @@ export default async function webhookRoutes(app: FastifyInstance): Promise<void>
       throw new ApiError('FORBIDDEN', 'The cron is not configured (CRON_SECRET is unset).');
     }
     if (outcome !== 'ok') throw new ApiError('UNAUTHORIZED', 'Cron secret missing or invalid');
-    const { sweepSharePoint } = await import('../services/sharepoint.js');
-    return { ok: true, ...(await sweepSharePoint()) };
+    // 0267 · the escalation bot's follow-ups, for the client dashboards (never throws).
+    const { readReportFollowUps } = await import('../services/reportFollowUps.js');
+    const [followUps, { sweepSharePoint }] = await Promise.all([readReportFollowUps(), import('../services/sharepoint.js')]);
+    return { ok: true, follow_ups: followUps, ...(await sweepSharePoint()) };
   };
   app.get('/webhooks/sharepoint-run', async (req) => sharePointRun(req));
   app.post('/webhooks/sharepoint-run', async (req) => sharePointRun(req));

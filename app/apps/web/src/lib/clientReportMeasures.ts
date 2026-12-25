@@ -6,7 +6,7 @@ import {
   REPORT_REPEAT_DAYS,
 } from '@theone/shared';
 
-export type MeasureSource = 'Ecotrak' | 'ClickUp' | 'OBI';
+export type MeasureSource = 'Ecotrak' | 'ClickUp' | 'OBI' | 'the client’s emails';
 /** The names as they are on the page, where the figure comes from, and its rule. */
 export type Measured = readonly [names: readonly string[], from: readonly MeasureSource[], rule: string];
 
@@ -84,6 +84,13 @@ export const MEASURED: readonly (readonly [title: string, lines: readonly Measur
     [['Stores that answered', 'No answer yet'], ['ClickUp'], 'Out of the completed jobs that needed a call. Billed for incurred needs none, unless the store was called anyway.'],
     [['Told us about a problem'], ['ClickUp'], 'Any problem the store told us about, out of the stores that answered: solved, not solved, or not part of our work.'],
     [['Problems resolved'], ['ClickUp'], 'Problems marked as resolved, out of the problems reported.'],
+  ]],
+  ['Follow-ups', [
+    [['Follow-ups from the client'], ['Ecotrak', 'the client’s emails'], 'Messages where the client had to come back to us: for news we owed them, something late, or a problem still there. A first request, a normal reply or a question about details does not count.'],
+    [['Several messages'], ['Ecotrak', 'the client’s emails'], 'Messages on the same job within one hour count once, and so does the same message received twice.'],
+    [['By email', 'On Ecotrak'], ['Ecotrak', 'the client’s emails'], 'Where the client wrote it. Phone calls and text messages are not counted.'],
+    [['Work orders with a follow-up'], ['Ecotrak', 'the client’s emails'], 'Each work order counts once, however many times they followed up on it. A message that names no work order is only in the total.'],
+    [['Months'], [], 'The month the client wrote, not the month the job was received.'],
   ]],
   ['IVR compliance', [
     [['First check-in'], ['Ecotrak'], 'The first time the job was marked Arrived.'],

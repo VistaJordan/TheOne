@@ -31,6 +31,10 @@ import {
   reportProposal,
   reportQuote,
   REPORT_ASKS,
+  REPORT_FOLLOW_KINDS,
+  filterFollowUps,
+  reportFollowKind,
+  type ReportFollowUp,
   reportRecurring,
   reportRecurringOf,
   reportReopened,
@@ -389,8 +393,8 @@ it('User help says how every card is measured', () => {
 
 it('every chart has its own labels button, and one button turns them all', () => {
   const page = read('apps', 'web', 'src', 'pages', 'ClientReportPage.tsx');
-  // Every card draws a chart but the lists: all work orders, the outliers, the recurring issues, the stores' problems and the rejected invoices.
-  expect(page.match(/<(Time|Rate)?Card\b/g)!.length - 5).toBe(page.match(/\bchart=["{]/g)!.length);
+  // Every card draws a chart but the lists: all work orders, the outliers, the recurring issues, the stores' problems, the rejected invoices and what the client wrote.
+  expect(page.match(/<(Time|Rate)?Card\b/g)!.length - 6).toBe(page.match(/\bchart=["{]/g)!.length);
   expect(page).toContain('saveLabels({ all: !labels.all, except: [] })');
 });
 
@@ -493,6 +497,24 @@ describe('quote turnaround and the NTE', () => {
   });
   it('starts the NTE where it stood when the job came to us', () => {
     expect(reportQuote([nte(1, '$1000.00', '$500.00'), nte(3, '$500.00', '$702.12')], d(2), null, null)).toMatchObject({ nte_first: 500, nte_sent: null, nte: null });
+  });
+});
+
+describe('follow-ups', () => {
+  const up = (u: Partial<ReportFollowUp>): ReportFollowUp => ({ id: '1', at: '2026-12-05T15:00:00Z', day: '2026-12-05', month: '2026-12', channel: 'CMMS', kind: 'A quote', wo: '1', summary: '', author: '', ...u });
+  it('takes the period from the message and the rest from its job', () => {
+    const rows = [row({ wo: '1', state: 'PA', month: '2026-10', day: '2026-10-02' }), row({ wo: '2', state: 'NV' })];
+    const ups = [up({ id: 'a' }), up({ id: 'b', wo: '2', month: '2026-11', day: '2026-11-03' }), up({ id: 'c', wo: null })];
+    const ids = (f: Parameters<typeof filterFollowUps>[2], except?: Parameters<typeof filterFollowUps>[4]) => filterFollowUps(ups, rows, f, '2026-12-25', except).map((u) => u.id).join('');
+    expect([ids({}), ids({ period: '2026-12' }), ids({ period: '2026-10' }), ids({ period: '2026-11|2026-12' }), ids({ state: 'PA' }), ids({ state: 'PA|NV', period: '2026-11' })]).toEqual(['abc', 'ac', '', 'abc', 'a', 'b']);
+    // A chart that leaves its own filter out still counts the messages with no job.
+    expect([ids({ period: '2026-11' }, ['period']), ids({ state: 'PA' }, ['state'])]).toEqual(['abc', 'abc']);
+  });
+  it('names every kind the bot sends, and only ever reads from it', () => {
+    expect(['update', 'quote', 'invoice', 'photos_paperwork', 'issue'].map(reportFollowKind)).toEqual([...REPORT_FOLLOW_KINDS]);
+    const api = read('apps', 'api', 'src', 'services', 'reportFollowUps.ts');
+    expect(api.match(/fetch\(/g)).toHaveLength(1);
+    expect(api).not.toMatch(/method:/);
   });
 });
 

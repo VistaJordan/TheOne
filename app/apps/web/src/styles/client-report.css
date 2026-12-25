@@ -177,6 +177,7 @@ button.crp-kpi:hover { border-color: var(--border-strong); }
 .crp-table td { padding: 8px 10px; border-bottom: 1px solid var(--row-border); vertical-align: top; }
 .crp-table tbody tr { cursor: pointer; }
 .crp-table tbody tr:hover { background: var(--chip); }
+.crp-table tbody tr.is-still { cursor: default; }
 .crp-part { margin-top: 12px; font-size: 16px; font-weight: 600; }
 /* A dot per job: the hour it reached us across, how long we took going up. */
 .crp-dots { position: relative; height: 300px; margin: 14px 10px 30px 62px; border-bottom: 1px solid var(--border-strong); }

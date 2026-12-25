@@ -485,6 +485,41 @@ export function reportClickUpMod(fields: readonly ClickUpField[] | undefined): {
   return { call: picked?.name?.trim() ?? '', note: String(field('mod call notes')?.value ?? '').trim(), on: at > 0 ? reportDay(at) : null };
 }
 
+// ── Follow-ups: the client had to come back to us ────────────────────────────
+
+/** The escalation bot reads emails and the client's own system, not texts. */
+export const REPORT_FOLLOW_CHANNELS = ['Email', 'CMMS'] as const;
+export type ReportFollowChannel = (typeof REPORT_FOLLOW_CHANNELS)[number];
+export const REPORT_FOLLOW_KINDS = ['An update or an ETA', 'A quote', 'An invoice', 'Photos or paperwork', 'A problem not fixed'] as const;
+export type ReportFollowKind = (typeof REPORT_FOLLOW_KINDS)[number];
+const FOLLOW_KIND: Record<string, ReportFollowKind> = {
+  update: REPORT_FOLLOW_KINDS[0], quote: REPORT_FOLLOW_KINDS[1], invoice: REPORT_FOLLOW_KINDS[2], photos_paperwork: REPORT_FOLLOW_KINDS[3], issue: REPORT_FOLLOW_KINDS[4],
+};
+export const reportFollowKind = (kind: string | null): ReportFollowKind => FOLLOW_KIND[kind ?? ''] ?? REPORT_FOLLOW_KINDS[0];
+export interface ReportFollowUp {
+  id: string;
+  at: string;
+  /** When they asked, Eastern: not the month the job was received. */
+  day: string;
+  month: string;
+  channel: ReportFollowChannel;
+  kind: ReportFollowKind;
+  /** Null when the message names no work order of this dashboard. */
+  wo: string | null;
+  summary: string;
+  author: string;
+}
+/** The follow-ups the page's filters leave: the period is when they asked,
+    everything else is about their job. One with no job only fits while nothing
+    about jobs is picked. */
+export function filterFollowUps(ups: readonly ReportFollowUp[], rows: ClientReportRow[], f: ReportFilters, today: string, except: readonly ReportDim[] = []): ReportFollowUp[] {
+  const { period, ...job } = f;
+  const periods = except.includes('period') ? [] : reportPicks(period);
+  const about = Object.entries(job).some(([k, v]) => v && !except.includes(k as ReportDim));
+  const wos = about ? new Set(filterReport(rows, job, today, except).map((r) => r.wo)) : null;
+  return ups.filter((u) => (!wos || (u.wo !== null && wos.has(u.wo))) && (!periods.length || periods.some((p) => inReportPeriod(u, p, today))));
+}
+
 // ── ClickUp's money ──────────────────────────────────────────────────────────
 
 /** ClickUp names the task by the client's number; a split job adds ".01". */
@@ -585,6 +620,8 @@ export interface ClientReportResponse {
   /** Today, Eastern. */
   today: string;
   rows: ClientReportRow[];
+  /** Newest first. */
+  follow_ups: ReportFollowUp[];
 }
 
 export interface ClientReportWoDetail extends ReportChecks, ReportQuote {

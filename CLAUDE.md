@@ -1944,7 +1944,7 @@ Show labels beside the filters turns the names and numbers on every chart off or
 on, the tag button on a card only that chart's (localStorage
 `theone.report.labels`; a new chart card needs a `chart` name). The past is loaded once with the script (rows already
 kept are left alone). **Sections** are the tabs, stacked on one page: Work
-orders, Cost and profit, Proposals, Speed, First time fix, Repeat issues, Store feedback, IVR compliance, Invoicing, All work orders. User
+orders, Cost and profit, Proposals, Speed, First time fix, Repeat issues, Store feedback, Follow-ups, IVR compliance, Invoicing, All work orders. User
 help is last (`HELP`: a new feature on the page adds its line; `MEASURED` in
 `lib/clientReportMeasures.ts` says where each number comes from and its rule: change a rule in shared
 and its line there, and a card with no line fails the test). A click scrolls there; a
@@ -1974,6 +1974,13 @@ Scope read "Not part of our work"; phone numbers are taken out of the notes on t
 The cards are percentages: problems of the stores that answered, resolved of the problems, no answer of the
 completed jobs that needed a call; the problem list shows 3, then View more. The monitor reads the notes 25 tasks a run on their own allowance (`REPORT_READS`).
 MGR-Rating is left out on purpose (nearly all 5 stars, some on jobs the store complained about).
+**Follow-ups** (migration 0267, Elise 2026-12-25; `FollowUpsPart`, `filterFollowUps` in shared,
+`services/reportFollowUps.ts`): the times the client had to come back to us, decided by the
+escalation bot (its rules, its AI, its database: OBI never writes there). The sharepoint-run cron
+(every 10 min) GETs what changed from its `/api/export/follow-ups` with `FOLLOW_UPS_EXPORT_SECRET`
+into `client_report_follow_up`; `asks_us` false = corrected, kept and not counted. Email and CMMS
+only: the bot reads no texts. The period filter goes by when they wrote, every other filter by
+the job; a message naming no job of the dashboard is counted only while no such filter is on.
 **Repeat issues** (Elise 2026-12-25, no migration; `reportRepeats` / `reportRecurring` in shared):
 a repeat call = reopened (an Arrived after a Completed) or a new work order for the same asset
 (`payload.asset.name`) at the same store within 30 days; both = once, as reopened. Worked out on
@@ -3097,10 +3104,10 @@ rule, IMPERSONATION_READ_ONLY and its allow / deny lists, was replaced on
 2026-10-20 by migration 0088: viewing as can write and the audit row names
 the real person — see "Viewing as writes" below.) **DEMO_MODE guards**
 (`config.ts`, `services/auth.ts`, `routes/auth.ts`, migration 0082): the API
-refuses to boot while `DEMO_MODE=true` if any of the 17 credentials in
+refuses to boot while `DEMO_MODE=true` if any of the 18 credentials in
 `DEMO_MODE_SECRET_VARS` is set (`demoModeConflict`, pure; `SALES_TAX_API_KEY`
 is the fourteenth, `GOOGLE_MAPS_API_KEY` (0132) the fifteenth, `GOOGLE_AUTH_CLIENT_SECRET` (Sign in with Google) the sixteenth,
-`GMAIL_OAUTH_CLIENT_SECRET` (0171) the seventeenth). `CRON_SECRET` is left out on purpose: it authenticates
+`GMAIL_OAUTH_CLIENT_SECRET` (0171) the seventeenth, `FOLLOW_UPS_EXPORT_SECRET` (0267) the eighteenth). `CRON_SECRET` is left out on purpose: it authenticates
 Vercel's cron to us, reaches nothing outside, and is inert in the demo, where
 every cron route answers 403 before it reads it. The list is not exhaustive
 by construction: `DATABASE_URL` (`user:pass@host`, no credential suffix) is

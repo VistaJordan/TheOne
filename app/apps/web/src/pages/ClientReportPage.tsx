@@ -14,6 +14,8 @@ import {
   NOT_IN_OBI,
   OBI_TIME_ZONE,
   REPORT_ASKS,
+  REPORT_FOLLOW_KINDS,
+  filterFollowUps,
   REPORT_DIMS,
   REPORT_ON_SITE_HOURS,
   REPORT_FILTER_KEYS,
@@ -41,6 +43,9 @@ import {
   REPORT_FIX_WHY,
   reportJudged,
   type ReportAsk,
+  type ReportFollowChannel,
+  type ReportFollowKind,
+  type ReportFollowUp,
   type ReportCheck,
   type ReportShare,
   type ReportTiming,
@@ -1084,6 +1089,130 @@ function RecurringTable({ issues, onOpen }: { issues: ReportRecurring[]; onOpen:
   );
 }
 
+/** What the client wrote, newest first: a line opens its work order. */
+function FollowUpsTable({ ups, places, onOpen }: { ups: ReportFollowUp[]; places: Map<string, string>; onOpen: (wo: string) => void }) {
+  const [all, setAll] = useState(false);
+  if (!ups.length) return <p className="crp-empty">No follow-ups here.</p>;
+  return (
+    <>
+      <div className="crp-tablewrap">
+        <table className="crp-table">
+          <thead>
+            <tr>
+              <th className="is-plain">Asked on</th><th className="is-plain">Work order</th><th className="is-plain">Location</th><th className="is-plain">Where</th><th className="is-plain">Asked for</th><th className="is-plain">In short</th><th className="is-plain">From</th>
+            </tr>
+          </thead>
+          <tbody>
+            {ups.slice(0, all ? undefined : FOLLOW_SHOWN).map((u) => (
+              <tr key={u.id} className={u.wo ? undefined : 'is-still'} onClick={u.wo ? () => onOpen(u.wo!) : undefined}>
+                <td>{stamp(u.at)}</td>
+                <td>{u.wo ? <button type="button" className="crp-link" onClick={(e) => { e.stopPropagation(); onOpen(u.wo!); }}>{u.wo}</button> : 'Not named'}</td>
+                <td>{(u.wo && places.get(u.wo)) || '–'}</td>
+                <td>{FOLLOW_CHANNEL[u.channel]}</td>
+                <td>{u.kind}</td>
+                <td><span className="crp-text">{u.summary || '–'}</span></td>
+                <td>{u.author || '–'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {ups.length > FOLLOW_SHOWN && (
+        <button type="button" className="crp-btn crp-more" onClick={() => setAll(!all)}>{all ? 'View less' : `View more (${num(ups.length - FOLLOW_SHOWN)})`}</button>
+      )}
+    </>
+  );
+}
+
+/** Bars that count follow-ups. */
+function FollowBars({ counts, total, picked, onPick }: { counts: [string, number][]; /** What the percentages are of. */ total: number; picked?: (name: string) => boolean; onPick: (name: string, add: boolean) => void }) {
+  if (!counts.length) return <p className="crp-empty">No follow-ups here.</p>;
+  const max = Math.max(1, ...counts.map(([, n]) => n));
+  const any = !!picked && counts.some(([name]) => picked(name));
+  return (
+    <ul className="crp-bars is-plain">
+      {counts.map(([name, n]) => (
+        <li key={name}>
+          <button type="button" className={`crp-bar${any && !picked!(name) ? ' is-dim' : ''}`} aria-pressed={picked?.(name)} data-tip={`${name}: ${num(n)}, ${pct(n, total)}`} onClick={(e) => onPick(name, e.ctrlKey || e.metaKey)}>
+            <span className="crp-bar-name">{name}</span>
+            <span className="crp-bar-track"><b style={{ width: `${(n / max) * 100}%`, background: 'var(--chart-1)' }} /></span>
+            <span className="crp-bar-n">{num(n)}</span>
+            <span className="crp-bar-p">{pct(n, total)}</span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+const FOLLOW_SHOWN = 5;
+const FOLLOW_CHANNEL: Record<ReportFollowChannel, string> = { Email: 'Email', CMMS: 'Ecotrak' };
+type FollowPick = 'all' | ReportFollowChannel;
+/** How often the client had to come back to us, where they wrote and what for. */
+function FollowUpsPart({ data, filters, active, columns, months, toggle, onOpen }: {
+  data: ClientReportResponse; filters: ReportFilters; active: boolean; columns: ChartProps; months: string[];
+  toggle: (p: ReportFilters, add?: boolean) => void; onOpen: (wo: string) => void;
+}) {
+  const { follow_ups: every, rows, today } = data;
+  const [channel, setChannel] = useState<FollowPick>('all');
+  const [kind, setKind] = useState<ReportFollowKind | null>(null);
+  const places = useMemo(() => new Map(rows.map((r) => [r.wo, r.place])), [rows]);
+  if (!every.length) return <p className="crp-empty">Nothing read yet.</p>;
+  const now = filterFollowUps(every, rows, filters, today);
+  const by = (c: ReportFollowChannel) => (of: ReportFollowUp[]) => of.filter((u) => u.channel === c).length;
+  const jobsOf = (of: ReportFollowUp[]) => new Set(of.flatMap((u) => u.wo ?? [])).size;
+  const whole = (figure: (of: ReportFollowUp[]) => number) => (active ? num(figure(every)) : undefined);
+  const inChannel = (u: ReportFollowUp) => channel === 'all' || u.channel === channel;
+  const shown = (u: ReportFollowUp) => inChannel(u) && (!kind || u.kind === kind);
+  const list = now.filter(shown);
+  const named = now.filter((u) => u.wo);
+  const unnamed = now.length - named.length;
+  const first = every[every.length - 1].day;
+  const monthPicked = isReportMonth(filters.period);
+  const perMonth = filterFollowUps(every, rows, filters, today, monthPicked ? ['period'] : []).filter(shown);
+  const groups = months.filter((m) => m >= first.slice(0, 7) && (!filters.period || monthPicked || perMonth.some((u) => u.month === m))).map((name) => {
+    const n = perMonth.filter((u) => u.month === name).length;
+    return { name, n, total: n, average: n, median: n };
+  });
+  const placeCounts = new Map<string, number>();
+  for (const u of filterFollowUps(every, rows, filters, today, ['place']).filter(shown)) if (u.wo) placeCounts.set(places.get(u.wo)!, (placeCounts.get(places.get(u.wo)!) ?? 0) + 1);
+  const topPlaces = [...placeCounts].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).filter(([p], i) => i < 10 || reportPicked(filters.place, p));
+  const pick = (c: ReportFollowChannel) => () => setChannel(channel === c ? 'all' : c);
+  const about = kind ? `, ${kind.charAt(0).toLowerCase()}${kind.slice(1)}` : '';
+  return (
+    <>
+      <div className="crp-kpis is-four">
+        <Kpi label="Follow-ups from the client" value={num(now.length)} note={`since ${dayText(first)}`} whole={whole((of) => of.length)} active={channel === 'all' && !kind} onClick={() => { setChannel('all'); setKind(null); }} />
+        <Kpi label="By email" value={num(by('Email')(now))} note={`${pct(by('Email')(now), now.length)} of them`} whole={whole(by('Email'))} active={channel === 'Email'} onClick={pick('Email')} />
+        <Kpi label="On Ecotrak" value={num(by('CMMS')(now))} note={`${pct(by('CMMS')(now), now.length)} of them`} whole={whole(by('CMMS'))} active={channel === 'CMMS'} onClick={pick('CMMS')} />
+        <Kpi label="Work orders with a follow-up" value={num(jobsOf(now))} note={jobsOf(now) ? `${(named.length / jobsOf(now)).toFixed(1)} times each, on average` : 'none'} whole={whole(jobsOf)} />
+      </div>
+      <div className="crp-switches">
+        <Switch label="Where they wrote" value={channel} onChange={setChannel} options={[['all', 'All follow-ups'], ['Email', 'Email'], ['CMMS', 'Ecotrak']]} />
+      </div>
+      <div className="crp-pair is-even">
+        <Card chart="follow-kind" title="What they asked for">
+          <FollowBars counts={REPORT_FOLLOW_KINDS.map((k): [string, number] => [k, now.filter((u) => inChannel(u) && u.kind === k).length]).filter(([, n]) => n)} total={now.filter(inChannel).length} picked={(k) => k === kind} onPick={(k) => setKind(k === kind ? null : (k as ReportFollowKind))} />
+        </Card>
+        <Card chart="follow-place" title={`Locations that followed up the most${about}`} note="top 10">
+          <FollowBars counts={topPlaces} total={[...placeCounts.values()].reduce((a, b) => a + b, 0)} picked={(p) => reportPicked(filters.place, p)} onPick={(place, add) => toggle({ place }, add)} />
+        </Card>
+      </div>
+      <Card chart="follow-month" title={`Follow-ups per month${about}`} note={`by the month they wrote, counted from ${dayText(first)}`}>
+        <GroupBars groups={groups} value={(g) => g.n} lines={[]} per="" by="month" color="var(--chart-1)" text={num} short={num} tip={(g) => `${num(g.n)} follow-up${g.n === 1 ? '' : 's'}`}
+          columns={{ ...columns, marks: { on: (p) => ({ onClick: (e) => toggle(p, e.ctrlKey || e.metaKey) }) } }} />
+      </Card>
+      <Card title={`Every follow-up${about}`} note="newest first">
+        <FollowUpsTable ups={list} places={places} onOpen={onOpen} />
+      </Card>
+      <p className="crp-note">
+        A follow-up = the client had to come back to us for news we owed them, something late, or a problem still there. Messages on one job within an hour count once. Calls and text messages are not counted.
+        {unnamed > 0 && ` ${num(unnamed)} message${unnamed === 1 ? '' : 's'} named no work order: only in the total, the months and the list.`}
+      </p>
+    </>
+  );
+}
+
 /** The problems the stores told us about, newest first: a line opens its work order. */
 function StoreProblems({ rows, onOpen }: { rows: ClientReportRow[]; onOpen: (wo: string) => void }) {
   const [all, setAll] = useState(false);
@@ -1118,7 +1247,7 @@ function StoreProblems({ rows, onOpen }: { rows: ClientReportRow[]; onOpen: (wo:
   );
 }
 
-const SECTIONS = [['work-orders', 'Work orders'], ['cost', 'Cost and profit'], ['proposals', 'Proposals'], ['speed', 'Speed'], ['fix', 'First time fix'], ['repeat', 'Repeat issues'], ['store', 'Store feedback'], ['ivr', 'IVR compliance'], ['invoicing', 'Invoicing'], ['list', 'All work orders'], ['help', 'User help']] as const;
+const SECTIONS = [['work-orders', 'Work orders'], ['cost', 'Cost and profit'], ['proposals', 'Proposals'], ['speed', 'Speed'], ['fix', 'First time fix'], ['repeat', 'Repeat issues'], ['store', 'Store feedback'], ['follow-ups', 'Follow-ups'], ['ivr', 'IVR compliance'], ['invoicing', 'Invoicing'], ['list', 'All work orders'], ['help', 'User help']] as const;
 type SectionKey = (typeof SECTIONS)[number][0];
 
 /** What the page can do, in the order people meet it. A new feature adds its line. */
@@ -1160,6 +1289,7 @@ const HELP: [string, [string, string][]][] = [
     ['First time fix', 'The completed jobs that took one visit. Jobs billed for incurred are left out. Click a bar to see which jobs needed more visits, and why.'],
     ['Repeat issues', 'The jobs that came back after we finished them, and the stores where the same thing keeps needing repair. Click a line in the list to see its jobs and what the store asked for.'],
     ['Store feedback', 'What the store manager said when our team called after the job. Happy stores and problems are out of the stores that answered, problems resolved out of the problems reported. Click a line in the list to open its work order.'],
+    ['Follow-ups', 'The times the client had to come back to us for an update, a quote, an invoice or a problem still there. The buttons show all of them, the emails or the messages on Ecotrak. Click what they asked for to see only those, and a line in the list to open its work order.'],
     ['IVR compliance', 'Compares three dates from Ecotrak: the day we scheduled, the due date and our first check-in. The three cards at the top give each percentage. The buttons under them, or a click on a card, pick the one shown in detail below.'],
     ['Lines across a chart', 'The dashed line is the average, the dotted one the median: half are below it, half above.'],
   ]],
@@ -1663,6 +1793,9 @@ function Report({ data }: { data: ClientReportResponse }) {
           {uncalled > 0 && ` ${jobs(uncalled)} needed no call, mostly because they were billed for incurred.`}
         </p>
       </>
+    ),
+    'follow-ups': (
+      <FollowUpsPart data={data} filters={filters} active={active} columns={columns} months={months} toggle={toggle} onOpen={(wo) => setOpen({ title: '', rows: null, wo })} />
     ),
     ivr: (
       <>
