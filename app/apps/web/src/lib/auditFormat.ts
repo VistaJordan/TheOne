@@ -322,6 +322,7 @@ export const ACTION_LABELS: Record<string, string> = {
   vendor_created: 'Vendor added',
   vendor_updated: 'Vendor edited',
   vendor_deleted: 'Vendor removed',
+  vendor_merged: 'Duplicate vendor merged',
   vendor_note_added: 'Note on a vendor',
   vendor_blacklisted: 'Vendor blacklisted',
   vendor_blacklist_cleared: 'Blacklist cleared',

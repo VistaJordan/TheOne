@@ -820,6 +820,7 @@ const HISTORY_LABELS: Record<string, string> = {
   vendor_created: 'Added',
   vendor_updated: 'Edited',
   vendor_deleted: 'Removed',
+  vendor_merged: 'Duplicate merged',
   vendor_note_added: 'Note added',
   vendor_blacklisted: 'Blacklisted',
   vendor_blacklist_cleared: 'Blacklist cleared',
