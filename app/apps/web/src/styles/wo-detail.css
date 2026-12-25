@@ -1730,6 +1730,8 @@ a.chip-folder:hover { border-color: var(--accent); color: var(--accent-text); }
 .cv-form-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; }
 .cv-form-row + .cv-form-row { margin-top: 10px; }
 .cv-form-row .field { flex: 1 1 150px; max-width: 230px; }
+/* What the typed number says (on file as…, new, not a US number): its own line under the row. */
+.cv-form-row .cv-techhint { flex: 1 1 100%; order: 1; }
 /* The type picker keeps its three options on one line; the inputs share the rest. */
 .cv-form-row .cv-typefield { flex: 0 0 auto; max-width: none; }
 .cv-types { flex-wrap: wrap; }

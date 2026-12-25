@@ -789,15 +789,30 @@ export function formatUsPhone(raw: string | null | undefined): string | null {
 }
 
 /** What a US phone box holds after a keystroke: digits only, ten at most
- *  (a leading 1 dropped), shaped as (409) 555-0143 as they are typed. */
+ *  (a leading 1 dropped at once: no US area code starts with it, and keeping
+ *  it used to cost the number its last digit), shaped as (409) 555-0143 as
+ *  they are typed. */
 export function usPhoneInputValue(raw: string): string {
   let d = raw.replace(/\D/g, '');
-  if (d.length > 10 && d.startsWith('1')) d = d.slice(1);
+  if (d.startsWith('1')) d = d.slice(1);
   d = d.slice(0, 10);
   if (d.length === 0) return '';
   if (d.length <= 3) return `(${d}`;
   if (d.length <= 6) return `(${d.slice(0, 3)}) ${d.slice(3)}`;
   return `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}`;
+}
+
+/** A search that is one whole US phone number → its key in vendor_phone, else
+ *  null (Elise, 2026-12-25). A whole number finds any technician on file, so the
+ *  name fills in; a name or part of a number finds a dispatcher's own only. */
+export function wholePhoneDigits(raw: string | null | undefined): string | null {
+  return usPhoneProblem(raw) === null ? phoneDigits(usTenDigits(raw)) : null;
+}
+
+/** One name, however it was typed: case and spacing ignored. */
+export function sameTechName(a: string | null | undefined, b: string | null | undefined): boolean {
+  const key = (s: string | null | undefined) => (s ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
+  return key(a) !== '' && key(a) === key(b);
 }
 
 /** The lookup key of a city name: lower-cased, punctuation dropped, saint /

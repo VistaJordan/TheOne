@@ -14,7 +14,7 @@
 
 import { query, withTransaction } from '../db.js';
 import type { Queryable } from '../db.js';
-import { formatUsPhone, paymentVendorsOnlyTheirs, phoneDigits } from '@theone/shared';
+import { formatUsPhone, paymentVendorsOnlyTheirs, phoneDigits, wholePhoneDigits } from '@theone/shared';
 import type { PaymentMethod, Vendor, VendorsResponse } from '@theone/shared';
 import { notFound } from '../errors.js';
 import type { ActingPrincipal } from './activity.js';
@@ -81,16 +81,22 @@ export function theirTechniciansSql(
         OR EXISTS (SELECT 1 FROM vendor_dispatcher_name n WHERE n.vendor_id = v.id AND n.name_key = ${myName}::text))`;
 }
 
+/** The vendor (`vendor v`) answers on exactly the number bound as `$n`. */
+export function phoneIsSql(n: number): string {
+  return `EXISTS (SELECT 1 FROM vendor_phone whole WHERE whole.vendor_id = v.id AND whole.digits = $${n})`;
+}
+
 /**
  * Name or phone (any number the vendor answers on, 0057 vendor_phone).
  *
  * 0179 (Elise, 2026-12-01): a dispatcher finds only THEIR technicians — the
  * ones linked to their account (`vendor_dispatcher`: a payment requested, a
  * hire, a visit, the import) or filed under their name
- * (`vendor_dispatcher_name`), by name and by phone alike (Elise, 2026-12-03: a
- * whole phone number no longer finds another dispatcher's). One typed in by
- * hand whose phone is already on file is matched when the request is submitted
- * and joins this dispatcher's list. Everyone else searches the whole list.
+ * (`vendor_dispatcher_name`), by name and by part of a number. A WHOLE phone
+ * number finds whoever is on file under it (Elise, 2026-12-25, reversing
+ * 2026-12-03: the number comes first and fills in the name), and the technician
+ * joins this dispatcher's list when the request is submitted. Everyone else
+ * searches the whole list.
  */
 export async function searchPaymentVendors(
   q: string | null,
@@ -111,7 +117,11 @@ export async function searchPaymentVendors(
     );
   }
   const theirs = actor ? theirTechniciansSql(actor, params) : null;
-  if (theirs) where.push(theirs);
+  const whole = wholePhoneDigits(q);
+  if (theirs && whole) {
+    params.push(whole);
+    where.push(`(${theirs} OR ${phoneIsSql(params.length)})`);
+  } else if (theirs) where.push(theirs);
   if (trade && trade.trim()) {
     params.push(trade.trim());
     where.push(`$${params.length} = ANY(v.trades)`);

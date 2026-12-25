@@ -10,7 +10,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { QUOTE_ON_ITS_WAY_STATUSES, lateQuoteDescription, shouldMarkLateQuote } from '../packages/shared/src/lateQuote';
-import { prefillFromSearch } from '../apps/web/src/components/payments/VendorPicker';
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 
@@ -86,10 +85,9 @@ describe('#9 fold a quote section', () => {
 });
 
 describe('#7 a new technician from the payment search', () => {
-  it('carries a typed phone into Phone and a typed name into the name', () => {
-    expect(prefillFromSearch('(409) 555-0143')).toEqual({ name: '', phone: '(409) 555-0143' });
-    expect(prefillFromSearch('409.555.0143')).toEqual({ name: '', phone: '409.555.0143' });
-    expect(prefillFromSearch('Gulf Coast')).toEqual({ name: 'Gulf Coast', phone: '' });
-    expect(prefillFromSearch('Unit 4095550')).toEqual({ name: 'Unit 4095550', phone: '' });
+  it('a number nobody has takes a name, and is saved on submit (phone first since 2026-12-25)', () => {
+    const src = read('apps/web/src/components/payments/PayeeFields.tsx');
+    expect(src.indexOf('htmlFor="payee-phone"')).toBeLessThan(src.indexOf('htmlFor="payee-name"'));
+    expect(src).toContain('they are saved with this number when you submit');
   });
 });
