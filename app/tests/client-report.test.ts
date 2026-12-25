@@ -308,6 +308,12 @@ describe('outliers in the time to accept', () => {
   });
 });
 
+it('a filter box shows its name, and its first choice reads All', () => {
+  const page = read('apps', 'web', 'src', 'pages', 'ClientReportPage.tsx');
+  expect(page).toContain('emptyLabel={DIM_LABEL[d]}');
+  expect(page).toContain(`<option value="">{d === 'period' ? DIM_LABEL[d] : 'All'}</option>`);
+});
+
 it('every chart has its own labels button, and one button turns them all', () => {
   const page = read('apps', 'web', 'src', 'pages', 'ClientReportPage.tsx');
   // Every card draws a chart but the two lists: all work orders, and the outliers.

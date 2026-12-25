@@ -37,6 +37,8 @@ export interface SearchSelectProps {
   'aria-label'?: string;
   /** Placeholder for the search box. */
   searchPlaceholder?: string;
+  /** On the closed button while the '' choice is picked, when the list calls it "All". */
+  emptyLabel?: string;
   /** Drawn under the list, for a value that has to be typed. */
   footer?: (close: () => void) => ReactNode;
 }
@@ -88,6 +90,7 @@ export function SearchSelect({
   style,
   'aria-label': ariaLabel,
   searchPlaceholder,
+  emptyLabel,
   footer,
 }: SearchSelectProps) {
   const [open, setOpen] = useState(false);
@@ -232,7 +235,7 @@ export function SearchSelect({
         onKeyDown={onBtnKey}
       >
         <span className={`fpick-val${selected && selected.value !== '' ? '' : ' is-empty'}`}>
-          {selected ? selected.label : current || '—'}
+          {selected?.value === '' && emptyLabel ? emptyLabel : selected ? selected.label : current || '—'}
         </span>
         <Icon name="chev-d" size={12} />
       </button>
