@@ -46,11 +46,8 @@
 .crp-section-h { font-size: 20px; font-weight: 600; }
 .crp-kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px; }
 .crp-kpis.is-six { grid-template-columns: repeat(6, minmax(0, 1fr)); }
-/* Seven: one row, else four and three, else two by two; a short last row is stretched. */
-.crp-kpis.is-seven { display: flex; flex-wrap: wrap; }
-.crp-kpis.is-seven > * { flex: 1 1 11%; min-width: 0; box-sizing: border-box; }
-@media (max-width: 1500px) { .crp-kpis.is-seven > * { flex-basis: 22%; } }
-@media (max-width: 720px) { .crp-kpis.is-seven > * { flex-basis: 40%; } }
+.crp-kpis.is-eight { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+.crp-kpis.is-four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .crp-kpi { display: grid; place-content: center; justify-items: center; gap: 2px; padding: 14px 18px 16px; text-align: center; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
 button.crp-kpi:hover { border-color: var(--border-strong); }
 .crp-kpi.is-on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
@@ -58,6 +55,7 @@ button.crp-kpi:hover { border-color: var(--border-strong); }
 .crp-kpi-value { font-size: 34px; line-height: 1.2; font-weight: 600; }
 .crp-kpi-note { color: var(--ink-3); font-size: 12px; }
 .crp-kpi-note.is-whole { color: var(--ink-2); }
+.crp-missing { margin: 12px 0 0; }
 .crp-whole { margin-top: 2px !important; }
 .crp-stats dd small { display: block; color: var(--ink-3); font-size: 12px; font-weight: 400; }
 
@@ -227,6 +225,7 @@ button.crp-kpi:hover { border-color: var(--border-strong); }
 .crp-help dl > div { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 16px; padding: 8px 0; border-top: 1px solid var(--row-border); }
 .crp-help dt { font-weight: 600; }
 .crp-help dd { margin: 0; color: var(--ink-2); }
+@media (max-width: 1700px) { .crp-kpis.is-eight { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 @media (max-width: 1300px) { .crp-kpis.is-six { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 /* The tabs no longer fit beside the title: a row of their own. */
 @media (max-width: 1180px) {
@@ -247,7 +246,7 @@ button.crp-kpi:hover { border-color: var(--border-strong); }
   .crp-tabs { order: 2; height: 34px; margin: 0 -14px; width: calc(100% + 28px); overflow-x: auto; }
   .crp-tabs button { padding-top: 3px; }
   .crp-updated { order: 3; font-size: 11px; margin: 0; }
-  .crp-kpis.is-six { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .crp-kpis.is-six, .crp-kpis.is-four, .crp-kpis.is-eight { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .crp-filters { flex-wrap: nowrap; overflow-x: auto; padding-top: 8px; }
   .crp-filters > * { flex: none; }
   .crp-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }

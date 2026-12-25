@@ -18,6 +18,10 @@ import {
   REPORT_INVOICING_COUNTED,
   REPORT_CHECKS,
   REPORT_FIX_JUDGED,
+  REPORT_LEVELS,
+  REPORT_P1_HOURS,
+  isReportP1,
+  reportLevel,
   REPORT_FIX_WHY,
   reportJudged,
   type ReportCheck,
@@ -132,6 +136,7 @@ const rangeText = (k: ReportRange, v: string) => {
   const t = (n: number) => (rangeUnit(k) ? `${num(n)} ${rangeUnit(k)}${n === 1 ? '' : 's'}` : usd(n, n % 1 !== 0));
   return `${RANGE_LABEL[k]}: ${low === null ? `up to ${t(high ?? 0)}` : high === null ? `${t(low)} or more` : `${t(low)} to ${t(high)}`}`;
 };
+const GROUP_BY: readonly (readonly [ReportGroupBy, string])[] = [['month', 'By month'], ['state', 'By state'], ['trade', 'By trade'], ['priority', 'By priority']];
 type ReportTime = 'accept_days' | 'complete_days' | 'invoice_days' | 'cycle_days';
 const PERIODS: [string, string][] = [['last:7', 'Last 7 days'], ['last:30', 'Last 30 days'], ['last:90', 'Last 90 days']];
 const periodText = (p: string) => PERIODS.find(([k]) => k === p)?.[1] ??
@@ -386,25 +391,27 @@ function StatusBars({ rows, dim, order, color, plain, limit, filters, marks }: {
   );
 }
 
-type Col = 'visits' | 'fix' | 'fix_why' | 'hours' | 'scheduled_at' | 'due_at' | 'checked_in_at' | ReportCheck | 'revisions' | 'accepted_at' | 'accept_days' | 'completed_at' | 'complete_days' | 'cycle_days' | 'ready_at' | 'submitted_at' | 'invoice_days' | 'invoice_status' | 'cost' | 'quote' | 'invoiced' | 'profit' | 'proposal' | 'wo' | 'obi_wo' | 'assigned_at' | 'place' | 'state' | 'trade' | 'priority' | 'acceptance' | 'eco' | 'obi';
+type Col = 'respond_days' | 'visits' | 'fix' | 'fix_why' | 'hours' | 'scheduled_at' | 'due_at' | 'checked_in_at' | ReportCheck | 'revisions' | 'accepted_at' | 'accept_days' | 'completed_at' | 'complete_days' | 'cycle_days' | 'ready_at' | 'submitted_at' | 'invoice_days' | 'invoice_status' | 'cost' | 'quote' | 'invoiced' | 'profit' | 'proposal' | 'wo' | 'obi_wo' | 'assigned_at' | 'place' | 'state' | 'trade' | 'priority' | 'acceptance' | 'eco' | 'obi';
 const COLS: [Col, string][] = [
   ['wo', 'Ecotrak WO #'], ['obi_wo', 'OBI WO #'], ['assigned_at', 'Received'], ['place', 'Location'], ['state', 'State'], ['trade', 'Trade'],
   ['priority', 'Priority'], ['acceptance', 'Accepted'], ['eco', 'Status on Ecotrak'], ['obi', 'Status in OBI'],
   ['proposal', 'Proposal'], ['revisions', 'Times revised'], ['quote', 'Quote'], ['cost', 'Cost'], ['invoiced', 'Invoiced'], ['profit', 'Profit'],
   ['accepted_at', 'Accepted on'], ['accept_days', 'Time to accept'], ['hours', 'Assigned during'], ['completed_at', 'Completed'], ['complete_days', 'Completion time'], ['ready_at', 'Completed'], ['submitted_at', 'Invoice submitted'], ['invoice_days', 'Time to invoice'], ['cycle_days', 'Received to invoiced'], ['invoice_status', 'Invoice on Ecotrak'],
-  ['due_at', 'Due date'], ['scheduled_at', 'Scheduled'], ['checked_in_at', 'First check-in'],
+  ['due_at', 'Due date'], ['scheduled_at', 'Scheduled'], ['checked_in_at', 'First check-in'], ['respond_days', 'Assigned to check-in'],
   ['visits', 'Visits'], ['fix', DIM_LABEL.fix], ['fix_why', DIM_LABEL.fix_why],
   ['ivr', DIM_LABEL.ivr], ['ivr_due', DIM_LABEL.ivr_due], ['sched_due', DIM_LABEL.sched_due],
 ];
 const MONEY_COLS: readonly Col[] = ['quote', 'cost', 'invoiced', 'profit'];
 /** Figures to the right, and what a list is worth sorting by from the top. */
-const NUM_COLS: readonly Col[] = ['visits', 'revisions', ...MONEY_COLS, 'accept_days', 'invoice_days', 'complete_days', 'cycle_days'];
+const NUM_COLS: readonly Col[] = ['respond_days', 'visits', 'revisions', ...MONEY_COLS, 'accept_days', 'invoice_days', 'complete_days', 'cycle_days'];
 const DATE_COLS: readonly Col[] = ['assigned_at', 'accepted_at', 'ready_at', 'completed_at', 'submitted_at', 'due_at', 'scheduled_at', 'checked_in_at'];
-type ListKind = ReportCheck | 'fix' | 'outliers' | 'revised' | 'accept' | 'completion' | 'cycle' | 'volume' | 'money' | 'proposals' | 'invoicing';
+type ListKind = ReportCheck | 'fix' | 'p1' | 'unvisited' | 'outliers' | 'revised' | 'accept' | 'completion' | 'cycle' | 'volume' | 'money' | 'proposals' | 'invoicing';
 const DRAWER_COLS: Record<ListKind, Col[]> = {
   ivr: ['wo', 'place', 'scheduled_at', 'checked_in_at', 'ivr'],
   ivr_due: ['wo', 'place', 'due_at', 'checked_in_at', 'ivr_due'],
   sched_due: ['wo', 'place', 'due_at', 'scheduled_at', 'sched_due'],
+  p1: ['wo', 'place', 'trade', 'assigned_at', 'checked_in_at', 'respond_days'],
+  unvisited: ['wo', 'place', 'priority', 'assigned_at', 'eco'],
   fix: ['wo', 'place', 'trade', 'completed_at', 'visits', 'fix', 'fix_why'],
   accept: ['wo', 'place', 'trade', 'assigned_at', 'accepted_at', 'accept_days'],
   outliers: ['wo', 'place', 'trade', 'assigned_at', 'accepted_at', 'accept_days', 'hours'],
@@ -418,12 +425,14 @@ const DRAWER_COLS: Record<ListKind, Col[]> = {
 };
 const HOURS_NAME: Record<ReportHours, string> = { all: 'All', normal: 'Normal hours', after: 'After hours' };
 const cell = (r: ClientReportRow, c: Col): string | number | null =>
-  c === 'hours' ? HOURS_NAME[reportHoursOf(r)] : c === 'profit' ? reportAmount(r, 'profit') : c === 'invoice_days' ? r.invoice_days ?? r.waiting_days : r[c];
+  c === 'hours' ? HOURS_NAME[reportHoursOf(r)] : c === 'profit' || c === 'respond_days' ? reportAmount(r, c) : c === 'invoice_days' ? r.invoice_days ?? r.waiting_days : r[c];
 const cellText = (r: ClientReportRow, c: Col, timed?: boolean): ReactNode => {
   if (c === 'assigned_at') return timed ? stamp(r.assigned_at) : dayText(r.day);
   if (c === 'obi_wo') return r.obi_wo ?? NOT_IN_OBI;
   if (MONEY_COLS.includes(c)) return usd(cell(r, c) as number | null, true);
   if (c === 'ready_at' || c === 'completed_at' || c === 'accepted_at') return r[c] ? stamp(r[c]) : '–';
+  if (c === 'respond_days') return took(cell(r, c) as number | null);
+  if (c === 'checked_in_at' && timed) return r.checked_in_at ? stamp(r.checked_in_at) : 'None';
   if (c === 'scheduled_at' || c === 'due_at' || c === 'checked_in_at') return stampThere(r[c], r.zone) ?? (c === 'scheduled_at' ? 'Not set by us' : c === 'due_at' ? 'Not recorded' : 'None');
   if (c === 'accept_days' || c === 'complete_days' || c === 'cycle_days') return days(r[c]);
   if (c === 'revisions') return r.rejections ? r.revisions : '–';
@@ -434,7 +443,7 @@ const cellText = (r: ClientReportRow, c: Col, timed?: boolean): ReactNode => {
 const PAGE = 25;
 
 function RowsTable({ rows, kind, first, onOpen }: { rows: ClientReportRow[]; kind?: ListKind; /** Rows shown until View more, which brings them all. */ first?: number; onOpen: (wo: string) => void }) {
-  const [sort, setSort] = useState<{ col: Col; up: boolean }>({ col: kind === 'invoicing' ? 'invoice_days' : kind === 'revised' ? 'revisions' : kind === 'accept' || kind === 'outliers' ? 'accept_days' : kind === 'completion' ? 'complete_days' : kind === 'cycle' ? 'cycle_days' : 'assigned_at', up: false });
+  const [sort, setSort] = useState<{ col: Col; up: boolean }>({ col: kind === 'invoicing' ? 'invoice_days' : kind === 'revised' ? 'revisions' : kind === 'accept' || kind === 'outliers' ? 'accept_days' : kind === 'completion' ? 'complete_days' : kind === 'cycle' ? 'cycle_days' : kind === 'p1' ? 'respond_days' : 'assigned_at', up: false });
   const [limit, setLimit] = useState(first ?? PAGE);
   const cols = kind ? COLS.filter(([c]) => DRAWER_COLS[kind].includes(c)) : COLS.filter(([c]) => c !== 'ready_at' && c !== 'hours');
   const sorted = useMemo(
@@ -471,7 +480,7 @@ function RowsTable({ rows, kind, first, onOpen }: { rows: ClientReportRow[]; kin
                   <td key={c} className={NUM_COLS.includes(c) ? 'is-num' : undefined}>
                     {c === 'wo' ? (
                       <button type="button" className="crp-link" onClick={(e) => { e.stopPropagation(); onOpen(r.wo); }}>{r.wo}</button>
-                    ) : kind === 'outliers' && c === 'accept_days' ? took(r.accept_days) : cellText(r, c, kind === 'accept' || kind === 'outliers' || kind === 'completion')}
+                    ) : kind === 'outliers' && c === 'accept_days' ? took(r.accept_days) : cellText(r, c, kind === 'accept' || kind === 'outliers' || kind === 'completion' || kind === 'p1' || kind === 'unvisited')}
                   </td>
                 ))}
               </tr>
@@ -518,6 +527,7 @@ function Detail({ code, wo }: { code: string; wo: string }) {
         {fact('Due date on Ecotrak', stampThere(d.due_at, d.zone) ?? 'Not recorded')}
         {fact('Scheduled by us', stampThere(d.scheduled_at, d.zone) ?? 'No date set')}
         {fact('First check-in', stampThere(d.checked_in_at, d.zone) ?? 'None')}
+        {d.assigned_at && d.checked_in_at && fact('Assigned to check-in', took((Date.parse(d.checked_in_at) - Date.parse(d.assigned_at)) / 86_400_000))}
         {(Object.keys(REPORT_CHECKS) as ReportCheck[]).map((c) => fact(DIM_LABEL[c], d[c]))}
         {fact('Visits', num(d.visits))}
         {fact(DIM_LABEL.fix, d.fix)}
@@ -791,7 +801,7 @@ function TimeCard({ chart, title, note, measure, per, color, rowsFor, columns }:
       title={title}
       note={
         <span className="crp-switches">
-          <Switch label="Group by" value={by} onChange={setBy} options={[['month', 'By month'], ['state', 'By state'], ['trade', 'By trade']]} />
+          <Switch label="Group by" value={by} onChange={setBy} options={GROUP_BY} />
           <Switch label="Bars show" value={show} onChange={setShow} options={[['average', 'Average'], ['median', 'Median']]} />
         </span>
       }
@@ -901,12 +911,14 @@ const CHECK_TEXT: Record<ReportCheck, { title: string; note: string }> = {
   sched_due: { title: 'Scheduled date against the due date', note: "Was the date we scheduled within Ecotrak's due date? Only jobs we set a date on." },
 };
 /** The share that was on time, early or late, in the comparison picked for the section. */
-function TimingCard({ check, rowsFor, columns }: { check: ReportCheck; rowsFor: (by: ReportGroupBy) => ClientReportRow[]; columns: ChartProps }) {
+function TimingCard({ check, rowsFor, onList, columns }: { check: ReportCheck; onList: (title: string, rows: ClientReportRow[]) => void; rowsFor: (by: ReportGroupBy) => ClientReportRow[]; columns: ChartProps }) {
   const [by, setBy] = useState<ReportGroupBy>('month');
   const [show, setShow] = useState<ReportShare>('on');
   const name = show === 'by' ? BY_NAME[check] : REPORT_CHECKS[check][show];
   const measure = `${check}.${show}` as const;
   const rows = rowsFor(by);
+  const missing = rows.filter((r) => !r.checked_in_at);
+  const told = (why: string) => missing.filter((r) => r[check] === why).length;
   const all = reportStats(rows, measure);
   const percent = (v: number) => `${Math.round(v)}%`;
   return (
@@ -915,7 +927,7 @@ function TimingCard({ check, rowsFor, columns }: { check: ReportCheck; rowsFor: 
       note={
         <span className="crp-switches">
           <Switch label="Bars show" value={show} onChange={setShow} options={[['on', TIMING_LABEL.on], ['by', 'On time or early'], ['early', TIMING_LABEL.early], ['late', TIMING_LABEL.late]]} />
-          <Switch label="Group by" value={by} onChange={setBy} options={[['month', 'By month'], ['state', 'By state'], ['trade', 'By trade']]} />
+          <Switch label="Group by" value={by} onChange={setBy} options={GROUP_BY} />
         </span>
       }
     >
@@ -928,22 +940,39 @@ function TimingCard({ check, rowsFor, columns }: { check: ReportCheck; rowsFor: 
       ) : (
         <p className="crp-empty">Nothing matches these filters.</p>
       )}
+      {check !== 'sched_due' && missing.length > 0 && (
+        <p className="crp-note crp-missing">
+          <button type="button" className="crp-link" onClick={() => onList('No check-in on Ecotrak', missing)}>{jobs(missing.length)} with no check-in on Ecotrak</button>
+          {by === 'priority' && ` (${REPORT_LEVELS.map((l) => [l.split(' · ')[0], missing.filter((r) => reportLevel(r.priority) === l).length] as const).filter(([, n]) => n).map(([l, n]) => `${l}: ${num(n)}`).join(', ')})`}
+          : {[[told('No visit'), 'cancelled before a visit, not counted'], [told('Not checked in yet'), 'not visited yet, not counted'], [told('Completed, no check-in'), 'completed without a check-in, counted as not on time']]
+            .filter(([n]) => n).map(([n, text]) => `${num(n as number)} ${text}`).join('; ')}.
+        </p>
+      )}
     </Card>
   );
 }
 
-/** The share fixed on the first visit, per month, state or trade. */
-function FixCard({ rowsFor, columns }: { rowsFor: (by: ReportGroupBy) => ClientReportRow[]; columns: ChartProps }) {
+/** A share of the jobs, per month, state, trade or priority. */
+function RateCard({ chart, title, measure, what, groupBy = GROUP_BY, rowsFor, columns }: {
+  chart: string;
+  title: string;
+  measure: 'first_fix' | 'p1_window';
+  /** After "72% of 25 work orders". */
+  what: string;
+  groupBy?: typeof GROUP_BY;
+  rowsFor: (by: ReportGroupBy) => ClientReportRow[];
+  columns: ChartProps;
+}) {
   const [by, setBy] = useState<ReportGroupBy>('month');
   const rows = rowsFor(by);
-  const all = reportStats(rows, 'first_fix');
+  const all = reportStats(rows, measure);
   const percent = (v: number) => `${Math.round(v)}%`;
   return (
-    <Card chart="fix-pct" title="First time fix rate" note={<Switch label="Group by" value={by} onChange={setBy} options={[['month', 'By month'], ['state', 'By state'], ['trade', 'By trade']]} />}>
+    <Card chart={chart} title={title} note={<Switch label="Group by" value={by} onChange={setBy} options={groupBy} />}>
       {all.average !== null ? (
         <GroupBars
-          groups={reportGroups(rows, 'first_fix', by, columns.months)} value={(g) => g.average ?? 0} by={by} per="over all of them" color={FIX_COLOR['Fixed first time']}
-          lines={[['Average', all.average]]} text={percent} short={percent} tip={(g) => `${percent(g.average ?? 0)} of ${jobs(g.n)} fixed first time`} columns={columns}
+          groups={reportGroups(rows, measure, by, columns.months)} value={(g) => g.average ?? 0} by={by} per="over all of them" color={TIMING_COLOR.on}
+          lines={[['Average', all.average]]} text={percent} short={percent} tip={(g) => `${percent(g.average ?? 0)} of ${jobs(g.n)} ${what}`} columns={columns}
         />
       ) : (
         <p className="crp-empty">Nothing matches these filters.</p>
@@ -983,7 +1012,9 @@ const HELP: [string, [string, string][]][] = [
     ['Point at a bar', 'Shows its exact number and share.'],
     ['Hide labels', 'Beside the filters: takes the names and numbers off every chart. Click again to bring them back.'],
     ['The tag on a chart', 'Shows or hides the labels of that chart only.'],
-    ['Buttons above a chart', 'Switch between month, state and trade, and between total, average and median.'],
+    ['Buttons above a chart', 'Switch between month, state, trade and priority, and between total, average and median.'],
+    ['Priority', 'P1, P2 and P3 are Emergency, Same Day and 24 Hours on Ecotrak. Other is everything with more time: 48 hours, one week, two weeks and 30 days.'],
+    ['P1 emergencies, in Speed', 'How long we take to check in to an emergency after it is assigned to us, and how many we reached within four hours.'],
     ['Outliers, in Speed', 'The jobs that took far longer to accept than we usually take. The buttons pick all jobs, the ones assigned to us in normal hours, or the ones after hours; each has its own limit. Click a dot to open the work order.'],
     ['First time fix', 'The completed jobs that took one visit. Jobs billed for incurred are left out. Click a bar to see which jobs needed more visits, and why.'],
     ['IVR compliance', 'Compares three dates from Ecotrak: the day we scheduled, the due date and our first check-in. The buttons at the top of that part pick the scheduled date or the due date, and all its charts follow.'],
@@ -1229,6 +1260,8 @@ function Report({ data }: { data: ClientReportResponse }) {
   const fixMarks = useMarks(toggle, opener('fix', isFix));
   const backMarks = useMarks(toggle, opener('fix', wentBack));
   const incurredMarks = useMarks(toggle, opener('fix', () => true));
+  const answered = (r: ClientReportRow) => isReportP1(r) && r.checked_in_at !== null;
+  const p1Marks = useMarks(toggle, opener('p1', answered));
   const undatedMarks = useMarks(toggle, opener('ivr', () => true));
   const proposalMarks = useMarks(toggle, opener('proposals', needed));
 
@@ -1296,6 +1329,17 @@ function Report({ data }: { data: ClientReportResponse }) {
     <Kpi label={label} value={fixJudged.length ? share(isFirst)(now) : '–'} active={reportPicked(filters.fix, 'Fixed first time')} note={`${num(now.filter(isFirst).length)} of ${num(fixJudged.length)} completed`} whole={whole(share(isFirst))} {...fixMarks.on({ fix: 'Fixed first time' })} />
   );
 
+  const emergencies = now.filter(isReportP1);
+  const respond = reportStats(now.filter(answered), 'respond_days');
+  const inWindow = (r: ClientReportRow) => reportAmount(r, 'p1_window') === 100;
+  const windowPct = (all: ClientReportRow[]) => pct(all.filter(inWindow).length, all.filter(answered).length);
+  // A cancelled job never had a visit to record.
+  const unrecorded = (r: ClientReportRow) => isReportP1(r) && !r.checked_in_at && r.stage !== 'Cancelled';
+  const callOffs = emergencies.filter((r) => !r.checked_in_at && r.stage === 'Cancelled').length;
+  const windowKpi = (label: string) => (
+    <Kpi label={label} value={respond.n ? windowPct(now) : '–'} note={`${num(now.filter(inWindow).length)} of ${num(respond.n)} with a check-in`} whole={whole(windowPct)} onClick={list('p1', `P1 emergencies within ${REPORT_P1_HOURS} hours`, now.filter(inWindow))} />
+  );
+
   const judged = (c: ReportCheck, of = now) => of.filter(judgedIn(c)).length;
   const isCheck = (c: ReportCheck, t: ReportTiming[]) => (r: ClientReportRow) => t.some((x) => r[c] === REPORT_CHECKS[c][x]);
   const checkCount = (c: ReportCheck, ...t: ReportTiming[]) => now.filter(isCheck(c, t)).length;
@@ -1332,7 +1376,7 @@ function Report({ data }: { data: ClientReportResponse }) {
             <MonthColumns {...columns} marks={fixMarks} rows={filterReport(rows, filters, today, chartExcept('fix')).filter(isFix)} dim="fix" order={[...REPORT_FIX_JUDGED]} color={(n) => FIX_COLOR[n]} />
           </Card>
         </div>
-        <FixCard rowsFor={groupRows} columns={{ ...columns, marks: fixMarks }} />
+        <RateCard chart="fix-pct" title="First time fix rate" measure="first_fix" what="fixed first time" rowsFor={groupRows} columns={{ ...columns, marks: fixMarks }} />
         <Card chart="fix-why" title="Why we needed more than one visit" note="one reason per job">
           <StatusBars rows={filterReport(rows, filters, today, ['fix_why']).filter(wentBack)} dim="fix_why" order={REPORT_FIX_WHY} color={() => 'var(--chart-4)'} plain filters={filters} marks={backMarks} />
         </Card>
@@ -1364,7 +1408,7 @@ function Report({ data }: { data: ClientReportResponse }) {
             <MonthColumns {...columns} marks={checkMarks[check]} rows={filterReport(rows, filters, today, chartExcept(check)).filter(judgedIn(check))} dim={check} order={[...reportJudged(check)]} color={checkColor(check)} />
           </Card>
         </div>
-        <TimingCard check={check} rowsFor={groupRows} columns={{ ...columns, marks: checkMarks[check] }} />
+        <TimingCard check={check} rowsFor={groupRows} onList={(title, of) => setOpen({ kind: 'unvisited', title, rows: of, wo: null })} columns={{ ...columns, marks: checkMarks[check] }} />
         <p className="crp-note">
           All from Ecotrak. Scheduled = the arrival date we set, as it stood at the first check-in. Due date = the date Ecotrak gave from the priority, before we
           changed it. Check-in = the first time we marked the job Arrived; Ecotrak does not say whether that was by phone or on its website. Days are the
@@ -1374,7 +1418,7 @@ function Report({ data }: { data: ClientReportResponse }) {
     ),
     'work-orders': (
       <>
-        <div className="crp-kpis is-seven">
+        <div className="crp-kpis is-eight">
           <Kpi label="Work orders received so far" value={num(now.length)} note={active ? `of ${num(rows.length)} in total` : first ? `since ${dayText(first)}` : ''}
             onClick={list('volume', pickText(filters) || 'All work orders', now)} />
           <Kpi label="Average per month" value={pace.perMonth === null ? '–' : num(Math.round(pace.perMonth))}
@@ -1387,6 +1431,7 @@ function Report({ data }: { data: ClientReportResponse }) {
           <Kpi label="Average start to finish" value={days(cycle.average)} note="from received to invoice submitted" whole={wholeTime('cycle_days', 'average')}
             onClick={list('cycle', 'Received to invoice submitted', now.filter((r) => r.cycle_days !== null))} />
           {fixKpi('First time fix rate')}
+          {windowKpi(`P1 within ${REPORT_P1_HOURS} hours`)}
         </div>
 
         <Card
@@ -1431,7 +1476,7 @@ function Report({ data }: { data: ClientReportResponse }) {
       <>
         <div className="crp-controls">
           <Switch label="Jobs counted" value={finishedOnly ? 'done' : 'all'} onChange={(v) => setFinishedOnly(v === 'done')} options={[['done', 'Completed and invoiced'], ['all', 'All jobs']]} />
-          <Switch label="Group by" value={by} onChange={setBy} options={[['month', 'By month'], ['state', 'By state'], ['trade', 'By trade']]} />
+          <Switch label="Group by" value={by} onChange={setBy} options={GROUP_BY} />
           <Switch label="Bars show" value={show} onChange={setShow} options={[['total', 'Total'], ['average', 'Average per job']]} />
           <span className="crp-note">
             Months are when the work order was received.{' '}
@@ -1503,6 +1548,18 @@ function Report({ data }: { data: ClientReportResponse }) {
           <TimeCard chart="finish" title="Time to finish a job" note="From assigned to us to completed, on Ecotrak" measure="complete_days" per="job" color="var(--chart-3)" rowsFor={groupRows} columns={{ ...columns, marks: finishMarks }} />
         </div>
         <p className="crp-note">Nights and weekends are counted. Months are when the work order was received. A job reopened and finished again counts to its last finish.</p>
+        <h3 className="crp-part">P1 emergencies</h3>
+        <div className="crp-kpis is-four">
+          <Kpi label="Average response time" value={took(respond.average)} note="from assigned to us to first check-in" whole={whole((all) => took(reportStats(all.filter(answered), 'respond_days').average))} onClick={list('p1', 'P1 emergencies', now.filter(answered))} />
+          <Kpi label="Median response time" value={took(respond.median)} note="half are faster, half slower" whole={whole((all) => took(reportStats(all.filter(answered), 'respond_days').median))} />
+          {windowKpi(`Within ${REPORT_P1_HOURS} hours`)}
+          <Kpi label="No check-in on Ecotrak" value={num(emergencies.filter(unrecorded).length)} note={callOffs ? `${num(callOffs)} of the ${num(emergencies.length)} were cancelled before a visit` : `of ${num(emergencies.length)}`} whole={whole((all) => num(all.filter(unrecorded).length))}
+            onClick={list('unvisited', 'P1 emergencies with no check-in', emergencies.filter((r) => !r.checked_in_at))} />
+        </div>
+        <RateCard chart="p1-window" title={`P1 emergencies checked in to within ${REPORT_P1_HOURS} hours`} measure="p1_window" what={`within ${REPORT_P1_HOURS} hours`} groupBy={GROUP_BY.slice(0, 3)} rowsFor={groupRows} columns={{ ...columns, marks: p1Marks }} />
+        <p className="crp-note">
+          P1 = L1 Emergency on Ecotrak, as it stands now. The time runs from when the job was assigned to us to our first Arrived. A job with no check-in has no time, so it is not in the percentage.
+        </p>
         <OutliersPart every={rows} shown={now} filtered={active} onList={(title, of) => setOpen({ kind: 'outliers', title, rows: of, wo: null })} onOpen={(wo) => setOpen({ title: '', rows: null, wo })} />
       </>
     ),
@@ -1588,6 +1645,15 @@ function Report({ data }: { data: ClientReportResponse }) {
                   {PERIODS.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
                   {years.map((y) => <option key={y} value={y}>{y}</option>)}
                   {[...months].reverse().map((m) => <option key={m} value={m}>{monthLong(m)}</option>)}
+                </>
+              ) : d === 'priority' ? (
+                <>
+                  <optgroup label="Priority">
+                    {REPORT_LEVELS.map((l) => <option key={l} value={l}>{`${l} (${num(filterReport(rows, filters, today, [d]).filter((r) => reportLevel(r.priority) === l).length)})`}</option>)}
+                  </optgroup>
+                  <optgroup label="Level on Ecotrak">
+                    {countReport(filterReport(rows, filters, today, [d]), d).sort((a, b) => (a.name < b.name ? -1 : 1)).map((c) => <option key={c.name} value={c.name}>{`${c.name} (${num(c.n)})`}</option>)}
+                  </optgroup>
                 </>
               ) : (
                 countReport(filterReport(rows, filters, today, [d]), d).map((c) => <option key={c.name} value={c.name}>{`${c.name} (${num(c.n)})`}</option>)

@@ -425,6 +425,11 @@ export type ReportRange = (typeof REPORT_RANGES)[number];
 export const REPORT_FILTER_KEYS = ['text', ...REPORT_DIMS, ...REPORT_RANGES] as const;
 export type ReportFilters = Partial<Record<(typeof REPORT_FILTER_KEYS)[number], string>>;
 
+/** The client's three priorities, by Ecotrak's level; every other level is Other. */
+export const REPORT_LEVELS = ['P1 · Emergency', 'P2 · Same Day', 'P3 · 24 Hours', 'Other'] as const;
+export type ReportLevel = (typeof REPORT_LEVELS)[number];
+export const reportLevel = (priority: string): ReportLevel => REPORT_LEVELS[Number(/^L([123])\b/i.exec(priority)?.[1] ?? 4) - 1];
+
 export const REPORT_BLANK = 'Not recorded';
 export const reportValue = (r: ClientReportRow, d: Exclude<ReportDim, 'period'> | 'month'): string => r[d] || REPORT_BLANK;
 
@@ -468,7 +473,7 @@ export function filterReport(rows: ClientReportRow[], f: ReportFilters, today: s
   const words = (f.text ?? '').toLowerCase().split(/\s+/).filter(Boolean);
   if (!on.length && !ranges.length && !words.length) return rows;
   return rows.filter((r) => {
-    if (!on.every(({ d, any }) => (d === 'period' ? any.some((p) => inReportPeriod(r, p, today)) : any.includes(reportValue(r, d))))) return false;
+    if (!on.every(({ d, any }) => (d === 'period' ? any.some((p) => inReportPeriod(r, p, today)) : any.includes(reportValue(r, d)) || (d === 'priority' && any.includes(reportLevel(r.priority)))))) return false;
     // An amount nobody recorded is neither high nor low.
     if (!ranges.every(({ k, low, high }) => { const v = reportAmount(r, k); return v !== null && (low === null || v >= low) && (high === null || v <= high); })) return false;
     const text = words.length ? [r.wo, r.obi_wo, r.place, r.city].join(' ').toLowerCase() : '';
@@ -554,10 +559,15 @@ export function reportPace(rows: ClientReportRow[], months: string[], today: str
 // ── Money ────────────────────────────────────────────────────────────────────
 
 export type ReportMoney = 'cost' | 'quote' | 'profit';
-export type ReportMeasure = ReportMoney | 'invoiced' | 'accept_days' | 'accept_hours' | 'invoice_days' | 'complete_days' | 'cycle_days' | 'first_fix' | `${ReportCheck}.${ReportShare}`;
+export type ReportMeasure = ReportMoney | 'invoiced' | 'accept_days' | 'accept_hours' | 'invoice_days' | 'complete_days' | 'cycle_days' | 'first_fix' | 'respond_days' | 'p1_window' | `${ReportCheck}.${ReportShare}`;
+/** An emergency is answered in time when we check in this many hours after it was assigned to us. */
+export const REPORT_P1_HOURS = 4;
+export const isReportP1 = (r: Pick<ClientReportRow, 'priority'>): boolean => reportLevel(r.priority) === REPORT_LEVELS[0];
 /** Profit = Total Invoiced less Cost, only when ClickUp has both. */
 export function reportAmount(r: ClientReportRow, m: ReportMeasure): number | null {
   if (m === 'accept_hours') return r.accept_days === null ? null : r.accept_days * 24;
+  if (m === 'respond_days') return r.checked_in_at ? (Date.parse(r.checked_in_at) - Date.parse(r.assigned_at)) / 86_400_000 : null;
+  if (m === 'p1_window') return !isReportP1(r) || !r.checked_in_at ? null : reportAmount(r, 'respond_days')! * 24 <= REPORT_P1_HOURS ? 100 : 0;
   if (m === 'first_fix') return !REPORT_FIX_JUDGED.includes(r.fix) ? null : r.fix === 'Fixed first time' ? 100 : 0;
   if (m.includes('.')) {
     // 100 or 0, so an average of it is a percentage.
@@ -653,7 +663,7 @@ export function reportOutliers(every: ClientReportRow[], shown: ClientReportRow[
   };
 }
 
-export type ReportGroupBy = 'month' | 'state' | 'trade';
+export type ReportGroupBy = 'month' | 'state' | 'trade' | 'priority';
 export interface ReportGroup {
   name: string;
   n: number;
@@ -661,17 +671,19 @@ export interface ReportGroup {
   average: number;
   median: number;
 }
-/** Months in calendar order, empty ones kept; states and trades largest first. */
+/** Months in calendar order, empty ones kept; states and trades largest first, priorities from P1. */
 export function reportGroups(rows: ClientReportRow[], m: ReportMeasure, by: ReportGroupBy, months: string[]): ReportGroup[] {
   const g = new Map<string, number[]>(by === 'month' ? months.map((x) => [x, []]) : []);
   for (const r of rows) {
     const v = reportAmount(r, m);
     if (v === null) continue;
-    if (!g.has(r[by])) g.set(r[by], []);
-    g.get(r[by])!.push(v);
+    const name = by === 'priority' ? reportLevel(r.priority) : r[by];
+    if (!g.has(name)) g.set(name, []);
+    g.get(name)!.push(v);
   }
   const out = [...g].map(([name, v]) => ({ name, n: v.length, total: sum(v), average: reportAverage(v) ?? 0, median: reportMedian(v) ?? 0 }));
   // Days added up mean nothing, so times go by how many there are.
   const size = (g: ReportGroup) => (m.endsWith('_days') ? g.n : g.total);
+  if (by === 'priority') return REPORT_LEVELS.flatMap((l) => out.find((x) => x.name === l) ?? []);
   return by === 'month' ? out : out.sort((a, b) => size(b) - size(a) || (a.name < b.name ? -1 : 1));
 }

@@ -12,6 +12,7 @@ import {
   reportFinished,
   reportClickUpBfi,
   reportFirstFix,
+  reportLevel,
   reportDays,
   reportGroups,
   reportInvoiceTimes,
@@ -328,7 +329,7 @@ it('a filter box shows its name, and its first choice reads All', () => {
 it('every chart has its own labels button, and one button turns them all', () => {
   const page = read('apps', 'web', 'src', 'pages', 'ClientReportPage.tsx');
   // Every card draws a chart but the two lists: all work orders, and the outliers.
-  expect(page.match(/<(Time)?Card\b/g)!.length - 2).toBe(page.match(/\bchart=["{]/g)!.length);
+  expect(page.match(/<(Time|Rate)?Card\b/g)!.length - 2).toBe(page.match(/\bchart=["{]/g)!.length);
   expect(page).toContain('saveLabels({ all: !labels.all, except: [] })');
 });
 
@@ -379,5 +380,24 @@ describe('first time fix', () => {
     expect(reportClickUpBfi([{ name: 'Bill For Incurred' }])).toBe(false);
     expect(reportClickUpBfi([{ name: '34. Cost', value: '5' }])).toBeNull();
     expect(reportClickUpBfi(undefined)).toBeNull();
+  });
+});
+
+describe('priority', () => {
+  const at = (h: number) => new Date(Date.parse('2026-11-10T12:00:00Z') + h * 3_600_000).toISOString();
+  const p = (priority: string, h: number | null) => row({ priority, assigned_at: at(0), checked_in_at: h === null ? null : at(h) });
+  it('reads P1 to P3 off the Ecotrak level', () => {
+    expect(['L1 - Emergency', 'L2 - Same Day', 'L3 - 24 Hours', 'L4 - 48 Hours', 'L7 - 30 Days', 'None', 'L10 - x'].map(reportLevel))
+      .toEqual(['P1 · Emergency', 'P2 · Same Day', 'P3 · 24 Hours', 'Other', 'Other', 'Other', 'Other']);
+  });
+  it('groups from P1 down, and a group or one Ecotrak level can be picked', () => {
+    const all = [p('L5 - One Week', 50), p('L4 - 48 Hours', 30), p('L3 - 24 Hours', 20), p('L1 - Emergency', 2)];
+    expect(reportGroups(all, 'respond_days', 'priority', []).map((g) => [g.name, g.n])).toEqual([['P1 · Emergency', 1], ['P3 · 24 Hours', 1], ['Other', 2]]);
+    expect(filterReport(all, { priority: 'Other|P1 · Emergency' }, '2026-11-20')).toHaveLength(3);
+    expect(filterReport(all, { priority: 'L4 - 48 Hours' }, '2026-11-20')).toHaveLength(1);
+  });
+  it('gives an emergency four hours to the first check-in, and leaves out one with none', () => {
+    expect([p('L1 - Emergency', 4), p('L1 - Emergency', 4.01), p('L1 - Emergency', null), p('L2 - Same Day', 1)].map((r) => reportAmount(r, 'p1_window'))).toEqual([100, 0, null, null]);
+    expect(reportAmount(p('L2 - Same Day', 12), 'respond_days')).toBe(0.5);
   });
 });

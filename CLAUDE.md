@@ -1960,6 +1960,11 @@ ClickUp's **Bill For Incurred** box are left out of both numbers (`client_report
 NULL = the account reading ClickUp cannot see the box, and the last answer is kept; 0265 loaded
 the ones ticked that day). `statuses` holds every ClickUp status a task has been in, read by
 `fillReportStatuses` a hundred tasks a call from the ClickUp monitor.
+**Priority** (Elise 2026-12-25, no migration; `reportLevel` in shared): P1 / P2 / P3 = Ecotrak's
+L1 / L2 / L3, every other level Other. **By priority** is a grouping on every month / state /
+trade chart; the Priority filter takes a group or one Ecotrak level. **P1 emergencies** (Speed): assigned to us → first
+Arrived, and the share within `REPORT_P1_HOURS` (4) of those with a check-in; cancelled ones
+are said apart from a missing check-in.
 **Money:** cost and Total Invoiced come from ClickUp (`client_report_clickup`,
 filed by the ClickUp monitor's reads, `captureReportTasks`, and
 `fillReportTasks`, so nothing moves while the monitor is off); the API does not
