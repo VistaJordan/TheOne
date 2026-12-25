@@ -1148,7 +1148,7 @@ const HELP: [string, [string, string][]][] = [
     ['First time fix', 'The completed jobs that took one visit. Jobs billed for incurred are left out. Click a bar to see which jobs needed more visits, and why.'],
     ['Repeat issues', 'The jobs that came back after we finished them, and the stores where the same thing keeps needing repair. Click a line in the list to see its jobs and what the store asked for.'],
     ['Store feedback', 'What the store manager said when our team called after the job. Happy stores and problems are out of the stores that answered, problems resolved out of the problems reported. Click a line in the list to open its work order.'],
-    ['IVR compliance', 'Compares three dates from Ecotrak: the day we scheduled, the due date and our first check-in. The buttons at the top of that part pick the scheduled date or the due date, and all its charts follow.'],
+    ['IVR compliance', 'Compares three dates from Ecotrak: the day we scheduled, the due date and our first check-in. The three cards at the top give each percentage. Click one and everything under them follows.'],
     ['Lines across a chart', 'The dashed line is the average, the dotted one the median: half are below it, half above.'],
   ]],
   ['Make it yours', [
@@ -1648,16 +1648,17 @@ function Report({ data }: { data: ClientReportResponse }) {
     ),
     ivr: (
       <>
-        <div className="crp-controls">
-          <Switch label="Compare with" value={check} onChange={pickCheck} options={[['ivr', 'Scheduled date'], ['ivr_due', 'Due date'], ['sched_due', 'Scheduled vs due date']]} />
-          <span className="crp-note">{CHECK_TEXT[check].note}</span>
+        <div className="crp-kpis is-three">
+          {(Object.keys(REPORT_CHECKS) as ReportCheck[]).map((c) => (
+            <Kpi key={c} label={BY_NAME[c]} value={pct(checkCount(c, 'on', 'early'), judged(c))} active={check === c} note={`${num(checkCount(c, 'on', 'early'))} of ${jobs(judged(c))}`} whole={wholeCheck(c, 'on', 'early')} onClick={() => pickCheck(c)} />
+          ))}
         </div>
-        <div className="crp-kpis">
+        <h3 className="crp-part">{CHECK_TEXT[check].title}</h3>
+        <p className="crp-note">{CHECK_TEXT[check].note} Click a card above to see another comparison.</p>
+        <div className="crp-kpis is-four">
           {timingKpi('on')}
           {timingKpi('early')}
           {timingKpi('late')}
-          <Kpi label={BY_NAME[check]} value={pct(checkCount(check, 'on', 'early'), judged(check))} note={`${num(checkCount(check, 'on', 'early'))} of ${jobs(judged(check))}`} whole={wholeCheck(check, 'on', 'early')}
-            onClick={list(check, BY_NAME[check], now.filter((r) => r[check] === REPORT_CHECKS[check].on || r[check] === REPORT_CHECKS[check].early))} />
           <Kpi label="No date set by us" value={num(undated)} active={reportPicked(filters.ivr, 'No date set by us')} note="checked in with only Ecotrak's due date" whole={whole((all) => num(all.filter((r) => r.ivr === 'No date set by us').length))} {...undatedMarks.on({ ivr: 'No date set by us' })} />
         </div>
         <div className="crp-pair">

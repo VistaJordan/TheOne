@@ -47,6 +47,7 @@
 .crp-kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px; }
 .crp-kpis.is-six { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 .crp-kpis.is-eight { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+.crp-kpis.is-three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .crp-kpis.is-four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .crp-kpis.is-two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .crp-kpi { display: grid; place-content: center; justify-items: center; gap: 2px; padding: 14px 18px 16px; text-align: center; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
@@ -258,6 +259,7 @@ button.crp-kpi:hover { border-color: var(--border-strong); }
   .crp-filters { flex-wrap: nowrap; overflow-x: auto; padding-top: 8px; }
   .crp-filters > * { flex: none; }
   .crp-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .crp-kpis.is-three { grid-template-columns: minmax(0, 1fr); }
   .crp-kpi { padding: 10px 12px; }
   .crp-kpi-value { font-size: 26px; }
   .crp-card { padding: 14px; }

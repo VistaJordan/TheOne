@@ -2043,7 +2043,8 @@ the store's own (`intakeTimeZone`). Due date = what our first `eta`
 change replaced (Ecotrak's own, from the priority), else `current_eta`. Three
 comparisons (`REPORT_CHECKS`), each on time / early / late as a percentage of the
 jobs `reportJudged` counts: check-in vs scheduled, check-in vs due, scheduled vs due;
-one switch at the top of the section picks which one its cards and charts show.
+three cards at the top always show each one's on time or early share, and the one clicked
+(`check`) is what the cards and charts under them show.
 Ecotrak's history never says IVR: `Arrived` by phone and by website look alike.
 
 `packages/db/migrations/000N_*.sql` run once each (ledger table). `seed.ts`
