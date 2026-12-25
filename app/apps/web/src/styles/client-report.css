@@ -194,7 +194,10 @@ button.crp-kpi:hover { border-color: var(--border-strong); }
 .crp-dots-key i.is-off { height: 12px; border: 1px solid var(--border); background: var(--chip); }
 .crp-link { padding: 0; border: 0; background: none; color: var(--accent-text) !important; font-weight: 600 !important; }
 .crp-more { margin-top: 12px; }
+.crp-tag { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.crp-tag i { width: 10px; height: 10px; border-radius: 2px; flex: none; }
 .crp-text { display: block; min-width: 170px; max-width: 420px; white-space: normal; }
+.crp-text.is-note { min-width: 320px; max-width: 760px; white-space: pre-line; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
 .crp-table th.is-plain { padding: 7px 10px; color: var(--ink-2); font-size: 12px; font-weight: 600; }
 .crp-pair .crp-bars.is-two { columns: 1; }
 
@@ -231,7 +234,7 @@ button.crp-kpi:hover { border-color: var(--border-strong); }
 @media (max-width: 1700px) { .crp-kpis.is-eight { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 @media (max-width: 1300px) { .crp-kpis.is-six { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 /* The tabs no longer fit beside the title: a row of their own. */
-@media (max-width: 1180px) {
+@media (max-width: 1500px) {
   .crp-head { flex-wrap: wrap; gap: 0 16px; padding-top: 10px; }
   .crp-tabs { order: 2; height: 38px; margin: 0 0 8px; width: 100%; overflow-x: auto; }
   .crp-tabs button { padding-top: 4px; }

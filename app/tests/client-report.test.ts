@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  reportDay,
   filterReport,
   inReportPeriod,
   isReportMonth,
@@ -27,6 +28,12 @@ import {
   reportRecurring,
   reportReopened,
   reportRepeats,
+  reportStore,
+  reportStoreNote,
+  reportStoreProblem,
+  reportAnswered,
+  reportToCall,
+  reportClickUpMod,
   reportRevisions,
   reportStats,
   reportAcceptance,
@@ -52,7 +59,7 @@ const status = (at: string, from: string, to: string, companyName = 'Seamlessfm 
 const row = (r: Partial<ClientReportRow>): ClientReportRow => ({
   wo: '1', obi_wo: null, assigned_at: '', accepted_at: null, month: '2026-11', day: '2026-11-10', acceptance: 'Accepted', stage: 'Completed',
   eco: 'Completed', obi: 'Invoiced', place: 'A', city: '', state: 'PA', trade: 'Electric', priority: 'P1',
-  proposal: 'Not needed', rejections: 0, revisions: 0, cost: null, invoiced: null, quote: null, finished: true, ready_at: null, submitted_at: null, invoice_status: null, invoice_days: null, waiting_days: null, invoicing: 'Not completed', accept_days: null, completed_at: null, complete_days: null, cycle_days: null, scheduled_at: null, due_at: null, checked_in_at: null, zone: 'America/New_York', ivr: 'No visit', ivr_due: 'No visit', sched_due: 'No visit', fix: 'Fixed first time', fix_why: 'No second visit', visits: 1, quote_sent_at: null, quote_days: null, approval_days: null, nte_first: null, nte_sent: null, nte: null, asset: 'Doors', problem_type: '', description: '', reopened: 0, repeat: 'Not a repeat', repeat_of: null, ...r,
+  proposal: 'Not needed', rejections: 0, revisions: 0, cost: null, invoiced: null, quote: null, finished: true, ready_at: null, submitted_at: null, invoice_status: null, invoice_days: null, waiting_days: null, invoicing: 'Not completed', accept_days: null, completed_at: null, complete_days: null, cycle_days: null, scheduled_at: null, due_at: null, checked_in_at: null, zone: 'America/New_York', ivr: 'No visit', ivr_due: 'No visit', sched_due: 'No visit', fix: 'Fixed first time', fix_why: 'No second visit', visits: 1, quote_sent_at: null, quote_days: null, approval_days: null, nte_first: null, nte_sent: null, nte: null, asset: 'Doors', problem_type: '', description: '', reopened: 0, repeat: 'Not a repeat', repeat_of: null, store: 'No result recorded', store_note: '', store_on: null, ...r,
 });
 
 describe('reading Ecotrak', () => {
@@ -332,8 +339,8 @@ it('a filter box shows its name, and its first choice reads All', () => {
 
 it('every chart has its own labels button, and one button turns them all', () => {
   const page = read('apps', 'web', 'src', 'pages', 'ClientReportPage.tsx');
-  // Every card draws a chart but the two lists: all work orders, and the outliers.
-  expect(page.match(/<(Time|Rate)?Card\b/g)!.length - 3).toBe(page.match(/\bchart=["{]/g)!.length);
+  // Every card draws a chart but the lists: all work orders, the outliers, the recurring issues and the stores' problems.
+  expect(page.match(/<(Time|Rate)?Card\b/g)!.length - 4).toBe(page.match(/\bchart=["{]/g)!.length);
   expect(page).toContain('saveLabels({ all: !labels.all, except: [] })');
 });
 
@@ -424,6 +431,37 @@ describe('quote turnaround and the NTE', () => {
   });
   it('starts the NTE where it stood when the job came to us', () => {
     expect(reportQuote([nte(1, '$1000.00', '$500.00'), nte(3, '$500.00', '$702.12')], d(2), null, null)).toMatchObject({ nte_first: 500, nte_sent: null, nte: null });
+  });
+});
+
+describe('store feedback', () => {
+  it('reads every MoD Call choice, and never counts a blank as an answer', () => {
+    const says = (call: string | null, incurred = false) => reportStore('Completed', call, incurred);
+    expect(['MoD Call - Positive', 'MoD Call - Issue resolved', 'MoD Call - Complaint!!', 'MoD Call - Problem/RTN!', 'Out of Scope', 'Dismissed by TL', 'TL check - Not on us', 'MoD - Dead end', 'Please Call MoD!', 'MoD Call - Call later', 'No Call needed - BFI '].map((c) => says(c))).toEqual([
+      'Happy', 'Problem resolved', 'Problem reported', 'Problem reported', 'Not part of our work', 'Not part of our work', 'Not part of our work', 'Could not reach', 'Still to call', 'Still to call', 'No call needed',
+    ]);
+    expect([says(null), says(''), says('Recall By Client'), says(null, true), says('MoD Call - Positive', true), reportStore('Open', 'MoD Call - Positive', false)]).toEqual(['No result recorded', 'No result recorded', 'No result recorded', 'No call needed', 'Happy', 'Not completed']);
+    const rows = (['Happy', 'Happy', 'Happy', 'Problem resolved', 'Still to call', 'No result recorded', 'No call needed'] as const).map((store) => row({ store }));
+    expect([rows.filter(reportAnswered).length, rows.filter(reportStoreProblem).length, rows.filter(reportToCall).length, reportStats(rows, 'store_happy').average]).toEqual([4, 1, 2, 75]);
+  });
+  it('uses the note when the result is missing, and never against a result', () => {
+    const ok = 'MOD Ann confirmed that the job has been completed to their satisfaction without any further remarks';
+    const bad = 'AGM Kim stated that there are still some bees flying around';
+    const says = (call: string | null, note: string) => reportStore('Completed', call, false, note);
+    expect([says(null, ok), says('Please Call MoD!', bad), says(null, `${bad}\n${ok}`), says('MoD Call - Call later', '(763) 317-6762'), says(null, 'Checking with dispatcher'), says('MoD Call - Positive', bad), says('MoD Call - Issue resolved', ok)])
+      .toEqual(['Happy', 'Problem reported', 'Problem reported', 'Still to call', 'No result recorded', 'Happy', 'Problem resolved']);
+    expect(reportStore('Open', null, false, ok)).toBe('Not completed');
+  });
+  it('keeps what the store said and drops phone numbers', () => {
+    expect(reportStoreNote('(763) 317-6762\n')).toBe('');
+    expect(reportStoreNote('(651) 313-6733 in 15\n+14125470967')).toBe('');
+    expect(reportStoreNote('GtG\nGM Ann said the lights are off. Call 702-472-8483\n\nMOD Bob: fixed on 11/2, WO 8006114')).toBe('GM Ann said the lights are off. Call\nMOD Bob: fixed on 11/2, WO 8006114');
+  });
+  it('tells a blank field from one the account cannot see', () => {
+    const options = [{ id: 'a', name: 'MoD Call - Positive', orderindex: 1 }];
+    expect(reportClickUpMod([{ name: 'Profit', value: 1 }])).toBeNull();
+    expect(reportClickUpMod([{ name: 'MoD Call', type_config: { options } }])).toEqual({ call: '', note: '', on: null });
+    expect(reportClickUpMod([{ name: 'MoD Call', value: 1, type_config: { options } }, { name: 'MoD Call Notes', value: ' ok ' }, { name: 'MOD date', value: '1795510800000' }])).toEqual({ call: 'MoD Call - Positive', note: 'ok', on: reportDay(1795510800000) });
   });
 });
 

@@ -544,7 +544,7 @@ async function runOnce(reason: string, force: boolean): Promise<{ note: string }
         await fillReportTasks(async (id) => {
           if (!reads.has(id)) await readOne(id, reads, calls);
           return reads.get(id) ?? null;
-        }, Math.max(0, Math.min(5, calls.left() - CONFIRM_MAX)));
+        }, Math.max(0, Math.min(10, calls.left() - CONFIRM_MAX)));
         // 0265 · every status those tasks have been in, for the first time fix.
         if (calls.left() > CONFIRM_MAX && (await fillReportStatuses(getStatusHistories))) calls.n++;
       }

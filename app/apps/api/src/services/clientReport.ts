@@ -21,6 +21,7 @@ import {
   reportForCustomer,
   reportClickUpBfi,
   reportClickUpKey,
+  reportClickUpMod,
   reportClickUpMoney,
   reportDays,
   reportFinished,
@@ -35,6 +36,8 @@ import {
   reportRevisions,
   reportStage,
   reportSteps,
+  reportStore,
+  reportStoreNote,
   type ClientReportResponse,
   type ClientReportWoDetail,
   type EcotrakHistoryEntry,
@@ -230,7 +233,7 @@ export interface ReportClickUpTask {
   id: string;
   name?: string;
   status?: { status?: string } | null;
-  custom_fields?: { name?: string; value?: unknown }[];
+  custom_fields?: { name?: string; value?: unknown; type_config?: { options?: { id?: string; name?: string; orderindex?: number | string }[] } }[];
 }
 
 /** Keeps the money of whichever tasks belong to a reported work order. Fed by
@@ -246,15 +249,21 @@ export async function captureReportTasks(tasks: ReportClickUpTask[]): Promise<nu
     );
     const rows = named
       .filter((x) => ours.has(x.key))
-      .map(({ t, key }) => ({ id: t.id, report: ours.get(key), key, status: t.status?.status ?? null, bfi: reportClickUpBfi(t.custom_fields), ...reportClickUpMoney(t.custom_fields) }));
+      .map(({ t, key }) => {
+        const mod = reportClickUpMod(t.custom_fields);
+        return { id: t.id, report: ours.get(key), key, status: t.status?.status ?? null, bfi: reportClickUpBfi(t.custom_fields), ...reportClickUpMoney(t.custom_fields), mod_call: mod?.call ?? null, mod_note: mod?.note ?? null, mod_on: mod?.on ?? null };
+      });
     if (rows.length) {
       await query(
-        `INSERT INTO client_report_clickup AS k (cu_task_id, report, external_id, status, cost, invoiced, bfi, statuses)
-         SELECT x.id, x.report, x.key, x.status, x.cost, x.invoiced, x.bfi,
+        `INSERT INTO client_report_clickup AS k (cu_task_id, report, external_id, status, cost, invoiced, bfi, mod_call, mod_note, mod_on, mod_read_at, statuses)
+         SELECT x.id, x.report, x.key, x.status, x.cost, x.invoiced, x.bfi, x.mod_call, x.mod_note, x.mod_on, now(),
                 CASE WHEN x.status IS NULL THEN '{}'::jsonb ELSE jsonb_build_object(lower(x.status), now()) END
-           FROM jsonb_to_recordset($1::jsonb) AS x(id text, report text, key text, status text, cost numeric, invoiced numeric, bfi boolean)
+           FROM jsonb_to_recordset($1::jsonb) AS x(id text, report text, key text, status text, cost numeric, invoiced numeric, bfi boolean, mod_call text, mod_note text, mod_on date)
          ON CONFLICT (cu_task_id) DO UPDATE SET report = EXCLUDED.report, external_id = EXCLUDED.external_id, status = EXCLUDED.status,
            cost = EXCLUDED.cost, invoiced = EXCLUDED.invoiced, bfi = COALESCE(EXCLUDED.bfi, k.bfi),
+           -- 0266 · '' = left blank; NULL = that account cannot see the field, so the last answer stays.
+           mod_on = CASE WHEN EXCLUDED.mod_call IS NULL THEN k.mod_on ELSE EXCLUDED.mod_on END,
+           mod_call = COALESCE(EXCLUDED.mod_call, k.mod_call), mod_note = COALESCE(EXCLUDED.mod_note, k.mod_note), mod_read_at = now(),
            -- A status already known keeps the time it was entered.
            statuses = EXCLUDED.statuses || k.statuses, read_at = now()`,
         [JSON.stringify(rows)],
@@ -268,8 +277,8 @@ export async function captureReportTasks(tasks: ReportClickUpTask[]): Promise<nu
 }
 
 /** The tasks the monitor has not brought: a work order with no task read yet
-    (found in OBI's copy of the ClickUp space), then those last read a week
-    ago. `read` answers null for a deleted task. Never throws. */
+    (found in OBI's copy of the ClickUp space), then those whose store call was
+    never read (0266, a problem first), then those last read a week ago. `read` answers null for a deleted task. Never throws. */
 export async function fillReportTasks(read: (cuTaskId: string) => Promise<ReportClickUpTask | null>, limit = 5): Promise<void> {
   try {
     const due = await query<{ external_id: string }>(
@@ -278,7 +287,8 @@ export async function fillReportTasks(read: (cuTaskId: string) => Promise<Report
            JOIN LATERAL (SELECT c.cu_task_id FROM clickup_recent_task c WHERE c.name_key = r.external_id LIMIT 1) s ON true
           WHERE NOT EXISTS (SELECT 1 FROM client_report_clickup k WHERE k.report = r.report AND k.external_id = r.external_id)
          UNION ALL
-         SELECT cu_task_id, 1 FROM client_report_clickup WHERE read_at < now() - interval '7 days') x
+         SELECT cu_task_id, CASE WHEN mod_read_at IS NOT NULL THEN 4 WHEN COALESCE(mod_call, '') = '' THEN 3 WHEN mod_call ~* 'positive|no call' THEN 2 ELSE 1 END
+           FROM client_report_clickup WHERE mod_read_at IS NULL OR read_at < now() - interval '7 days') x
        ORDER BY x.rank, random() LIMIT $1`,
       [limit],
     );
@@ -343,12 +353,13 @@ interface Stored {
   invoice_status: string | null; invoice_submitted_at: Date | null; invoice_ready_at: Date | null; invoice_checked_at: Date | null;
   current_eta: string | null; nte: string | null; asset: string | null; description: string | null; visits: EcotrakHistoryEntry[] | null;
   bfi: boolean | null; cu_statuses: Record<string, string>[] | null;
+  mod_call: string | null; mod_note: string | null; mod_on: string | null;
 }
 // The state is the ZIP's: Ecotrak leaves it blank on many sites and writes it
 // both ways ("PA", "PENNSYLVANIA") on the rest.
 // visits: of the history, only the arrival dates, the check-ins, the completions, what says we went back, the proposals and the NTE.
 const STORED_SQL = `SELECT r.external_id, r.status, r.assigned_at, r.accepted_at, r.completed_at, r.place, r.city,
-         COALESCE(z.state, r.state) AS state, r.trade, r.priority, r.problem, r.quote, r.proposal, k.cost, k.invoiced, k.cu_status, k.bfi, k.cu_statuses,
+         COALESCE(z.state, r.state) AS state, r.trade, r.priority, r.problem, r.quote, r.proposal, k.cost, k.invoiced, k.cu_status, k.bfi, k.cu_statuses, k.mod_call, k.mod_note, k.mod_on,
          r.invoice_status, r.invoice_submitted_at, r.invoice_ready_at, r.invoice_checked_at,
          r.payload->>'current_eta' AS current_eta, r.payload->>'not_to_exceed' AS nte,
          r.payload#>>'{asset,name}' AS asset, left(r.payload->>'description', 300) AS description,
@@ -360,7 +371,9 @@ const STORED_SQL = `SELECT r.external_id, r.status, r.assigned_at, r.accepted_at
                                                  @.to == "Completed" || @.to == "Proposal Submitted" || @.to == "Proposal Approved")') AS visits
     FROM client_report_wo r
     LEFT JOIN (SELECT report, external_id, sum(cost) AS cost, sum(invoiced) AS invoiced, string_agg(status, ', ') AS cu_status,
-                      bool_or(bfi) AS bfi, jsonb_agg(statuses) AS cu_statuses
+                      bool_or(bfi) AS bfi, jsonb_agg(statuses) AS cu_statuses,
+                      (array_agg(mod_call ORDER BY mod_on DESC NULLS LAST) FILTER (WHERE mod_call <> ''))[1] AS mod_call,
+                      string_agg(NULLIF(mod_note, ''), E'\\n' ORDER BY mod_on) AS mod_note, max(mod_on)::text AS mod_on
                  FROM client_report_clickup GROUP BY 1, 2) k ON k.report = r.report AND k.external_id = r.external_id
     LEFT JOIN LATERAL (SELECT g.state FROM geo_zip g WHERE g.zip = r.zip LIMIT 1) z ON true`;
 const amounts = (r: Stored) => ({
@@ -398,6 +411,7 @@ const firstFix = (r: Stored, seen: { n: number; back: boolean } | undefined) =>
   reportFirstFix(reportStage(r.status), r.visits ?? [], iso(r.assigned_at), amounts(r).proposal, {
     bfi: r.bfi === true, statuses: cuStatuses(r.cu_statuses), obiVisits: seen?.n ?? 0, obiReturn: seen?.back ?? false,
   });
+const storeSaid = (r: Stored) => ({ store: reportStore(reportStage(r.status), r.mod_call, r.bfi === true, r.mod_note), store_note: reportStoreNote(r.mod_note), store_on: r.mod_on });
 /** Not waiting for an invoice until Ecotrak has been asked for one. */
 const invoiceTimes = (r: Stored) => {
   const stage = reportStage(r.status);
@@ -447,7 +461,7 @@ export async function getClientReport(code: string): Promise<ClientReportRespons
       eco: reportStatusLabel(r.status), obi: o ? o.status ?? 'No status' : NOT_IN_OBI,
       place: r.place ?? 'Unknown', city: r.city ?? '', state: normalizeState(r.state) ?? r.state ?? 'Unknown', trade: r.trade ?? 'Unknown', priority: r.priority ?? 'None',
       ...amounts(r), ...(revised.get(r.external_id) ?? { rejections: 0, revisions: 0 }), finished: reportFinished(r.status, r.cu_status), ...invoiceTimes(r), ...arrival(r), ...quoted(r), ...repaired(r),
-      problem_type: r.problem ?? '', description: oneLine(r.description), ...firstFix(r, logged.get(o?.id ?? '')),
+      problem_type: r.problem ?? '', description: oneLine(r.description), ...storeSaid(r), ...firstFix(r, logged.get(o?.id ?? '')),
     };
   });
   // A repeat follows another job, so it takes all of them.
@@ -487,6 +501,7 @@ export async function getClientReportWorkOrder(code: string, externalId: string)
     assigned_at: iso(r.assigned_at), accepted_at: iso(r.accepted_at), completed_at: iso(r.completed_at), ...amounts(r),
     submitted_at: inv.submitted_at, invoice_status: inv.invoice_status, invoice_days: inv.invoice_days, ...arrival(r), ...quoted(r), ...repaired(r),
     ...firstFix(r, o && (await obiVisits([o.id])).get(o.id)),
+    ...storeSaid(r),
     steps: reportSteps(r.history ?? []),
     obi_details: t ? { ...t, nte: t.nte === null ? null : Number(t.nte) } : null,
   };

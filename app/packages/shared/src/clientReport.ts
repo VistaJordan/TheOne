@@ -370,6 +370,65 @@ export function reportInvoicing(days: number | null, invoiceStatus: string | nul
   return stage === 'Completed' ? 'Not invoiced yet' : 'Not completed';
 }
 
+// ── Store feedback ───────────────────────────────────────────────────────────
+
+/** What the store manager said when our team called after the job (ClickUp's MoD Call). */
+export const REPORT_STORE_ANSWERS = ['Happy', 'Problem resolved', 'Problem reported', 'Not part of our work'] as const;
+export const REPORT_STORE = [...REPORT_STORE_ANSWERS, 'Still to call', 'Could not reach', 'No result recorded', 'No call needed', 'Not completed'] as const;
+export type ReportStore = (typeof REPORT_STORE)[number];
+export const reportAnswered = (r: { store: ReportStore }): boolean => (REPORT_STORE_ANSWERS as readonly string[]).includes(r.store);
+/** Any problem the store told us about, whoever's it turned out to be. */
+export const reportStoreProblem = (r: { store: ReportStore }): boolean => reportAnswered(r) && r.store !== 'Happy';
+/** Completed, a call was due, and we have no answer yet. */
+export const reportToCall = (r: { store: ReportStore }): boolean => ['Still to call', 'Could not reach', 'No result recorded'].includes(r.store);
+
+/** Both fields together: the result decides; without one, a note saying what
+    the manager told us does ("GM Ann stated that the lights are still off"). */
+export function reportStore(stage: ReportStage, call: string | null, incurred: boolean, note: string | null = null): ReportStore {
+  const by = storeByCall(stage, call, incurred);
+  if (!(reportToCall({ store: by }) || (by === 'No call needed' && !call?.trim()))) return by;
+  const said = (note ?? '').split(/\n+/).filter((l) => /\b(mod|gm|agm|manager)\b.*\b(stated|said|confirmed|reported)\b/i.test(l));
+  // The team writes the newest line on top, so the first one is where it stands.
+  return !said.length ? by : /to their satisfaction/i.test(said[0]) ? 'Happy' : 'Problem reported';
+}
+function storeByCall(stage: ReportStage, call: string | null, incurred: boolean): ReportStore {
+  if (stage !== 'Completed') return 'Not completed';
+  const c = (call ?? '').trim().toLowerCase();
+  if (/no call needed/.test(c)) return 'No call needed';
+  if (/positive/.test(c)) return 'Happy';
+  if (/resolved/.test(c)) return 'Problem resolved';
+  if (/complaint|problem|urgent/.test(c)) return 'Problem reported';
+  if (/dismissed|out of scope|not on us/.test(c)) return 'Not part of our work';
+  if (/dead end/.test(c)) return 'Could not reach';
+  if (/please call|call later|following up/.test(c)) return 'Still to call';
+  // Blank, or a choice that says nothing about the store ("Recall By Client").
+  return incurred ? 'No call needed' : 'No result recorded';
+}
+const PHONE = /(?:\+?1[\s.-]*)?\(?\d{3}\)?[\s.-]*\d{3}[\s.-]*\d{4}(?!\d)/g;
+/** The note without phone numbers; a line that was only a number is dropped. */
+export function reportStoreNote(note: string | null): string {
+  return (note ?? '')
+    .split(/\n+/)
+    .map((line) => {
+      const rest = line.replace(PHONE, '').replace(/\s+/g, ' ').trim();
+      return /^gtg$/i.test(rest) || (rest !== line.replace(/\s+/g, ' ').trim() && rest.length < 15) ? '' : rest;
+    })
+    .filter(Boolean)
+    .join('\n');
+}
+interface ClickUpField { name?: string; value?: unknown; type_config?: { options?: { id?: string; name?: string; orderindex?: number | string }[] } }
+/** The call's result, note and day off a ClickUp task, '' = left blank; null
+    when the account reading it cannot see the field. */
+export function reportClickUpMod(fields: readonly ClickUpField[] | undefined): { call: string; note: string; on: string | null } | null {
+  const field = (name: string) => fields?.find((f) => f.name?.trim().toLowerCase() === name);
+  const call = field('mod call');
+  if (!call) return null;
+  const v = call.value;
+  const picked = v === null || v === undefined || v === '' ? undefined : call.type_config?.options?.find((o) => o.id === v || String(o.orderindex) === String(v));
+  const at = Number(field('mod date')?.value);
+  return { call: picked?.name?.trim() ?? '', note: String(field('mod call notes')?.value ?? '').trim(), on: at > 0 ? reportDay(at) : null };
+}
+
 // ── ClickUp's money ──────────────────────────────────────────────────────────
 
 /** ClickUp names the task by the client's number; a split job adds ".01". */
@@ -454,6 +513,10 @@ export interface ClientReportRow extends ReportChecks, ReportQuote {
   reopened: number;
   repeat: ReportRepeat;
   repeat_of: string | null;
+  /** The store manager's answer to our call after the job, what they said and when. */
+  store: ReportStore;
+  store_note: string;
+  store_on: string | null;
 }
 
 export interface ClientReportResponse {
@@ -494,6 +557,9 @@ export interface ClientReportWoDetail extends ReportChecks, ReportQuote {
   quote: number | null;
   asset: string;
   reopened: number;
+  store: ReportStore;
+  store_note: string;
+  store_on: string | null;
   steps: ReportStep[];
   /** From OBI; null when OBI has no such work order. */
   obi_details: {
@@ -533,7 +599,7 @@ export function reportAcceptance(status: string, acceptedAt: string | null): Rep
 
 // ── Filters: one selection for the whole page ────────────────────────────────
 
-export const REPORT_DIMS = ['period', 'acceptance', 'stage', 'eco', 'obi', 'state', 'trade', 'priority', 'place', 'city', 'proposal', 'invoicing', 'invoice_status', 'ivr', 'ivr_due', 'sched_due', 'fix', 'fix_why', 'repeat', 'asset'] as const;
+export const REPORT_DIMS = ['period', 'acceptance', 'stage', 'eco', 'obi', 'state', 'trade', 'priority', 'place', 'city', 'proposal', 'invoicing', 'invoice_status', 'ivr', 'ivr_due', 'sched_due', 'fix', 'fix_why', 'repeat', 'asset', 'store'] as const;
 export type ReportDim = (typeof REPORT_DIMS)[number];
 /** Filters on a number, "100..500"; either end may be missing. */
 export const REPORT_RANGES = ['invoiced', 'cost', 'quote', 'profit', 'accept_hours', 'complete_days', 'invoice_days'] as const;
@@ -675,7 +741,7 @@ export function reportPace(rows: ClientReportRow[], months: string[], today: str
 // ── Money ────────────────────────────────────────────────────────────────────
 
 export type ReportMoney = 'cost' | 'quote' | 'profit';
-export type ReportMeasure = ReportMoney | 'invoiced' | 'accept_days' | 'accept_hours' | 'invoice_days' | 'complete_days' | 'cycle_days' | 'quote_days' | 'approval_days' | 'over_nte' | 'repeat_rate' | 'first_fix' | 'respond_days' | 'p1_window' | `${ReportCheck}.${ReportShare}`;
+export type ReportMeasure = ReportMoney | 'invoiced' | 'accept_days' | 'accept_hours' | 'invoice_days' | 'complete_days' | 'cycle_days' | 'quote_days' | 'approval_days' | 'over_nte' | 'repeat_rate' | 'store_happy' | 'first_fix' | 'respond_days' | 'p1_window' | `${ReportCheck}.${ReportShare}`;
 /** An emergency is answered in time when we check in this many hours after it was assigned to us. */
 export const REPORT_P1_HOURS = 4;
 export const isReportP1 = (r: Pick<ClientReportRow, 'priority'>): boolean => reportLevel(r.priority) === REPORT_LEVELS[0];
@@ -684,6 +750,7 @@ export function reportAmount(r: ClientReportRow, m: ReportMeasure): number | nul
   if (m === 'accept_hours') return r.accept_days === null ? null : r.accept_days * 24;
   // 100 or 0: was the quote above the NTE of the moment we sent it?
   if (m === 'over_nte') return r.quote === null || r.nte_sent === null ? null : r.quote > r.nte_sent ? 100 : 0;
+  if (m === 'store_happy') return !reportAnswered(r) ? null : r.store === 'Happy' ? 100 : 0;
   if (m === 'repeat_rate') return r.repeat === 'Cancelled' ? null : r.repeat === 'Not a repeat' ? 0 : 100;
   if (m === 'respond_days') return r.checked_in_at ? (Date.parse(r.checked_in_at) - Date.parse(r.assigned_at)) / 86_400_000 : null;
   if (m === 'p1_window') return !isReportP1(r) || !r.checked_in_at ? null : reportAmount(r, 'respond_days')! * 24 <= REPORT_P1_HOURS ? 100 : 0;

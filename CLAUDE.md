@@ -1944,7 +1944,7 @@ Show labels beside the filters turns the names and numbers on every chart off or
 on, the tag button on a card only that chart's (localStorage
 `theone.report.labels`; a new chart card needs a `chart` name). The past is loaded once with the script (rows already
 kept are left alone). **Sections** are the tabs, stacked on one page: Work
-orders, Cost and profit, Proposals, Speed, First time fix, Repeat issues, IVR compliance, Invoicing, All work orders. User
+orders, Cost and profit, Proposals, Speed, First time fix, Repeat issues, Store feedback, IVR compliance, Invoicing, All work orders. User
 help is last (`HELP`: a new feature on the page adds its line). A click scrolls there; a
 drag (or Alt + arrow) moves the section for that person only (user_pref
 `report.<code>.order`, `useNavOrder`). State and trade are Ecotrak's own.
@@ -1963,6 +1963,13 @@ ClickUp's **Bill For Incurred** box are left out of both numbers (`client_report
 NULL = the account reading ClickUp cannot see the box, and the last answer is kept; 0265 loaded
 the ones ticked that day). `statuses` holds every ClickUp status a task has been in, read by
 `fillReportStatuses` a hundred tasks a call from the ClickUp monitor.
+**Store feedback** (migration 0266, Elise 2026-12-25; `reportStore` in shared): what the store
+manager said when our team called after a completed job, off ClickUp's MoD Call, MoD Call Notes
+and MOD date (`reportClickUpMod`: '' = left blank, NULL = the account cannot see the field, the
+last answer stays). Both fields count: MoD Call decides, and without a result the note does when it
+says what the manager told us. Happy % counts only the stores that answered; Dismissed by TL and Out of
+Scope read "Not part of our work"; phone numbers are taken out of the notes on the way out.
+MGR-Rating is left out on purpose (nearly all 5 stars, some on jobs the store complained about).
 **Repeat issues** (Elise 2026-12-25, no migration; `reportRepeats` / `reportRecurring` in shared):
 a repeat call = reopened (an Arrived after a Completed) or a new work order for the same asset
 (`payload.asset.name`) at the same store within 30 days; both = once, as reopened. Worked out on
