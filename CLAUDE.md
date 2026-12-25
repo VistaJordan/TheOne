@@ -1951,7 +1951,7 @@ accept only. The limit is the third quartile plus 3 × the interquartile range, 
 every job of the client (page filters change what is shown, never the limit), one limit
 per view: All, Normal hours, After hours, by when the job was assigned to us. Normal
 hours are `REPORT_WORKDAY`, 9 AM to 6 PM Eastern all year (4 PM to 1 AM in Lebanon),
-weekends included.
+weekends included. The list shows the slowest 3 until **View more** (`RowsTable` `first`).
 **Money:** cost and Total Invoiced come from ClickUp (`client_report_clickup`,
 filed by the ClickUp monitor's reads, `captureReportTasks`, and
 `fillReportTasks`, so nothing moves while the monitor is off); the API does not

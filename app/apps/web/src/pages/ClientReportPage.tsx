@@ -425,9 +425,9 @@ const cellText = (r: ClientReportRow, c: Col, timed?: boolean): ReactNode => {
 };
 const PAGE = 25;
 
-function RowsTable({ rows, kind, onOpen }: { rows: ClientReportRow[]; kind?: ListKind; onOpen: (wo: string) => void }) {
+function RowsTable({ rows, kind, first, onOpen }: { rows: ClientReportRow[]; kind?: ListKind; /** Rows shown until View more, which brings them all. */ first?: number; onOpen: (wo: string) => void }) {
   const [sort, setSort] = useState<{ col: Col; up: boolean }>({ col: kind === 'invoicing' ? 'invoice_days' : kind === 'revised' ? 'revisions' : kind === 'accept' || kind === 'outliers' ? 'accept_days' : kind === 'completion' ? 'complete_days' : kind === 'cycle' ? 'cycle_days' : 'assigned_at', up: false });
-  const [limit, setLimit] = useState(PAGE);
+  const [limit, setLimit] = useState(first ?? PAGE);
   const cols = kind ? COLS.filter(([c]) => DRAWER_COLS[kind].includes(c)) : COLS.filter(([c]) => c !== 'ready_at' && c !== 'hours');
   const sorted = useMemo(
     () =>
@@ -471,7 +471,9 @@ function RowsTable({ rows, kind, onOpen }: { rows: ClientReportRow[]; kind?: Lis
           </tbody>
         </table>
       </div>
-      {sorted.length > limit && (
+      {first ? sorted.length > first && (
+        <button type="button" className="crp-btn crp-more" onClick={() => setLimit(limit > first ? first : Infinity)}>{limit > first ? 'View less' : `View more (${num(sorted.length - first)})`}</button>
+      ) : sorted.length > limit && (
         <button type="button" className="crp-btn crp-more" onClick={() => setLimit(limit + 100)}>Show more ({num(sorted.length - limit)} left)</button>
       )}
     </>
@@ -869,7 +871,7 @@ function OutliersPart({ every, shown, filtered, onList, onOpen }: {
         )}
       </Card>
       <Card title={`Outliers${where}`} note="slowest first">
-        {v.outliers.length ? <RowsTable key={hours} kind="outliers" rows={v.outliers} onOpen={onOpen} /> : <p className="crp-empty">No outliers here.</p>}
+        {v.outliers.length ? <RowsTable key={hours} kind="outliers" first={3} rows={v.outliers} onOpen={onOpen} /> : <p className="crp-empty">No outliers here.</p>}
       </Card>
       <p className="crp-note">
         The limit comes from our own times: take the middle half of the jobs, from the fastest quarter to the slowest quarter, and add three times its width to
@@ -942,7 +944,7 @@ const HELP: [string, [string, string][]][] = [
     ['Click a work order', 'Shows its details, its money and every status change on Ecotrak.'],
     ['Open in OBI', 'Inside a work order: opens it in OBI in a new tab, when OBI has it.'],
     ['Click a column title', 'Sorts the list. Click again to turn the order around.'],
-    ['Show more, Show all', 'Under a long list: brings the rest of it.'],
+    ['Show more, View more, Show all', 'Under a long list: brings the rest of it.'],
     ['Search in All work orders', 'Looks in every column of the list.'],
     ['Esc', 'Closes the list or the work order.'],
   ]],
