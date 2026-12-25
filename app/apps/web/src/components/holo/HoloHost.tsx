@@ -150,7 +150,7 @@ const DRAG_FROM = 5;
 
 const ASK = 'Need help? Ask Komobi';
 
-function HoloButton({ spot, place, busy, unread }: { spot: HoloSpot; place: (s: HoloSpot) => void; /** The chat is still answering. */ busy: boolean; unread: number }) {
+function HoloButton({ spot, place, busy, unread }: { spot: HoloSpot | null; place: (s: HoloSpot) => void; /** The chat is still answering. */ busy: boolean; unread: number }) {
   const ref = useRef<HTMLButtonElement>(null);
   const drag = useRef<{ x: number; y: number; right: number; bottom: number; moved: boolean } | null>(null);
   const [live, setLive] = useState<HoloSpot | null>(null);
@@ -159,25 +159,33 @@ function HoloButton({ spot, place, busy, unread }: { spot: HoloSpot; place: (s: 
 
   const at = (e: ReactPointerEvent): HoloSpot => {
     const d = drag.current!;
-    const box = ref.current!.getBoundingClientRect();
+    const box = ref.current!;
     const right = d.right - (e.clientX - d.x);
     const bottom = d.bottom - (e.clientY - d.y);
     return {
-      right: Math.max(0, Math.min(window.innerWidth - box.width, right)),
-      bottom: Math.max(0, Math.min(window.innerHeight - box.height - 70, bottom)),
+      right: Math.max(0, Math.min(window.innerWidth - box.offsetWidth, right)),
+      bottom: Math.max(0, Math.min(window.innerHeight - box.offsetHeight, bottom)),
     };
   };
   return (
     <button
       ref={ref}
       type="button"
-      className={`holo holo-btn${met ? ' is-met' : ''}${live ? ' is-dragged' : ''}`}
-      style={{ right: s.right, bottom: s.bottom }}
+      className={`holo holo-btn${met ? ' is-met' : ''}${live ? ' is-dragged' : ''}${s ? ' is-placed' : ''}${s && s.right > window.innerWidth / 2 ? ' is-left' : ''}`}
+      // Kept on the screen when the window is smaller than where it was put (97 × 76, her size).
+      style={s ? { right: `min(${s.right}px, calc(100vw - 97px))`, bottom: `min(${s.bottom}px, calc(100vh - 76px))` } : undefined}
       aria-label={unread > 0 ? `${ASK}, new answer` : ASK}
       title="Drag to move"
       onPointerDown={(e) => {
         if (e.button !== 0) return;
-        drag.current = { x: e.clientX, y: e.clientY, right: s.right, bottom: s.bottom, moved: false };
+        const box = e.currentTarget;
+        drag.current = {
+          x: e.clientX,
+          y: e.clientY,
+          right: window.innerWidth - box.offsetLeft - box.offsetWidth,
+          bottom: window.innerHeight - box.offsetTop - box.offsetHeight,
+          moved: false,
+        };
         e.currentTarget.setPointerCapture(e.pointerId);
       }}
       onPointerMove={(e) => {

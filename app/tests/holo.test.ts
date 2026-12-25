@@ -236,6 +236,12 @@ describe('one place for help', () => {
     expect(read('apps/web/src/components/AppShell.tsx')).toContain('{holo?.visible && <HoloTopButton />}');
     expect(host).not.toMatch(/tucked/i);
   });
+  it('she goes anywhere on the screen, over the top bar and the pinned work orders too', () => {
+    const host = readFileSync('apps/web/src/components/holo/HoloHost.tsx', 'utf8');
+    expect(host).toContain('Math.min(window.innerHeight - box.offsetHeight, bottom)');
+    expect(host).toContain('Math.min(window.innerWidth - box.offsetWidth, right)');
+    expect(readFileSync('apps/web/src/styles/holo.css', 'utf8')).toContain('.shell:has(.wopins) .holo:not(.is-placed) { margin-bottom: 36px; }');
+  });
   it('every colour of the drawing is a token', () => {
     const face = read('apps/web/src/components/holo/HoloFace.tsx');
     const tokens = read('apps/web/src/theme/tokens.css');

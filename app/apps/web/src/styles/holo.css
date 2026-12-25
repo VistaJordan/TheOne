@@ -7,6 +7,8 @@
 /* ── The button ──────────────────────────────────────────────────────────── */
 .holo-btn {
   position: fixed;
+  right: 24px;
+  bottom: 12px;
   z-index: 80;
   display: flex;
   align-items: center;
@@ -19,8 +21,14 @@
 }
 .holo-btn.is-dragged { cursor: grabbing; }
 .holo-btn .holo-face { filter: drop-shadow(0 3px 5px rgba(0, 0, 0, .3)); }
+/* Beside her and outside the button's box, so only she decides how far she
+   goes; on the other side once she is in the left half. */
 .holo-btn-label {
-  margin-right: 8px;
+  position: absolute;
+  right: 100%;
+  top: 50%;
+  transform: translateY(-50%);
+  white-space: nowrap;
   padding: 6px 12px;
   border: 2px solid var(--btn-accent);
   border-radius: 12px;
@@ -29,6 +37,8 @@
   font: 700 12.5px/1.25 var(--font-ui);
   text-align: left;
 }
+.holo-btn.is-left .holo-btn-label { right: auto; left: 100%; }
+.holo-btn.is-dragged .holo-btn-label { display: none; }
 .holo-btn:hover .holo-btn-label { background: var(--side-active-bg); }
 .holo-btn-dot { position: absolute; top: -2px; right: 4px; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
 .holo-btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; border-radius: 12px; }
@@ -36,8 +46,8 @@
 /* Room under a page's last line, so no button is ever behind Komobi. */
 body.holo-corner .canvas { padding-bottom: 96px; }
 
-/* Above the pinned work orders. */
-.shell:has(.wopins) .holo { margin-bottom: 36px; }
+/* Above the pinned work orders, unless they put her on them. */
+.shell:has(.wopins) .holo:not(.is-placed) { margin-bottom: 36px; }
 @media (min-width: 1200px) {
   body.asst-open .holo { margin-right: 440px; }
 }

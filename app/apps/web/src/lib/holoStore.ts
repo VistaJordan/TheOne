@@ -76,9 +76,9 @@ export interface HoloSpot {
   right: number;
   bottom: number;
 }
-export const HOLO_HOME: HoloSpot = { right: 24, bottom: 12 };
-/** In its corner, so the pages keep a strip free under their last line. */
-export const holoInCorner = (s: HoloSpot): boolean => s.bottom < 40;
+/** Along the bottom (null = never moved, holo.css has the corner), so the
+    pages keep a strip free under their last line. */
+export const holoInCorner = (s: HoloSpot | null): boolean => s === null || s.bottom < 76;
 const SPOT_KEY = 'theone.holo.spot';
 const MET_KEY = 'theone.holo.met';
 
@@ -98,14 +98,15 @@ export function meetHolo(): void {
   }
 }
 
-export function readHoloSpot(): HoloSpot {
+/** Anywhere on the screen, the top bar and the pinned work orders included. */
+export function readHoloSpot(): HoloSpot | null {
   try {
     const s = JSON.parse(localStorage.getItem(SPOT_KEY) ?? 'null') as Partial<HoloSpot> | null;
     if (s && Number.isFinite(s.right) && Number.isFinite(s.bottom)) return { right: s.right!, bottom: s.bottom! };
   } catch {
     /* a browser that keeps nothing: the usual corner */
   }
-  return HOLO_HOME;
+  return null;
 }
 export function writeHoloSpot(s: HoloSpot): void {
   try {
