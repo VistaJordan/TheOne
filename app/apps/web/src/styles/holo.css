@@ -43,8 +43,15 @@
 .holo-btn-dot { position: absolute; top: -2px; right: 4px; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
 .holo-btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; border-radius: 12px; }
 .holo-btn.is-met:not(:hover, :focus-visible) .holo-btn-label { display: none; }
+/* Off her is off the button, so the words never stay over what is beside her. */
+.holo-btn.is-met .holo-btn-label { pointer-events: none; }
 /* Room under a page's last line, so no button is ever behind Komobi. */
 body.holo-corner .canvas { padding-bottom: 96px; }
+/* A list with page numbers uses the whole height; its bar steps aside instead. */
+@media (min-width: 701px) {
+  body.holo-corner .canvas:has(.list-pgn) { padding-bottom: 40px; }
+  body.holo-beside .list-pgn { padding-right: var(--holo-room); }
+}
 
 /* Above the pinned work orders, unless they put her on them. */
 .shell:has(.wopins) .holo:not(.is-placed) { margin-bottom: 36px; }

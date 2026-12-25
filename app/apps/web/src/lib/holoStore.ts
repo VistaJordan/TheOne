@@ -79,6 +79,13 @@ export interface HoloSpot {
 /** Along the bottom (null = never moved, holo.css has the corner), so the
     pages keep a strip free under their last line. */
 export const holoInCorner = (s: HoloSpot | null): boolean => s === null || s.bottom < 76;
+/** How far from the right a list's page numbers must stop so she is not on
+    them: null when she is not at that end of the bar. 97 is her width, 24 the
+    page's own margin; the bar is 40 to 83 from the bottom, 36 more over pins. Her words (100) stay beside her until she is first opened. */
+export const holoBesidePages = (s: HoloSpot | null, met: boolean): number | null => {
+  const at = s ?? { right: 24, bottom: 12 };
+  return at.right <= 120 && at.bottom < 120 ? Math.round(at.right) + 97 - 24 + 12 + (met ? 0 : 100) : null;
+};
 const SPOT_KEY = 'theone.holo.spot';
 const MET_KEY = 'theone.holo.met';
 

@@ -29,7 +29,7 @@ import {
 } from '../packages/shared/src/holo';
 import { evenRefusal, readVerdict } from '../apps/api/src/services/holoCheck';
 import { CODE_DIRS, isCodeFile, isObiPage, readCode, searchCode } from '../apps/api/src/lib/obiCode';
-import { holoNow, reportFromChat, setHolo } from '../apps/web/src/lib/holoStore';
+import { holoBesidePages, holoNow, reportFromChat, setHolo } from '../apps/web/src/lib/holoStore';
 import { outOfScope } from '../apps/api/src/services/woScope';
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
@@ -249,6 +249,13 @@ describe('one place for help', () => {
     const used = [...face.matchAll(/(?:c\('|color=")([a-z-]+)['"]/g)].map((m) => m[1]);
     expect(used.length).toBeGreaterThan(20);
     for (const name of used) expect(tokens, name).toContain(`--holo-${name}:`);
+  });
+  it('the page numbers step aside only while she is on them', () => {
+    expect(holoBesidePages(null, true)).toBe(109);
+    expect(holoBesidePages(null, false)).toBe(209);
+    expect(holoBesidePages({ right: 0, bottom: 0 }, true)).toBe(85);
+    expect(holoBesidePages({ right: 600, bottom: 12 }, true)).toBeNull();
+    expect(holoBesidePages({ right: 24, bottom: 400 }, true)).toBeNull();
   });
   it('she is drawn whole at every size, the top bar included', () => {
     expect(read('apps/web/src/components/holo/HoloFace.tsx')).not.toContain('arms =');

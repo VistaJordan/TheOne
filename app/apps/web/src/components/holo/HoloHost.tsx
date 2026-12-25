@@ -36,7 +36,7 @@ import { contactInnovationTeam, getMyHolo, holoFollowUp, holoPictureUrl, holoSol
 import { useAuth } from '../../auth/AuthProvider';
 import { useHoloHidden } from '../../hooks/useHoloHidden';
 import { useHoloState } from '../../hooks/useHoloState';
-import { holoInCorner, holoMet, holoNow, meetHolo, readHoloSpot, setHolo, useHolo, writeHoloSpot } from '../../lib/holoStore';
+import { holoBesidePages, holoInCorner, holoMet, holoNow, meetHolo, readHoloSpot, setHolo, useHolo, writeHoloSpot } from '../../lib/holoStore';
 import type { HoloSpot } from '../../lib/holoStore';
 import { setReasonHelp } from '../../lib/copyReason';
 import { lastMessageShown } from '../../lib/lastMessage';
@@ -109,6 +109,17 @@ export function HoloHost() {
     document.body.classList.toggle('holo-corner', corner);
     return () => document.body.classList.remove('holo-corner');
   }, [corner]);
+  // A list's page numbers step aside for her, and back once she is elsewhere.
+  const room = visible && hidden === false ? holoBesidePages(spot, holoMet()) : null;
+  useEffect(() => {
+    const { body } = document;
+    if (room !== null) body.style.setProperty('--holo-room', `${room}px`);
+    body.classList.toggle('holo-beside', room !== null);
+    return () => {
+      body.classList.remove('holo-beside');
+      body.style.removeProperty('--holo-room');
+    };
+  }, [room]);
   // The team works its inbox without the button on top of the reply box.
   if (chatting) return <AssistantPanel holo />;
   if (!st) return null;
