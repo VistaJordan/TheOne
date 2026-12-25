@@ -18,7 +18,10 @@ import {
   reportLevel,
   reportDays,
   reportGroups,
+  reportInvoiceRejects,
   reportInvoiceTimes,
+  reportRejectOpen,
+  reportResendDays,
   reportInvoicing,
   reportHour,
   reportHoursOf,
@@ -64,7 +67,7 @@ const status = (at: string, from: string, to: string, companyName = 'Seamlessfm 
 const row = (r: Partial<ClientReportRow>): ClientReportRow => ({
   wo: '1', obi_wo: null, assigned_at: '', accepted_at: null, month: '2026-11', day: '2026-11-10', acceptance: 'Accepted', stage: 'Completed',
   eco: 'Completed', obi: 'Invoiced', place: 'A', city: '', state: 'PA', trade: 'Electric', priority: 'P1',
-  proposal: 'Not needed', ask: 'No proposal sent', rejections: 0, revisions: 0, cost: null, invoiced: null, quote: null, finished: true, ready_at: null, submitted_at: null, invoice_status: null, invoice_days: null, waiting_days: null, invoicing: 'Not completed', accept_days: null, completed_at: null, complete_days: null, cycle_days: null, scheduled_at: null, due_at: null, checked_in_at: null, zone: 'America/New_York', ivr: 'No visit', ivr_due: 'No visit', sched_due: 'No visit', fix: 'Fixed first time', fix_why: 'No second visit', visits: 1, quote_sent_at: null, quote_days: null, approval_days: null, nte_first: null, nte_sent: null, nte: null, asset: 'Doors', problem_type: '', description: '', reopened: 0, repeat: 'Not a repeat', repeat_of: null, store: 'No result recorded', store_note: '', store_on: null, ...r,
+  proposal: 'Not needed', ask: 'No proposal sent', rejections: 0, revisions: 0, cost: null, invoiced: null, quote: null, finished: true, ready_at: null, submitted_at: null, invoice_status: null, invoice_days: null, waiting_days: null, invoice_rejects: [], invoicing: 'Not completed', accept_days: null, completed_at: null, complete_days: null, cycle_days: null, scheduled_at: null, due_at: null, checked_in_at: null, zone: 'America/New_York', ivr: 'No visit', ivr_due: 'No visit', sched_due: 'No visit', fix: 'Fixed first time', fix_why: 'No second visit', visits: 1, quote_sent_at: null, quote_days: null, approval_days: null, nte_first: null, nte_sent: null, nte: null, asset: 'Doors', problem_type: '', description: '', reopened: 0, repeat: 'Not a repeat', repeat_of: null, store: 'No result recorded', store_note: '', store_on: null, ...r,
 });
 
 describe('reading Ecotrak', () => {
@@ -269,6 +272,21 @@ describe('time to invoice', () => {
     expect(reportDays(t.ready_at, t.submitted_at)).toBe(1.5);
     expect(reportInvoiceTimes(wo, [])).toEqual({ submitted_at: null, ready_at: null });
   });
+
+  it('times each rejection of an invoice on its own', () => {
+    const now = Date.parse('2026-12-20T00:00:00Z');
+    const gti = 'Green Thumb Industries (GTI)';
+    const no = (at: string) => status(at, 'Pending Approval', 'Rejected', gti);
+    const again = (at: string) => status(at, 'Rejected', 'Pending Approval');
+    // Written twice by Ecotrak: one rejection. The second round is approved, taken back and rejected.
+    const twice = reportInvoiceRejects([again('2026-12-04T00:00:00Z'), no('2026-12-01T00:00:00Z'), no('2026-12-01T00:00:00Z'), status('2026-12-05T00:00:00Z', 'Pending Approval', 'Approved', gti), status('2026-12-09T00:00:00Z', 'Approved', 'Pending Approval', gti), no('2026-12-10T00:00:00Z')], now);
+    expect(twice.map((x) => [x.days, x.open])).toEqual([[3, false], [10, true]]);
+    const approved = reportInvoiceRejects([no('2026-12-01T00:00:00Z'), status('2026-12-07T00:00:00Z', 'Pending Approval', 'Approved', gti)], now);
+    expect(approved).toEqual([{ rejected_at: '2026-12-01T00:00:00.000Z', resent_at: null, open: false, days: null }]);
+    const rows = [row({ invoice_rejects: twice }), row({ invoice_rejects: approved }), row({})];
+    expect(reportResendDays(rows)).toEqual([3]);
+    expect(rows.map((r) => reportRejectOpen(r)?.days ?? null)).toEqual([10, null, null]);
+  });
   it('groups, and tells waiting from nothing to invoice', () => {
     expect([0, 1, 1.5, 3, 7, 7.1].map((d) => reportInvoicing(d, 'APPROVED', 'Completed'))).toEqual(['Within 1 day', 'Within 1 day', '1 to 2 days', '2 to 3 days', '3 to 7 days', 'Over 7 days']);
     expect(reportInvoicing(null, null, 'Completed')).toBe('Not invoiced yet');
@@ -371,8 +389,8 @@ it('User help says how every card is measured', () => {
 
 it('every chart has its own labels button, and one button turns them all', () => {
   const page = read('apps', 'web', 'src', 'pages', 'ClientReportPage.tsx');
-  // Every card draws a chart but the lists: all work orders, the outliers, the recurring issues and the stores' problems.
-  expect(page.match(/<(Time|Rate)?Card\b/g)!.length - 4).toBe(page.match(/\bchart=["{]/g)!.length);
+  // Every card draws a chart but the lists: all work orders, the outliers, the recurring issues, the stores' problems and the rejected invoices.
+  expect(page.match(/<(Time|Rate)?Card\b/g)!.length - 5).toBe(page.match(/\bchart=["{]/g)!.length);
   expect(page).toContain('saveLabels({ all: !labels.all, except: [] })');
 });
 

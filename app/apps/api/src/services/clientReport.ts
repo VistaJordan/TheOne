@@ -27,6 +27,7 @@ import {
   reportFinished,
   reportInvoiced,
   reportFirstFix,
+  reportInvoiceRejects,
   reportInvoiceTimes,
   reportInvoicing,
   reportMoments,
@@ -218,7 +219,7 @@ export async function readReportInvoices(client: EcotrakClient): Promise<void> {
         WHERE gone_at IS NULL AND history IS NOT NULL AND (status = 'COMPLETED' OR invoice IS NOT NULL)
           AND (invoice_checked_at IS NULL OR NOT invoice ? 'amount' OR invoice_checked_at < now() - CASE
                  WHEN invoice IS NULL AND completed_at > now() - interval '30 days' THEN interval '1 hour'
-                 WHEN invoice_status = 'APPROVED' THEN interval '7 days'
+                 WHEN invoice_status = 'APPROVED' AND invoice_submitted_at < now() - interval '30 days' THEN interval '7 days'
                  ELSE interval '1 day' END)
         ORDER BY invoice_checked_at IS NOT NULL AND COALESCE(invoice ? 'amount', true), invoice IS NOT NULL, random() LIMIT $1`,
       [INVOICES_PER_RUN],
@@ -353,7 +354,7 @@ interface Stored {
   external_id: string; status: string; assigned_at: Date | null; accepted_at: Date | null; completed_at: Date | null;
   place: string | null; city: string | null; state: string | null; trade: string | null; priority: string | null; problem: string | null;
   quote: string | null; proposal: ReportProposal | null; cost: string | null; invoice_amount: string | null;
-  invoice_status: string | null; invoice_submitted_at: Date | null; invoice_ready_at: Date | null; invoice_checked_at: Date | null;
+  invoice_status: string | null; invoice_submitted_at: Date | null; invoice_ready_at: Date | null; invoice_checked_at: Date | null; rejected_invoice: EcotrakHistoryEntry[] | null;
   current_eta: string | null; nte: string | null; asset: string | null; description: string | null; visits: EcotrakHistoryEntry[] | null;
   bfi: boolean | null; cu_statuses: Record<string, string>[] | null;
   mod_call: string | null; mod_note: string | null; mod_on: string | null;
@@ -366,6 +367,7 @@ const INVOICE_AMOUNT = `CASE WHEN r.invoice IS NULL OR r.invoice ? 'amount' THEN
 const STORED_SQL = `SELECT r.external_id, r.status, r.assigned_at, r.accepted_at, r.completed_at, r.place, r.city,
          COALESCE(z.state, r.state) AS state, r.trade, r.priority, r.problem, r.quote, r.proposal, k.cost, k.bfi, k.cu_statuses, k.mod_call, k.mod_note, k.mod_on,
          r.invoice_status, ${INVOICE_AMOUNT} AS invoice_amount, r.invoice_submitted_at, r.invoice_ready_at, r.invoice_checked_at,
+         CASE WHEN r.invoice_history::text LIKE '%"Rejected"%' THEN r.invoice_history END AS rejected_invoice,
          r.payload->>'current_eta' AS current_eta, r.payload->>'not_to_exceed' AS nte,
          r.payload#>>'{asset,name}' AS asset, left(r.payload->>'description', 300) AS description,
          (SELECT jsonb_agg(jsonb_build_object('dateCreated', e->'dateCreated', 'historyChanges', e->'historyChanges',
@@ -432,6 +434,7 @@ const invoiceTimes = (r: Stored) => {
     submitted_at, invoicing, invoice_status: r.invoice_status ? reportStatusLabel(r.invoice_status) : null,
     ready_at: waiting ? iso(r.completed_at) : iso(r.invoice_ready_at),
     invoice_days, completed_at, complete_days: reportDays(received, completed_at), cycle_days: invoice_days === null ? null : reportDays(received, submitted_at),
+    invoice_rejects: reportInvoiceRejects(r.rejected_invoice ?? [], Date.now()),
     waiting_days: waiting ? reportDays(iso(r.completed_at), Date.now()) : null,
   };
 };
@@ -504,7 +507,7 @@ export async function getClientReportWorkOrder(code: string, externalId: string)
     wo: r.external_id, obi_wo: o?.wo_number ?? null, place: r.place ?? 'Unknown', problem: r.problem, priority: r.priority ?? 'None', trade: r.trade ?? 'Unknown',
     eco: reportStatusLabel(r.status), obi: o ? o.status ?? 'No status' : NOT_IN_OBI,
     assigned_at: iso(r.assigned_at), accepted_at: iso(r.accepted_at), completed_at: iso(r.completed_at), ...amounts(r),
-    submitted_at: inv.submitted_at, invoice_status: inv.invoice_status, invoice_days: inv.invoice_days, ...arrival(r), ...quoted(r), ...repaired(r),
+    submitted_at: inv.submitted_at, invoice_status: inv.invoice_status, invoice_days: inv.invoice_days, invoice_rejects: inv.invoice_rejects, ...arrival(r), ...quoted(r), ...repaired(r),
     ...firstFix(r, o && (await obiVisits([o.id])).get(o.id)),
     ...storeSaid(r),
     steps: reportSteps(r.history ?? []),

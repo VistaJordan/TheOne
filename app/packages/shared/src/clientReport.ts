@@ -381,6 +381,38 @@ export function reportInvoiceTimes(history: EcotrakHistoryEntry[], invoiceHistor
   const done = reportSteps(history).filter((s) => s.status === 'Completed' && Date.parse(s.at) <= added.t);
   return { submitted_at: new Date(added.t).toISOString(), ready_at: done[done.length - 1]?.at ?? null };
 }
+/** One time the client rejected the invoice. */
+export interface ReportInvoiceReject {
+  rejected_at: string;
+  /** When we sent it again; null = not yet, or never recorded. */
+  resent_at: string | null;
+  /** Still rejected: waiting for us. */
+  open: boolean;
+  /** Days to sending it again, so far while it waits; null when Ecotrak has no resubmission. */
+  days: number | null;
+}
+/** Ecotrak writes some rejections twice, so a new one counts only after the last was settled. */
+export function reportInvoiceRejects(invoiceHistory: EcotrakHistoryEntry[], now: number): ReportInvoiceReject[] {
+  const out: ReportInvoiceReject[] = [];
+  for (const { e, t } of inOrder(invoiceHistory)) {
+    for (const c of e.historyChanges ?? []) {
+      if (c.field !== 'Status Updated') continue;
+      const last = out[out.length - 1];
+      if (c.to === 'Rejected') {
+        if (!last?.open) out.push({ rejected_at: new Date(t).toISOString(), resent_at: null, open: true, days: null });
+      } else if (last?.open) {
+        last.open = false;
+        if (c.to === 'Pending Approval') last.resent_at = new Date(t).toISOString();
+      }
+    }
+  }
+  return out.map((x) => ({ ...x, days: reportDays(x.rejected_at, x.open ? now : x.resent_at) }));
+}
+/** The days of every rejection we answered, one job's several each on their own. */
+export const reportResendDays = (rows: readonly Pick<ClientReportRow, 'invoice_rejects'>[]): number[] =>
+  rows.flatMap((r) => r.invoice_rejects.filter((x) => x.resent_at !== null && x.days !== null).map((x) => x.days!));
+/** The rejection still waiting for us, if any. */
+export const reportRejectOpen = (r: Pick<ClientReportRow, 'invoice_rejects'>): ReportInvoiceReject | null => r.invoice_rejects.find((x) => x.open) ?? null;
 export const reportDays = (from: string | null, to: string | number | null): number | null =>
   from === null || to === null ? null : Math.max(0, (new Date(to).getTime() - Date.parse(from)) / DAY_MS);
 
@@ -512,6 +544,8 @@ export interface ClientReportRow extends ReportChecks, ReportQuote {
   invoice_days: number | null;
   /** Completed and not invoiced yet: days since. */
   waiting_days: number | null;
+  /** Every time the client rejected the invoice, oldest first. */
+  invoice_rejects: ReportInvoiceReject[];
   invoicing: ReportInvoicing;
   /** Days from assigned to us to our own Accepted. */
   accept_days: number | null;
@@ -568,6 +602,7 @@ export interface ClientReportWoDetail extends ReportChecks, ReportQuote {
   submitted_at: string | null;
   invoice_status: string | null;
   invoice_days: number | null;
+  invoice_rejects: ReportInvoiceReject[];
   scheduled_at: string | null;
   due_at: string | null;
   checked_in_at: string | null;

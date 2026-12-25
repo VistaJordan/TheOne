@@ -99,5 +99,8 @@ export const MEASURED: readonly (readonly [title: string, lines: readonly Measur
     [['Average time to invoice', 'Median time to invoice', 'Slowest'], ['Ecotrak'], 'From Completed to the first time we submitted the invoice. An invoice rejected and sent again keeps its first date. A reopened job counts from the last finish before the invoice.'],
     [['Invoiced within 1 day'], ['Ecotrak'], 'Invoices submitted within 24 hours of Completed, out of all invoices submitted.'],
     [['Not invoiced yet'], ['Ecotrak'], 'Completed jobs with no invoice on Ecotrak. Jobs marked as needing no invoice are left out.'],
+    [['Invoices rejected'], ['Ecotrak'], 'Invoices the client rejected at least once, out of all the invoices submitted. An invoice approved first and rejected later counts too.'],
+    [['Average time to send again', 'Median time to send again'], ['Ecotrak'], 'From the client rejecting the invoice to us sending it again. An invoice rejected twice counts twice, each with its own time.'],
+    [['Rejected, waiting for us'], ['Ecotrak'], 'Invoices that are rejected now and that we have not sent again, with their total and how long the oldest has waited.'],
   ]],
 ];

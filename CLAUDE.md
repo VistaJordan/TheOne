@@ -2026,7 +2026,11 @@ completion before the first submission; a rejected invoice sent again keeps its
 first time). `fetchInvoice` takes the invoice from the single work-order read
 and its times from `/api/invoices/:id/history` (undocumented, read only); never
 from `/api/invoices?workOrderId=`, which misses invoices that exist, nor from
-the search, whose `invoice` is always null. Ecotrak announces no invoice, so
+the search, whose `invoice` is always null. **Rejected invoices** (Elise 2026-12-25, no migration;
+`reportInvoiceRejects` in shared, off the stored `invoice_history`): a round = Rejected to our next
+Pending Approval, each on its own and never part of the time to invoice; Ecotrak writes some
+rejections twice, so one opens only after the last was settled; still open = waiting for us.
+The client can reject an approved invoice, so one submitted in the last 30 days is re-read daily. Ecotrak announces no invoice, so
 `readReportInvoices` asks for 6 work orders each sync (finished without one:
 hourly for a month, then daily). "Not invoiced yet" = completed, asked, none.
 **Filters** (Elise, same day): beside the dropdowns, a work order / location box

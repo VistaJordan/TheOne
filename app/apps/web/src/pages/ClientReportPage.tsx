@@ -59,6 +59,8 @@ import {
   reportHour,
   reportHoursOf,
   reportMedian,
+  reportRejectOpen,
+  reportResendDays,
   reportOutliers,
   REPORT_WORKDAY,
   reportStats,
@@ -416,12 +418,13 @@ function StatusBars({ rows, dim, order, color, plain, limit, filters, marks }: {
   );
 }
 
-type Col = 'ask' | 'store' | 'store_note' | 'store_on' | 'asset' | 'problem_type' | 'description' | 'reopened' | 'repeat' | 'repeat_of' | 'nte_first' | 'nte_sent' | 'nte' | 'quote_sent_at' | 'quote_days' | 'approval_days' | 'respond_days' | 'visits' | 'fix' | 'fix_why' | 'hours' | 'scheduled_at' | 'due_at' | 'checked_in_at' | ReportCheck | 'revisions' | 'accepted_at' | 'accept_days' | 'completed_at' | 'complete_days' | 'cycle_days' | 'ready_at' | 'submitted_at' | 'invoice_days' | 'invoice_status' | 'cost' | 'quote' | 'invoiced' | 'profit' | 'proposal' | 'wo' | 'obi_wo' | 'assigned_at' | 'place' | 'state' | 'trade' | 'priority' | 'acceptance' | 'eco' | 'obi';
+type Col = 'ask' | 'store' | 'store_note' | 'store_on' | 'asset' | 'problem_type' | 'description' | 'reopened' | 'repeat' | 'repeat_of' | 'nte_first' | 'nte_sent' | 'nte' | 'quote_sent_at' | 'quote_days' | 'approval_days' | 'respond_days' | 'visits' | 'fix' | 'fix_why' | 'hours' | 'scheduled_at' | 'due_at' | 'checked_in_at' | ReportCheck | 'revisions' | 'accepted_at' | 'accept_days' | 'completed_at' | 'complete_days' | 'cycle_days' | 'ready_at' | 'submitted_at' | 'invoice_days' | 'invoice_status' | 'inv_rejected_at' | 'resent_at' | 'resend_days' | 'cost' | 'quote' | 'invoiced' | 'profit' | 'proposal' | 'wo' | 'obi_wo' | 'assigned_at' | 'place' | 'state' | 'trade' | 'priority' | 'acceptance' | 'eco' | 'obi';
 const COLS: [Col, string][] = [
   ['wo', 'Ecotrak WO #'], ['obi_wo', 'OBI WO #'], ['assigned_at', 'Received'], ['place', 'Location'], ['state', 'State'], ['trade', 'Trade'],
   ['priority', 'Priority'], ['acceptance', 'Accepted'], ['eco', 'Status on Ecotrak'], ['obi', 'Status in OBI'],
   ['proposal', 'Proposal'], ['ask', DIM_LABEL.ask], ['quote_sent_at', 'Quote sent'], ['quote_days', 'Quote turnaround'], ['approval_days', 'Client approval time'], ['revisions', 'Times revised'], ['nte_first', 'NTE at the start'], ['nte_sent', 'NTE when sent'], ['nte', 'NTE now'], ['quote', 'Quote'], ['cost', 'Cost'], ['invoiced', 'Invoiced'], ['profit', 'Profit'],
   ['accepted_at', 'Accepted on'], ['accept_days', 'Time to accept'], ['hours', 'Assigned during'], ['completed_at', 'Completed'], ['complete_days', 'Completion time'], ['ready_at', 'Completed'], ['submitted_at', 'Invoice submitted'], ['invoice_days', 'Time to invoice'], ['cycle_days', 'Received to invoiced'], ['invoice_status', 'Invoice on Ecotrak'],
+  ['inv_rejected_at', 'Invoice rejected on'], ['resent_at', 'Sent again on'], ['resend_days', 'Time to send again'],
   ['due_at', 'Due date'], ['scheduled_at', 'Scheduled'], ['checked_in_at', 'First check-in'], ['respond_days', 'Assigned to check-in'],
   ['visits', 'Visits'], ['fix', DIM_LABEL.fix], ['fix_why', DIM_LABEL.fix_why],
   ['asset', DIM_LABEL.asset], ['problem_type', 'Problem'], ['description', 'Request'], ['reopened', 'Times reopened'], ['repeat', DIM_LABEL.repeat], ['repeat_of', 'Repeat of'],
@@ -430,9 +433,9 @@ const COLS: [Col, string][] = [
 ];
 const MONEY_COLS: readonly Col[] = ['nte_first', 'nte_sent', 'nte', 'quote', 'cost', 'invoiced', 'profit'];
 /** Figures to the right, and what a list is worth sorting by from the top. */
-const NUM_COLS: readonly Col[] = ['reopened', 'quote_days', 'approval_days', 'respond_days', 'visits', 'revisions', ...MONEY_COLS, 'accept_days', 'invoice_days', 'complete_days', 'cycle_days'];
-const DATE_COLS: readonly Col[] = ['quote_sent_at', 'assigned_at', 'accepted_at', 'ready_at', 'completed_at', 'submitted_at', 'due_at', 'scheduled_at', 'checked_in_at'];
-type ListKind = ReportCheck | 'ask' | 'store' | 'tocall' | 'repeat' | 'recurring' | 'turnaround' | 'approval' | 'nte' | 'raised' | 'unsent' | 'fix' | 'p1' | 'unvisited' | 'outliers' | 'revised' | 'accept' | 'completion' | 'cycle' | 'volume' | 'money' | 'proposals' | 'invoicing';
+const NUM_COLS: readonly Col[] = ['reopened', 'quote_days', 'approval_days', 'respond_days', 'visits', 'revisions', ...MONEY_COLS, 'accept_days', 'invoice_days', 'resend_days', 'complete_days', 'cycle_days'];
+const DATE_COLS: readonly Col[] = ['quote_sent_at', 'assigned_at', 'accepted_at', 'ready_at', 'completed_at', 'submitted_at', 'inv_rejected_at', 'resent_at', 'due_at', 'scheduled_at', 'checked_in_at'];
+type ListKind = ReportCheck | 'ask' | 'store' | 'tocall' | 'repeat' | 'recurring' | 'turnaround' | 'approval' | 'nte' | 'raised' | 'unsent' | 'fix' | 'p1' | 'unvisited' | 'outliers' | 'revised' | 'accept' | 'completion' | 'cycle' | 'volume' | 'money' | 'proposals' | 'invoicing' | 'resend' | 'rejected';
 const DRAWER_COLS: Record<ListKind, Col[]> = {
   ivr: ['wo', 'place', 'scheduled_at', 'checked_in_at', 'ivr'],
   ivr_due: ['wo', 'place', 'due_at', 'checked_in_at', 'ivr_due'],
@@ -459,15 +462,22 @@ const DRAWER_COLS: Record<ListKind, Col[]> = {
   revised: ['wo', 'assigned_at', 'place', 'proposal', 'revisions', 'quote'],
   proposals: ['wo', 'assigned_at', 'place', 'proposal', 'quote'],
   invoicing: ['wo', 'place', 'ready_at', 'submitted_at', 'invoice_days', 'invoice_status'],
+  resend: ['wo', 'place', 'invoiced', 'inv_rejected_at', 'resent_at', 'resend_days'],
+  rejected: ['wo', 'place', 'eco', 'invoiced', 'inv_rejected_at', 'resend_days'],
 };
 const HOURS_NAME: Record<ReportHours, string> = { all: 'All', normal: 'Normal hours', after: 'After hours' };
+/** The list has one line per job, so it shows the last rejection. */
+const lastReject = (r: ClientReportRow) => r.invoice_rejects[r.invoice_rejects.length - 1];
 const cell = (r: ClientReportRow, c: Col): string | number | null =>
-  c === 'hours' ? HOURS_NAME[reportHoursOf(r)] : c === 'profit' || c === 'respond_days' ? reportAmount(r, c) : c === 'invoice_days' ? r.invoice_days ?? r.waiting_days : r[c];
+  c === 'inv_rejected_at' ? lastReject(r)?.rejected_at ?? null : c === 'resent_at' ? lastReject(r)?.resent_at ?? null : c === 'resend_days' ? lastReject(r)?.days ?? null : c === 'hours' ? HOURS_NAME[reportHoursOf(r)] : c === 'profit' || c === 'respond_days' ? reportAmount(r, c) : c === 'invoice_days' ? r.invoice_days ?? r.waiting_days : r[c];
 const cellText = (r: ClientReportRow, c: Col, timed?: boolean): ReactNode => {
   if (c === 'assigned_at') return timed ? stamp(r.assigned_at) : dayText(r.day);
   if (c === 'obi_wo') return r.obi_wo ?? NOT_IN_OBI;
   if (MONEY_COLS.includes(c)) return usd(cell(r, c) as number | null, true);
   if (c === 'ready_at' || c === 'completed_at' || c === 'accepted_at' || c === 'quote_sent_at') return r[c] ? stamp(r[c]) : '–';
+  if (c === 'inv_rejected_at') return lastReject(r) ? stamp(lastReject(r).rejected_at) : '–';
+  if (c === 'resent_at') return !lastReject(r) ? '–' : lastReject(r).open ? 'Not yet' : lastReject(r).resent_at ? stamp(lastReject(r).resent_at) : 'Not recorded';
+  if (c === 'resend_days') return lastReject(r)?.open ? `${days(lastReject(r).days)} so far` : days(lastReject(r)?.days ?? null);
   if (c === 'respond_days') return took(cell(r, c) as number | null);
   if (c === 'checked_in_at' && timed) return r.checked_in_at ? stamp(r.checked_in_at) : 'None';
   if (c === 'scheduled_at' || c === 'due_at' || c === 'checked_in_at') return stampThere(r[c], r.zone) ?? (c === 'scheduled_at' ? 'Not set by us' : c === 'due_at' ? 'Not recorded' : 'None');
@@ -484,9 +494,9 @@ const cellText = (r: ClientReportRow, c: Col, timed?: boolean): ReactNode => {
 const PAGE = 25;
 
 function RowsTable({ rows, kind, first, onOpen }: { rows: ClientReportRow[]; kind?: ListKind; /** Rows shown until View more, which brings them all. */ first?: number; onOpen: (wo: string) => void }) {
-  const [sort, setSort] = useState<{ col: Col; up: boolean }>({ col: kind === 'invoicing' ? 'invoice_days' : kind === 'revised' ? 'revisions' : kind === 'accept' || kind === 'outliers' ? 'accept_days' : kind === 'completion' ? 'complete_days' : kind === 'cycle' ? 'cycle_days' : kind === 'p1' ? 'respond_days' : kind === 'turnaround' ? 'quote_days' : kind === 'approval' ? 'approval_days' : 'assigned_at', up: false });
+  const [sort, setSort] = useState<{ col: Col; up: boolean }>({ col: kind === 'invoicing' ? 'invoice_days' : kind === 'resend' || kind === 'rejected' ? 'resend_days' : kind === 'revised' ? 'revisions' : kind === 'accept' || kind === 'outliers' ? 'accept_days' : kind === 'completion' ? 'complete_days' : kind === 'cycle' ? 'cycle_days' : kind === 'p1' ? 'respond_days' : kind === 'turnaround' ? 'quote_days' : kind === 'approval' ? 'approval_days' : 'assigned_at', up: false });
   const [limit, setLimit] = useState(first ?? PAGE);
-  const cols = kind ? COLS.filter(([c]) => DRAWER_COLS[kind].includes(c)) : COLS.filter(([c]) => c !== 'ready_at' && c !== 'hours' && c !== 'description');
+  const cols = kind ? COLS.filter(([c]) => DRAWER_COLS[kind].includes(c)) : COLS.filter(([c]) => c !== 'ready_at' && c !== 'hours' && c !== 'description' && c !== 'inv_rejected_at' && c !== 'resent_at' && c !== 'resend_days');
   const sorted = useMemo(
     () =>
       [...rows].sort((a, b) => {
@@ -581,6 +591,7 @@ function Detail({ code, wo }: { code: string; wo: string }) {
         {(d.submitted_at || d.eco === 'Completed') && fact('Invoice submitted', d.submitted_at ? stamp(d.submitted_at) : 'Not yet')}
         {d.invoice_days !== null && fact('Time to invoice', days(d.invoice_days))}
         {d.invoice_status && fact('Invoice on Ecotrak', d.invoice_status)}
+        {d.invoice_rejects.map((x) => fact('Invoice rejected', `${stamp(x.rejected_at)}, ${x.open ? `not sent again, ${days(x.days)} so far` : x.resent_at ? `sent again ${stamp(x.resent_at)}, after ${days(x.days)}` : 'then approved'}`))}
         {fact('Proposal', d.proposal)}
         {d.quote_sent_at && fact(DIM_LABEL.ask, d.ask)}
         {d.quote_sent_at && fact('Quote sent', stamp(d.quote_sent_at))}
@@ -1497,6 +1508,12 @@ function Report({ data }: { data: ClientReportResponse }) {
   );
   const cycle = reportStats(now, 'cycle_days');
   const list = (kind: ListKind, title: string, of: ClientReportRow[]) => () => setOpen({ kind, title, rows: of, wo: null });
+  const invoicedOnce = (r: ClientReportRow) => r.submitted_at !== null && r.invoicing !== 'No invoice needed';
+  const wasRejected = (r: ClientReportRow) => invoicedOnce(r) && r.invoice_rejects.length > 0;
+  const rejectedPct = (all: ClientReportRow[]) => pct(all.filter(wasRejected).length, all.filter(invoicedOnce).length);
+  const resent = reportResendDays(now.filter(wasRejected));
+  const toResend = now.filter((r) => wasRejected(r) && reportRejectOpen(r));
+  const longestReject = Math.max(0, ...toResend.map((r) => reportRejectOpen(r)!.days!));
   const longest = Math.max(0, ...unbilled.map((r) => r.waiting_days!));
   /** The rows a chart of this grouping draws: every bar stays when one is picked. */
   const groupRows = (g: ReportGroupBy) => filterReport(rows, filters, today, g !== 'month' ? [g] : isReportMonth(filters.period) ? ['period'] : []);
@@ -1882,6 +1899,19 @@ function Report({ data }: { data: ClientReportResponse }) {
           <TimeCard chart="invoices-time" title="Time to invoice" measure="invoice_days" per="invoice" color="var(--chart-1)" rowsFor={groupRows} columns={{ ...columns, marks: timedMarks }} />
         </div>
         <p className="crp-note">Weekends are counted. Months are when the work order was received. A job finished again after being reopened counts from the last finish before its invoice.</p>
+        <h3 className="crp-part">Rejected invoices</h3>
+        <div className="crp-kpis is-four">
+          <Kpi label="Invoices rejected" value={rejectedPct(now)} note={`${num(now.filter(wasRejected).length)} of ${num(now.filter(invoicedOnce).length)} invoices`} whole={whole(rejectedPct)} onClick={list('resend', 'Invoices rejected at least once', now.filter(wasRejected))} />
+          <Kpi label="Average time to send again" value={days(reportAverage(resent))} note={`from rejected to sent again, ${num(resent.length)} time${resent.length === 1 ? '' : 's'}`} whole={whole((all) => days(reportAverage(reportResendDays(all.filter(wasRejected)))))}
+            onClick={list('resend', 'Rejected invoices we sent again', now.filter((r) => wasRejected(r) && r.invoice_rejects.some((x) => x.resent_at)))} />
+          <Kpi label="Median time to send again" value={days(reportMedian(resent))} note="half are faster, half slower" whole={whole((all) => days(reportMedian(reportResendDays(all.filter(wasRejected)))))} />
+          <Kpi label="Rejected, waiting for us" value={num(toResend.length)} note={toResend.length ? `${usd(toResend.reduce((n, r) => n + (r.invoiced ?? 0), 0))}, the longest for ${days(longestReject)}` : 'nothing to send again'} whole={whole((all) => num(all.filter((r) => wasRejected(r) && reportRejectOpen(r)).length))}
+            onClick={list('rejected', 'Rejected, waiting for us', toResend)} />
+        </div>
+        <Card title="Rejected invoices we still have to send again" note="the longest waiting first">
+          {toResend.length ? <RowsTable kind="rejected" first={5} rows={toResend} onOpen={(wo) => setOpen({ title: '', rows: null, wo })} /> : <p className="crp-empty">No rejected invoice is waiting for us here.</p>}
+        </Card>
+        <p className="crp-note">An invoice that was rejected keeps its first date in the times above. OBI looks at new and rejected invoices once a day, so a change on Ecotrak can take a day to show.</p>
       </>
     ),
 
