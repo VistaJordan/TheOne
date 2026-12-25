@@ -46,6 +46,7 @@ export type NavKey =
   | 'Receivables'
   | 'Incoming Work Orders'
   | 'Approvals'
+  | 'Innovation inbox'
   | 'Contracts'
   | 'Planned Maintenance'
   | 'Maintenance'
@@ -65,7 +66,7 @@ interface NavItem {
   to?: string;
   /** Marks the item whose badge carries the live work-order count — or, for
       Approvals (0025), what waits on the viewer: to decide, or to acknowledge. */
-  badge?: 'total' | 'approvals' | 'incoming' | 'notifications';
+  badge?: 'total' | 'approvals' | 'incoming' | 'notifications' | 'innovation';
   /** A section with enough destinations to deserve its own disclosure. The
       header stops navigating and becomes the toggle; the children are the
       routes (Signals in the reference nav works the same way). */
@@ -119,6 +120,10 @@ const NAV: NavItem[] = [
   // The manager's inbox (0026): approval tasks the rules engine raises —
   // the NTE override of rule 1.5.2 first.
   { label: 'Approvals', icon: 'inbox', to: '/approvals', badge: 'approvals' },
+  // 0261 — what people sent with Komobi (Elise, 2026-12-25): a tab for the
+  // Innovation Team only, its badge the inbox's Needs us. Another super
+  // admin reads it from the Admin menu.
+  { label: 'Innovation inbox', icon: 'inbox', to: INNOVATION_INBOX.to, badge: 'innovation' },
   // AR — completion audit + invoicing, ported from the Support Automation
   // shadow-audit assistant. Subtabs live inside the page.
   { label: 'Receivables', icon: 'dollar', to: '/receivables' },
@@ -164,6 +169,7 @@ const SUPER_ADMIN_FIRST: string[] = [
   'Payments',
   'Incoming Work Orders',
   'Approvals',
+  'Innovation inbox',
 ];
 
 /** Width kept for the More and Admin tabs when the row is filled. */
@@ -244,8 +250,8 @@ export function AppShell({ children, total, breadcrumb, active = 'Work Orders', 
   // Admin group with no visible section leaves with it. The Admin group follows
   // the acting principal like everything else, so viewing as a dispatcher hides
   // the console exactly as it is hidden for them.
-  // 0261 · the Innovation inbox joins the Admin menu for the Innovation Team
-  // (a tick, not a role) and for super admins.
+  // 0261 · the Innovation inbox is a tab for the Innovation Team (a tick, not a
+  // role); a super admin who is not on it has it in the Admin menu.
   const holo = useHoloState();
   const visibleNav = NAV.map((item) =>
     item.children
@@ -253,12 +259,13 @@ export function AppShell({ children, total, breadcrumb, active = 'Work Orders', 
           ...item,
           children: [
             ...item.children.filter((c) => can(adminPermKey(c.to.replace(/^\/admin\//, '')), 'view')),
-            ...(holo && holo.inbox !== 'none' ? [INNOVATION_INBOX] : []),
+            ...(holo?.inbox === 'read' ? [INNOVATION_INBOX] : []),
           ],
         }
       : item,
   ).filter((item) => {
     if (item.children) return item.children.length > 0;
+    if (item.badge === 'innovation') return holo?.inbox === 'work';
     // An item with no permission of its own (a module the tree does not know
     // yet) stays: hiding it would be a silent regression, not protection.
     return navAllows(item.label, can);
@@ -273,7 +280,9 @@ export function AppShell({ children, total, breadcrumb, active = 'Work Orders', 
           ? incomingWaiting
           : item.badge === 'notifications' && noticesUnread
             ? noticesUnread
-            : undefined;
+            : item.badge === 'innovation' && holo?.needs
+              ? holo.needs
+              : undefined;
 
   // The row: every page but Notifications (the bell), Admin (its own tab) and
   // the Version 2 pages (always under More).

@@ -1,4 +1,4 @@
-// Admin › Innovation inbox (0261): what people sent with Komobi. The Innovation
+// Innovation inbox (0261), a tab of the top bar for the team: what people sent with Komobi. The Innovation
 // Team replies, sets the status, the owner and the type, and merges two that
 // ask for the same thing; a super admin without the tick only reads.
 
@@ -44,6 +44,7 @@ import { AppShell } from '../../components/AppShell';
 import { Icon } from '../../components/Icon';
 import { HoloFace } from '../../components/holo/HoloFace';
 import { HoloStatusChip } from '../../components/holo/HoloHost';
+import { useHoloState } from '../../hooks/useHoloState';
 import { SearchSelect } from '../../components/ui/SearchSelect';
 import { F, Sheet, errText, stampText } from '../../components/ui/Sheet';
 
@@ -52,6 +53,7 @@ const moodOf = (k: HoloKind) => (k === 'bug' ? 'bug' : k === 'talk' ? 'listen' :
 
 export function HoloInboxPage() {
   const { actingAs } = useAuth();
+  const holo = useHoloState();
   const [params, setParams] = useSearchParams();
   const tab = (HOLO_TABS.find((t) => t.id === params.get('tab'))?.id ?? 'all') as HoloTab;
   const picked = params.get('t');
@@ -69,7 +71,7 @@ export function HoloInboxPage() {
 
   if (q.isError) {
     return (
-      <AppShell active="Admin">
+      <AppShell active={holo?.inbox === 'work' ? 'Innovation inbox' : 'Admin'}>
         <div className="wo-state">
           <Icon name="lock" size={22} />
           <b>The Innovation inbox did not open</b>
@@ -85,7 +87,7 @@ export function HoloInboxPage() {
     (t) => holoInTab(tab, t) && (!text || [t.ref, t.title, t.reporter.name, t.wo_number, t.owner?.name].some((x) => x?.toLowerCase().includes(text))),
   );
   return (
-    <AppShell active="Admin">
+    <AppShell active={holo?.inbox === 'work' ? 'Innovation inbox' : 'Admin'}>
       <div className="hin-head">
         <h1>Innovation inbox</h1>
         {box && actingAs?.is_super_admin && (

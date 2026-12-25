@@ -257,6 +257,15 @@ describe('one place for help', () => {
     expect(holoBesidePages({ right: 600, bottom: 12 }, true)).toBeNull();
     expect(holoBesidePages({ right: 24, bottom: 400 }, true)).toBeNull();
   });
+  it('the inbox is a tab for the team, and stays in the Admin menu for another super admin', () => {
+    const shell = read('apps/web/src/components/AppShell.tsx');
+    expect(shell).toContain("if (item.badge === 'innovation') return holo?.inbox === 'work';");
+    expect(shell).toContain("...(holo?.inbox === 'read' ? [INNOVATION_INBOX] : []),");
+    // Its number is the inbox's own Needs us, for the team alone.
+    const api = read('apps/api/src/services/holo.ts');
+    expect(api).toContain("needs: inbox === 'work' ? await needsUs() : 0");
+    expect(api).toContain("holoInTab('needs', ");
+  });
   it('she is drawn whole at every size, the top bar included', () => {
     expect(read('apps/web/src/components/holo/HoloFace.tsx')).not.toContain('arms =');
     expect(read('apps/web/src/components/holo/HoloHost.tsx')).toContain('<HoloFace mood="hi" size={42} />');

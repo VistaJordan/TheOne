@@ -335,6 +335,8 @@ export interface HoloState {
   /** Draw Komobi: on for everyone, or the person is on the Innovation Team or in the trial. */
   visible: boolean;
   inbox: HoloInboxAccess;
+  /** Needs us, on the team's tab in the top bar; 0 for everyone else. */
+  needs: number;
   /** The person's own requests still open. */
   open: number;
   /** Answers and replies they have not read. */

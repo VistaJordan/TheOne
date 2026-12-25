@@ -41,6 +41,7 @@ import {
   holoEventFor,
   holoFinished,
   holoFormProblem,
+  holoInTab,
   holoInboxLink,
   holoIsChecked,
   holoMayReopen,
@@ -267,6 +268,15 @@ async function assertTeam(p: SessionPrincipal): Promise<void> {
   if (!(await isInnovationTeam(p.id))) throw forbidden('Only the Innovation Team can reply to requests or change them');
 }
 
+/** How many the inbox lists under Needs us. */
+async function needsUs(): Promise<number> {
+  const r = await query<{ kind: HoloKind; status: HoloStatus; due_at: Date | null; talk_at: Date | null }>(
+    `SELECT kind, status, due_at, talk_at FROM holo_ticket
+      WHERE merged_into IS NULL AND check_state IS DISTINCT FROM 'checking'`,
+  );
+  return r.rows.filter((t) => holoInTab('needs', { ...t, due_at: iso(t.due_at), talk_at: iso(t.talk_at) })).length;
+}
+
 /** `user` is the person signed in (whose requests these are); `actingAs` is
     who a super admin is viewing as (whose inbox it would be). */
 export async function holoState(user: SessionPrincipal, actingAs: SessionPrincipal): Promise<HoloState> {
@@ -282,7 +292,7 @@ export async function holoState(user: SessionPrincipal, actingAs: SessionPrincip
     ),
     query<{ n: number }>(`SELECT count(DISTINCT link)::int AS n FROM app_notice WHERE principal_id = $1 AND kind = $2 AND read_at IS NULL`, [user.id, HOLO_UPDATE_NOTICE_KIND]),
   ]);
-  return { visible: s.everyone || member || trial.rows.length > 0, inbox, open: open.rows[0]?.n ?? 0, unread: unread.rows[0]?.n ?? 0, pictures: storageReady() };
+  return { visible: s.everyone || member || trial.rows.length > 0, inbox, needs: inbox === 'work' ? await needsUs() : 0, open: open.rows[0]?.n ?? 0, unread: unread.rows[0]?.n ?? 0, pictures: storageReady() };
 }
 
 export async function innovationTeamIds(): Promise<string[]> {
