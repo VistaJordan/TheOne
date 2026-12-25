@@ -1997,7 +1997,7 @@ ClickUp's before: it missed jobs and kept amounts later corrected on Ecotrak; th
 names only the invoice's id and status, so `fetchInvoice` asks `/v1/invoices/:id` for
 `total_amount`; an invoice filed before that shows ClickUp's amount until the sync has read it), rejected invoices
 included, "Invoice not required" not. $10,000 or more is a project, under it a work order
-(`REPORT_PROJECT_FROM`, `reportOfSize`): two cards on Cost and profit and a switch for the section.
+(`REPORT_PROJECT_FROM`, `reportOfSize`): an average and a median card each on Cost and profit, and a switch for the section.
 Cost comes from ClickUp (`client_report_clickup`,
 filed by the ClickUp monitor's reads, `captureReportTasks`, and
 `fillReportTasks`, so nothing moves while the monitor is off); the API does not

@@ -1452,11 +1452,14 @@ function Report({ data }: { data: ClientReportResponse }) {
   const isBilled = (r: ClientReportRow) => r.finished;
   const billed = now.filter(isBilled);
   const invoicedJobs = reportStats(billed, 'invoiced');
-  const sizeKpi = (label: string, of: ReportSize) => {
-    const s = reportStats(billed.filter((r) => reportOfSize(r, of)), 'invoiced');
+  const sizeKpi = (of: keyof typeof SIZE_NAME, figure: 'average' | 'median') => {
+    const jobs = billed.filter((r) => reportOfSize(r, of));
+    const s = reportStats(jobs, 'invoiced');
+    const label = `${figure === 'average' ? 'Average' : 'Median'} invoiced, ${SIZE_NAME[of].toLowerCase()}`;
+    const count = `${num(s.n)} job${s.n === 1 ? '' : 's'}`;
     return (
-      <Kpi label={label} value={usd(s.average)} note={s.n ? `average of ${num(s.n)} job${s.n === 1 ? '' : 's'} · median ${usd(s.median)} · ${usd(s.total)} in total` : 'nothing invoiced'}
-        whole={whole((all) => usd(reportStats(all.filter((r) => isBilled(r) && reportOfSize(r, of)), 'invoiced').average))} onClick={list('money', label, billed.filter((r) => reportOfSize(r, of)))} />
+      <Kpi label={label} value={usd(s[figure])} note={!s.n ? 'nothing invoiced' : figure === 'average' ? `average of ${count} · ${usd(s.total)} in total` : 'half are lower, half higher'}
+        whole={whole((all) => usd(reportStats(all.filter((r) => isBilled(r) && reportOfSize(r, of)), 'invoiced')[figure]))} onClick={list('money', label, jobs)} />
     );
   };
   const completion = reportStats(now, 'complete_days');
@@ -1711,9 +1714,11 @@ function Report({ data }: { data: ClientReportResponse }) {
 
     cost: (
       <>
-        <div className="crp-kpis is-two">
-          {sizeKpi(`Average invoiced, ${SIZE_NAME.under.toLowerCase()}`, 'under')}
-          {sizeKpi(`Average invoiced, ${SIZE_NAME.project.toLowerCase()}`, 'project')}
+        <div className="crp-kpis is-four">
+          {sizeKpi('under', 'average')}
+          {sizeKpi('under', 'median')}
+          {sizeKpi('project', 'average')}
+          {sizeKpi('project', 'median')}
         </div>
         <div className="crp-controls">
           <Switch label="Amount invoiced" value={size} onChange={setSize} options={[['all', 'Any amount'], ['under', SIZE_NAME.under], ['project', SIZE_NAME.project]]} />
