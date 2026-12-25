@@ -154,7 +154,7 @@ const TIMINGS: readonly ReportTiming[] = ['on', 'early', 'late'];
 const TIMING_COLOR: Record<ReportTiming, string> = { on: 'var(--chart-6)', early: 'var(--chart-1)', late: 'var(--chart-4)' };
 const TIMING_LABEL: Record<ReportTiming, string> = { on: 'On time', early: 'Early', late: 'Late' };
 /** Inside a column there is room for one or two words; the title says which dates. */
-const CHECK_SHORT = new Map<string, string>(Object.values(REPORT_CHECKS).flatMap((c) => TIMINGS.map((t) => [c[t], TIMING_LABEL[t]] as const)));
+const CHECK_SHORT = new Map<string, string>([['Fixed first time', 'First visit'], ['More than one visit', 'More visits'], ...Object.values(REPORT_CHECKS).flatMap((c) => TIMINGS.map((t) => [c[t], TIMING_LABEL[t]] as const))]);
 const checkColor = (c: ReportCheck) => (name: string) =>
   TIMING_COLOR[TIMINGS.find((t) => REPORT_CHECKS[c][t] === name)!] ?? 'var(--chart-7)';
 
