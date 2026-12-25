@@ -89,6 +89,18 @@ export interface CuMember {
 
 export const getList = (listId: string) => call<CuList>('GET', `/list/${encodeURIComponent(listId)}`);
 
+/** Every status each task has been in, and when it last entered it (up to 100 tasks). */
+export async function getStatusHistories(taskIds: string[]): Promise<Map<string, Record<string, string>>> {
+  type Held = { status?: string; total_time?: { since?: string | number } };
+  const got = await call<Record<string, { status_history?: Held[] }>>('GET', `/task/bulk_time_in_status/task_ids?${taskIds.map((id) => `task_ids=${encodeURIComponent(id)}`).join('&')}`);
+  return new Map(
+    Object.entries(got ?? {}).map(([id, t]) => [
+      id,
+      Object.fromEntries((t.status_history ?? []).filter((s) => s.status && Number(s.total_time?.since) > 0).map((s) => [s.status!.toLowerCase(), new Date(Number(s.total_time!.since)).toISOString()])),
+    ]),
+  );
+}
+
 export async function getListFields(listId: string): Promise<CuFieldRaw[]> {
   const r = await call<{ fields: CuFieldRaw[] }>('GET', `/list/${encodeURIComponent(listId)}/field`);
   return r.fields ?? [];

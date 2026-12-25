@@ -10,6 +10,8 @@ import {
   reportClickUpKey,
   reportClickUpMoney,
   reportFinished,
+  reportClickUpBfi,
+  reportFirstFix,
   reportDays,
   reportGroups,
   reportInvoiceTimes,
@@ -45,7 +47,7 @@ const status = (at: string, from: string, to: string, companyName = 'Seamlessfm 
 const row = (r: Partial<ClientReportRow>): ClientReportRow => ({
   wo: '1', obi_wo: null, assigned_at: '', accepted_at: null, month: '2026-11', day: '2026-11-10', acceptance: 'Accepted', stage: 'Completed',
   eco: 'Completed', obi: 'Invoiced', place: 'A', city: '', state: 'PA', trade: 'Electric', priority: 'P1',
-  proposal: 'Not needed', rejections: 0, revisions: 0, cost: null, invoiced: null, quote: null, finished: true, ready_at: null, submitted_at: null, invoice_status: null, invoice_days: null, waiting_days: null, invoicing: 'Not completed', accept_days: null, completed_at: null, complete_days: null, cycle_days: null, scheduled_at: null, due_at: null, checked_in_at: null, zone: 'America/New_York', ivr: 'No visit', ivr_due: 'No visit', sched_due: 'No visit', ...r,
+  proposal: 'Not needed', rejections: 0, revisions: 0, cost: null, invoiced: null, quote: null, finished: true, ready_at: null, submitted_at: null, invoice_status: null, invoice_days: null, waiting_days: null, invoicing: 'Not completed', accept_days: null, completed_at: null, complete_days: null, cycle_days: null, scheduled_at: null, due_at: null, checked_in_at: null, zone: 'America/New_York', ivr: 'No visit', ivr_due: 'No visit', sched_due: 'No visit', fix: 'Fixed first time', fix_why: 'No second visit', visits: 1, ...r,
 });
 
 describe('reading Ecotrak', () => {
@@ -337,4 +339,45 @@ it('the sync feeds the copy and cannot be stopped by it', () => {
   for (const f of ['captureReportWorkOrders', 'readReportHistories', 'recheckReportWorkOrders', 'readReportInvoices']) {
     expect(service.slice(service.indexOf(`function ${f}`)).split('\n}\n')[0]).toContain('catch (e)');
   }
+});
+
+describe('first time fix', () => {
+  const at = (d: number, to: string) => status(`2026-11-0${d}T15:00:00Z`, 'x', to);
+  const none = { bfi: false, statuses: {}, obiVisits: 0, obiReturn: false };
+  const judge = (h: ReturnType<typeof status>[], seen: Partial<typeof none> & { statuses?: Record<string, string> } = {}, proposal: 'Not needed' | 'Approved' = 'Not needed', stage: 'Completed' | 'Open' = 'Completed') =>
+    reportFirstFix(stage, h, '2026-11-01T12:00:00Z', proposal, { ...none, ...seen });
+  it('is one check-in on a completed job', () => {
+    expect(judge([at(2, 'Arrived')])).toEqual({ fix: 'Fixed first time', fix_why: 'No second visit', visits: 1 });
+    expect(judge([at(2, 'Arrived')], {}, 'Not needed', 'Open').fix).toBe('Not completed');
+    expect(judge([]).fix).toBe('No check-in recorded');
+    // OBI may know of the visit when Ecotrak does not.
+    expect(judge([], { obiVisits: 1 }).fix).toBe('Fixed first time');
+    // The vendor before us does not count.
+    expect(judge([status('2026-10-20T15:00:00Z', 'x', 'Arrived'), at(2, 'Arrived')]).visits).toBe(1);
+  });
+  it('is not when we went back, however that shows', () => {
+    expect(judge([at(2, 'Arrived'), at(4, 'Arrived')])).toEqual({ fix: 'More than one visit', fix_why: 'Came back for another reason', visits: 2 });
+    expect(judge([at(2, 'Arrived'), at(3, 'Return Visit Required')]).visits).toBe(2);
+    expect(judge([at(2, 'Arrived'), at(3, 'Not Fixed')], {}, 'Approved').fix_why).toBe('The client said it was not fixed');
+    expect(judge([at(2, 'Arrived'), at(4, 'Arrived')], {}, 'Approved').fix_why).toBe('Needed a proposal');
+    expect(judge([at(2, 'Arrived')], { statuses: { 'return trip needed': '2026-11-03T00:00:00Z' } }).fix).toBe('More than one visit');
+    expect(judge([at(2, 'Arrived')], { obiVisits: 2 }).fix).toBe('More than one visit');
+    expect(judge([at(2, 'Arrived')], { obiReturn: true }).fix).toBe('More than one visit');
+  });
+  it('counts waiting for parts only after the first visit', () => {
+    expect(judge([at(3, 'Arrived')], { statuses: { 'waiting for parts': '2026-11-02T00:00:00Z' } }).fix).toBe('Fixed first time');
+    expect(judge([at(3, 'Arrived')], { statuses: { 'waiting for parts': '2026-11-04T00:00:00Z' } })).toEqual({ fix: 'More than one visit', fix_why: 'Waited for parts', visits: 2 });
+  });
+  it('leaves billed for incurred out of the rate', () => {
+    expect(judge([at(2, 'Arrived')], { bfi: true }).fix).toBe('Billed for incurred');
+    const all = [row({}), row({ fix: 'More than one visit' }), row({ fix: 'No check-in recorded' }), row({ fix: 'Billed for incurred' }), row({ fix: 'Not completed' })];
+    expect(all.map((r) => reportAmount(r, 'first_fix'))).toEqual([100, 0, 0, null, null]);
+    expect(reportStats(all, 'first_fix').n).toBe(3);
+  });
+  it('knows a box it cannot see from one that is not ticked', () => {
+    expect(reportClickUpBfi([{ name: 'Bill For Incurred', value: 'true' }])).toBe(true);
+    expect(reportClickUpBfi([{ name: 'Bill For Incurred' }])).toBe(false);
+    expect(reportClickUpBfi([{ name: '34. Cost', value: '5' }])).toBeNull();
+    expect(reportClickUpBfi(undefined)).toBeNull();
+  });
 });

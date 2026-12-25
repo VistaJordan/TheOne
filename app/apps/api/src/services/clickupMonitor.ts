@@ -29,7 +29,7 @@ import { CLICKUP_CHECK_PROBLEM_STATES, CLICKUP_CHECK_STATES, INTEGRATIONS_PERM_K
 import { config } from '../config.js';
 import { query } from '../db.js';
 import { ApiError, badRequest } from '../errors.js';
-import { ClickUpError, ClickUpRateLimited, clickUpToken, getMembers, getTask, getTasksUpdatedPage } from '../lib/clickupApi.js';
+import { ClickUpError, ClickUpRateLimited, clickUpToken, getMembers, getStatusHistories, getTask, getTasksUpdatedPage } from '../lib/clickupApi.js';
 import {
   actualOf,
   decideState,
@@ -44,7 +44,7 @@ import {
 import { isBlank, sig } from '../lib/clickupValues.js';
 import { addressKey, type PlaceOutcome } from './addressGeo.js';
 import { logAdminEvent } from './adminAudit.js';
-import { captureReportTasks, fillReportTasks } from './clientReport.js';
+import { captureReportTasks, fillReportStatuses, fillReportTasks } from './clientReport.js';
 import {
   getConfig,
   peopleMap,
@@ -545,6 +545,8 @@ async function runOnce(reason: string, force: boolean): Promise<{ note: string }
           if (!reads.has(id)) await readOne(id, reads, calls);
           return reads.get(id) ?? null;
         }, Math.max(0, Math.min(5, calls.left() - CONFIRM_MAX)));
+        // 0265 · every status those tasks have been in, for the first time fix.
+        if (calls.left() > CONFIRM_MAX && (await fillReportStatuses(getStatusHistories))) calls.n++;
       }
     } catch (e) {
       if (!(e instanceof ClickUpRateLimited) && !(e instanceof ClickUpError)) throw e;

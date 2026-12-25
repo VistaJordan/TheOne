@@ -46,6 +46,11 @@
 .crp-section-h { font-size: 20px; font-weight: 600; }
 .crp-kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px; }
 .crp-kpis.is-six { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+/* Seven: one row, else four and three, else two by two; a short last row is stretched. */
+.crp-kpis.is-seven { display: flex; flex-wrap: wrap; }
+.crp-kpis.is-seven > * { flex: 1 1 11%; min-width: 0; box-sizing: border-box; }
+@media (max-width: 1500px) { .crp-kpis.is-seven > * { flex-basis: 22%; } }
+@media (max-width: 720px) { .crp-kpis.is-seven > * { flex-basis: 40%; } }
 .crp-kpi { display: grid; place-content: center; justify-items: center; gap: 2px; padding: 14px 18px 16px; text-align: center; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
 button.crp-kpi:hover { border-color: var(--border-strong); }
 .crp-kpi.is-on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }

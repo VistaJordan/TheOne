@@ -102,7 +102,7 @@ export const RESOURCES: Record<string, Resource> = {
   work_permits: { path: '/maintenance/permits', about: 'work permits across work orders' },
   intake_drafts: { path: '/intake/drafts', about: 'work orders being drafted before they are submitted' },
   people: { path: '/principals', about: 'the Seamless team: names and roles' },
-  green_thumb: { path: '/client-reports/green-thumb', about: 'the Green Thumb client dashboard, one row per work order: acceptance, stage, IVR check-ins on time, proposals, invoicing times and amounts (only the people named on that dashboard)' },
+  green_thumb: { path: '/client-reports/green-thumb', about: 'the Green Thumb client dashboard, one row per work order: acceptance, stage, IVR check-ins on time, first time fix and visits, proposals, invoicing times and amounts (only the people named on that dashboard)' },
   kpis: { path: '/kpis', about: 'the headline counts on the dashboard' },
   pulse: { path: '/pulse', about: 'obligations with clocks running: what is close to or past its deadline' },
   saved_views: { path: '/views', about: 'saved work-order views and the filters they hold' },

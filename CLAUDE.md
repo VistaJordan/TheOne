@@ -1941,7 +1941,7 @@ Show labels beside the filters turns the names and numbers on every chart off or
 on, the tag button on a card only that chart's (localStorage
 `theone.report.labels`; a new chart card needs a `chart` name). The past is loaded once with the script (rows already
 kept are left alone). **Sections** are the tabs, stacked on one page: Work
-orders, Cost and profit, Proposals, Speed, IVR compliance, Invoicing, All work orders. User
+orders, Cost and profit, Proposals, Speed, First time fix, IVR compliance, Invoicing, All work orders. User
 help is last (`HELP`: a new feature on the page adds its line). A click scrolls there; a
 drag (or Alt + arrow) moves the section for that person only (user_pref
 `report.<code>.order`, `useNavOrder`). State and trade are Ecotrak's own.
@@ -1952,6 +1952,14 @@ every job of the client (page filters change what is shown, never the limit), on
 per view: All, Normal hours, After hours, by when the job was assigned to us. Normal
 hours are `REPORT_WORKDAY`, 9 AM to 6 PM Eastern all year (4 PM to 1 AM in Lebanon),
 weekends included. The list shows the slowest 3 until **View more** (`RowsTable` `first`).
+**First time fix** (migration 0265, Elise 2026-12-25; `reportFirstFix` in shared, `FixCard`):
+completed with one check-in and no sign of a second visit, out of the completed jobs. A second
+visit = two Arrived on Ecotrak, two checked-in `wo_visit` rows, Not Fixed, Return Visit
+Required, or on ClickUp Return Trip Needed / Waiting for Parts after the first check-in. Jobs with
+ClickUp's **Bill For Incurred** box are left out of both numbers (`client_report_clickup.bfi`:
+NULL = the account reading ClickUp cannot see the box, and the last answer is kept; 0265 loaded
+the ones ticked that day). `statuses` holds every ClickUp status a task has been in, read by
+`fillReportStatuses` a hundred tasks a call from the ClickUp monitor.
 **Money:** cost and Total Invoiced come from ClickUp (`client_report_clickup`,
 filed by the ClickUp monitor's reads, `captureReportTasks`, and
 `fillReportTasks`, so nothing moves while the monitor is off); the API does not

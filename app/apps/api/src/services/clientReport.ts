@@ -19,10 +19,12 @@ import {
   reportChecks,
   reportDay,
   reportForCustomer,
+  reportClickUpBfi,
   reportClickUpKey,
   reportClickUpMoney,
   reportDays,
   reportFinished,
+  reportFirstFix,
   reportInvoiceTimes,
   reportInvoicing,
   reportMoments,
@@ -241,14 +243,17 @@ export async function captureReportTasks(tasks: ReportClickUpTask[]): Promise<nu
     );
     const rows = named
       .filter((x) => ours.has(x.key))
-      .map(({ t, key }) => ({ id: t.id, report: ours.get(key), key, status: t.status?.status ?? null, ...reportClickUpMoney(t.custom_fields) }));
+      .map(({ t, key }) => ({ id: t.id, report: ours.get(key), key, status: t.status?.status ?? null, bfi: reportClickUpBfi(t.custom_fields), ...reportClickUpMoney(t.custom_fields) }));
     if (rows.length) {
       await query(
-        `INSERT INTO client_report_clickup (cu_task_id, report, external_id, status, cost, invoiced)
-         SELECT x.id, x.report, x.key, x.status, x.cost, x.invoiced
-           FROM jsonb_to_recordset($1::jsonb) AS x(id text, report text, key text, status text, cost numeric, invoiced numeric)
+        `INSERT INTO client_report_clickup AS k (cu_task_id, report, external_id, status, cost, invoiced, bfi, statuses)
+         SELECT x.id, x.report, x.key, x.status, x.cost, x.invoiced, x.bfi,
+                CASE WHEN x.status IS NULL THEN '{}'::jsonb ELSE jsonb_build_object(lower(x.status), now()) END
+           FROM jsonb_to_recordset($1::jsonb) AS x(id text, report text, key text, status text, cost numeric, invoiced numeric, bfi boolean)
          ON CONFLICT (cu_task_id) DO UPDATE SET report = EXCLUDED.report, external_id = EXCLUDED.external_id, status = EXCLUDED.status,
-           cost = EXCLUDED.cost, invoiced = EXCLUDED.invoiced, read_at = now()`,
+           cost = EXCLUDED.cost, invoiced = EXCLUDED.invoiced, bfi = COALESCE(EXCLUDED.bfi, k.bfi),
+           -- A status already known keeps the time it was entered.
+           statuses = EXCLUDED.statuses || k.statuses, read_at = now()`,
         [JSON.stringify(rows)],
       );
     }
@@ -284,6 +289,30 @@ export async function fillReportTasks(read: (cuTaskId: string) => Promise<Report
   }
 }
 
+/** Every status a task has been in, a hundred tasks a call: those never asked
+    for first, then once a week. `read` answers task id → status → since. Never
+    throws; true = a call was made. */
+export async function fillReportStatuses(read: (cuTaskIds: string[]) => Promise<Map<string, Record<string, string>>>): Promise<boolean> {
+  try {
+    const due = await query<{ id: string }>(
+      `SELECT cu_task_id AS id FROM client_report_clickup WHERE statuses_at IS NULL OR statuses_at < now() - interval '7 days'
+        ORDER BY statuses_at IS NOT NULL, random() LIMIT 100`,
+    );
+    if (!due.rows.length) return false;
+    const ids = due.rows.map((d) => d.id);
+    const found = await read(ids);
+    await query(
+      `UPDATE client_report_clickup k SET statuses = k.statuses || COALESCE(x.statuses, '{}'::jsonb), statuses_at = now()
+         FROM jsonb_to_recordset($1::jsonb) AS x(id text, statuses jsonb) WHERE k.cu_task_id = x.id`,
+      [JSON.stringify(ids.map((id) => ({ id, statuses: found.get(id) ?? null })))],
+    );
+    return true;
+  } catch (e) {
+    failed('ClickUp statuses', '', e);
+    return true;
+  }
+}
+
 // ── The page ─────────────────────────────────────────────────────────────────
 
 /** Ecotrak id → the live OBI work order: the sync's link first, else the one
@@ -310,20 +339,23 @@ interface Stored {
   quote: string | null; proposal: ReportProposal | null; cost: string | null; invoiced: string | null; cu_status: string | null;
   invoice_status: string | null; invoice_submitted_at: Date | null; invoice_ready_at: Date | null; invoice_checked_at: Date | null;
   current_eta: string | null; visits: EcotrakHistoryEntry[] | null;
+  bfi: boolean | null; cu_statuses: Record<string, string>[] | null;
 }
 // The state is the ZIP's: Ecotrak leaves it blank on many sites and writes it
 // both ways ("PA", "PENNSYLVANIA") on the rest.
-// visits: of the history, only the arrival dates and the check-ins.
+// visits: of the history, only the arrival dates, the check-ins and what says we went back.
 const STORED_SQL = `SELECT r.external_id, r.status, r.assigned_at, r.accepted_at, r.completed_at, r.place, r.city,
-         COALESCE(z.state, r.state) AS state, r.trade, r.priority, r.problem, r.quote, r.proposal, k.cost, k.invoiced, k.cu_status,
+         COALESCE(z.state, r.state) AS state, r.trade, r.priority, r.problem, r.quote, r.proposal, k.cost, k.invoiced, k.cu_status, k.bfi, k.cu_statuses,
          r.invoice_status, r.invoice_submitted_at, r.invoice_ready_at, r.invoice_checked_at,
          r.payload->>'current_eta' AS current_eta,
          (SELECT jsonb_agg(jsonb_build_object('dateCreated', e->'dateCreated', 'historyChanges', e->'historyChanges',
                                               'user', jsonb_build_object('companyName', e#>'{user,companyName}')))
             FROM jsonb_array_elements(CASE WHEN jsonb_typeof(r.history) = 'array' THEN r.history ELSE '[]'::jsonb END) e
-           WHERE e->'historyChanges' @> '[{"field": "eta"}]' OR e->'historyChanges' @> '[{"to": "Arrived"}]') AS visits
+           WHERE e->'historyChanges' @> '[{"field": "eta"}]'
+              OR e->'historyChanges' @? '$[*] ? (@.to == "Arrived" || @.to == "Return Visit Required" || @.to == "Not Fixed" || @.to == "Pending Parts")') AS visits
     FROM client_report_wo r
-    LEFT JOIN (SELECT report, external_id, sum(cost) AS cost, sum(invoiced) AS invoiced, string_agg(status, ', ') AS cu_status
+    LEFT JOIN (SELECT report, external_id, sum(cost) AS cost, sum(invoiced) AS invoiced, string_agg(status, ', ') AS cu_status,
+                      bool_or(bfi) AS bfi, jsonb_agg(statuses) AS cu_statuses
                  FROM client_report_clickup GROUP BY 1, 2) k ON k.report = r.report AND k.external_id = r.external_id
     LEFT JOIN LATERAL (SELECT g.state FROM geo_zip g WHERE g.zip = r.zip LIMIT 1) z ON true`;
 const amounts = (r: Stored) => ({
@@ -339,6 +371,25 @@ const arrival = (r: Stored) => {
   const zone = intakeTimeZone(normalizeState(r.state) ?? '');
   return { ...a, zone, ...reportChecks(a, zone, reportStage(r.status), reportAcceptance(r.status, iso(r.accepted_at))) };
 };
+/** The visits our team logged in OBI, by OBI work order. */
+async function obiVisits(taskIds: string[]): Promise<Map<string, { n: number; back: boolean }>> {
+  const r = await query<{ id: string; n: number; back: boolean }>(
+    `SELECT task_id::text AS id, count(*)::int AS n, bool_or(COALESCE(checkout_outcome IN ('return', 'parts'), false)) AS back
+       FROM wo_visit WHERE task_id = ANY($1::uuid[]) AND checked_in_at IS NOT NULL GROUP BY 1`,
+    [taskIds],
+  );
+  return new Map(r.rows.map((x) => [x.id, x]));
+}
+/** A job split over several tasks: the latest time it entered each status. */
+const cuStatuses = (all: Record<string, string>[] | null) => {
+  const out: Record<string, string> = {};
+  for (const one of all ?? []) for (const [k, at] of Object.entries(one)) if (!out[k] || Date.parse(at) > Date.parse(out[k])) out[k] = at;
+  return out;
+};
+const firstFix = (r: Stored, seen: { n: number; back: boolean } | undefined) =>
+  reportFirstFix(reportStage(r.status), r.visits ?? [], iso(r.assigned_at), amounts(r).proposal, {
+    bfi: r.bfi === true, statuses: cuStatuses(r.cu_statuses), obiVisits: seen?.n ?? 0, obiReturn: seen?.back ?? false,
+  });
 /** Not waiting for an invoice until Ecotrak has been asked for one. */
 const invoiceTimes = (r: Stored) => {
   const stage = reportStage(r.status);
@@ -376,6 +427,7 @@ export async function getClientReport(code: string): Promise<ClientReportRespons
   ]);
   const revised = new Map(rejected.rows.map((r) => [r.external_id, reportRevisions(r.history)]));
   const obi = await obiWorkOrders(stored.rows.map((r) => r.external_id));
+  const logged = await obiVisits([...obi.values()].map((o) => o.id));
   return {
     report: code,
     title: def.title,
@@ -391,7 +443,7 @@ export async function getClientReport(code: string): Promise<ClientReportRespons
         acceptance: reportAcceptance(r.status, accepted), stage: reportStage(r.status),
         eco: reportStatusLabel(r.status), obi: o ? o.status ?? 'No status' : NOT_IN_OBI,
         place: r.place ?? 'Unknown', city: r.city ?? '', state: normalizeState(r.state) ?? r.state ?? 'Unknown', trade: r.trade ?? 'Unknown', priority: r.priority ?? 'None',
-        ...amounts(r), ...(revised.get(r.external_id) ?? { rejections: 0, revisions: 0 }), finished: reportFinished(r.status, r.cu_status), ...invoiceTimes(r), ...arrival(r),
+        ...amounts(r), ...(revised.get(r.external_id) ?? { rejections: 0, revisions: 0 }), finished: reportFinished(r.status, r.cu_status), ...invoiceTimes(r), ...arrival(r), ...firstFix(r, logged.get(o?.id ?? '')),
       };
     }),
   };
@@ -422,6 +474,7 @@ export async function getClientReportWorkOrder(code: string, externalId: string)
     eco: reportStatusLabel(r.status), obi: o ? o.status ?? 'No status' : NOT_IN_OBI,
     assigned_at: iso(r.assigned_at), accepted_at: iso(r.accepted_at), completed_at: iso(r.completed_at), ...amounts(r),
     submitted_at: inv.submitted_at, invoice_status: inv.invoice_status, invoice_days: inv.invoice_days, ...arrival(r),
+    ...firstFix(r, o && (await obiVisits([o.id])).get(o.id)),
     steps: reportSteps(r.history ?? []),
     obi_details: t ? { ...t, nte: t.nte === null ? null : Number(t.nte) } : null,
   };

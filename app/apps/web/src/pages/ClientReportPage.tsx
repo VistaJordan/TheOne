@@ -17,6 +17,8 @@ import {
   REPORT_FILTER_KEYS,
   REPORT_INVOICING_COUNTED,
   REPORT_CHECKS,
+  REPORT_FIX_JUDGED,
+  REPORT_FIX_WHY,
   reportJudged,
   type ReportCheck,
   type ReportShare,
@@ -118,6 +120,8 @@ const DIM_LABEL: Record<ReportDim, string> = {
   ivr: 'Check-in vs scheduled day',
   ivr_due: 'Check-in vs due date',
   sched_due: 'Scheduled day vs due date',
+  fix: 'First time fix',
+  fix_why: 'Why we went back',
 };
 const RANGE_LABEL: Record<ReportRange, string> = {
   invoiced: 'Total invoiced', cost: 'Cost', quote: 'Quote total', profit: 'Profit', accept_hours: 'Time to accept', complete_days: 'Completion time', invoice_days: 'Time to invoice',
@@ -143,6 +147,8 @@ const ACCEPT_ORDER = ['Accepted', 'Waiting for us', 'Not accepted'];
 const PROPOSAL_COLOR: Record<string, string> = {
   Approved: 'var(--chart-6)', Rejected: 'var(--chart-4)', 'Waiting for an answer': 'var(--chart-2)', 'Not sent yet': 'var(--chart-5)', 'Not needed': 'var(--chart-other)',
 };
+
+const FIX_COLOR: Record<string, string> = { 'Fixed first time': 'var(--chart-6)', 'More than one visit': 'var(--chart-4)', 'No check-in recorded': 'var(--chart-other)' };
 
 const TIMINGS: readonly ReportTiming[] = ['on', 'early', 'late'];
 const TIMING_COLOR: Record<ReportTiming, string> = { on: 'var(--chart-6)', early: 'var(--chart-1)', late: 'var(--chart-4)' };
@@ -269,7 +275,7 @@ function MonthColumns({ rows, months, today, dim, order, color, filters, marks, 
   rows: ClientReportRow[];
   months: string[];
   today: string;
-  dim: 'acceptance' | 'eco' | 'obi' | 'state' | 'trade' | 'proposal' | ReportCheck;
+  dim: 'acceptance' | 'eco' | 'obi' | 'state' | 'trade' | 'proposal' | 'fix' | ReportCheck;
   order: string[];
   color: (name: string) => string;
   filters: ReportFilters;
@@ -338,7 +344,7 @@ function MonthColumns({ rows, months, today, dim, order, color, filters, marks, 
 /** Totals per status. The swatches are the key of the columns beside it. */
 function StatusBars({ rows, dim, order, color, plain, limit, filters, marks }: {
   rows: ClientReportRow[];
-  dim: 'eco' | 'obi' | 'state' | 'trade' | 'place' | 'proposal' | 'invoicing' | ReportCheck;
+  dim: 'eco' | 'obi' | 'state' | 'trade' | 'place' | 'proposal' | 'invoicing' | 'fix' | 'fix_why' | ReportCheck;
   order: readonly string[];
   color: (name: string) => string;
   /** One color for every bar: no swatches. */
@@ -380,24 +386,26 @@ function StatusBars({ rows, dim, order, color, plain, limit, filters, marks }: {
   );
 }
 
-type Col = 'hours' | 'scheduled_at' | 'due_at' | 'checked_in_at' | ReportCheck | 'revisions' | 'accepted_at' | 'accept_days' | 'completed_at' | 'complete_days' | 'cycle_days' | 'ready_at' | 'submitted_at' | 'invoice_days' | 'invoice_status' | 'cost' | 'quote' | 'invoiced' | 'profit' | 'proposal' | 'wo' | 'obi_wo' | 'assigned_at' | 'place' | 'state' | 'trade' | 'priority' | 'acceptance' | 'eco' | 'obi';
+type Col = 'visits' | 'fix' | 'fix_why' | 'hours' | 'scheduled_at' | 'due_at' | 'checked_in_at' | ReportCheck | 'revisions' | 'accepted_at' | 'accept_days' | 'completed_at' | 'complete_days' | 'cycle_days' | 'ready_at' | 'submitted_at' | 'invoice_days' | 'invoice_status' | 'cost' | 'quote' | 'invoiced' | 'profit' | 'proposal' | 'wo' | 'obi_wo' | 'assigned_at' | 'place' | 'state' | 'trade' | 'priority' | 'acceptance' | 'eco' | 'obi';
 const COLS: [Col, string][] = [
   ['wo', 'Ecotrak WO #'], ['obi_wo', 'OBI WO #'], ['assigned_at', 'Received'], ['place', 'Location'], ['state', 'State'], ['trade', 'Trade'],
   ['priority', 'Priority'], ['acceptance', 'Accepted'], ['eco', 'Status on Ecotrak'], ['obi', 'Status in OBI'],
   ['proposal', 'Proposal'], ['revisions', 'Times revised'], ['quote', 'Quote'], ['cost', 'Cost'], ['invoiced', 'Invoiced'], ['profit', 'Profit'],
   ['accepted_at', 'Accepted on'], ['accept_days', 'Time to accept'], ['hours', 'Assigned during'], ['completed_at', 'Completed'], ['complete_days', 'Completion time'], ['ready_at', 'Completed'], ['submitted_at', 'Invoice submitted'], ['invoice_days', 'Time to invoice'], ['cycle_days', 'Received to invoiced'], ['invoice_status', 'Invoice on Ecotrak'],
   ['due_at', 'Due date'], ['scheduled_at', 'Scheduled'], ['checked_in_at', 'First check-in'],
+  ['visits', 'Visits'], ['fix', DIM_LABEL.fix], ['fix_why', DIM_LABEL.fix_why],
   ['ivr', DIM_LABEL.ivr], ['ivr_due', DIM_LABEL.ivr_due], ['sched_due', DIM_LABEL.sched_due],
 ];
 const MONEY_COLS: readonly Col[] = ['quote', 'cost', 'invoiced', 'profit'];
 /** Figures to the right, and what a list is worth sorting by from the top. */
-const NUM_COLS: readonly Col[] = ['revisions', ...MONEY_COLS, 'accept_days', 'invoice_days', 'complete_days', 'cycle_days'];
+const NUM_COLS: readonly Col[] = ['visits', 'revisions', ...MONEY_COLS, 'accept_days', 'invoice_days', 'complete_days', 'cycle_days'];
 const DATE_COLS: readonly Col[] = ['assigned_at', 'accepted_at', 'ready_at', 'completed_at', 'submitted_at', 'due_at', 'scheduled_at', 'checked_in_at'];
-type ListKind = ReportCheck | 'outliers' | 'revised' | 'accept' | 'completion' | 'cycle' | 'volume' | 'money' | 'proposals' | 'invoicing';
+type ListKind = ReportCheck | 'fix' | 'outliers' | 'revised' | 'accept' | 'completion' | 'cycle' | 'volume' | 'money' | 'proposals' | 'invoicing';
 const DRAWER_COLS: Record<ListKind, Col[]> = {
   ivr: ['wo', 'place', 'scheduled_at', 'checked_in_at', 'ivr'],
   ivr_due: ['wo', 'place', 'due_at', 'checked_in_at', 'ivr_due'],
   sched_due: ['wo', 'place', 'due_at', 'scheduled_at', 'sched_due'],
+  fix: ['wo', 'place', 'trade', 'completed_at', 'visits', 'fix', 'fix_why'],
   accept: ['wo', 'place', 'trade', 'assigned_at', 'accepted_at', 'accept_days'],
   outliers: ['wo', 'place', 'trade', 'assigned_at', 'accepted_at', 'accept_days', 'hours'],
   completion: ['wo', 'place', 'trade', 'assigned_at', 'completed_at', 'complete_days'],
@@ -511,6 +519,9 @@ function Detail({ code, wo }: { code: string; wo: string }) {
         {fact('Scheduled by us', stampThere(d.scheduled_at, d.zone) ?? 'No date set')}
         {fact('First check-in', stampThere(d.checked_in_at, d.zone) ?? 'None')}
         {(Object.keys(REPORT_CHECKS) as ReportCheck[]).map((c) => fact(DIM_LABEL[c], d[c]))}
+        {fact('Visits', num(d.visits))}
+        {fact(DIM_LABEL.fix, d.fix)}
+        {d.visits > 1 && fact(DIM_LABEL.fix_why, d.fix_why)}
         {(d.submitted_at || d.eco === 'Completed') && fact('Invoice submitted', d.submitted_at ? stamp(d.submitted_at) : 'Not yet')}
         {d.invoice_days !== null && fact('Time to invoice', days(d.invoice_days))}
         {d.invoice_status && fact('Invoice on Ecotrak', d.invoice_status)}
@@ -921,7 +932,27 @@ function TimingCard({ check, rowsFor, columns }: { check: ReportCheck; rowsFor: 
   );
 }
 
-const SECTIONS = [['work-orders', 'Work orders'], ['cost', 'Cost and profit'], ['proposals', 'Proposals'], ['speed', 'Speed'], ['ivr', 'IVR compliance'], ['invoicing', 'Invoicing'], ['list', 'All work orders'], ['help', 'User help']] as const;
+/** The share fixed on the first visit, per month, state or trade. */
+function FixCard({ rowsFor, columns }: { rowsFor: (by: ReportGroupBy) => ClientReportRow[]; columns: ChartProps }) {
+  const [by, setBy] = useState<ReportGroupBy>('month');
+  const rows = rowsFor(by);
+  const all = reportStats(rows, 'first_fix');
+  const percent = (v: number) => `${Math.round(v)}%`;
+  return (
+    <Card chart="fix-pct" title="First time fix rate" note={<Switch label="Group by" value={by} onChange={setBy} options={[['month', 'By month'], ['state', 'By state'], ['trade', 'By trade']]} />}>
+      {all.average !== null ? (
+        <GroupBars
+          groups={reportGroups(rows, 'first_fix', by, columns.months)} value={(g) => g.average ?? 0} by={by} per="over all of them" color={FIX_COLOR['Fixed first time']}
+          lines={[['Average', all.average]]} text={percent} short={percent} tip={(g) => `${percent(g.average ?? 0)} of ${jobs(g.n)} fixed first time`} columns={columns}
+        />
+      ) : (
+        <p className="crp-empty">Nothing matches these filters.</p>
+      )}
+    </Card>
+  );
+}
+
+const SECTIONS = [['work-orders', 'Work orders'], ['cost', 'Cost and profit'], ['proposals', 'Proposals'], ['speed', 'Speed'], ['fix', 'First time fix'], ['ivr', 'IVR compliance'], ['invoicing', 'Invoicing'], ['list', 'All work orders'], ['help', 'User help']] as const;
 type SectionKey = (typeof SECTIONS)[number][0];
 
 /** What the page can do, in the order people meet it. A new feature adds its line. */
@@ -954,6 +985,7 @@ const HELP: [string, [string, string][]][] = [
     ['The tag on a chart', 'Shows or hides the labels of that chart only.'],
     ['Buttons above a chart', 'Switch between month, state and trade, and between total, average and median.'],
     ['Outliers, in Speed', 'The jobs that took far longer to accept than we usually take. The buttons pick all jobs, the ones assigned to us in normal hours, or the ones after hours; each has its own limit. Click a dot to open the work order.'],
+    ['First time fix', 'The completed jobs that took one visit. Jobs billed for incurred are left out. Click a bar to see which jobs needed more visits, and why.'],
     ['IVR compliance', 'Compares three dates from Ecotrak: the day we scheduled, the due date and our first check-in. The buttons at the top of that part pick the scheduled date or the due date, and all its charts follow.'],
     ['Lines across a chart', 'The dashed line is the average, the dotted one the median: half are below it, half above.'],
   ]],
@@ -1192,6 +1224,11 @@ function Report({ data }: { data: ClientReportResponse }) {
     ivr_due: useMarks(toggle, opener('ivr_due', judgedIn('ivr_due'))),
     sched_due: useMarks(toggle, opener('sched_due', judgedIn('sched_due'))),
   };
+  const isFix = (r: ClientReportRow) => REPORT_FIX_JUDGED.includes(r.fix);
+  const wentBack = (r: ClientReportRow) => r.fix === 'More than one visit';
+  const fixMarks = useMarks(toggle, opener('fix', isFix));
+  const backMarks = useMarks(toggle, opener('fix', wentBack));
+  const incurredMarks = useMarks(toggle, opener('fix', () => true));
   const undatedMarks = useMarks(toggle, opener('ivr', () => true));
   const proposalMarks = useMarks(toggle, opener('proposals', needed));
 
@@ -1249,6 +1286,16 @@ function Report({ data }: { data: ClientReportResponse }) {
   /** The rows a chart of this grouping draws: every bar stays when one is picked. */
   const groupRows = (g: ReportGroupBy) => filterReport(rows, filters, today, g !== 'month' ? [g] : isReportMonth(filters.period) ? ['period'] : []);
 
+  const fixJudged = now.filter(isFix);
+  const isFirst = (r: ClientReportRow) => r.fix === 'Fixed first time';
+  const isIncurred = (r: ClientReportRow) => r.fix === 'Billed for incurred';
+  const saidNotFixed = (r: ClientReportRow) => wentBack(r) && r.fix_why === REPORT_FIX_WHY[0];
+  const share = (of: (r: ClientReportRow) => boolean) => (all: ClientReportRow[]) => pct(all.filter(of).length, all.filter(isFix).length);
+  const visitsPer = (all: ClientReportRow[]) => reportAverage(all.filter((r) => isFix(r) && r.visits).map((r) => r.visits))?.toFixed(1) ?? '–';
+  const fixKpi = (label: string) => (
+    <Kpi label={label} value={fixJudged.length ? share(isFirst)(now) : '–'} active={reportPicked(filters.fix, 'Fixed first time')} note={`${num(now.filter(isFirst).length)} of ${num(fixJudged.length)} completed`} whole={whole(share(isFirst))} {...fixMarks.on({ fix: 'Fixed first time' })} />
+  );
+
   const judged = (c: ReportCheck, of = now) => of.filter(judgedIn(c)).length;
   const isCheck = (c: ReportCheck, t: ReportTiming[]) => (r: ClientReportRow) => t.some((x) => r[c] === REPORT_CHECKS[c][x]);
   const checkCount = (c: ReportCheck, ...t: ReportTiming[]) => now.filter(isCheck(c, t)).length;
@@ -1268,6 +1315,33 @@ function Report({ data }: { data: ClientReportResponse }) {
   };
 
   const body: Record<SectionKey, ReactNode> = {
+    fix: (
+      <>
+        <div className="crp-kpis">
+          {fixKpi('First time fix rate')}
+          <Kpi label="Needed more than one visit" value={share(wentBack)(now)} active={reportPicked(filters.fix, 'More than one visit')} note={`${num(now.filter(wentBack).length)} of ${num(fixJudged.length)} completed`} whole={whole(share(wentBack))} {...fixMarks.on({ fix: 'More than one visit' })} />
+          <Kpi label="Average visits per job" value={visitsPer(now)} note="completed jobs with a check-in" whole={whole(visitsPer)} />
+          <Kpi label="Client said it was not fixed" value={num(now.filter(saidNotFixed).length)} note="marked Not Fixed on Ecotrak" whole={whole((all) => num(all.filter(saidNotFixed).length))} onClick={list('fix', 'The client said it was not fixed', now.filter(saidNotFixed))} />
+          <Kpi label="Billed for incurred" value={num(now.filter(isIncurred).length)} active={reportPicked(filters.fix, 'Billed for incurred')} note="completed, left out of the rate" whole={whole((all) => num(all.filter(isIncurred).length))} {...incurredMarks.on({ fix: 'Billed for incurred' })} />
+        </div>
+        <div className="crp-pair">
+          <Card chart="fix-total" title="Completed jobs" note="billed for incurred left out">
+            <StatusBars rows={filterReport(rows, filters, today, ['fix']).filter(isFix)} dim="fix" order={REPORT_FIX_JUDGED} color={(n) => FIX_COLOR[n]} filters={filters} marks={fixMarks} />
+          </Card>
+          <Card chart="fix-month" title="Completed jobs, by month received" note="same colors as the totals">
+            <MonthColumns {...columns} marks={fixMarks} rows={filterReport(rows, filters, today, chartExcept('fix')).filter(isFix)} dim="fix" order={[...REPORT_FIX_JUDGED]} color={(n) => FIX_COLOR[n]} />
+          </Card>
+        </div>
+        <FixCard rowsFor={groupRows} columns={{ ...columns, marks: fixMarks }} />
+        <Card chart="fix-why" title="Why we needed more than one visit" note="one reason per job">
+          <StatusBars rows={filterReport(rows, filters, today, ['fix_why']).filter(wentBack)} dim="fix_why" order={REPORT_FIX_WHY} color={() => 'var(--chart-4)'} plain filters={filters} marks={backMarks} />
+        </Card>
+        <p className="crp-note">
+          Fixed first time = completed with one check-in, and nothing showing that we went back. A second visit is a second check-in on Ecotrak or in OBI, or a
+          job marked Not Fixed, Return Visit Required, Return Trip Needed or Waiting for Parts after the first visit. Billed for incurred comes from the box on ClickUp.
+        </p>
+      </>
+    ),
     ivr: (
       <>
         <div className="crp-controls">
@@ -1300,7 +1374,7 @@ function Report({ data }: { data: ClientReportResponse }) {
     ),
     'work-orders': (
       <>
-        <div className="crp-kpis is-six">
+        <div className="crp-kpis is-seven">
           <Kpi label="Work orders received so far" value={num(now.length)} note={active ? `of ${num(rows.length)} in total` : first ? `since ${dayText(first)}` : ''}
             onClick={list('volume', pickText(filters) || 'All work orders', now)} />
           <Kpi label="Average per month" value={pace.perMonth === null ? '–' : num(Math.round(pace.perMonth))}
@@ -1312,6 +1386,7 @@ function Report({ data }: { data: ClientReportResponse }) {
             onClick={list('completion', 'Completion time', now.filter((r) => r.complete_days !== null))} />
           <Kpi label="Average start to finish" value={days(cycle.average)} note="from received to invoice submitted" whole={wholeTime('cycle_days', 'average')}
             onClick={list('cycle', 'Received to invoice submitted', now.filter((r) => r.cycle_days !== null))} />
+          {fixKpi('First time fix rate')}
         </div>
 
         <Card

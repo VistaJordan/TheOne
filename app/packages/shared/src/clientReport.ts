@@ -180,6 +180,58 @@ export function reportChecks(a: ReportArrival, zone: string, stage: ReportStage,
   };
 }
 
+// ── First time fix ───────────────────────────────────────────────────────────
+
+/** How a job ended, as far as visits go. The first three are what the rate is of. */
+export const REPORT_FIX = ['Fixed first time', 'More than one visit', 'No check-in recorded', 'Billed for incurred', 'Not completed'] as const;
+export type ReportFix = (typeof REPORT_FIX)[number];
+export const REPORT_FIX_JUDGED: readonly ReportFix[] = REPORT_FIX.slice(0, 3);
+/** Why there was more than one visit: the first of these that fits. */
+export const REPORT_FIX_WHY = ['The client said it was not fixed', 'Needed a proposal', 'Waited for parts', 'Came back for another reason'] as const;
+export type ReportFixWhy = (typeof REPORT_FIX_WHY)[number] | 'No second visit';
+
+/** What ClickUp and OBI know about the visits of a job. */
+export interface ReportVisitsSeen {
+  /** ClickUp's Bill For Incurred box. */
+  bfi: boolean;
+  /** Every ClickUp status the job was in (lower case), and when it last entered it. */
+  statuses: Record<string, string>;
+  /** Visits checked in to in OBI, and whether one ended needing a return or parts. */
+  obiVisits: number;
+  obiReturn: boolean;
+}
+/**
+ * Fixed first time = completed with one check-in and nothing, anywhere, saying
+ * we went back. Ecotrak's check-in is only the Arrived status, so a second
+ * visit nobody marked shows up as Return Visit Required or Not Fixed there, as
+ * Return Trip Needed or Waiting for Parts in ClickUp, or as a visit in OBI.
+ * Waiting for parts before the first check-in is not a second visit. A job
+ * billed for incurred was not ours to fix, so it is not counted at all.
+ */
+export function reportFirstFix(stage: ReportStage, history: EcotrakHistoryEntry[], assignedAt: string | null, proposal: ReportProposal, seen: ReportVisitsSeen): { fix: ReportFix; fix_why: ReportFixWhy; visits: number } {
+  const from = assignedAt ? Date.parse(assignedAt) - 60_000 : -Infinity;
+  const steps = reportSteps(history).filter((s) => Date.parse(s.at) >= from);
+  const has = (status: string) => steps.some((s) => s.status === status);
+  const arrived = steps.filter((s) => s.status === 'Arrived');
+  const notFixed = has('Not Fixed');
+  const partsAt = seen.statuses['waiting for parts'];
+  const partsAfter = !!partsAt && (!arrived[0] || Date.parse(partsAt) > Date.parse(arrived[0].at));
+  const recorded = Math.max(arrived.length, seen.obiVisits);
+  const back = recorded > 1 || notFixed || has('Return Visit Required') || 'return trip needed' in seen.statuses || partsAfter || seen.obiReturn;
+  const visits = back ? Math.max(2, recorded) : recorded;
+  const fix: ReportFix = stage !== 'Completed' ? 'Not completed' : seen.bfi ? 'Billed for incurred' : back ? 'More than one visit' : visits ? 'Fixed first time' : 'No check-in recorded';
+  const fix_why: ReportFixWhy = !back ? 'No second visit'
+    : notFixed ? 'The client said it was not fixed'
+    : proposal !== 'Not needed' ? 'Needed a proposal'
+    : partsAfter || has('Pending Parts') ? 'Waited for parts' : 'Came back for another reason';
+  return { fix, fix_why, visits };
+}
+/** The Bill For Incurred box on a ClickUp task; null when the account reading it cannot see the box. */
+export function reportClickUpBfi(fields: readonly { name?: string; value?: unknown }[] | undefined): boolean | null {
+  const box = fields?.find((f) => f.name?.trim().toLowerCase() === 'bill for incurred');
+  return box ? String(box.value ?? '').toLowerCase() === 'true' : null;
+}
+
 // ── Time to invoice ──────────────────────────────────────────────────────────
 
 const DAY_MS = 86_400_000;
@@ -284,6 +336,10 @@ export interface ClientReportRow extends ReportChecks {
   due_at: string | null;
   checked_in_at: string | null;
   zone: string;
+  /** Whether one visit was enough, why not, and how many there were. */
+  fix: ReportFix;
+  fix_why: ReportFixWhy;
+  visits: number;
 }
 
 export interface ClientReportResponse {
@@ -315,6 +371,9 @@ export interface ClientReportWoDetail extends ReportChecks {
   due_at: string | null;
   checked_in_at: string | null;
   zone: string;
+  fix: ReportFix;
+  fix_why: ReportFixWhy;
+  visits: number;
   proposal: ReportProposal;
   cost: number | null;
   invoiced: number | null;
@@ -358,7 +417,7 @@ export function reportAcceptance(status: string, acceptedAt: string | null): Rep
 
 // ── Filters: one selection for the whole page ────────────────────────────────
 
-export const REPORT_DIMS = ['period', 'acceptance', 'stage', 'eco', 'obi', 'state', 'trade', 'priority', 'place', 'city', 'proposal', 'invoicing', 'invoice_status', 'ivr', 'ivr_due', 'sched_due'] as const;
+export const REPORT_DIMS = ['period', 'acceptance', 'stage', 'eco', 'obi', 'state', 'trade', 'priority', 'place', 'city', 'proposal', 'invoicing', 'invoice_status', 'ivr', 'ivr_due', 'sched_due', 'fix', 'fix_why'] as const;
 export type ReportDim = (typeof REPORT_DIMS)[number];
 /** Filters on a number, "100..500"; either end may be missing. */
 export const REPORT_RANGES = ['invoiced', 'cost', 'quote', 'profit', 'accept_hours', 'complete_days', 'invoice_days'] as const;
@@ -495,10 +554,11 @@ export function reportPace(rows: ClientReportRow[], months: string[], today: str
 // ── Money ────────────────────────────────────────────────────────────────────
 
 export type ReportMoney = 'cost' | 'quote' | 'profit';
-export type ReportMeasure = ReportMoney | 'invoiced' | 'accept_days' | 'accept_hours' | 'invoice_days' | 'complete_days' | 'cycle_days' | `${ReportCheck}.${ReportShare}`;
+export type ReportMeasure = ReportMoney | 'invoiced' | 'accept_days' | 'accept_hours' | 'invoice_days' | 'complete_days' | 'cycle_days' | 'first_fix' | `${ReportCheck}.${ReportShare}`;
 /** Profit = Total Invoiced less Cost, only when ClickUp has both. */
 export function reportAmount(r: ClientReportRow, m: ReportMeasure): number | null {
   if (m === 'accept_hours') return r.accept_days === null ? null : r.accept_days * 24;
+  if (m === 'first_fix') return !REPORT_FIX_JUDGED.includes(r.fix) ? null : r.fix === 'Fixed first time' ? 100 : 0;
   if (m.includes('.')) {
     // 100 or 0, so an average of it is a percentage.
     const [c, t] = m.split('.') as [ReportCheck, ReportShare];
