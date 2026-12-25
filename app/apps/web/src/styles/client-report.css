@@ -232,6 +232,8 @@ button.crp-kpi:hover { border-color: var(--border-strong); }
 .crp-help dl { margin: 10px 0 0; }
 .crp-help dl > div { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 16px; padding: 8px 0; border-top: 1px solid var(--row-border); }
 .crp-help dt { font-weight: 600; }
+.crp-help dt span { display: block; }
+.crp-help dt small { display: block; margin-top: 2px; color: var(--ink-3); font-size: 11px; font-weight: 400; }
 .crp-help dd { margin: 0; color: var(--ink-2); }
 @media (max-width: 1700px) { .crp-quad { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 1700px) { .crp-kpis.is-eight { grid-template-columns: repeat(4, minmax(0, 1fr)); } }

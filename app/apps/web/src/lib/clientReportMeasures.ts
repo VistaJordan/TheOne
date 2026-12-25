@@ -1,0 +1,102 @@
+import {
+  REPORT_ON_SITE_HOURS,
+  REPORT_P1_HOURS,
+  REPORT_PROJECT_FROM,
+  REPORT_RECURRING,
+  REPORT_REPEAT_DAYS,
+} from '@theone/shared';
+
+export type MeasureSource = 'Ecotrak' | 'ClickUp' | 'OBI';
+/** The names as they are on the page, where the figure comes from, and its rule. */
+export type Measured = readonly [names: readonly string[], from: readonly MeasureSource[], rule: string];
+
+const project = `$${REPORT_PROJECT_FROM.toLocaleString('en-US')}`;
+
+/**
+ * How each number on the client dashboard is measured, for its User help. The
+ * rules themselves are in shared `clientReport.ts`: change one there and its
+ * line here. A card with no line here fails the test.
+ */
+export const MEASURED: readonly (readonly [title: string, lines: readonly Measured[]])[] = [
+  ['For every number', [
+    [['Which work orders count'], ['Ecotrak'], 'Every work order the client gave us on Ecotrak, accepted or not. The page keeps its own copy, updated when Ecotrak changes something.'],
+    [['Received, and the months'], ['Ecotrak'], 'The moment Ecotrak first assigned the job to our company, Eastern time. Every chart by month uses the month received.'],
+    [['Average per month'], ['Ecotrak'], 'Finished months only. The current month is left out, because it would pull the average down.'],
+    [['Average and median'], [], 'The average is the total divided by the number of jobs. The median is the middle one: half are below it, half above, so a few extreme jobs hardly move it.'],
+    [['Times'], [], 'Real time, with nights and weekends counted. A job without one of the two moments is left out, never counted as zero.'],
+    [['Status, location, state, trade and priority'], ['Ecotrak'], 'As they stand on Ecotrak now. Only the chart named Status in OBI comes from OBI.'],
+    [['ClickUp and OBI'], ['ClickUp', 'OBI'], 'Used only for what Ecotrak does not have: cost, billed for incurred, the calls to the stores, and visits nobody marked on Ecotrak.'],
+  ]],
+  ['Work orders', [
+    [['Work orders received so far'], ['Ecotrak'], 'All the work orders received, cancelled and not accepted included.'],
+    [['Accepted', 'Waiting for us', 'Not accepted'], ['Ecotrak'], 'Accepted: we accepted it, or it moved further along. Waiting for us: it still needs our answer. Not accepted: cancelled or rejected before we accepted it.'],
+    [['Average start to finish'], ['Ecotrak'], 'From the job assigned to us to its invoice submitted.'],
+    [['Average completion time'], ['Ecotrak'], 'The same number as Average time to finish a job, in Speed.'],
+  ]],
+  ['Cost and profit', [
+    [['Total invoiced', 'Average total invoiced'], ['Ecotrak'], 'The amount of the invoice on Ecotrak. An invoice that was rejected still counts; a job marked as needing no invoice does not. The average covers jobs that are completed and invoiced.'],
+    [['Average and median invoiced, work orders and projects'], ['Ecotrak'], `A job invoiced for ${project} or more is a project, below that it is a work order. Completed and invoiced jobs only.`],
+    [['Cost'], ['ClickUp'], 'The Cost field on ClickUp. A job split over several tasks is added up. Blank or zero means nobody filled it, so the job is left out.'],
+    [['Profit'], ['Ecotrak', 'ClickUp'], 'Invoiced on Ecotrak minus cost on ClickUp, only for jobs that have both.'],
+    [['Quote total'], ['Ecotrak'], 'The total of the proposal on Ecotrak, rejected ones included.'],
+    [['Completed and invoiced, or all jobs'], ['Ecotrak'], 'Completed and invoiced: the job is Completed and has an invoice on Ecotrak. All jobs also counts the open ones that already have an amount.'],
+  ]],
+  ['Proposals', [
+    [['Needed a proposal'], ['Ecotrak'], 'Ecotrak has a proposal for the job, or the job went through a proposal status.'],
+    [['Work exceeded the NTE'], ['Ecotrak'], `We sent the first proposal while still checked in, within ${REPORT_ON_SITE_HOURS} hours of the check-in.`],
+    [['Required quote approval'], ['Ecotrak'], `We sent the first proposal after leaving, or before any visit. When a check-in was still open more than ${REPORT_ON_SITE_HOURS} hours later we cannot tell, so the job is in neither.`],
+    [['Proposals sent', 'Approved'], ['Ecotrak'], 'Sent: the proposal exists on Ecotrak. Approved is out of all the proposals sent, the ones still waiting for an answer included.'],
+    [['Revisions per rejected job'], ['Ecotrak'], 'How many times we sent a proposal again after a rejection, divided by the jobs rejected at least once. Several edits before one sending count as one.'],
+    [['Average quote turnaround', 'Median quote turnaround'], ['Ecotrak'], 'From our first check-in to the first proposal sent. A quote sent before any check-in is left out.'],
+    [['Client approval time'], ['Ecotrak'], 'From the last time we sent the proposal before the approval, to the approval.'],
+    [['Quotes still to send'], ['Ecotrak'], 'Open jobs that went through a proposal status but have no proposal yet.'],
+    [['Quotes above the NTE'], ['Ecotrak'], 'The quote total compared with the NTE at the moment we first sent it, because Ecotrak raises the NTE when the client approves.'],
+  ]],
+  ['Speed', [
+    [['Average time to accept', 'Median time to accept', 'Slowest to accept'], ['Ecotrak'], 'From the job assigned to us to our own acceptance.'],
+    [['Average time to finish a job', 'Median time to finish a job', 'Slowest to finish'], ['Ecotrak'], 'From the job assigned to us to Completed. A job reopened and finished again counts to its last finish.'],
+    [['P1: average response time', 'P1: median response time'], ['Ecotrak'], 'For emergencies (L1 on Ecotrak): from the job assigned to us to our first check-in.'],
+    [[`P1 within ${REPORT_P1_HOURS} hours`], ['Ecotrak'], `Emergencies we checked in to within ${REPORT_P1_HOURS} hours, out of the emergencies with a check-in.`],
+    [['No check-in on Ecotrak'], ['Ecotrak'], 'Emergencies never marked Arrived, cancelled ones left out.'],
+    [['Outliers', 'Limit'], ['Ecotrak'], 'Take the middle half of all our times to accept. The limit is the top of that half plus three times its width, and a job over it is an outlier. Filters never move the limit.'],
+    [['Normal hours and after hours'], ['Ecotrak'], 'By when the job was assigned to us. Normal hours are 9 AM to 6 PM Eastern, weekends included.'],
+    [['Average with outliers', 'Average without outliers'], ['Ecotrak'], 'The average time to accept with every job, then without the outliers.'],
+  ]],
+  ['First time fix', [
+    [['First time fix rate'], ['Ecotrak', 'ClickUp', 'OBI'], 'Completed jobs with one check-in and nothing showing that we went back, out of all completed jobs. Jobs billed for incurred are left out of both. A completed job with no check-in counts in the total, but not as fixed first time.'],
+    [['Needed more than one visit'], ['Ecotrak', 'ClickUp', 'OBI'], 'A second check-in on Ecotrak or in OBI; Not Fixed or Return Visit Required on Ecotrak; Return Trip Needed on ClickUp, or Waiting for Parts after the first check-in; or an OBI check-out for a return trip or parts.'],
+    [['Why we needed more than one visit'], ['Ecotrak', 'ClickUp'], 'One reason per job, the first that fits: the client said it was not fixed, it needed a proposal, it waited for parts, another reason.'],
+    [['Average visits per job'], ['Ecotrak', 'OBI'], 'Check-ins per completed job, over the jobs with at least one. Signs of a return with no second check-in count as two visits.'],
+    [['Client said it was not fixed'], ['Ecotrak'], 'Completed jobs that were marked Not Fixed on Ecotrak at some point.'],
+    [['Billed for incurred'], ['ClickUp'], 'Completed jobs with the Bill For Incurred box ticked on ClickUp.'],
+  ]],
+  ['Repeat issues', [
+    [['Repeat calls'], ['Ecotrak'], 'Reopened jobs and new work orders for the same problem, out of all jobs not cancelled. A job that is both counts once, as reopened.'],
+    [['Reopened after completion'], ['Ecotrak'], 'We checked in again on a work order that was already completed.'],
+    [['New work order'], ['Ecotrak'], `Another work order for the same asset at the same store, within ${REPORT_REPEAT_DAYS} days of the one before.`],
+    [['Recurring issues'], ['Ecotrak'], `The same asset at the same store ${REPORT_RECURRING} times or more. Every work order counts as one, and so does every reopening.`],
+    [['Handyman jobs'], ['Ecotrak'], 'Handyman on Ecotrak covers all kinds of work, so these count as repeats only when reopened.'],
+  ]],
+  ['Store feedback', [
+    [['The answer of a store'], ['ClickUp'], 'The MoD Call field, filled after our team calls the store. When it has no result, the MoD Call Notes decide, if they say what the manager told us.'],
+    [['Happy stores'], ['ClickUp'], 'Stores that said the job was done well, out of the stores that answered.'],
+    [['Stores that answered', 'No answer yet'], ['ClickUp'], 'Out of the completed jobs that needed a call. Billed for incurred needs none, unless the store was called anyway.'],
+    [['Told us about a problem'], ['ClickUp'], 'Any problem the store told us about, out of the stores that answered: solved, not solved, or not part of our work.'],
+    [['Problems resolved'], ['ClickUp'], 'Problems marked as resolved, out of the problems reported.'],
+  ]],
+  ['IVR compliance', [
+    [['First check-in'], ['Ecotrak'], 'The first time we marked the job Arrived. Ecotrak does not say if that was by phone or on its website.'],
+    [['Scheduled day'], ['Ecotrak'], 'The arrival date we set, as it stood at the first check-in. A date Ecotrak filled by itself does not count.'],
+    [['Due date'], ['Ecotrak'], 'The date Ecotrak gave from the priority, before we changed it.'],
+    [['Arrived on or before the scheduled day'], ['Ecotrak'], "First check-in against the scheduled day, for jobs we set a date on. Days are the store's own."],
+    [['Arrived on or before the due date'], ['Ecotrak'], 'First check-in against the due date.'],
+    [['Scheduled on or before the due date'], ['Ecotrak'], 'The scheduled day against the due date, for jobs we set a date on.'],
+    [['Completed, no check-in'], ['Ecotrak'], 'Counts against us in both check-in percentages.'],
+    [['No date set by us'], ['Ecotrak'], "Jobs we checked in to with only Ecotrak's own date. They are not in the scheduled day percentages."],
+  ]],
+  ['Invoicing', [
+    [['Average time to invoice', 'Median time to invoice', 'Slowest'], ['Ecotrak'], 'From Completed to the first time we submitted the invoice. An invoice rejected and sent again keeps its first date. A reopened job counts from the last finish before the invoice.'],
+    [['Invoiced within 1 day'], ['Ecotrak'], 'Invoices submitted within 24 hours of Completed, out of all invoices submitted.'],
+    [['Not invoiced yet'], ['Ecotrak'], 'Completed jobs with no invoice on Ecotrak. Jobs marked as needing no invoice are left out.'],
+  ]],
+];

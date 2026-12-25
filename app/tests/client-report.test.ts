@@ -27,6 +27,7 @@ import {
   reportOutliers,
   reportProposal,
   reportQuote,
+  REPORT_ASKS,
   reportRecurring,
   reportRecurringOf,
   reportReopened,
@@ -54,6 +55,7 @@ import {
   toggleReport,
   type ClientReportRow,
 } from '../packages/shared/src/clientReport';
+import { MEASURED } from '../apps/web/src/lib/clientReportMeasures';
 
 const read = (...p: string[]) => readFileSync(join(__dirname, '..', ...p), 'utf8').replace(/\r\n/g, '\n');
 const status = (at: string, from: string, to: string, companyName = 'Seamlessfm LLC ') => ({
@@ -354,6 +356,17 @@ it('a filter box shows its name, and its first choice reads All', () => {
   const page = read('apps', 'web', 'src', 'pages', 'ClientReportPage.tsx');
   expect(page).toContain('emptyLabel={DIM_LABEL[d]}');
   expect(page).toContain(`<option value="">{d === 'period' ? DIM_LABEL[d] : 'All'}</option>`);
+});
+
+it('User help says how every card is measured', () => {
+  const page = read('apps', 'web', 'src', 'pages', 'ClientReportPage.tsx');
+  const named = new Set(MEASURED.flatMap(([, lines]) => lines.flatMap(([names]) => names)).map((n) => n.replace(/^P1: (.)/, (_, c: string) => c.toUpperCase())));
+  const cards = [...page.matchAll(/<Kpi\s(?:key=\{\w+\} )?label="([^"]+)"/g), ...page.matchAll(/\b(?:fixKpi|slowest)\('([^']+)'/g)].map((m) => m[1]);
+  expect(cards.length).toBeGreaterThan(40);
+  // The median card of the outliers is the average and median line's.
+  expect([...new Set(cards)].filter((c) => !named.has(c) && c !== 'Median')).toEqual([]);
+  for (const c of [...page.match(/const BY_NAME[\s\S]*?\};/)![0].matchAll(/: '([^']+)'/g)]) expect(named).toContain(c[1]);
+  for (const k of REPORT_ASKS.slice(0, 2)) expect(named).toContain(k);
 });
 
 it('every chart has its own labels button, and one button turns them all', () => {

@@ -81,6 +81,7 @@ import {
 import { ApiRequestError, getClientReport, getClientReportWorkOrder } from '../api/client';
 import { Icon, IconSprite } from '../components/Icon';
 import { SearchSelect } from '../components/ui/SearchSelect';
+import { MEASURED } from '../lib/clientReportMeasures';
 import { applyNavOrder, moveNavTab, useNavOrder } from '../lib/navOrder';
 import { OBI_HEADER_LOGO, OBI_HEADER_LOGO_SRCSET } from '../lib/brand';
 import { useTheme } from '../theme/ThemeProvider';
@@ -1894,6 +1895,7 @@ function Report({ data }: { data: ClientReportResponse }) {
     ),
 
     help: (
+      <>
       <div className="crp-help">
         {HELP.map(([title, lines]) => (
           <section key={title} className="crp-card">
@@ -1904,6 +1906,24 @@ function Report({ data }: { data: ClientReportResponse }) {
           </section>
         ))}
       </div>
+      <h3 className="crp-part">How each number is measured</h3>
+      <p className="crp-note">Where every number comes from, and the rule behind it. We use Ecotrak whenever it has the information.</p>
+      <div className="crp-help">
+        {MEASURED.map(([title, lines]) => (
+          <section key={title} className="crp-card">
+            <h3>{title}</h3>
+            <dl>
+              {lines.map(([names, from, rule]) => (
+                <div key={names[0]}>
+                  <dt>{names.map((n) => <span key={n}>{n}</span>)}{from.length > 0 && <small>From {from.join(', ')}</small>}</dt>
+                  <dd>{rule}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+        ))}
+      </div>
+      </>
     ),
   };
 
