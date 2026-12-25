@@ -113,6 +113,43 @@ export function reportRevisions(history: EcotrakHistoryEntry[]): { rejections: n
   return { rejections, revisions };
 }
 
+export interface ReportQuote {
+  /** The first time we submitted a proposal, and days from our first check-in to it: null without both, in that order. */
+  quote_sent_at: string | null;
+  quote_days: number | null;
+  /** Days the client took: from the last sending before the approval to the approval. */
+  approval_days: number | null;
+  /** The NTE when the job came to us, when we first sent the proposal, and now. */
+  nte_first: number | null;
+  nte_sent: number | null;
+  nte: number | null;
+}
+const dollars = (v: unknown): number | null => {
+  const n = Number(String(v ?? '').replace(/[$,\s]/g, ''));
+  return String(v ?? '').trim() && Number.isFinite(n) ? n : null;
+};
+/** Ecotrak raises the NTE to the quote as the client approves it, so a quote is
+    held against the NTE of the moment it was sent, read back from the history. */
+export function reportQuote(history: EcotrakHistoryEntry[], assignedAt: string | null, checkedInAt: string | null, nteNow: unknown): ReportQuote {
+  const from = assignedAt ? Date.parse(assignedAt) : -Infinity;
+  const steps = reportSteps(history).filter((s) => Date.parse(s.at) >= from - 60_000);
+  const sent = steps.filter((s) => s.status === 'Proposal Submitted').map((s) => s.at);
+  const approved = steps.find((s) => s.status === 'Proposal Approved')?.at;
+  const answered = approved ? sent.filter((at) => at <= approved).pop() : undefined;
+  const nte = dollars(nteNow);
+  const changes = inOrder(history).flatMap(({ e, t }) => (e.historyChanges ?? []).filter((c) => c.field === 'nte').map((c) => ({ t, was: dollars(c.oldText), is: dollars(c.newText) })));
+  const nteAt = (t: number) => {
+    const next = changes.find((c) => c.t > t);
+    return next ? next.was : changes.length ? changes[changes.length - 1].is : nte;
+  };
+  return {
+    quote_sent_at: sent[0] ?? null,
+    quote_days: sent[0] && checkedInAt && checkedInAt < sent[0] ? reportDays(checkedInAt, sent[0]) : null,
+    approval_days: approved && answered ? reportDays(answered, approved) : null,
+    nte_first: nteAt(from), nte_sent: sent[0] ? nteAt(Date.parse(sent[0])) : null, nte,
+  };
+}
+
 // ── IVR compliance: the scheduled day, the due date and the first check-in ───
 
 /** Three comparisons, each early, on the day or late. Then who has no verdict. */
@@ -286,7 +323,7 @@ export const NOT_IN_OBI = 'Not in OBI';
 export type ReportAcceptance = 'Accepted' | 'Not accepted' | 'Waiting for us';
 export type ReportStage = 'Open' | 'Completed' | 'Cancelled';
 
-export interface ClientReportRow extends ReportChecks {
+export interface ClientReportRow extends ReportChecks, ReportQuote {
   wo: string;
   /** OBI's own WO #, null when OBI has no such work order. */
   obi_wo: string | null;
@@ -352,7 +389,7 @@ export interface ClientReportResponse {
   rows: ClientReportRow[];
 }
 
-export interface ClientReportWoDetail extends ReportChecks {
+export interface ClientReportWoDetail extends ReportChecks, ReportQuote {
   wo: string;
   obi_wo: string | null;
   place: string;
@@ -559,13 +596,15 @@ export function reportPace(rows: ClientReportRow[], months: string[], today: str
 // ── Money ────────────────────────────────────────────────────────────────────
 
 export type ReportMoney = 'cost' | 'quote' | 'profit';
-export type ReportMeasure = ReportMoney | 'invoiced' | 'accept_days' | 'accept_hours' | 'invoice_days' | 'complete_days' | 'cycle_days' | 'first_fix' | 'respond_days' | 'p1_window' | `${ReportCheck}.${ReportShare}`;
+export type ReportMeasure = ReportMoney | 'invoiced' | 'accept_days' | 'accept_hours' | 'invoice_days' | 'complete_days' | 'cycle_days' | 'quote_days' | 'approval_days' | 'over_nte' | 'first_fix' | 'respond_days' | 'p1_window' | `${ReportCheck}.${ReportShare}`;
 /** An emergency is answered in time when we check in this many hours after it was assigned to us. */
 export const REPORT_P1_HOURS = 4;
 export const isReportP1 = (r: Pick<ClientReportRow, 'priority'>): boolean => reportLevel(r.priority) === REPORT_LEVELS[0];
 /** Profit = Total Invoiced less Cost, only when ClickUp has both. */
 export function reportAmount(r: ClientReportRow, m: ReportMeasure): number | null {
   if (m === 'accept_hours') return r.accept_days === null ? null : r.accept_days * 24;
+  // 100 or 0: was the quote above the NTE of the moment we sent it?
+  if (m === 'over_nte') return r.quote === null || r.nte_sent === null ? null : r.quote > r.nte_sent ? 100 : 0;
   if (m === 'respond_days') return r.checked_in_at ? (Date.parse(r.checked_in_at) - Date.parse(r.assigned_at)) / 86_400_000 : null;
   if (m === 'p1_window') return !isReportP1(r) || !r.checked_in_at ? null : reportAmount(r, 'respond_days')! * 24 <= REPORT_P1_HOURS ? 100 : 0;
   if (m === 'first_fix') return !REPORT_FIX_JUDGED.includes(r.fix) ? null : r.fix === 'Fixed first time' ? 100 : 0;

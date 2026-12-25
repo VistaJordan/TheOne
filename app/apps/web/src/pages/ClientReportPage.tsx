@@ -137,7 +137,7 @@ const rangeText = (k: ReportRange, v: string) => {
   return `${RANGE_LABEL[k]}: ${low === null ? `up to ${t(high ?? 0)}` : high === null ? `${t(low)} or more` : `${t(low)} to ${t(high)}`}`;
 };
 const GROUP_BY: readonly (readonly [ReportGroupBy, string])[] = [['month', 'By month'], ['state', 'By state'], ['trade', 'By trade'], ['priority', 'By priority']];
-type ReportTime = 'accept_days' | 'complete_days' | 'invoice_days' | 'cycle_days';
+type ReportTime = 'quote_days' | 'approval_days' | 'accept_days' | 'complete_days' | 'invoice_days' | 'cycle_days';
 const PERIODS: [string, string][] = [['last:7', 'Last 7 days'], ['last:30', 'Last 30 days'], ['last:90', 'Last 90 days']];
 const periodText = (p: string) => PERIODS.find(([k]) => k === p)?.[1] ??
   (p.includes('..') ? p.split('..').map(dayText).join(' to ') : p.length === 10 ? dayText(p) : isReportMonth(p) ? reportPicks(p).map(monthLong).join(', ') : p);
@@ -391,25 +391,30 @@ function StatusBars({ rows, dim, order, color, plain, limit, filters, marks }: {
   );
 }
 
-type Col = 'respond_days' | 'visits' | 'fix' | 'fix_why' | 'hours' | 'scheduled_at' | 'due_at' | 'checked_in_at' | ReportCheck | 'revisions' | 'accepted_at' | 'accept_days' | 'completed_at' | 'complete_days' | 'cycle_days' | 'ready_at' | 'submitted_at' | 'invoice_days' | 'invoice_status' | 'cost' | 'quote' | 'invoiced' | 'profit' | 'proposal' | 'wo' | 'obi_wo' | 'assigned_at' | 'place' | 'state' | 'trade' | 'priority' | 'acceptance' | 'eco' | 'obi';
+type Col = 'nte_first' | 'nte_sent' | 'nte' | 'quote_sent_at' | 'quote_days' | 'approval_days' | 'respond_days' | 'visits' | 'fix' | 'fix_why' | 'hours' | 'scheduled_at' | 'due_at' | 'checked_in_at' | ReportCheck | 'revisions' | 'accepted_at' | 'accept_days' | 'completed_at' | 'complete_days' | 'cycle_days' | 'ready_at' | 'submitted_at' | 'invoice_days' | 'invoice_status' | 'cost' | 'quote' | 'invoiced' | 'profit' | 'proposal' | 'wo' | 'obi_wo' | 'assigned_at' | 'place' | 'state' | 'trade' | 'priority' | 'acceptance' | 'eco' | 'obi';
 const COLS: [Col, string][] = [
   ['wo', 'Ecotrak WO #'], ['obi_wo', 'OBI WO #'], ['assigned_at', 'Received'], ['place', 'Location'], ['state', 'State'], ['trade', 'Trade'],
   ['priority', 'Priority'], ['acceptance', 'Accepted'], ['eco', 'Status on Ecotrak'], ['obi', 'Status in OBI'],
-  ['proposal', 'Proposal'], ['revisions', 'Times revised'], ['quote', 'Quote'], ['cost', 'Cost'], ['invoiced', 'Invoiced'], ['profit', 'Profit'],
+  ['proposal', 'Proposal'], ['quote_sent_at', 'Quote sent'], ['quote_days', 'Quote turnaround'], ['approval_days', 'Client approval time'], ['revisions', 'Times revised'], ['nte_first', 'NTE at the start'], ['nte_sent', 'NTE when sent'], ['nte', 'NTE now'], ['quote', 'Quote'], ['cost', 'Cost'], ['invoiced', 'Invoiced'], ['profit', 'Profit'],
   ['accepted_at', 'Accepted on'], ['accept_days', 'Time to accept'], ['hours', 'Assigned during'], ['completed_at', 'Completed'], ['complete_days', 'Completion time'], ['ready_at', 'Completed'], ['submitted_at', 'Invoice submitted'], ['invoice_days', 'Time to invoice'], ['cycle_days', 'Received to invoiced'], ['invoice_status', 'Invoice on Ecotrak'],
   ['due_at', 'Due date'], ['scheduled_at', 'Scheduled'], ['checked_in_at', 'First check-in'], ['respond_days', 'Assigned to check-in'],
   ['visits', 'Visits'], ['fix', DIM_LABEL.fix], ['fix_why', DIM_LABEL.fix_why],
   ['ivr', DIM_LABEL.ivr], ['ivr_due', DIM_LABEL.ivr_due], ['sched_due', DIM_LABEL.sched_due],
 ];
-const MONEY_COLS: readonly Col[] = ['quote', 'cost', 'invoiced', 'profit'];
+const MONEY_COLS: readonly Col[] = ['nte_first', 'nte_sent', 'nte', 'quote', 'cost', 'invoiced', 'profit'];
 /** Figures to the right, and what a list is worth sorting by from the top. */
-const NUM_COLS: readonly Col[] = ['respond_days', 'visits', 'revisions', ...MONEY_COLS, 'accept_days', 'invoice_days', 'complete_days', 'cycle_days'];
-const DATE_COLS: readonly Col[] = ['assigned_at', 'accepted_at', 'ready_at', 'completed_at', 'submitted_at', 'due_at', 'scheduled_at', 'checked_in_at'];
-type ListKind = ReportCheck | 'fix' | 'p1' | 'unvisited' | 'outliers' | 'revised' | 'accept' | 'completion' | 'cycle' | 'volume' | 'money' | 'proposals' | 'invoicing';
+const NUM_COLS: readonly Col[] = ['quote_days', 'approval_days', 'respond_days', 'visits', 'revisions', ...MONEY_COLS, 'accept_days', 'invoice_days', 'complete_days', 'cycle_days'];
+const DATE_COLS: readonly Col[] = ['quote_sent_at', 'assigned_at', 'accepted_at', 'ready_at', 'completed_at', 'submitted_at', 'due_at', 'scheduled_at', 'checked_in_at'];
+type ListKind = ReportCheck | 'turnaround' | 'approval' | 'nte' | 'raised' | 'unsent' | 'fix' | 'p1' | 'unvisited' | 'outliers' | 'revised' | 'accept' | 'completion' | 'cycle' | 'volume' | 'money' | 'proposals' | 'invoicing';
 const DRAWER_COLS: Record<ListKind, Col[]> = {
   ivr: ['wo', 'place', 'scheduled_at', 'checked_in_at', 'ivr'],
   ivr_due: ['wo', 'place', 'due_at', 'checked_in_at', 'ivr_due'],
   sched_due: ['wo', 'place', 'due_at', 'scheduled_at', 'sched_due'],
+  turnaround: ['wo', 'place', 'trade', 'checked_in_at', 'quote_sent_at', 'quote_days'],
+  approval: ['wo', 'place', 'trade', 'quote_sent_at', 'proposal', 'approval_days'],
+  nte: ['wo', 'place', 'quote_sent_at', 'nte_sent', 'quote', 'proposal'],
+  raised: ['wo', 'place', 'eco', 'nte_first', 'nte'],
+  unsent: ['wo', 'place', 'trade', 'assigned_at', 'eco', 'obi'],
   p1: ['wo', 'place', 'trade', 'assigned_at', 'checked_in_at', 'respond_days'],
   unvisited: ['wo', 'place', 'priority', 'assigned_at', 'eco'],
   fix: ['wo', 'place', 'trade', 'completed_at', 'visits', 'fix', 'fix_why'],
@@ -430,11 +435,11 @@ const cellText = (r: ClientReportRow, c: Col, timed?: boolean): ReactNode => {
   if (c === 'assigned_at') return timed ? stamp(r.assigned_at) : dayText(r.day);
   if (c === 'obi_wo') return r.obi_wo ?? NOT_IN_OBI;
   if (MONEY_COLS.includes(c)) return usd(cell(r, c) as number | null, true);
-  if (c === 'ready_at' || c === 'completed_at' || c === 'accepted_at') return r[c] ? stamp(r[c]) : '–';
+  if (c === 'ready_at' || c === 'completed_at' || c === 'accepted_at' || c === 'quote_sent_at') return r[c] ? stamp(r[c]) : '–';
   if (c === 'respond_days') return took(cell(r, c) as number | null);
   if (c === 'checked_in_at' && timed) return r.checked_in_at ? stamp(r.checked_in_at) : 'None';
   if (c === 'scheduled_at' || c === 'due_at' || c === 'checked_in_at') return stampThere(r[c], r.zone) ?? (c === 'scheduled_at' ? 'Not set by us' : c === 'due_at' ? 'Not recorded' : 'None');
-  if (c === 'accept_days' || c === 'complete_days' || c === 'cycle_days') return days(r[c]);
+  if (c === 'accept_days' || c === 'complete_days' || c === 'cycle_days' || c === 'quote_days' || c === 'approval_days') return days(r[c]);
   if (c === 'revisions') return r.rejections ? r.revisions : '–';
   if (c === 'submitted_at') return r.submitted_at ? stamp(r.submitted_at) : 'Not yet';
   if (c === 'invoice_days') return r.waiting_days !== null ? `${days(r.waiting_days)} so far` : days(r.invoice_days);
@@ -443,7 +448,7 @@ const cellText = (r: ClientReportRow, c: Col, timed?: boolean): ReactNode => {
 const PAGE = 25;
 
 function RowsTable({ rows, kind, first, onOpen }: { rows: ClientReportRow[]; kind?: ListKind; /** Rows shown until View more, which brings them all. */ first?: number; onOpen: (wo: string) => void }) {
-  const [sort, setSort] = useState<{ col: Col; up: boolean }>({ col: kind === 'invoicing' ? 'invoice_days' : kind === 'revised' ? 'revisions' : kind === 'accept' || kind === 'outliers' ? 'accept_days' : kind === 'completion' ? 'complete_days' : kind === 'cycle' ? 'cycle_days' : kind === 'p1' ? 'respond_days' : 'assigned_at', up: false });
+  const [sort, setSort] = useState<{ col: Col; up: boolean }>({ col: kind === 'invoicing' ? 'invoice_days' : kind === 'revised' ? 'revisions' : kind === 'accept' || kind === 'outliers' ? 'accept_days' : kind === 'completion' ? 'complete_days' : kind === 'cycle' ? 'cycle_days' : kind === 'p1' ? 'respond_days' : kind === 'turnaround' ? 'quote_days' : kind === 'approval' ? 'approval_days' : 'assigned_at', up: false });
   const [limit, setLimit] = useState(first ?? PAGE);
   const cols = kind ? COLS.filter(([c]) => DRAWER_COLS[kind].includes(c)) : COLS.filter(([c]) => c !== 'ready_at' && c !== 'hours');
   const sorted = useMemo(
@@ -480,7 +485,7 @@ function RowsTable({ rows, kind, first, onOpen }: { rows: ClientReportRow[]; kin
                   <td key={c} className={NUM_COLS.includes(c) ? 'is-num' : undefined}>
                     {c === 'wo' ? (
                       <button type="button" className="crp-link" onClick={(e) => { e.stopPropagation(); onOpen(r.wo); }}>{r.wo}</button>
-                    ) : kind === 'outliers' && c === 'accept_days' ? took(r.accept_days) : cellText(r, c, kind === 'accept' || kind === 'outliers' || kind === 'completion' || kind === 'p1' || kind === 'unvisited')}
+                    ) : kind === 'outliers' && c === 'accept_days' ? took(r.accept_days) : cellText(r, c, kind === 'accept' || kind === 'outliers' || kind === 'completion' || kind === 'p1' || kind === 'turnaround' || kind === 'unvisited')}
                   </td>
                 ))}
               </tr>
@@ -536,6 +541,11 @@ function Detail({ code, wo }: { code: string; wo: string }) {
         {d.invoice_days !== null && fact('Time to invoice', days(d.invoice_days))}
         {d.invoice_status && fact('Invoice on Ecotrak', d.invoice_status)}
         {fact('Proposal', d.proposal)}
+        {d.quote_sent_at && fact('Quote sent', stamp(d.quote_sent_at))}
+        {d.quote_days !== null && fact('Quote turnaround', days(d.quote_days))}
+        {d.approval_days !== null && fact('Client approval time', days(d.approval_days))}
+        {d.nte_sent !== null && fact('NTE when the quote was sent', usd(d.nte_sent, true))}
+        {d.nte !== null && fact('NTE on Ecotrak now', usd(d.nte, true))}
         {fact('Quote on Ecotrak', d.quote === null ? 'None' : usd(d.quote, true))}
         {fact('Cost on ClickUp', d.cost === null ? 'Not recorded' : usd(d.cost, true))}
         {fact('Invoiced on ClickUp', d.invoiced === null ? 'Not recorded' : usd(d.invoiced, true))}
@@ -784,7 +794,7 @@ function TimeCard({ chart, title, note, measure, per, color, rowsFor, columns }:
   chart: string;
   title: string;
   note?: string;
-  measure: 'accept_days' | 'complete_days' | 'invoice_days';
+  measure: 'accept_days' | 'complete_days' | 'invoice_days' | 'quote_days';
   /** "invoice", "job". */
   per: string;
   color: string;
@@ -1016,6 +1026,7 @@ const HELP: [string, [string, string][]][] = [
     ['Priority', 'P1, P2 and P3 are Emergency, Same Day and 24 Hours on Ecotrak. Other is everything with more time: 48 hours, one week, two weeks and 30 days.'],
     ['P1 emergencies, in Speed', 'How long we take to check in to an emergency after it is assigned to us, and how many we reached within four hours.'],
     ['Outliers, in Speed', 'The jobs that took far longer to accept than we usually take. The buttons pick all jobs, the ones assigned to us in normal hours, or the ones after hours; each has its own limit. Click a dot to open the work order.'],
+    ['Quote turnaround, in Proposals', 'How long we take to send a quote after our first check-in, and how long the client takes to approve it. It also shows the quotes we still have to send, and how many were above the NTE.'],
     ['First time fix', 'The completed jobs that took one visit. Jobs billed for incurred are left out. Click a bar to see which jobs needed more visits, and why.'],
     ['IVR compliance', 'Compares three dates from Ecotrak: the day we scheduled, the due date and our first check-in. The buttons at the top of that part pick the scheduled date or the due date, and all its charts follow.'],
     ['Lines across a chart', 'The dashed line is the average, the dotted one the median: half are below it, half above.'],
@@ -1263,6 +1274,7 @@ function Report({ data }: { data: ClientReportResponse }) {
   const answered = (r: ClientReportRow) => isReportP1(r) && r.checked_in_at !== null;
   const p1Marks = useMarks(toggle, opener('p1', answered));
   const undatedMarks = useMarks(toggle, opener('ivr', () => true));
+  const quoteMarks = useMarks(toggle, opener('turnaround', (r) => r.quote_days !== null));
   const proposalMarks = useMarks(toggle, opener('proposals', needed));
 
   // A picked month stays among the others; any other period really narrows.
@@ -1289,6 +1301,16 @@ function Report({ data }: { data: ClientReportResponse }) {
     return turned.length ? (turned.reduce((n, r) => n + r.revisions, 0) / turned.length).toFixed(1) : '–';
   };
   const approved = need.filter((r) => r.proposal === 'Approved').length;
+  const turnaround = reportStats(now, 'quote_days');
+  const approval = reportStats(now, 'approval_days');
+  const unsent = now.filter((r) => r.proposal === 'Not sent yet');
+  const isOwed = (r: ClientReportRow) => r.proposal === 'Not sent yet' && r.stage === 'Open';
+  const isOver = (r: ClientReportRow) => reportAmount(r, 'over_nte') === 100;
+  const overPct = (all: ClientReportRow[]) => pct(all.filter(isOver).length, reportStats(all, 'over_nte').n);
+  const overOf = reportStats(now, 'over_nte').n;
+  const sentEarly = now.filter((r) => r.quote_sent_at && r.quote_days === null);
+  // Raised by the client with no proposal: work above the NTE that skipped the quote.
+  const raised = now.filter((r) => !needed(r) && r.stage !== 'Cancelled' && r.nte !== null && r.nte_first !== null && r.nte > r.nte_first);
   const needPace = reportPace(everyPeriod.filter(needed), months, today);
   const proposalMonthRows = filterReport(rows, filters, today, chartExcept('proposal'));
   const monthTotals = new Map(countReport(proposalMonthRows, 'month').map((c) => [c.name, c.n]));
@@ -1310,7 +1332,7 @@ function Report({ data }: { data: ClientReportResponse }) {
     const p = reportPace(all.filter(of), months, today).perMonth;
     return p === null ? '–' : num(Math.round(p));
   });
-  const slowest = (label: string, r: ClientReportRow | null, m: Exclude<ReportTime, 'cycle_days'>) => (
+  const slowest = (label: string, r: ClientReportRow | null, m: 'accept_days' | 'complete_days' | 'invoice_days') => (
     <Kpi label={label} value={days(r?.[m] ?? null)} note={r ? `${r.wo} · ${r.place}` : ''} whole={whole((all) => days(reportStats(all, m).high?.[m] ?? null))} onClick={r ? () => setOpen({ title: '', rows: null, wo: r.wo }) : undefined} />
   );
   const cycle = reportStats(now, 'cycle_days');
@@ -1505,6 +1527,7 @@ function Report({ data }: { data: ClientReportResponse }) {
 
     proposals: (
       <>
+        <p className="crp-note">A job needs a proposal when the work costs more than the NTE, so the client has to approve our quote first. We count the ones that went through a proposal on Ecotrak.</p>
         <div className="crp-kpis">
           <Kpi label="Needed a proposal" value={num(need.length)} note={`${pct(need.length, now.length)} of ${jobs(now.length)}`} whole={whole((all) => num(all.filter(needed).length))}
             onClick={() => setOpen({ kind: 'proposals', title: 'Needed a proposal', rows: need, wo: null })} />
@@ -1528,6 +1551,20 @@ function Report({ data }: { data: ClientReportResponse }) {
         <Card chart="proposals-by" title={`Needed a proposal, per ${proposalBy}`} note={<Switch label="Group by" value={proposalBy} onChange={setProposalBy} options={[['trade', 'Trade'], ['state', 'State']]} />}>
           <StatusBars rows={filterReport(rows, filters, today, [proposalBy]).filter(needed)} dim={proposalBy} order={palettes[proposalBy].order} color={() => 'var(--chart-1)'} plain filters={filters} marks={proposalMarks} />
         </Card>
+        <h3 className="crp-part">Quote turnaround and the NTE</h3>
+        <div className="crp-kpis">
+          <Kpi label="Average quote turnaround" value={days(turnaround.average)} note={`from first check-in to quote sent, ${num(turnaround.n)} quotes`} whole={wholeTime('quote_days', 'average')} onClick={list('turnaround', 'Quote turnaround', now.filter((r) => r.quote_days !== null))} />
+          <Kpi label="Median quote turnaround" value={days(turnaround.median)} note="half are faster, half slower" whole={wholeTime('quote_days', 'median')} />
+          <Kpi label="Client approval time" value={days(approval.average)} note={`from sent to approved, median ${days(approval.median)}`} whole={wholeTime('approval_days', 'average')} onClick={list('approval', 'Client approval time', now.filter((r) => r.approval_days !== null))} />
+          <Kpi label="Quotes still to send" value={num(unsent.filter(isOwed).length)} note={`${num(unsent.length - unsent.filter(isOwed).length)} others ended without one`} whole={whole((all) => num(all.filter(isOwed).length))} onClick={list('unsent', 'Proposal started, not sent', unsent)} />
+          <Kpi label="Quotes above the NTE" value={overOf ? overPct(now) : '–'} note={`${num(now.filter(isOver).length)} of ${num(overOf)}, when we sent them`} whole={whole(overPct)} onClick={list('nte', 'Quotes against the NTE when sent', now.filter((r) => reportAmount(r, 'over_nte') !== null))} />
+        </div>
+        <TimeCard chart="quote-time" title="Quote turnaround" note="From our first check-in to the first proposal sent, on Ecotrak" measure="quote_days" per="quote" color="var(--chart-5)" rowsFor={groupRows} columns={{ ...columns, marks: quoteMarks }} />
+        <p className="crp-note">
+          Nights and weekends are counted. The NTE goes up when the client approves a quote, so each quote is compared with the NTE at the time we sent it.{' '}
+          {sentEarly.length > 0 && <><button type="button" className="crp-link" onClick={list('turnaround', 'Quotes with no turnaround', sentEarly)}>{num(sentEarly.length)} quote{sentEarly.length === 1 ? '' : 's'}</button> had no check-in before being sent and {sentEarly.length === 1 ? 'is' : 'are'} left out of the turnaround. </>}
+          {raised.length > 0 && <>On <button type="button" className="crp-link" onClick={list('raised', 'NTE raised without a proposal', raised)}>{jobs(raised.length)}</button> the client raised the NTE without a proposal.</>}
+        </p>
       </>
     ),
 

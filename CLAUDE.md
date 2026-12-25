@@ -1960,6 +1960,12 @@ ClickUp's **Bill For Incurred** box are left out of both numbers (`client_report
 NULL = the account reading ClickUp cannot see the box, and the last answer is kept; 0265 loaded
 the ones ticked that day). `statuses` holds every ClickUp status a task has been in, read by
 `fillReportStatuses` a hundred tasks a call from the ClickUp monitor.
+**Quote turnaround and the NTE** (Proposals, Elise 2026-12-25, no migration; `reportQuote` in
+shared): first check-in → first Proposal Submitted; the client's approval time is the last
+sending before the approval → the approval. A proposal is needed when the work costs more than
+the NTE; Ecotrak raises the NTE to the quote on approval, so a quote is compared with the NTE of
+the moment it was sent, read back from the history's `nte` changes (`STORED_SQL` `visits` keeps
+them: a new thing read from the history must be let through there).
 **Priority** (Elise 2026-12-25, no migration; `reportLevel` in shared): P1 / P2 / P3 = Ecotrak's
 L1 / L2 / L3, every other level Other. **By priority** is a grouping on every month / state /
 trade chart; the Priority filter takes a group or one Ecotrak level. **P1 emergencies** (Speed): assigned to us → first
