@@ -411,10 +411,10 @@ function VisitLog({
   const [ivr, setIvr] = useState<{ action: IvrAction; send: () => void } | null>(null);
   const portalType = str((wo.fields ?? {})[PORTAL_TYPE_KEY]);
   const remind = (action: IvrAction, send: () => void) => {
-    if (requestMode && ivrReminder(action, portalType, defaultDetail)) setIvr({ action, send });
+    if (requestMode && ivrReminder(action, portalType, defaultDetail, defaultPortal)) setIvr({ action, send });
     else send();
   };
-  const ivrText = ivr && ivrReminder(ivr.action, portalType, defaultDetail);
+  const ivrText = ivr && ivrReminder(ivr.action, portalType, defaultDetail, defaultPortal);
 
   const [composing, setComposing] = useState(false);
   const [error, setError] = useState<string | null>(null);

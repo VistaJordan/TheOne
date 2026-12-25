@@ -22,7 +22,16 @@ describe('ivrReminder', () => {
   it('is for Service Channel only, however it is spelled', () => {
     expect(ivrReminder('check_in', 'ServiceChannel', DETAIL)).not.toBeNull();
     expect(ivrReminder('check_in', 'Service Channel', DETAIL)).not.toBeNull();
-    for (const p of ['Ecotrak', 'Corrigo', '7-Eleven', '', null]) expect(ivrReminder('check_in', p, DETAIL)).toBeNull();
+    for (const p of ['Ecotrak', 'Corrigo', '7-Eleven']) expect(ivrReminder('check_in', p, DETAIL)).toBeNull();
+    for (const p of ['', null]) expect(ivrReminder('check_in', p, null)).toBeNull();
+  });
+  it('reads the check-in method while the portal type is empty (imported work orders)', () => {
+    expect(ivrReminder('check_in', null, DETAIL)?.number).toBe('(516) 500-7776');
+    expect(ivrReminder('check_in', '', null, 'Service Channel')).not.toBeNull();
+    expect(ivrReminder('check_in', null, 'Corrigo · (516) 500-7776')).toBeNull();
+    expect(ivrReminder('check_in', null, '(866) 254-8780')).toBeNull();
+    // A portal somebody set wins over the method.
+    expect(ivrReminder('check_in', 'Ecotrak', DETAIL, 'Service Channel')).toBeNull();
   });
   it('a check-in gives the number and nothing about a note', () => {
     expect(ivrReminder('check_in', 'ServiceChannel', DETAIL)).toMatchObject({

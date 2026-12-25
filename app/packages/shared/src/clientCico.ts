@@ -151,14 +151,17 @@ export interface IvrReminder {
   after: string | null;
 }
 
-/** What the popup says, or null when the work order's Client Portal Type is
-    not Service Channel. */
+/** What the popup says, or null when the work order is not a Service Channel
+    one: its Client Portal Type decides, and while that is empty the client's
+    check-in method does (its portal, or the name in front of the detail). */
 export function ivrReminder(
   action: IvrAction,
   portalType: string | null | undefined,
   detail: string | null | undefined,
+  methodPortal?: string | null,
 ): IvrReminder | null {
-  if (clientMessageTarget(portalType) !== 'servicechannel') return null;
+  const portal = portalType?.trim() || methodPortal?.trim() || (detail ?? '').split('·')[0];
+  if (clientMessageTarget(portal) !== 'servicechannel') return null;
   const what = action === 'check_in' ? 'CI' : 'CO';
   const number = ivrNumberIn(detail);
   return {

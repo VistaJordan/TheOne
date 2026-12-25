@@ -18,7 +18,7 @@ import { Params, listCustomFields, resolveField } from './woFields.js';
 import { woScopeSql } from './woScope.js';
 import { changed, logTaskChanges, type TaskChange } from './woAudit.js';
 import { addressWritten, fillFromAddress } from './addressFill.js';
-import { handMoveProblem, mayMoveCompleted, WO_NAME_FORBIDDEN_CODE, WO_NAME_FORBIDDEN_SENTENCE, mayEditWoName, CHECK_IN_REQUIRED_CODE, CHECK_OUT_REQUIRED_CODE, describeOnSiteMoveProblem, onSiteMoveProblem, ADDRESS_KEY, CLIENT_QUOTE_KEY, NO_CHARGE_KEY, noChargeClientQuote, CLIENT_PORTAL_TYPE_KEY, EMERGENCY_KEY, ESCALATED_KEY, RECALL_KEY, STATUS_ORDER_CODE, checkStatusOrder, flagTicked, statusOrderRefused, WO_SUBCATEGORY_KEY, WO_TRADE_KEY, subcategoriesOfTrade, subcategoryCheck } from '@theone/shared';
+import { pickClientPortalType, type ClientPortalTypeForForm, handMoveProblem, mayMoveCompleted, WO_NAME_FORBIDDEN_CODE, WO_NAME_FORBIDDEN_SENTENCE, mayEditWoName, CHECK_IN_REQUIRED_CODE, CHECK_OUT_REQUIRED_CODE, describeOnSiteMoveProblem, onSiteMoveProblem, ADDRESS_KEY, CLIENT_QUOTE_KEY, NO_CHARGE_KEY, noChargeClientQuote, CLIENT_PORTAL_TYPE_KEY, EMERGENCY_KEY, ESCALATED_KEY, RECALL_KEY, STATUS_ORDER_CODE, checkStatusOrder, flagTicked, statusOrderRefused, WO_SUBCATEGORY_KEY, WO_TRADE_KEY, subcategoriesOfTrade, subcategoryCheck } from '@theone/shared';
 import { statusOrderError } from './statusOrder.js';
 import { dispatchAutomations } from './automations.js';
 import { raiseAcceptanceTasks } from './approvals.js';
@@ -966,6 +966,19 @@ export function importRefusal(g: ImportGuardInput): ApiError | null {
   return null;
 }
 
+/** The Client Portal Type of a work order the import creates: the client's for
+    its Comp (`pickClientPortalType`), only when the file left it empty. */
+export function fillImportedPortalType(
+  bag: Record<string, unknown>,
+  cols: Record<string, unknown>,
+  entries: readonly ClientPortalTypeForForm[],
+): void {
+  if (String(bag[CLIENT_PORTAL_TYPE_KEY] ?? '').trim() !== '') return;
+  const text = (v: unknown) => (typeof v === 'string' && v.trim() !== '' ? v : null);
+  const portal = pickClientPortalType(entries, text(bag['Client']) ?? text(cols.client), text(bag['21. Comp']) ?? text(cols.billing_entity));
+  if (portal) bag[CLIENT_PORTAL_TYPE_KEY] = portal;
+}
+
 /**
  * Create or update work orders from parsed CSV rows.
  *
@@ -1376,9 +1389,14 @@ export async function importWorkOrders(
     ...plans.filter((pl) => pl.action === 'update').sort(byId),
     ...plans.filter((pl) => pl.action === 'create'),
   ];
+  // 2026-12-25 (Elise) · a new row whose file names no Client Portal Type takes
+  // its client's, as Add work order does (0113).
+  const { portalTypesForForm } = await import('./clientCico.js');
+  const portalTypes = ordered.some((pl) => pl.action === 'create') ? await portalTypesForForm() : [];
   await withTransaction(async (tx) => {
     for (const plan of ordered) {
       if (plan.action === 'create') {
+        fillImportedPortalType(plan.fields, plan.cols, portalTypes);
         // The address fills City, State and Zip Code the file left out
         // (addressFill.ts); part of the creation, so no rows of their own.
         if (addressWritten(null, plan.fields[ADDRESS_KEY])) {
