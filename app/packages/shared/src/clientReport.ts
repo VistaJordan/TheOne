@@ -14,7 +14,7 @@ export interface ClientReportDef {
 }
 
 export const CLIENT_REPORTS: ClientReportDef[] = [
-  { code: 'green-thumb', title: 'Green Thumb Industries', ecotrakCustomerId: '1471915' },
+  { code: 'green-thumb', title: 'GTI', ecotrakCustomerId: '1471915' },
 ];
 export const clientReport = (code: string): ClientReportDef | null => CLIENT_REPORTS.find((r) => r.code === code) ?? null;
 export const reportForCustomer = (customerId: unknown): ClientReportDef | null =>
