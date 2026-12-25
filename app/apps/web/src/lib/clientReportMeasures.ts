@@ -76,7 +76,6 @@ export const MEASURED: readonly (readonly [title: string, lines: readonly Measur
     [['Reopened after completion'], ['Ecotrak'], 'We checked in again on a work order that was already completed.'],
     [['New work order'], ['Ecotrak'], `Another work order for the same asset at the same store, within ${REPORT_REPEAT_DAYS} days of the one before.`],
     [['Recurring issues'], ['Ecotrak'], `The same asset at the same store ${REPORT_RECURRING} times or more. Every work order counts as one, and so does every reopening.`],
-    [['Handyman jobs'], ['Ecotrak'], 'Handyman on Ecotrak covers all kinds of work, so these count as repeats only when reopened.'],
   ]],
   ['Store feedback', [
     [['The answer of a store'], ['ClickUp'], 'What our team writes in MoD Call after calling the store. When no result was picked, we use the MoD Call Notes, if they say what the manager told us.'],
