@@ -13,18 +13,19 @@ export type Measured = readonly [names: readonly string[], from: readonly Measur
 const project = `$${REPORT_PROJECT_FROM.toLocaleString('en-US')}`;
 
 /**
- * How each number on the client dashboard is measured, for its User help. The
+ * How each number on the client dashboard is measured, for its User help. For
+ * people who are not technical: conditions only, never how the page works. The
  * rules themselves are in shared `clientReport.ts`: change one there and its
  * line here. A card with no line here fails the test.
  */
 export const MEASURED: readonly (readonly [title: string, lines: readonly Measured[]])[] = [
   ['For every number', [
-    [['Which work orders count'], ['Ecotrak'], 'Every work order the client gave us on Ecotrak, accepted or not. The page keeps its own copy, updated when Ecotrak changes something.'],
-    [['Received, and the months'], ['Ecotrak'], 'The moment Ecotrak first assigned the job to our company, Eastern time. Every chart by month uses the month received.'],
+    [['Which work orders count'], ['Ecotrak'], 'Every work order the client gave us on Ecotrak, accepted or not.'],
+    [['Received, and the months'], ['Ecotrak'], 'When the client assigned the job to us, Eastern time. Every chart by month uses the month received.'],
     [['Average per month'], ['Ecotrak'], 'Finished months only. The current month is left out, because it would pull the average down.'],
     [['Average and median'], [], 'The average is the total divided by the number of jobs. The median is the middle one: half are below it, half above, so a few extreme jobs hardly move it.'],
-    [['Times'], [], 'Real time, with nights and weekends counted. A job without one of the two moments is left out, never counted as zero.'],
-    [['Status, location, state, trade and priority'], ['Ecotrak'], 'As they stand on Ecotrak now. Only the chart named Status in OBI comes from OBI.'],
+    [['Times'], [], 'Real time, with nights and weekends counted. A job missing the start or the end is left out.'],
+    [['Status, location, state, trade and priority'], ['Ecotrak'], 'As they are on Ecotrak now. Only the Status in OBI chart comes from OBI.'],
     [['ClickUp and OBI'], ['ClickUp', 'OBI'], 'Used only for what Ecotrak does not have: cost, billed for incurred, the calls to the stores, and visits nobody marked on Ecotrak.'],
   ]],
   ['Work orders', [
@@ -36,20 +37,20 @@ export const MEASURED: readonly (readonly [title: string, lines: readonly Measur
   ['Cost and profit', [
     [['Total invoiced', 'Average total invoiced'], ['Ecotrak'], 'The amount of the invoice on Ecotrak. An invoice that was rejected still counts; a job marked as needing no invoice does not. The average covers jobs that are completed and invoiced.'],
     [['Average and median invoiced, work orders and projects'], ['Ecotrak'], `A job invoiced for ${project} or more is a project, below that it is a work order. Completed and invoiced jobs only.`],
-    [['Cost'], ['ClickUp'], 'The Cost field on ClickUp. A job split over several tasks is added up. Blank or zero means nobody filled it, so the job is left out.'],
+    [['Cost'], ['ClickUp'], 'The cost entered on ClickUp. A job split in several parts is added up. A job with no cost entered is left out.'],
     [['Profit'], ['Ecotrak', 'ClickUp'], 'Invoiced on Ecotrak minus cost on ClickUp, only for jobs that have both.'],
     [['Quote total'], ['Ecotrak'], 'The total of the proposal on Ecotrak, rejected ones included.'],
     [['Completed and invoiced, or all jobs'], ['Ecotrak'], 'Completed and invoiced: the job is Completed and has an invoice on Ecotrak. All jobs also counts the open ones that already have an amount.'],
   ]],
   ['Proposals', [
-    [['Needed a proposal'], ['Ecotrak'], 'Ecotrak has a proposal for the job, or the job went through a proposal status.'],
+    [['Needed a proposal'], ['Ecotrak'], 'We sent a proposal for the job, or started one.'],
     [['Work exceeded the NTE'], ['Ecotrak'], `We sent the first proposal while still checked in, within ${REPORT_ON_SITE_HOURS} hours of the check-in.`],
     [['Required quote approval'], ['Ecotrak'], `We sent the first proposal after leaving, or before any visit. When a check-in was still open more than ${REPORT_ON_SITE_HOURS} hours later we cannot tell, so the job is in neither.`],
-    [['Proposals sent', 'Approved'], ['Ecotrak'], 'Sent: the proposal exists on Ecotrak. Approved is out of all the proposals sent, the ones still waiting for an answer included.'],
+    [['Proposals sent', 'Approved'], ['Ecotrak'], 'Approved is out of all the proposals sent, the ones still waiting for an answer included.'],
     [['Revisions per rejected job'], ['Ecotrak'], 'How many times we sent a proposal again after a rejection, divided by the jobs rejected at least once. Several edits before one sending count as one.'],
     [['Average quote turnaround', 'Median quote turnaround'], ['Ecotrak'], 'From our first check-in to the first proposal sent. A quote sent before any check-in is left out.'],
     [['Client approval time'], ['Ecotrak'], 'From the last time we sent the proposal before the approval, to the approval.'],
-    [['Quotes still to send'], ['Ecotrak'], 'Open jobs that went through a proposal status but have no proposal yet.'],
+    [['Quotes still to send'], ['Ecotrak'], 'Open jobs where we started a proposal and have not sent it yet.'],
     [['Quotes above the NTE'], ['Ecotrak'], 'The quote total compared with the NTE at the moment we first sent it, because Ecotrak raises the NTE when the client approves.'],
   ]],
   ['Speed', [
@@ -58,7 +59,7 @@ export const MEASURED: readonly (readonly [title: string, lines: readonly Measur
     [['P1: average response time', 'P1: median response time'], ['Ecotrak'], 'For emergencies (L1 on Ecotrak): from the job assigned to us to our first check-in.'],
     [[`P1 within ${REPORT_P1_HOURS} hours`], ['Ecotrak'], `Emergencies we checked in to within ${REPORT_P1_HOURS} hours, out of the emergencies with a check-in.`],
     [['No check-in on Ecotrak'], ['Ecotrak'], 'Emergencies never marked Arrived, cancelled ones left out.'],
-    [['Outliers', 'Limit'], ['Ecotrak'], 'Take the middle half of all our times to accept. The limit is the top of that half plus three times its width, and a job over it is an outlier. Filters never move the limit.'],
+    [['Outliers', 'Limit'], ['Ecotrak'], 'Jobs that took far longer to accept than usual. Leaving out the fastest and the slowest quarter shows our usual range; the limit is the top of that range plus three times its width. Filters do not change the limit.'],
     [['Normal hours and after hours'], ['Ecotrak'], 'By when the job was assigned to us. Normal hours are 9 AM to 6 PM Eastern, weekends included.'],
     [['Average with outliers', 'Average without outliers'], ['Ecotrak'], 'The average time to accept with every job, then without the outliers.'],
   ]],
@@ -78,15 +79,15 @@ export const MEASURED: readonly (readonly [title: string, lines: readonly Measur
     [['Handyman jobs'], ['Ecotrak'], 'Handyman on Ecotrak covers all kinds of work, so these count as repeats only when reopened.'],
   ]],
   ['Store feedback', [
-    [['The answer of a store'], ['ClickUp'], 'The MoD Call field, filled after our team calls the store. When it has no result, the MoD Call Notes decide, if they say what the manager told us.'],
+    [['The answer of a store'], ['ClickUp'], 'What our team writes in MoD Call after calling the store. When no result was picked, we use the MoD Call Notes, if they say what the manager told us.'],
     [['Happy stores'], ['ClickUp'], 'Stores that said the job was done well, out of the stores that answered.'],
     [['Stores that answered', 'No answer yet'], ['ClickUp'], 'Out of the completed jobs that needed a call. Billed for incurred needs none, unless the store was called anyway.'],
     [['Told us about a problem'], ['ClickUp'], 'Any problem the store told us about, out of the stores that answered: solved, not solved, or not part of our work.'],
     [['Problems resolved'], ['ClickUp'], 'Problems marked as resolved, out of the problems reported.'],
   ]],
   ['IVR compliance', [
-    [['First check-in'], ['Ecotrak'], 'The first time we marked the job Arrived. Ecotrak does not say if that was by phone or on its website.'],
-    [['Scheduled day'], ['Ecotrak'], 'The arrival date we set, as it stood at the first check-in. A date Ecotrak filled by itself does not count.'],
+    [['First check-in'], ['Ecotrak'], 'The first time the job was marked Arrived.'],
+    [['Scheduled day'], ['Ecotrak'], "The arrival date we set, as it stood at the first check-in. Ecotrak's own date does not count."],
     [['Due date'], ['Ecotrak'], 'The date Ecotrak gave from the priority, before we changed it.'],
     [['Arrived on or before the scheduled day'], ['Ecotrak'], "First check-in against the scheduled day, for jobs we set a date on. Days are the store's own."],
     [['Arrived on or before the due date'], ['Ecotrak'], 'First check-in against the due date.'],
