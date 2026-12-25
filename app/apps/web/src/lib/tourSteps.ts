@@ -260,9 +260,9 @@ export function buildTourSteps(ctx: TourContext): TourStep[] {
   if (can(ASSISTANT_PERM_KEY, 'view')) {
     steps.push({
       id: 'assistant',
-      title: 'Ask the assistant',
+      title: 'Ask for help',
       body: 'Ask a question about your work orders, or how to do something in OBI. It only shows you what you are allowed to see.',
-      target: ['.asst-btn'],
+      target: ['.asst-btn', '.holo-btn'],
     });
   }
   if (isOnCallRole(role)) {

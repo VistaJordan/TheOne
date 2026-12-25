@@ -476,8 +476,9 @@ export function AppShell({ children, total, breadcrumb, active = 'Work Orders', 
             {/* 2026-11-17 · only for the AM / TL / ATL / OP Admin on call, during the shift. */}
             <AfterHoursButton />
             <ActorSwitcher />
-            {/* 0068 — ask anything; answers are looked up as the person asking. */}
-            {can(ASSISTANT_PERM_KEY, 'view') && <AssistantButton />}
+            {/* 0068 — ask anything; answers are looked up as the person asking.
+                Whoever has Holo asks from Holo's menu instead. */}
+            {holo && !holo.visible && can(ASSISTANT_PERM_KEY, 'view') && <AssistantButton />}
             <ThemeToggle />
             {/* 2026-11-30 · Notifications is the bell; its badge is the unread count. */}
             {notificationsItem && (

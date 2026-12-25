@@ -3,14 +3,19 @@ import type { HoloState } from '@theone/shared';
 import { getHoloState } from '../api/client';
 import { useAuth } from '../auth/AuthProvider';
 
-/** Whether this person sees Holo, and what the Innovation inbox is to them. */
+const OFF: HoloState = { visible: false, inbox: 'none', open: 0, pictures: false };
+
+/** Whether this person sees Holo, and what the Innovation inbox is to them.
+    Undefined until known; when it cannot be known, no Holo (the assistant's
+    own button shows instead). */
 export function useHoloState(): HoloState | undefined {
   const { user, actingAs } = useAuth();
-  return useQuery({
+  const q = useQuery({
     queryKey: ['holo', 'state', user?.id ?? null, actingAs?.id ?? null],
     queryFn: getHoloState,
     enabled: !!user,
     staleTime: 60_000,
     retry: 0,
-  }).data;
+  });
+  return q.data ?? (q.isError ? OFF : undefined);
 }

@@ -2,14 +2,7 @@
 
 @media print { .holo { display: none !important; } }
 
-.holo-badge {
-  flex: none;
-  display: grid;
-  place-items: center;
-  overflow: hidden;
-  border-radius: 50%;
-  background: var(--holo-disc);
-}
+.holo-face { flex: none; display: block; }
 
 /* ── The button ──────────────────────────────────────────────────────────── */
 .holo-btn {
@@ -25,21 +18,21 @@
   user-select: none;
 }
 .holo-btn.is-dragged { cursor: grabbing; }
-.holo-btn .holo-badge { border: 3px solid var(--btn-accent); box-shadow: 0 4px 14px rgba(0, 0, 0, .28); }
+.holo-btn .holo-face { filter: drop-shadow(0 3px 5px rgba(0, 0, 0, .3)); }
 .holo-btn-label {
-  margin-right: -22px;
-  padding: 5px 32px 5px 14px;
+  margin-right: 8px;
+  padding: 6px 12px;
   border: 2px solid var(--btn-accent);
-  border-right: 0;
-  border-radius: 20px 0 0 20px;
+  border-radius: 12px;
   background: var(--surface);
   color: var(--accent-text);
   font: 700 12.5px/1.25 var(--font-ui);
   text-align: left;
 }
 .holo-btn:hover .holo-btn-label { background: var(--side-active-bg); }
-.holo-btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; border-radius: 40px; }
-.holo-btn.is-tucked .holo-badge { margin-right: -28px; }
+.holo-btn-dot { position: absolute; top: -2px; right: 4px; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
+.holo-btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; border-radius: 12px; }
+.holo-btn.is-tucked .holo-face { margin-right: -44px; }
 .holo-btn.is-met:not(:hover, :focus-visible) .holo-btn-label { display: none; }
 /* Room under a page's last line, so no button is ever behind Holo. */
 body.holo-corner .canvas { padding-bottom: 84px; }
@@ -53,9 +46,9 @@ body.holo-corner .canvas { padding-bottom: 84px; }
   .holo-btn-label { display: none; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .holo-btn .holo-badge { transition: transform .16s ease-out, margin-right .16s ease-out; }
-  .holo-btn:hover:not(.is-dragged) .holo-badge { transform: translateY(-3px); }
-  .holo-btn.is-tucked:hover .holo-badge { margin-right: -10px; transform: none; }
+  .holo-btn .holo-face { transition: transform .16s ease-out, margin-right .16s ease-out; }
+  .holo-btn:hover:not(.is-dragged) .holo-face { transform: translateY(-3px); }
+  .holo-btn.is-tucked:hover .holo-face { margin-right: -14px; transform: none; }
   .holo-btn .holo-eyes { transform-origin: 100px 84px; animation: holo-blink 6s infinite; }
   .holo-panel { animation: holo-in .16s ease-out; }
 }
@@ -90,7 +83,6 @@ body.holo-corner .canvas { padding-bottom: 84px; }
   padding: 12px 10px 12px 14px;
   background: var(--side-active-bg);
 }
-.holo-head .holo-badge { background: var(--surface); }
 .holo-head-t { flex: 1; min-width: 0; }
 .holo-head h2 { margin: 0; font-size: 17px; line-height: 1.25; overflow-wrap: anywhere; }
 .holo-head p { margin-top: 3px; font-size: 13px; line-height: 1.35; color: var(--ink-2); }
@@ -127,7 +119,8 @@ body.holo-corner .canvas { padding-bottom: 84px; }
 .holo-pick:hover { border-color: var(--accent); background: var(--side-active-bg); }
 .holo-pick b { display: block; color: var(--ink); font-size: 14px; }
 .holo-pick small { color: var(--ink-2); font-size: 13px; }
-.holo-foot { display: flex; justify-content: space-between; gap: 12px; }
+.holo-foot { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; padding-top: 14px; border-top: 1px solid var(--row-border); }
+.holo-foot .linkbtn { justify-self: start; }
 
 .holo-q { display: flex; flex-direction: column; gap: 5px; }
 .holo-q > span { font-weight: 600; }
@@ -259,7 +252,7 @@ body.holo-corner .canvas { padding-bottom: 84px; }
 .hin textarea.fld { resize: vertical; font: inherit; }
 .hin-talk { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 12px; border-radius: 6px; background: var(--warn-bg); color: var(--warn); font-weight: 600; }
 .hin-empty { padding: 48px 16px; text-align: center; color: var(--ink-2); }
-.hin-empty .holo-badge { margin: 0 auto 10px; }
+.hin-empty .holo-face { margin: 0 auto 10px; }
 /* The list shared with the dashboards' Share dialog, taller here. */
 .hin-people { max-height: min(320px, 40vh); margin: 8px 0; }
 .sheet > .sw:has(+ .pf-field) { margin: 6px 0 14px; }

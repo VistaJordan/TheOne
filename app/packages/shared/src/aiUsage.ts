@@ -21,7 +21,7 @@ export const AI_FEATURE_LABELS: Record<AiFeature, string> = {
 };
 
 export const AI_FEATURE_DESCRIPTIONS: Record<AiFeature, string> = {
-  assistant: 'Answers questions about OBI and its records (the sparkle button in the top bar). One use = one question.',
+  assistant: 'Answers questions about OBI and its records (Chat with Holo, or the sparkle button in the top bar). One use = one question.',
   quote_draft: 'Drafts a quote from a call transcript (Tech Hub › Technician calls, Import transcript). One use = one draft.',
   message_improve: 'Rewrites a message before it is posted (Improve on the Messages tab). One use = one suggestion.',
   holo: 'Checks a bug or a feature request sent with Holo before it reaches the Innovation Team. One use = one check. Past a limit, requests go straight to the team.',

@@ -104,7 +104,7 @@ export const PLATFORM_PART: DocPart = {
           value: 'The things people reach for most often are in the same place on every screen.',
           controls: [
             { label: 'Search', does: 'Finds work orders by WO #, client WO #, title, client, city, state or trade and opens them.' },
-            { label: 'Ask anything (sparkle)', does: 'Opens the assistant panel.' },
+            { label: 'Ask anything (sparkle)', does: 'Opens the assistant panel. Whoever has Holo opens it from Holo › Chat with Holo instead.' },
             { label: 'Theme', does: 'Switches between Blackout (night) and Daylight Dispatch (day) for this browser.' },
           ],
         },

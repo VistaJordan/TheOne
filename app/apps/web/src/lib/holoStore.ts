@@ -3,6 +3,7 @@
 // must survive going to another page and back.
 
 import { useSyncExternalStore } from 'react';
+import { holoTopicFor } from '@theone/shared';
 import type { HoloAnswers, HoloMineDetail, HoloSendKind } from '@theone/shared';
 
 export type HoloView = 'menu' | 'form' | 'sent' | 'mine' | 'request';
@@ -51,6 +52,23 @@ export const useHolo = (): State =>
     },
     () => state,
   );
+
+/** A question the chat did not settle, on the form. What they had already
+    written there is theirs and stays above it. */
+export function reportFromChat(kind: 'bug' | 'feature', question: string, at: { page: string; tab: string | null; lastMessage: string | null }): void {
+  const key = kind === 'bug' ? 'what' : 'need';
+  const draft = state.drafts[kind] ?? {};
+  const had = draft[key]?.trim() ?? '';
+  const text = had.includes(question) ? had : [had, question].filter(Boolean).join('\n\n');
+  setHolo({
+    open: true,
+    view: 'form',
+    kind,
+    page: at.page,
+    lastMessage: at.lastMessage,
+    drafts: { ...state.drafts, [kind]: { ...(kind === 'bug' ? { topic: holoTopicFor(question, at.page, at.tab) } : {}), ...draft, [key]: text } },
+  });
+}
 
 // ── Where the button sits, per browser ───────────────────────────────────────
 

@@ -42,7 +42,7 @@ import {
 import { useAuth } from '../../auth/AuthProvider';
 import { AppShell } from '../../components/AppShell';
 import { Icon } from '../../components/Icon';
-import { HoloBadge } from '../../components/holo/HoloFace';
+import { HoloFace } from '../../components/holo/HoloFace';
 import { HoloStatusChip } from '../../components/holo/HoloHost';
 import { SearchSelect } from '../../components/ui/SearchSelect';
 import { F, Sheet, errText, stampText } from '../../components/ui/Sheet';
@@ -137,7 +137,7 @@ export function HoloInboxPage() {
           </table>
           {box && rows.length === 0 && (
             <div className="hin-empty">
-              <HoloBadge mood="happy" size={72} />
+              <HoloFace mood="happy" size={64} />
               {text ? 'No request matches your search.' : all.length === 0 ? 'Nobody has sent anything yet.' : 'Nothing here.'}
             </div>
           )}
@@ -328,7 +328,7 @@ function TicketPanel({ id, box, onClose, onOpen }: { id: string; box: HoloInbox;
   return (
     <aside className="hin" aria-label={t.ref}>
       <div className="hin-t">
-        <HoloBadge mood={moodOf(t.kind)} size={48} />
+        <HoloFace mood={moodOf(t.kind)} size={40} />
         <div>
           <h2>{t.title}</h2>
           <p className="hin-meta">

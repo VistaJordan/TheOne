@@ -5,6 +5,7 @@
 //   GET    /holo/mine/:id               → HoloMineDetail
 //   POST   /holo/mine                   HoloSendInput → HoloSendResult
 //   POST   /holo/mine/:id/solved        This solved it (0262: Holo's answer)
+//   POST   /holo/mine/:id/chat          → AssistantConversation   Ask a follow-up
 //   POST   /holo/mine/:id/contact       { note? }     Contact the Innovation Team
 //   POST   /holo/mine/:id/still         { note? }     Still happening
 //   GET    /holo/tickets/:id/picture    the screen picture (the sender, the inbox)
@@ -32,6 +33,7 @@ import {
   confirmHolo,
   contactTeam,
   exportHolo,
+  followUpHolo,
   holoPicture,
   holoShownTo,
   holoSettings,
@@ -90,6 +92,10 @@ export default async function holoRoutes(app: FastifyInstance): Promise<void> {
     return reply.status(201).send(r);
   });
   app.post('/holo/mine/:id/solved', async (req) => confirmHolo(auth(req).user, id(req)));
+  app.post('/holo/mine/:id/chat', async (req) => {
+    const a = auth(req);
+    return followUpHolo({ user: a.user, actingAs: a.actingAs, cookie: req.headers.cookie ?? '' }, id(req));
+  });
   app.post('/holo/mine/:id/contact', async (req) => contactTeam(auth(req).user, id(req), parse(noteSchema, req.body ?? {}).note ?? null));
   app.post('/holo/mine/:id/still', async (req) => stillHappening(auth(req).user, id(req), parse(noteSchema, req.body ?? {}).note ?? null));
 

@@ -29,6 +29,7 @@ import {
 } from '../packages/shared/src/holo';
 import { evenRefusal, readVerdict } from '../apps/api/src/services/holoCheck';
 import { CODE_DIRS, isCodeFile, isObiPage, readCode, searchCode } from '../apps/api/src/lib/obiCode';
+import { holoNow, reportFromChat, setHolo } from '../apps/web/src/lib/holoStore';
 import { outOfScope } from '../apps/api/src/services/woScope';
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
@@ -203,5 +204,33 @@ describe('Need help with this?', () => {
     expect(holoTopicFor('Missing steps:\n- Must have a quote', null, null)).toBe('Moving a status');
     expect(holoTopicFor('That did not work', '/work-orders/WO-1', 'drive')).toBe('Photos or files');
     expect(holoTopicFor('That did not work', '/incoming', null)).toBe('Adding a work order');
+  });
+});
+
+describe('one place for help', () => {
+  const host = read('apps/web/src/components/holo/HoloHost.tsx');
+  it('Holo opens the assistant for whoever may ask it, and then the top bar has no second button', () => {
+    expect(host).toContain('title="Chat with Holo"');
+    expect(host.match(/can\(ASSISTANT_PERM_KEY, 'view'\)/g)!.length).toBeGreaterThanOrEqual(3);
+    expect(read('apps/web/src/components/AppShell.tsx')).toContain("holo && !holo.visible && can(ASSISTANT_PERM_KEY, 'view') && <AssistantButton />");
+  });
+  it('a chat question goes onto the form, under what they had already written', () => {
+    setHolo({ drafts: {} });
+    reportFromChat('bug', 'The photo did not upload', { page: '/work-orders/WO-1', tab: 'drive', lastMessage: null });
+    expect(holoNow()).toMatchObject({ open: true, view: 'form', kind: 'bug', page: '/work-orders/WO-1', drafts: { bug: { topic: 'Photos or files', what: 'The photo did not upload' } } });
+    setHolo({ drafts: { feature: { need: 'A list for tomorrow' } } });
+    reportFromChat('feature', 'Can I sort by age?', { page: '/', tab: null, lastMessage: null });
+    reportFromChat('feature', 'Can I sort by age?', { page: '/', tab: null, lastMessage: null });
+    expect(holoNow().drafts.feature?.need).toBe('A list for tomorrow\n\nCan I sort by age?');
+  });
+  it('a follow-up is asked by someone who may use the chat, on their own request', () => {
+    const s = read('apps/api/src/services/holo.ts');
+    const f = s.slice(s.indexOf('export async function followUpHolo('), s.indexOf('async function storePicture('));
+    expect(f).toMatch(/requireAsk\(asker\);\n  const \{ own \} = await ownTicket\(asker\.user\.id, id\);/);
+    expect(f).not.toContain('own.found');
+  });
+  it('the robot stands alone: no disc, no beam', () => {
+    expect(read('apps/web/src/components/holo/HoloFace.tsx')).not.toMatch(/beam|badge/);
+    expect(read('apps/web/src/styles/holo.css')).not.toContain('holo-badge');
   });
 });

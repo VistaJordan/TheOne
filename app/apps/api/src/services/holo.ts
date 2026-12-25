@@ -58,6 +58,7 @@ import {
   AI_DAILY_LIMIT_CODE,
 } from '@theone/shared';
 import type {
+  AssistantConversation,
   HoloAnswer,
   HoloAnswers,
   HoloChoices,
@@ -91,6 +92,7 @@ import { logAdminEvent, type Snapshot } from './adminAudit.js';
 import { storageReady, streamStoredFile } from './attachments.js';
 import type { SessionPrincipal } from './auth.js';
 import { aiGate, recordAiUse } from './aiUsage.js';
+import { getConversation, requireAsk } from './assistant.js';
 import type { Asker } from './assistant.js';
 import { runHoloCheck, type HoloVerdict } from './holoCheck.js';
 import { holidayDays } from './holidays.js';
@@ -740,6 +742,31 @@ export async function confirmHolo(user: SessionPrincipal, id: string): Promise<H
   });
   if (row) await logAdminEvent({ actorId: user.id, entity: 'holo_ticket', entityId: id, action: 'holo_answer_confirmed', after: { ...snapshot(row), holo_said: HOLO_SAID[row.said!].label } });
   return myRequest(user.id, id);
+}
+
+/** Ask a follow-up: what they asked and what Holo answered become the first
+    two messages of a chat of theirs, which carries on from there. The chat has
+    the request's own id, so a second click opens the same one. */
+export async function followUpHolo(asker: Asker, id: string): Promise<AssistantConversation> {
+  requireAsk(asker);
+  const { own } = await ownTicket(asker.user.id, id);
+  const a = own.answer;
+  const reply = a ? [a.message, a.steps.map((s, i) => `${i + 1}. ${s}`).join('\n')].filter(Boolean).join('\n\n') : '';
+  if (!reply || !own.said || !['can_do', 'on_purpose', 'another_way'].includes(own.said)) throw conflict('There is no answer to ask about on this request');
+  await withTransaction(async (tx) => {
+    const made = await tx.query(
+      `INSERT INTO assistant_conversation (id, principal_id, title) VALUES ($1, $2, $3) ON CONFLICT (id) DO NOTHING RETURNING 1`,
+      [own.id, asker.user.id, own.title],
+    );
+    if (made.rows.length === 0) return;
+    const asked = holoAnswerLines(own.ref, own.answers).map((l) => `${l.label} ${l.text}`).join('\n');
+    await tx.query(
+      `INSERT INTO assistant_message (conversation_id, role, body, created_at)
+       VALUES ($1, 'user', $2, now()), ($1, 'assistant', $3, now() + interval '1 millisecond')`,
+      [own.id, asked, reply],
+    );
+  });
+  return getConversation(asker, own.id);
 }
 
 async function storePicture(id: string, bytes: Buffer, type: string): Promise<void> {

@@ -141,6 +141,8 @@
 .asst-thumb.is-on.is-down { color: var(--danger); }
 .asst-rate-note { margin-left: 6px; color: var(--ink-2); font-size: 12px; }
 
+.asst-team { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; padding-top: 8px; border-top: 1px solid var(--row-border); color: var(--ink-2); font-size: 12.5px; }
+
 .asst-wrong { display: flex; gap: 6px; margin-top: 6px; }
 .asst-wrong input { flex: 1; min-width: 0; }
 

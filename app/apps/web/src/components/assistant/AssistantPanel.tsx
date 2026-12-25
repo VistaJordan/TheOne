@@ -1,4 +1,6 @@
 // 0068 · The assistant: a button in the top bar and the panel it opens.
+// Whoever has Holo opens it from Holo's menu instead (Chat with Holo,
+// Elise 2026-12-25), and the button in the top bar is not drawn for them.
 //
 // The panel hangs on the right edge over whatever page is open and does not
 // block it — the point is to ask about what you are looking at. Its state
@@ -18,7 +20,7 @@ import { createPortal } from 'react-dom';
 import { Link, useLocation } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ASSISTANT_NOTE_BODY_MAX, ASSISTANT_NOTE_TITLE_MAX, ASSISTANT_QUESTION_MAX, assistantLinkOk } from '@theone/shared';
-import type { AssistantConversationSummary, AssistantFeedbackItem, AssistantMessage, AssistantNote } from '@theone/shared';
+import type { AssistantConversation, AssistantConversationSummary, AssistantFeedbackItem, AssistantMessage, AssistantNote } from '@theone/shared';
 import {
   ApiRequestError,
   askAssistant,
@@ -34,6 +36,9 @@ import {
   saveAssistantNote,
 } from '../../api/client';
 import { Icon } from '../Icon';
+import { HoloFace } from '../holo/HoloFace';
+import { reportFromChat, setHolo } from '../../lib/holoStore';
+import { lastMessageShown } from '../../lib/lastMessage';
 
 // ── The store ────────────────────────────────────────────────────────────────
 
@@ -48,6 +53,8 @@ interface State {
   pending: string | null;
   problem: string | null;
   loading: boolean;
+  /** What is typed and not sent yet. */
+  draft: string;
   /** A note the reviewer started from a marked answer. */
   noteDraft: { title: string; body: string } | null;
 }
@@ -60,6 +67,7 @@ let state: State = {
   pending: null,
   problem: null,
   loading: false,
+  draft: '',
   noteDraft: null,
 };
 const listeners = new Set<() => void>();
@@ -74,9 +82,17 @@ function subscribe(l: () => void): () => void {
   return () => listeners.delete(l);
 }
 
-const useAssistant = (): State => useSyncExternalStore(subscribe, () => state);
+export const useAssistant = (): State => useSyncExternalStore(subscribe, () => state);
 
 const errText = (e: unknown, fallback: string) => (e instanceof ApiRequestError || e instanceof Error ? e.message : fallback);
+
+export const openAssistant = (): void => set({ open: true, view: 'chat' });
+export const closeAssistant = (): void => {
+  if (state.open) set({ open: false });
+};
+/** A conversation the server just made, opened (Ask a follow-up). */
+export const openAssistantWith = (c: AssistantConversation): void =>
+  set({ open: true, view: 'chat', conversation: { id: c.id, title: c.title, updated_at: c.updated_at }, messages: c.messages, problem: null });
 
 function newChat(): void {
   set({ view: 'chat', conversation: null, messages: [], problem: null });
@@ -268,11 +284,29 @@ function Answer({ m }: { m: AssistantMessage }) {
 const STARTERS = ['Which work orders are waiting on a quote?', 'What is due today?', 'How do I save a view of the work orders list?'];
 const WO_STARTERS = ['Summarise this work order', 'What happened on this work order in the last week?', 'Is anything blocking this work order?'];
 
-function Chat({ configured, remaining }: { configured: boolean; remaining: number | null }) {
+/** Under the last answer, for whoever has Holo: what they asked goes to the
+    team's forms, where they finish it and send it themselves. */
+function ToTheTeam({ question }: { question: string }) {
+  const { pathname, search } = useLocation();
+  const go = (kind: 'bug' | 'feature') => {
+    set({ open: false });
+    reportFromChat(kind, question, { page: pathname, tab: new URLSearchParams(search).get('tab'), lastMessage: lastMessageShown() });
+  };
+  return (
+    <div className="asst-team">
+      <span>Not solved?</span>
+      <button type="button" className="linkbtn" onClick={() => go('bug')}>Report this to the team</button>
+      <button type="button" className="linkbtn" onClick={() => go('feature')}>Request it as a feature</button>
+    </div>
+  );
+}
+
+function Chat({ configured, remaining, holo }: { configured: boolean; remaining: number | null; holo: boolean }) {
   const s = useAssistant();
   const { pathname } = useLocation();
   const qc = useQueryClient();
-  const [draft, setDraft] = useState('');
+  const draft = s.draft;
+  const setDraft = (v: string) => set({ draft: v });
   const endRef = useRef<HTMLDivElement>(null);
   const boxRef = useRef<HTMLTextAreaElement>(null);
 
@@ -307,7 +341,7 @@ function Chat({ configured, remaining }: { configured: boolean; remaining: numbe
       <div className="asst-body">
         {!configured && (
           <p className="asst-off">
-            The assistant is not switched on yet. It starts answering as soon as an Anthropic API key is added to the site’s settings.
+            {holo ? 'The chat' : 'The assistant'} is not switched on yet. It starts answering as soon as an Anthropic API key is added to the site’s settings.
           </p>
         )}
         {empty && configured && (
@@ -329,6 +363,9 @@ function Chat({ configured, remaining }: { configured: boolean; remaining: numbe
           ) : (
             <Answer key={m.id} m={m} />
           ),
+        )}
+        {holo && !s.pending && !s.loading && s.messages.at(-1)?.role === 'assistant' && s.messages.at(-2)?.role === 'user' && (
+          <ToTheTeam question={s.messages.at(-2)!.body} />
         )}
         {s.pending && (
           <>
@@ -567,7 +604,7 @@ function Review() {
 
 // ── The panel and its button ─────────────────────────────────────────────────
 
-function Panel() {
+export function AssistantPanel({ holo = false }: { holo?: boolean }) {
   const s = useAssistant();
   const status = useQuery({ queryKey: ['assistant', 'status'], queryFn: getAssistantStatus, staleTime: 30_000 });
   const canTeach = status.data?.can_teach === true;
@@ -593,11 +630,14 @@ function Panel() {
   );
 
   return createPortal(
-    <aside className="asst" role="complementary" aria-label="Assistant">
+    <aside className="asst" role="complementary" aria-label={holo ? 'Chat with Holo' : 'Assistant'}>
       <header className="asst-head">
-        <span className="asst-title"><Icon name="sparkle" size={16} />Assistant</span>
+        {holo && (
+          <button type="button" className="asst-icon" onClick={() => { set({ open: false }); setHolo({ open: true, view: 'menu' }); }} aria-label="Back to Holo’s menu" title="Back to Holo’s menu"><Icon name="arrow-l" size={16} /></button>
+        )}
+        <span className="asst-title">{holo ? <><HoloFace size={26} arms={false} />Chat with Holo</> : <><Icon name="sparkle" size={16} />Assistant</>}</span>
         <button type="button" className="asst-icon" onClick={newChat} aria-label="New conversation" title="New conversation"><Icon name="plus" size={16} /></button>
-        <button type="button" className="asst-icon" onClick={() => set({ open: false })} aria-label="Close the assistant" title="Close (Esc)"><Icon name="x" size={16} /></button>
+        <button type="button" className="asst-icon" onClick={() => set({ open: false })} aria-label={holo ? 'Close the chat' : 'Close the assistant'} title="Close (Esc)"><Icon name="x" size={16} /></button>
       </header>
       <div className="asst-tabs" role="tablist">
         {tab('chat', s.conversation ? 'Conversation' : 'Ask')}
@@ -605,7 +645,7 @@ function Panel() {
         {canTeach && tab('notes', 'Taught')}
         {canTeach && tab('review', 'Marked answers')}
       </div>
-      {s.view === 'chat' && <Chat configured={status.data?.configured !== false} remaining={status.data?.remaining_today ?? null} />}
+      {s.view === 'chat' && <Chat configured={status.data?.configured !== false} remaining={status.data?.remaining_today ?? null} holo={holo} />}
       {s.view === 'history' && <History />}
       {s.view === 'notes' && canTeach && <Notes />}
       {s.view === 'review' && canTeach && <Review />}
@@ -629,7 +669,7 @@ export function AssistantButton() {
         <Icon name="sparkle" size={16} />
         {s.pending && !s.open && <span className="asst-btn-dot" aria-hidden="true" />}
       </button>
-      {s.open && <Panel />}
+      {s.open && <AssistantPanel />}
     </>
   );
 }

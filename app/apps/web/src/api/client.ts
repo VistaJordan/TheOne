@@ -4663,6 +4663,8 @@ export const getHoloState = () => request<HoloState>('/holo');
 export const listMyHolo = () => request<{ items: HoloMine[] }>('/holo/mine');
 export const getMyHolo = (id: string) => request<HoloMineDetail>(`/holo/mine/${enc(id)}`);
 export const sendHolo = (input: HoloSendInput) => post<HoloSendResult>('/holo/mine', input);
+/** Holo's answer as the start of a chat, to ask more about it. */
+export const holoFollowUp = (id: string) => post<AssistantConversation>(`/holo/mine/${enc(id)}/chat`, {});
 export const holoSolvedIt = (id: string) => post<HoloMineDetail>(`/holo/mine/${enc(id)}/solved`, {});
 export const contactInnovationTeam = (id: string, note: string) => post<HoloMineDetail>(`/holo/mine/${enc(id)}/contact`, { note });
 export const holoStillHappening = (id: string, note: string) => post<HoloMineDetail>(`/holo/mine/${enc(id)}/still`, { note });

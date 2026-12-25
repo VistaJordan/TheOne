@@ -1,6 +1,7 @@
 // Holo on every page (0261, Elise 2026-12-25): the button in the corner and
-// the panel it opens. Report a bug, request a feature, add a note, talk to the
-// Innovation Team, and My requests with the team's replies. A person cannot
+// the panel it opens. The first choice is what they need: Chat with Holo (the
+// assistant's own panel), Troubleshoot with Holo or Request a feature; then a
+// note, a person to talk to, and My requests with the team's replies. A person cannot
 // write back to a reply: they click Contact the Innovation Team, or Still
 // happening after a fix. A bug or a feature request is checked first (0262):
 // the panel follows the check and shows the answer, and Need help with this?
@@ -12,6 +13,7 @@ import type { FormEvent, PointerEvent as ReactPointerEvent, ReactNode } from 're
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  ASSISTANT_PERM_KEY,
   HOLO_BLOCKING,
   HOLO_OFTEN,
   HOLO_QUESTIONS,
@@ -30,7 +32,8 @@ import {
   holoTopicFor,
 } from '@theone/shared';
 import type { HoloEvent, HoloMine, HoloMineDetail, HoloSendKind } from '@theone/shared';
-import { contactInnovationTeam, getMyHolo, holoPictureUrl, holoSolvedIt, holoStillHappening, listMyHolo, sendHolo } from '../../api/client';
+import { contactInnovationTeam, getMyHolo, holoFollowUp, holoPictureUrl, holoSolvedIt, holoStillHappening, listMyHolo, sendHolo } from '../../api/client';
+import { useAuth } from '../../auth/AuthProvider';
 import { useHoloState } from '../../hooks/useHoloState';
 import { HOLO_HOME, holoInCorner, holoMet, holoNow, meetHolo, readHoloSpot, setHolo, useHolo, writeHoloSpot } from '../../lib/holoStore';
 import type { HoloSpot } from '../../lib/holoStore';
@@ -39,7 +42,8 @@ import { lastMessageShown } from '../../lib/lastMessage';
 import { pictureFromFile, pictureOfScreen } from '../../lib/screenPicture';
 import { errText, stampText } from '../ui/Sheet';
 import { Icon } from '../Icon';
-import { HoloBadge } from './HoloFace';
+import { AssistantPanel, closeAssistant, openAssistant, openAssistantWith, useAssistant } from '../assistant/AssistantPanel';
+import { HoloFace } from './HoloFace';
 import type { HoloMood } from './HoloFace';
 
 export function HoloHost() {
@@ -48,12 +52,16 @@ export function HoloHost() {
   const { search, pathname } = useLocation();
   const navigate = useNavigate();
   const visible = st?.visible ?? false;
+  const { can } = useAuth();
+  const chat = useAssistant();
+  const chatting = visible && chat.open && can(ASSISTANT_PERM_KEY, 'view');
 
   // A notice about a request opens it here (?holo=<id>), also for somebody
   // who has left the trial since they sent it.
   const wanted = new URLSearchParams(search).get('holo');
   useEffect(() => {
     if (!wanted || !st) return;
+    if (visible) closeAssistant();
     setHolo({ open: true, view: 'request', requestId: wanted });
     const rest = new URLSearchParams(search);
     rest.delete('holo');
@@ -64,6 +72,7 @@ export function HoloHost() {
   useEffect(() => {
     if (!visible) return;
     setReasonHelp((message) => {
+      closeAssistant();
       const now = holoNow();
       const page = window.location.pathname;
       const written = now.drafts.bug?.what?.trim();
@@ -99,11 +108,12 @@ export function HoloHost() {
     return () => document.body.classList.remove('holo-corner');
   }, [corner]);
   // The team works its inbox without the button on top of the reply box.
+  if (chatting) return <AssistantPanel holo />;
   if (!st || (!visible && !open) || (!open && pathname === '/admin/innovation')) return null;
   return open ? (
     <Panel openCount={st.open} spot={spot} place={place} />
   ) : (
-    <HoloButton spot={spot} place={place} />
+    <HoloButton spot={spot} place={place} busy={chat.pending !== null} />
   );
 }
 
@@ -112,7 +122,9 @@ export function HoloHost() {
 const DRAG_FROM = 5;
 const EDGE = 6;
 
-function HoloButton({ spot, place }: { spot: HoloSpot; place: (s: HoloSpot) => void }) {
+const ASK = 'Need help? Ask Holo';
+
+function HoloButton({ spot, place, busy }: { spot: HoloSpot; place: (s: HoloSpot) => void; /** The chat is still answering. */ busy: boolean }) {
   const ref = useRef<HTMLButtonElement>(null);
   const drag = useRef<{ x: number; y: number; right: number; bottom: number; moved: boolean } | null>(null);
   const [live, setLive] = useState<HoloSpot | null>(null);
@@ -136,8 +148,8 @@ function HoloButton({ spot, place }: { spot: HoloSpot; place: (s: HoloSpot) => v
       type="button"
       className={`holo holo-btn${s.tucked ? ' is-tucked' : ''}${met ? ' is-met' : ''}${live ? ' is-dragged' : ''}`}
       style={{ right: s.tucked ? 0 : s.right, bottom: s.bottom }}
-      aria-label="Troubleshoot with the Innovation Team"
-      title={s.tucked ? 'Troubleshoot with the Innovation Team' : 'Drag to move, or to the right edge to tuck away'}
+      aria-label={ASK}
+      title={s.tucked ? ASK : 'Drag to move, or to the right edge to tuck away'}
       onPointerDown={(e) => {
         if (e.button !== 0) return;
         drag.current = { x: e.clientX, y: e.clientY, right: s.tucked ? 0 : s.right, bottom: s.bottom, moved: false };
@@ -170,12 +182,13 @@ function HoloButton({ spot, place }: { spot: HoloSpot; place: (s: HoloSpot) => v
     >
       {!s.tucked && (
         <span className="holo-btn-label">
-          Troubleshoot with
+          Need help?
           <br />
-          the Innovation Team
+          Ask Holo
         </span>
       )}
-      <HoloBadge mood="hi" size={58} />
+      <HoloFace mood="hi" size={58} />
+      {busy && <span className="holo-btn-dot" aria-hidden="true" />}
     </button>
   );
 }
@@ -222,7 +235,7 @@ function Head({ mood, title, sub, back }: { mood: HoloMood; title: string; sub?:
           <Icon name="arrow-l" size={16} />
         </button>
       )}
-      <HoloBadge mood={mood} size={56} />
+      <HoloFace mood={mood} size={50} />
       <div className="holo-head-t">
         <h2 id="holo-title">{title}</h2>
         {sub && <p>{sub}</p>}
@@ -243,35 +256,46 @@ const Problem = ({ text }: { text: string | null }) =>
   ) : null;
 
 const PICKS: { kind: HoloSendKind; title: string; sub: string; path: string }[] = [
-  { kind: 'bug', title: 'Report a bug', sub: 'Something is not working', path: 'M8 9a4 4 0 0 1 8 0M7 10h10v5a5 5 0 0 1-10 0zM12 10v10M3 8l4 3M21 8l-4 3M2.5 14.5H7M21.5 14.5H17M4 21l3.5-3M20 21l-3.5-3M9 5L7.5 3M15 5l1.5-2' },
+  { kind: 'bug', title: 'Troubleshoot with Holo', sub: 'Something is not working', path: 'M8 9a4 4 0 0 1 8 0M7 10h10v5a5 5 0 0 1-10 0zM12 10v10M3 8l4 3M21 8l-4 3M2.5 14.5H7M21.5 14.5H17M4 21l3.5-3M20 21l-3.5-3M9 5L7.5 3M15 5l1.5-2' },
   { kind: 'feature', title: 'Request a feature', sub: 'Something you wish OBI could do', path: 'M9 18h6M10 21h4M12 3a6.5 6.5 0 0 0-4 11.5c.7.7 1 1.3 1 2.5h6c0-1.2.3-1.8 1-2.5A6.5 6.5 0 0 0 12 3z' },
-  { kind: 'note', title: 'Add a note', sub: 'A comment for the team', path: 'M5 4h14v11l-5 5H5zM14 20v-5h5M8.5 9h7M8.5 13h4' },
-  { kind: 'talk', title: 'Talk to someone', sub: 'A person on the team follows up with you', path: 'M4 5h16v11h-9l-5 4v-4H4z' },
 ];
+const CHAT_PATH = 'M4 5h16v11h-9l-5 4v-4H4zM8 9h8M8 12h5';
+
+function Pick({ title, sub, path, onClick }: { title: string; sub: string; path: string; onClick: () => void }) {
+  return (
+    <button type="button" className="holo-pick" onClick={onClick}>
+      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d={path} />
+      </svg>
+      <span>
+        <b>{title}</b>
+        <small>{sub}</small>
+      </span>
+    </button>
+  );
+}
 
 function Menu({ openCount, spot, place }: { openCount: number; spot: HoloSpot; place: (s: HoloSpot) => void }) {
   const { pathname } = useLocation();
+  const { can } = useAuth();
+  const chat = useAssistant();
+  const form = (kind: HoloSendKind) => setHolo({ view: 'form', kind, page: pathname, lastMessage: lastMessageShown() });
   return (
     <>
-      <Head mood="hi" title="Hi, I’m Holo" sub="What can the Innovation Team help you with?" />
+      <Head mood="hi" title="Hi, I’m Holo" sub="What do you need?" />
       <div className="holo-body">
-        {PICKS.map((p) => (
-          <button
-            key={p.kind}
-            type="button"
-            className="holo-pick"
-            onClick={() => setHolo({ view: 'form', kind: p.kind, page: pathname, lastMessage: lastMessageShown() })}
-          >
-            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d={p.path} />
-            </svg>
-            <span>
-              <b>{p.title}</b>
-              <small>{p.sub}</small>
-            </span>
-          </button>
-        ))}
+        {can(ASSISTANT_PERM_KEY, 'view') && (
+          <Pick
+            title="Chat with Holo"
+            sub={chat.pending ? 'I am looking up your last question' : chat.messages.length > 0 ? 'Carry on where we left off' : 'Ask about your work orders, or how to do something in OBI'}
+            path={CHAT_PATH}
+            onClick={() => { close(); openAssistant(); }}
+          />
+        )}
+        {PICKS.map((p) => <Pick key={p.kind} title={p.title} sub={p.sub} path={p.path} onClick={() => form(p.kind)} />)}
         <div className="holo-foot">
+          <button type="button" className="linkbtn" onClick={() => form('talk')}>Talk to someone</button>
+          <button type="button" className="linkbtn" onClick={() => form('note')}>Add a note</button>
           <button type="button" className="linkbtn" onClick={() => setHolo({ view: 'mine' })}>
             My requests{openCount > 0 ? ` (${openCount} open)` : ''}
           </button>
@@ -293,7 +317,7 @@ function Menu({ openCount, spot, place }: { openCount: number; spot: HoloSpot; p
 }
 
 const FORM: Record<HoloSendKind, { title: string; sub: string; send: string }> = {
-  bug: { title: 'Report a bug', sub: 'Four quick questions, and I check it right away', send: 'Send' },
+  bug: { title: 'Troubleshoot with Holo', sub: 'Four quick questions, and I check it right away', send: 'Send' },
   feature: { title: 'Request a feature', sub: 'Three quick questions, and I check it right away', send: 'Send' },
   note: { title: 'Add a note', sub: 'It goes straight to the team', send: 'Send' },
   talk: { title: 'Talk to someone', sub: 'They will follow up with you', send: 'Send to the team' },
@@ -587,6 +611,15 @@ function Request({ id }: { id: string }) {
   useEffect(() => {
     if (q.data) void qc.invalidateQueries({ queryKey: ['notices'] });
   }, [q.data?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const { can } = useAuth();
+  const chat = useMutation({
+    mutationFn: () => holoFollowUp(id),
+    onSuccess: (c) => {
+      toMenu();
+      close();
+      openAssistantWith(c);
+    },
+  });
   const [asking, setAsking] = useState<'contact' | 'still' | null>(null);
   const [note, setNote] = useState('');
   const act = useMutation({
@@ -681,9 +714,12 @@ function Request({ id }: { id: string }) {
             {fresh && helps && !r.confirmed && (
               <button type="button" className="btn btn-primary" disabled={solved.isPending} onClick={() => solved.mutate()}>{r.said === 'another_way' ? 'That works' : 'This solved it'}</button>
             )}
+            {said && helps && r.answer && can(ASSISTANT_PERM_KEY, 'view') && (
+              <button type="button" className="btn" disabled={chat.isPending} onClick={() => chat.mutate()}>Ask a follow-up</button>
+            )}
             {fresh && r.said === 'no_access' && <button type="button" className="btn btn-primary" onClick={toMenu}>Ask another question</button>}
             {fresh && !helps && r.said !== 'no_access' && <button type="button" className="btn btn-primary" onClick={() => { toMenu(); close(); }}>OK, thanks</button>}
-            <Problem text={solved.isError ? errText(solved.error, 'It could not be saved. Please try again.') : null} />
+            <Problem text={solved.isError ? errText(solved.error, 'It could not be saved. Please try again.') : chat.isError ? errText(chat.error, 'The chat could not be opened. Please try again.') : null} />
             {r.can_reopen && <button type="button" className="btn btn-primary" onClick={() => setAsking('still')}>Still happening</button>}
             {r.talk_at ? (
               <p className="holo-along">The team knows you want to talk. They will follow up with you.</p>

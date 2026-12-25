@@ -1,5 +1,6 @@
-// Holo, drawn (0261): the OBI hologram O with a face. Five moods; `arms` adds
-// the hands (the button and the avatars show the head alone).
+// Holo, drawn (0261): the OBI hologram O with a face and two hands. Five
+// moods. The robot alone: no disc behind it and nothing under it (Elise,
+// 2026-12-25). `arms={false}` is the head, for small sizes.
 
 export type HoloMood = 'hi' | 'listen' | 'think' | 'happy' | 'bug';
 
@@ -79,15 +80,12 @@ function RightHand({ mood }: { mood: HoloMood }) {
   }
 }
 
-export function HoloFace({ mood = 'hi', size, arms = false }: { mood?: HoloMood; size: number; arms?: boolean }) {
+/** `size` is its height. */
+export function HoloFace({ mood = 'hi', size, arms = true }: { mood?: HoloMood; size: number; arms?: boolean }) {
   const eyes = EYES[mood];
+  const [x, y, w, h] = arms ? [2, 22, 196, 128] : [34, 24, 132, 124];
   return (
-    <svg width={size} height={size} viewBox={arms ? '0 0 200 200' : '26 12 148 148'} aria-hidden="true" focusable="false">
-      <path d="M74 180L24 40h152l-50 140z" style={{ fill: v('beam') }} fillOpacity=".16" />
-      <path d="M88 180L56 40h88l-32 140z" style={{ fill: v('beam') }} fillOpacity=".16" />
-      <ellipse cx="100" cy="178" rx="50" ry="8" fill="none" style={{ stroke: v('beam') }} strokeWidth="3" />
-      <rect x="66" y="178" width="68" height="13" rx="6.5" style={{ fill: v('base') }} />
-      <rect x="76" y="181" width="48" height="4" rx="2" style={{ fill: v('light') }} />
+    <svg className="holo-face" width={Math.round((size * w) / h)} height={size} viewBox={`${x} ${y} ${w} ${h}`} aria-hidden="true" focusable="false">
       {arms && <Mitt x={22} y={112} />}
       <path d="M60 28h80l22 22v72l-22 22H60l-22-22V50z" style={{ fill: v('face') }} />
       <path d="M140 28l22 22v72l-22 22h-14l18-22V50l-18-22z" style={{ fill: v('edge') }} />
@@ -111,14 +109,5 @@ export function HoloFace({ mood = 'hi', size, arms = false }: { mood?: HoloMood;
       <path d="M40 36h120M40 44h120M40 52h120M40 60h120M40 68h120M40 76h120M40 84h120M40 92h120M40 100h120M40 108h120M40 116h120M40 124h120M40 132h120M40 140h120" style={{ stroke: v('glint') }} strokeOpacity=".13" strokeWidth="2" fill="none" />
       {arms && <RightHand mood={mood} />}
     </svg>
-  );
-}
-
-/** The head in a round badge. */
-export function HoloBadge({ mood, size }: { mood: HoloMood; size: number }) {
-  return (
-    <span className="holo-badge" style={{ width: size, height: size }}>
-      <HoloFace mood={mood} size={Math.round(size * 0.9)} />
-    </span>
   );
 }
