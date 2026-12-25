@@ -47,6 +47,7 @@
 .crp-kpis { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px; }
 .crp-kpis.is-six { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 .crp-kpis.is-eight { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+.crp-kpis.is-two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .crp-kpis.is-four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .crp-kpi { display: grid; place-content: center; justify-items: center; gap: 2px; padding: 14px 18px 16px; text-align: center; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
 button.crp-kpi:hover { border-color: var(--border-strong); }
@@ -124,7 +125,7 @@ button.crp-kpi:hover { border-color: var(--border-strong); }
 .crp-controls .crp-link { font-weight: 400 !important; text-align: left; }
 
 /* Cost, quote, profit. */
-.crp-trio { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.crp-quad { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
 .crp-money-total { font-size: 30px; font-weight: 600; line-height: 1.2; }
 .crp-money-total span { margin-left: 8px; font-size: 12px; font-weight: 400; color: var(--ink-3); }
 .crp-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 20px; margin: 12px 0 18px; }
@@ -231,6 +232,7 @@ button.crp-kpi:hover { border-color: var(--border-strong); }
 .crp-help dl > div { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 16px; padding: 8px 0; border-top: 1px solid var(--row-border); }
 .crp-help dt { font-weight: 600; }
 .crp-help dd { margin: 0; color: var(--ink-2); }
+@media (max-width: 1700px) { .crp-quad { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 1700px) { .crp-kpis.is-eight { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 @media (max-width: 1300px) { .crp-kpis.is-six { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 /* The tabs no longer fit beside the title: a row of their own. */
@@ -242,7 +244,7 @@ button.crp-kpi:hover { border-color: var(--border-strong); }
 @media (max-width: 1080px) {
   .crp-bars.is-two { columns: 1; }
   .crp-kpis { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
-  .crp-pair, .crp-pair.is-even, .crp-trio, .crp-help { grid-template-columns: minmax(0, 1fr); }
+  .crp-pair, .crp-pair.is-even, .crp-quad, .crp-help { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 720px) {
   .crp-head, .crp-filters, .crp-main { padding-inline: 14px; }

@@ -481,12 +481,12 @@ export interface ClientReportRow extends ReportChecks, ReportQuote {
   /** Times the client rejected the proposal, and times we sent it again after that. */
   rejections: number;
   revisions: number;
-  /** ClickUp: what the job cost us and what we invoiced; null = not recorded. */
+  /** Cost is ClickUp's, invoiced the amount of Ecotrak's invoice; null = not recorded. */
   cost: number | null;
   invoiced: number | null;
   /** The proposal's total on Ecotrak. */
   quote: number | null;
-  /** Completed on Ecotrak and invoiced on ClickUp. */
+  /** Completed and invoiced, both on Ecotrak. */
   finished: boolean;
   /** Ecotrak: the completion billed (or waiting to be), when the invoice was submitted, and its status. */
   ready_at: string | null;
@@ -584,8 +584,12 @@ export const reportDay = (at: string | number | Date): string => YMD.format(new 
 
 const WAITING = new Set(['PENDING_SP_ACCEPTANCE', 'UNASSIGNED', 'REASSIGN']);
 const CANCELLED = new Set(['CANCELLED', 'REJECTED']);
-/** Invoiced and Invoiced Not Paid; Ready to Invoice is not there yet. */
-export const reportFinished = (status: string, clickUpStatus: string | null): boolean => reportStage(status) === 'Completed' && /\binvoiced\b/i.test(clickUpStatus ?? '');
+/** The amount of Ecotrak's invoice, a rejected one included; null = no invoice, or none needed. */
+export function reportInvoiced(invoiceStatus: string | null, amount: string | null): number | null {
+  const v = Number(amount ?? '');
+  return /not[ _]required/i.test(invoiceStatus ?? '') || !(v > 0) ? null : v;
+}
+export const reportFinished = (status: string, invoiced: number | null): boolean => reportStage(status) === 'Completed' && invoiced !== null;
 const code = (s: string) => s.trim().toUpperCase().replace(/[\s-]+/g, '_');
 /** "PROPOSAL_APPROVED" → "Proposal approved". */
 export function reportStatusLabel(status: string): string {
@@ -748,12 +752,18 @@ export function reportPace(rows: ClientReportRow[], months: string[], today: str
 
 // ── Money ────────────────────────────────────────────────────────────────────
 
-export type ReportMoney = 'cost' | 'quote' | 'profit';
-export type ReportMeasure = ReportMoney | 'invoiced' | 'accept_days' | 'accept_hours' | 'invoice_days' | 'complete_days' | 'cycle_days' | 'quote_days' | 'approval_days' | 'over_nte' | 'repeat_rate' | 'store_happy' | 'first_fix' | 'respond_days' | 'p1_window' | `${ReportCheck}.${ReportShare}`;
+export type ReportMoney = 'invoiced' | 'cost' | 'quote' | 'profit';
+/** A job invoiced for this much or more is a project, below it a work order. */
+export const REPORT_PROJECT_FROM = 10_000;
+export type ReportSize = 'all' | 'under' | 'project';
+/** A job not invoiced has no size, so it is only under all of them. */
+export const reportOfSize = (r: Pick<ClientReportRow, 'invoiced'>, size: ReportSize): boolean =>
+  size === 'all' || (r.invoiced !== null && r.invoiced >= REPORT_PROJECT_FROM === (size === 'project'));
+export type ReportMeasure = ReportMoney | 'accept_days' | 'accept_hours' | 'invoice_days' | 'complete_days' | 'cycle_days' | 'quote_days' | 'approval_days' | 'over_nte' | 'repeat_rate' | 'store_happy' | 'first_fix' | 'respond_days' | 'p1_window' | `${ReportCheck}.${ReportShare}`;
 /** An emergency is answered in time when we check in this many hours after it was assigned to us. */
 export const REPORT_P1_HOURS = 4;
 export const isReportP1 = (r: Pick<ClientReportRow, 'priority'>): boolean => reportLevel(r.priority) === REPORT_LEVELS[0];
-/** Profit = Total Invoiced less Cost, only when ClickUp has both. */
+/** Profit = invoiced on Ecotrak less cost on ClickUp, only when both are there. */
 export function reportAmount(r: ClientReportRow, m: ReportMeasure): number | null {
   if (m === 'accept_hours') return r.accept_days === null ? null : r.accept_days * 24;
   // 100 or 0: was the quote above the NTE of the moment we sent it?

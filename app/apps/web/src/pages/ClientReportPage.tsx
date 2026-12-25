@@ -22,6 +22,7 @@ import {
   REPORT_P1_HOURS,
   isReportP1,
   REPORT_RECURRING,
+  REPORT_PROJECT_FROM,
   REPORT_REPEAT_DAYS,
   REPORT_STORE_ANSWERS,
   reportAnswered,
@@ -29,9 +30,11 @@ import {
   reportToCall,
   reportOneAsset,
   reportRecurring,
+  reportOfSize,
   reportRecurringOf,
   type ReportRecurring,
   type ReportRepeatKind,
+  type ReportSize,
   reportLevel,
   REPORT_FIX_WHY,
   reportJudged,
@@ -580,7 +583,7 @@ function Detail({ code, wo }: { code: string; wo: string }) {
         {d.nte !== null && fact('NTE on Ecotrak now', usd(d.nte, true))}
         {fact('Quote on Ecotrak', d.quote === null ? 'None' : usd(d.quote, true))}
         {fact('Cost on ClickUp', d.cost === null ? 'Not recorded' : usd(d.cost, true))}
-        {fact('Invoiced on ClickUp', d.invoiced === null ? 'Not recorded' : usd(d.invoiced, true))}
+        {fact('Invoiced on Ecotrak', d.invoiced === null ? 'Not recorded' : usd(d.invoiced, true))}
         {d.cost !== null && d.invoiced !== null && fact('Profit', usd(d.invoiced - d.cost, true))}
       </dl>
       {d.obi_wo ? (
@@ -694,11 +697,13 @@ function LocationCard({ rows, order, columns }: { rows: ClientReportRow[]; order
 }
 
 const MEASURES: Record<ReportMoney, { title: string; from: string; color: string }> = {
+  invoiced: { title: 'Invoiced', from: 'from Ecotrak', color: 'var(--chart-6)' },
   cost: { title: 'Cost', from: 'from ClickUp', color: 'var(--chart-1)' },
   quote: { title: 'Quote total', from: 'from Ecotrak', color: 'var(--chart-5)' },
-  profit: { title: 'Profit', from: 'invoiced less cost, from ClickUp', color: 'var(--chart-3)' },
+  profit: { title: 'Profit', from: 'invoiced on Ecotrak less cost on ClickUp', color: 'var(--chart-3)' },
 };
 type Show = 'total' | 'average';
+const SIZE_NAME = { under: `Work orders under ${usd(REPORT_PROJECT_FROM)}`, project: `Projects of ${usd(REPORT_PROJECT_FROM)} or more` };
 
 type Line = readonly ['Average' | 'Median', number];
 const averageAndMedian = (v: number[]): Line[] =>
@@ -1130,6 +1135,7 @@ const HELP: [string, [string, string][]][] = [
     ['Buttons above a chart', 'Switch between month, state, trade and priority, and between total, average and median.'],
     ['Priority', 'P1, P2 and P3 are Emergency, Same Day and 24 Hours on Ecotrak. Other is everything with more time: 48 hours, one week, two weeks and 30 days.'],
     ['P1 emergencies, in Speed', 'How long we take to check in to an emergency after it is assigned to us, and how many we reached within four hours.'],
+    ['Work orders and projects, in Cost and profit', 'A job invoiced for $10,000 or more is a project. The buttons show that part of the page for all jobs, for work orders under $10,000, or for projects. The amounts invoiced come from the invoices on Ecotrak.'],
     ['Outliers, in Speed', 'The jobs that took far longer to accept than we usually take. The buttons pick all jobs, the ones assigned to us in normal hours, or the ones after hours; each has its own limit. Click a dot to open the work order.'],
     ['Quote turnaround, in Proposals', 'How long we take to send a quote after our first check-in, and how long the client takes to approve it. It also shows the quotes we still have to send, and how many were above the NTE.'],
     ['First time fix', 'The completed jobs that took one visit. Jobs billed for incurred are left out. Click a bar to see which jobs needed more visits, and why.'],
@@ -1357,12 +1363,14 @@ function Report({ data }: { data: ClientReportResponse }) {
     for (const d of clicked) delete next[d];
     go(next, []);
   };
-  const inMoney = (r: ClientReportRow) => !finishedOnly || r.finished;
+  const [size, setSize] = useState<ReportSize>('all');
+  const inMoney = (r: ClientReportRow) => (!finishedOnly || r.finished) && reportOfSize(r, size);
   const needed = (r: ClientReportRow) => r.proposal !== 'Not needed';
   const marks = useMarks(toggle, opener('volume', () => true));
   // Each amount lists the jobs it adds up, so the list and the bar agree.
   const amountIn = (m: ReportMoney) => (r: ClientReportRow) => inMoney(r) && reportAmount(r, m) !== null;
   const moneyMarks: Record<ReportMoney, Marks> = {
+    invoiced: useMarks(toggle, opener('money', amountIn('invoiced'))),
     cost: useMarks(toggle, opener('money', amountIn('cost'))),
     quote: useMarks(toggle, opener('money', amountIn('quote'))),
     profit: useMarks(toggle, opener('money', amountIn('profit'))),
@@ -1441,9 +1449,16 @@ function Report({ data }: { data: ClientReportResponse }) {
   const isQuick = (r: ClientReportRow) => r.invoicing === 'Within 1 day';
   const quick = now.filter(isQuick).length;
   const unbilled = now.filter((r) => r.waiting_days !== null);
-  const isBilled = (r: ClientReportRow) => r.finished && r.invoiced !== null;
+  const isBilled = (r: ClientReportRow) => r.finished;
   const billed = now.filter(isBilled);
   const invoicedJobs = reportStats(billed, 'invoiced');
+  const sizeKpi = (label: string, of: ReportSize) => {
+    const s = reportStats(billed.filter((r) => reportOfSize(r, of)), 'invoiced');
+    return (
+      <Kpi label={label} value={usd(s.average)} note={s.n ? `average of ${num(s.n)} job${s.n === 1 ? '' : 's'} · median ${usd(s.median)} · ${usd(s.total)} in total` : 'nothing invoiced'}
+        whole={whole((all) => usd(reportStats(all.filter((r) => isBilled(r) && reportOfSize(r, of)), 'invoiced').average))} onClick={list('money', label, billed.filter((r) => reportOfSize(r, of)))} />
+    );
+  };
   const completion = reportStats(now, 'complete_days');
   const accepting = reportStats(now, 'accept_days');
   // Every card follows the filters and says under it what it is without them.
@@ -1696,7 +1711,12 @@ function Report({ data }: { data: ClientReportResponse }) {
 
     cost: (
       <>
+        <div className="crp-kpis is-two">
+          {sizeKpi(`Average invoiced, ${SIZE_NAME.under.toLowerCase()}`, 'under')}
+          {sizeKpi(`Average invoiced, ${SIZE_NAME.project.toLowerCase()}`, 'project')}
+        </div>
         <div className="crp-controls">
+          <Switch label="Amount invoiced" value={size} onChange={setSize} options={[['all', 'Any amount'], ['under', SIZE_NAME.under], ['project', SIZE_NAME.project]]} />
           <Switch label="Jobs counted" value={finishedOnly ? 'done' : 'all'} onChange={(v) => setFinishedOnly(v === 'done')} options={[['done', 'Completed and invoiced'], ['all', 'All jobs']]} />
           <Switch label="Group by" value={by} onChange={setBy} options={GROUP_BY} />
           <Switch label="Bars show" value={show} onChange={setShow} options={[['total', 'Total'], ['average', 'Average per job']]} />
@@ -1709,8 +1729,8 @@ function Report({ data }: { data: ClientReportResponse }) {
             )}
           </span>
         </div>
-        <div className="crp-trio">
-          {(['cost', 'quote', 'profit'] as const).map((m) => (
+        <div className="crp-quad">
+          {(['invoiced', 'cost', 'profit', 'quote'] as const).map((m) => (
             <MoneyCard
               key={m} measure={m} by={by} show={show} rows={money}
               chartRows={groupRows(by).filter(inMoney)}

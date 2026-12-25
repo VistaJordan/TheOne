@@ -1992,14 +1992,20 @@ L1 / L2 / L3, every other level Other. **By priority** is a grouping on every mo
 trade chart; the Priority filter takes a group or one Ecotrak level. **P1 emergencies** (Speed): assigned to us → first
 Arrived, and the share within `REPORT_P1_HOURS` (4) of those with a check-in; cancelled ones
 are said apart from a missing check-in.
-**Money:** cost and Total Invoiced come from ClickUp (`client_report_clickup`,
+**Money:** invoiced is the amount of the invoice on Ecotrak (`reportInvoiced`, Elise 2026-12-25;
+ClickUp's before: it missed jobs and kept amounts later corrected on Ecotrak; the work order
+names only the invoice's id and status, so `fetchInvoice` asks `/v1/invoices/:id` for
+`total_amount`; an invoice filed before that shows ClickUp's amount until the sync has read it), rejected invoices
+included, "Invoice not required" not. $10,000 or more is a project, under it a work order
+(`REPORT_PROJECT_FROM`, `reportOfSize`): two cards on Cost and profit and a switch for the section.
+Cost comes from ClickUp (`client_report_clickup`,
 filed by the ClickUp monitor's reads, `captureReportTasks`, and
 `fillReportTasks`, so nothing moves while the monitor is off); the API does not
 return Total Invoiced, so it is `Profit` + `34. Cost`. A cost of 0 or blank is
 not recorded and is left out of cost and profit, never counted as zero; a split
 job's tasks ("7978246.01") add up on one work order. The quote total is the
 proposal's `total_amount` on Ecotrak, rejected ones included. Completed and
-invoiced (the default) = Completed on Ecotrak AND an invoiced ClickUp status
+invoiced (the default) = Completed AND an invoice, both on Ecotrak
 (`reportFinished`). Months are the month received; per-month averages and
 medians take finished months only. **Proposals:** a work order needed one when
 Ecotrak holds a proposal or its history went through a proposal status

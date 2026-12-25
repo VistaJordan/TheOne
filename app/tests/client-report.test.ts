@@ -11,6 +11,8 @@ import {
   reportClickUpKey,
   reportClickUpMoney,
   reportFinished,
+  reportInvoiced,
+  reportOfSize,
   reportClickUpBfi,
   reportFirstFix,
   reportLevel,
@@ -223,7 +225,23 @@ describe('proposals and money', () => {
     expect(reportClickUpMoney([{ name: '34. Cost', value: '320' }, { name: 'Profit', value: '131.01000000000002' }])).toEqual({ cost: 320, invoiced: 451.01 });
     expect(reportClickUpMoney([{ name: '34. Cost', value: '0' }, { name: 'Profit' }])).toEqual({ cost: null, invoiced: null });
     expect([reportClickUpKey(' 7978246.01 '), reportClickUpKey('GTI-1097-001')]).toEqual(['7978246', 'GTI-1097-001']);
-    expect([reportFinished('COMPLETED', '<< invoiced not paid >>'), reportFinished('COMPLETED', '!! ready to invoice'), reportFinished('ACCEPTED', 'invoiced')]).toEqual([true, false, false]);
+  });
+  it('invoiced is the amount of the invoice on Ecotrak, a rejected one included', () => {
+    expect([reportInvoiced('APPROVED', '640.93'), reportInvoiced('REJECTED', '222.42'), reportInvoiced('INVOICE_NOT_REQUIRED', '5'), reportInvoiced('APPROVED', '0'), reportInvoiced(null, null)]).toEqual([640.93, 222.42, null, null, null]);
+    expect([reportFinished('COMPLETED', 640.93), reportFinished('COMPLETED', null), reportFinished('ACCEPTED', 222.42)]).toEqual([true, false, false]);
+    expect(read('apps', 'api', 'src', 'services', 'clientReport.ts')).toContain('invoiced: reportInvoiced(r.invoice_status, r.invoice_amount)');
+  });
+  it('asks the invoice itself for its amount: the work order names only its id and status', async () => {
+    const asked: string[] = [];
+    const answers: Record<string, unknown> = { '/api/invoices/9/history': { history: [] }, '/v1/invoices/9': { invoice: { id: 9, total_amount: '640.93' } } };
+    const fake = { fetchWorkOrder: async () => ({ invoice: { id: 9, status: 'APPROVED' } }), get: async (path: string) => { asked.push(path); return answers[path]; } };
+    const { EcotrakClient } = await import('../apps/api/src/modules/integrations/ecotrak/client');
+    expect(await EcotrakClient.prototype.fetchInvoice.call(fake as never, '1')).toEqual({ invoice: { id: 9, status: 'APPROVED', amount: '640.93' }, history: [] });
+    expect(asked).toEqual(['/api/invoices/9/history', '/v1/invoices/9']);
+  });
+  it('$10,000 and over is a project, below it a work order, and a job not invoiced is neither', () => {
+    const of = (size: Parameters<typeof reportOfSize>[1]) => [9999.99, 10000, null].map((invoiced) => reportOfSize({ invoiced }, size));
+    expect([of('all'), of('under'), of('project')]).toEqual([[true, true, true], [true, false, false], [false, true, false]]);
   });
   it('totals, average, median, lowest and highest, leaving out what is not recorded', () => {
     const rows = [

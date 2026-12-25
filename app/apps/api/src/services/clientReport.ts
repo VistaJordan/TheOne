@@ -25,6 +25,7 @@ import {
   reportClickUpMoney,
   reportDays,
   reportFinished,
+  reportInvoiced,
   reportFirstFix,
   reportInvoiceTimes,
   reportInvoicing,
@@ -204,21 +205,22 @@ export async function saveReportInvoice(report: string, externalId: string, foun
   );
 }
 
-const INVOICES_PER_RUN = 6;
+const INVOICES_PER_RUN = 15;
 /** Ecotrak sends nothing when an invoice is submitted, so a few are asked for
     each run: finished jobs without one hourly for a month, then daily; an
-    invoice not settled daily, an approved one weekly. The submitted time comes
+    invoice not settled daily, an approved one weekly, one filed without its
+    amount (before 2026-12-25) at once. The submitted time comes
     off Ecotrak's history, so asking late never changes it. */
 export async function readReportInvoices(client: EcotrakClient): Promise<void> {
   try {
     const due = await query<{ report: string; external_id: string }>(
       `SELECT report, external_id FROM client_report_wo
         WHERE gone_at IS NULL AND history IS NOT NULL AND (status = 'COMPLETED' OR invoice IS NOT NULL)
-          AND (invoice_checked_at IS NULL OR invoice_checked_at < now() - CASE
+          AND (invoice_checked_at IS NULL OR NOT invoice ? 'amount' OR invoice_checked_at < now() - CASE
                  WHEN invoice IS NULL AND completed_at > now() - interval '30 days' THEN interval '1 hour'
                  WHEN invoice_status = 'APPROVED' THEN interval '7 days'
                  ELSE interval '1 day' END)
-        ORDER BY invoice_checked_at IS NOT NULL, invoice IS NOT NULL, random() LIMIT $1`,
+        ORDER BY invoice_checked_at IS NOT NULL AND COALESCE(invoice ? 'amount', true), invoice IS NOT NULL, random() LIMIT $1`,
       [INVOICES_PER_RUN],
     );
     await eachRow('invoice', due.rows, async (d) => saveReportInvoice(d.report, d.external_id, await client.fetchInvoice(d.external_id)));
@@ -350,7 +352,7 @@ async function obiWorkOrders(ids: string[]): Promise<Map<string, { id: string; w
 interface Stored {
   external_id: string; status: string; assigned_at: Date | null; accepted_at: Date | null; completed_at: Date | null;
   place: string | null; city: string | null; state: string | null; trade: string | null; priority: string | null; problem: string | null;
-  quote: string | null; proposal: ReportProposal | null; cost: string | null; invoiced: string | null; cu_status: string | null;
+  quote: string | null; proposal: ReportProposal | null; cost: string | null; invoice_amount: string | null;
   invoice_status: string | null; invoice_submitted_at: Date | null; invoice_ready_at: Date | null; invoice_checked_at: Date | null;
   current_eta: string | null; nte: string | null; asset: string | null; description: string | null; visits: EcotrakHistoryEntry[] | null;
   bfi: boolean | null; cu_statuses: Record<string, string>[] | null;
@@ -359,9 +361,11 @@ interface Stored {
 // The state is the ZIP's: Ecotrak leaves it blank on many sites and writes it
 // both ways ("PA", "PENNSYLVANIA") on the rest.
 // visits: of the history, only the arrival dates, the check-ins, the completions, what says we went back, the proposals and the NTE.
+// Invoices filed before 2026-12-25 hold no amount: ClickUp's stands in until the sync has read it.
+const INVOICE_AMOUNT = `CASE WHEN r.invoice IS NULL OR r.invoice ? 'amount' THEN r.invoice->>'amount' ELSE k.invoiced::text END`;
 const STORED_SQL = `SELECT r.external_id, r.status, r.assigned_at, r.accepted_at, r.completed_at, r.place, r.city,
-         COALESCE(z.state, r.state) AS state, r.trade, r.priority, r.problem, r.quote, r.proposal, k.cost, k.invoiced, k.cu_status, k.bfi, k.cu_statuses, k.mod_call, k.mod_note, k.mod_on,
-         r.invoice_status, r.invoice_submitted_at, r.invoice_ready_at, r.invoice_checked_at,
+         COALESCE(z.state, r.state) AS state, r.trade, r.priority, r.problem, r.quote, r.proposal, k.cost, k.bfi, k.cu_statuses, k.mod_call, k.mod_note, k.mod_on,
+         r.invoice_status, ${INVOICE_AMOUNT} AS invoice_amount, r.invoice_submitted_at, r.invoice_ready_at, r.invoice_checked_at,
          r.payload->>'current_eta' AS current_eta, r.payload->>'not_to_exceed' AS nte,
          r.payload#>>'{asset,name}' AS asset, left(r.payload->>'description', 300) AS description,
          (SELECT jsonb_agg(jsonb_build_object('dateCreated', e->'dateCreated', 'historyChanges', e->'historyChanges',
@@ -371,7 +375,7 @@ const STORED_SQL = `SELECT r.external_id, r.status, r.assigned_at, r.accepted_at
               OR e->'historyChanges' @? '$[*] ? (@.to == "Arrived" || @.to == "Return Visit Required" || @.to == "Not Fixed" || @.to == "Pending Parts" ||
                                                  @.to == "Completed" || @.to == "Proposal Submitted" || @.to == "Proposal Approved")') AS visits
     FROM client_report_wo r
-    LEFT JOIN (SELECT report, external_id, sum(cost) AS cost, sum(invoiced) AS invoiced, string_agg(status, ', ') AS cu_status,
+    LEFT JOIN (SELECT report, external_id, sum(cost) AS cost, sum(invoiced) AS invoiced,
                       bool_or(bfi) AS bfi, jsonb_agg(statuses) AS cu_statuses,
                       (array_agg(mod_call ORDER BY mod_on DESC NULLS LAST) FILTER (WHERE mod_call <> ''))[1] AS mod_call,
                       string_agg(NULLIF(mod_note, ''), E'\\n' ORDER BY mod_on) AS mod_note, max(mod_on)::text AS mod_on
@@ -379,7 +383,7 @@ const STORED_SQL = `SELECT r.external_id, r.status, r.assigned_at, r.accepted_at
     LEFT JOIN LATERAL (SELECT g.state FROM geo_zip g WHERE g.zip = r.zip LIMIT 1) z ON true`;
 const amounts = (r: Stored) => ({
   cost: r.cost === null ? null : Number(r.cost),
-  invoiced: r.invoiced === null ? null : Number(r.invoiced),
+  invoiced: reportInvoiced(r.invoice_status, r.invoice_amount),
   quote: r.quote === null ? null : Number(r.quote),
   // Rows filed before the rename (2026-12-23) still hold 'None sent'.
   proposal: (r.proposal as string) === 'None sent' ? ('Not sent yet' as const) : r.proposal ?? ('Not needed' as const),
@@ -461,7 +465,7 @@ export async function getClientReport(code: string): Promise<ClientReportRespons
       acceptance: reportAcceptance(r.status, accepted), stage: reportStage(r.status),
       eco: reportStatusLabel(r.status), obi: o ? o.status ?? 'No status' : NOT_IN_OBI,
       place: r.place ?? 'Unknown', city: r.city ?? '', state: normalizeState(r.state) ?? r.state ?? 'Unknown', trade: r.trade ?? 'Unknown', priority: r.priority ?? 'None',
-      ...amounts(r), ...(revised.get(r.external_id) ?? { rejections: 0, revisions: 0 }), finished: reportFinished(r.status, r.cu_status), ...invoiceTimes(r), ...arrival(r), ...quoted(r), ...repaired(r),
+      ...amounts(r), ...(revised.get(r.external_id) ?? { rejections: 0, revisions: 0 }), finished: reportFinished(r.status, amounts(r).invoiced), ...invoiceTimes(r), ...arrival(r), ...quoted(r), ...repaired(r),
       problem_type: r.problem ?? '', description: oneLine(r.description), ...storeSaid(r), ...firstFix(r, logged.get(o?.id ?? '')),
     };
   });

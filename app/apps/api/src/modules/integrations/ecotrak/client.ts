@@ -100,7 +100,8 @@ export interface EcotrakWebhookRow {
  *  bytes; `documentType` "photo" marks a picture. */
 /** 0257 · an invoice as its work order names it, with its history. */
 export interface EcotrakInvoice {
-  invoice: NonNullable<EcotrakWorkOrder['invoice']>;
+  /** amount = the invoice's total, tax included. */
+  invoice: NonNullable<EcotrakWorkOrder['invoice']> & { amount: string | number | null };
   history: EcotrakHistoryEntry[];
 }
 
@@ -294,13 +295,16 @@ export class EcotrakClient implements WorkOrderSource {
   /** 0257 · the invoice of a work order with its history (submitted, rejected,
    *  approved), null when there is none. The work order itself names it: the
    *  search leaves it out, and /api/invoices?workOrderId= misses some that
-   *  exist. The history is undocumented, like fetchHistory. Read only. */
+   *  exist. It gives only the id and the status, so the amount is asked of the
+   *  invoice itself. The history is undocumented, like fetchHistory. Read only. */
   async fetchInvoice(externalId: string): Promise<EcotrakInvoice | null> {
     const invoice = (await this.fetchWorkOrder(externalId))?.invoice;
     if (!invoice?.id) return null;
     const h = await this.get<{ history?: EcotrakHistoryEntry[] }>(`/api/invoices/${invoice.id}/history`);
     if (!Array.isArray(h?.history)) throw new Error('ecotrak invoice history: unexpected answer');
-    return { invoice, history: h.history };
+    const own = (await this.get<{ invoice?: { total_amount?: string | number | null } }>(`/v1/invoices/${invoice.id}`))?.invoice;
+    if (!own) throw new Error('ecotrak invoice: unexpected answer');
+    return { invoice: { ...invoice, amount: own.total_amount ?? null }, history: h.history };
   }
 
   /** 2026-12-01 · the documents (photos, files) on a work order. Note the
