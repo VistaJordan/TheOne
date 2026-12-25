@@ -125,6 +125,21 @@ export default async function webhookRoutes(app: FastifyInstance): Promise<void>
   app.get('/webhooks/sharepoint-run', async (req) => sharePointRun(req));
   app.post('/webhooks/sharepoint-run', async (req) => sharePointRun(req));
 
+  // 0261 · Holo: warns the Innovation Team with 12 hours left on a bug, and
+  // when its promised time has passed.
+  const holoRun = async (req: { headers: Record<string, unknown> }) => {
+    if (config.demoMode) throw new ApiError('FORBIDDEN', 'Webhooks are disabled in the public demo.');
+    const outcome = checkWebhookSecret(presentedSecret(req.headers), config.cronSecret);
+    if (outcome === 'unconfigured') {
+      throw new ApiError('FORBIDDEN', 'The cron is not configured (CRON_SECRET is unset).');
+    }
+    if (outcome !== 'ok') throw new ApiError('UNAUTHORIZED', 'Cron secret missing or invalid');
+    const { sweepHolo } = await import('../services/holo.js');
+    return { ok: true, ...(await sweepHolo()) };
+  };
+  app.get('/webhooks/holo-run', async (req) => holoRun(req));
+  app.post('/webhooks/holo-run', async (req) => holoRun(req));
+
   // 0078 · ClickUp: Vercel's cron calls it every minute (same CRON_SECRET) —
   // the backstop for the push that runs straight after each write.
   const clickUpRun = async (req: { headers: Record<string, unknown> }) => {

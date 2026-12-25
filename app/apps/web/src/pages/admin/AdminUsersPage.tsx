@@ -46,6 +46,8 @@ import {
   updateRole,
   updateUser,
   listAiAccess,
+  listInnovationTeam,
+  setInnovationTeam,
   type AdminUserItem,
   type RoleRecord,
   type UserStatus,
@@ -326,13 +328,24 @@ function UsersTable({
   const aiQ = useQuery({ queryKey: ['admin-ai-access'], queryFn: listAiAccess, enabled: aiAccess });
   const aiBy = useMemo(() => new Map((aiQ.data?.items ?? []).map((a) => [a.principal_id, a])), [aiQ.data]);
   const [aiFor, setAiFor] = useState<AdminUserItem | null>(null);
-  const cols = (canAdjust ? 9 : 8) + (aiAccess ? 1 : 0);
+  // 0261 · who works the requests people send with Holo: super admins only.
+  const teamQ = useQuery({ queryKey: ['innovation-team'], queryFn: listInnovationTeam, enabled: editorIsSuperAdmin });
+  const teamSave = useMutation({
+    mutationFn: (v: { id: string; on: boolean }) => setInnovationTeam(v.id, v.on),
+    onSuccess: (r) => {
+      qc.setQueryData(['innovation-team'], r);
+      void qc.invalidateQueries({ queryKey: ['holo'] });
+    },
+  });
+  const cols = (canAdjust ? 9 : 8) + (aiAccess ? 2 : 0);
   return (
     <div className="table-wrap">
+      {teamSave.isError && <p className="snooze-err" role="alert"><Icon name="alert-circle" size={12} />{teamSave.error.message}</p>}
       <table className="ct">
         <thead>
           <tr>
             <th>User</th><th>Role</th><th>Status</th><th>Super admin</th>
+            {editorIsSuperAdmin && <th title="Reads and answers what people send with Holo. It changes nothing else the person can do.">Innovation Team</th>}
             <th>Last sign-in</th>
             <th title="The clients this person looks after. Their work orders count as theirs on the Sales dashboard and wherever the role says Only theirs.">Clients</th>
             <th title="The most this person may send to a client on their own. Above it they submit the quote for approval and a Team Lead sends it.">Quote limit</th>
@@ -431,6 +444,21 @@ function UsersTable({
                       <span className="sr">Super admin</span>
                     </label>
                   </td>
+                  {editorIsSuperAdmin && (
+                    <td>
+                      {isTestAccountEmail(u.email) ? (
+                        <span className="faint" title="A test account cannot be on the team">—</span>
+                      ) : (
+                        <label className="sw sm" title={off ? 'This account is disabled' : undefined}>
+                          <input type="checkbox" checked={teamQ.data?.ids.includes(u.id) ?? false}
+                            disabled={!teamQ.data || teamSave.isPending || (off && !teamQ.data.ids.includes(u.id))}
+                            onChange={(e) => teamSave.mutate({ id: u.id, on: e.target.checked })} />
+                          <span className="sw-track" aria-hidden="true" />
+                          <span className="sr">Innovation Team: {u.name}</span>
+                        </label>
+                      )}
+                    </td>
+                  )}
                   <td>{u.last_login_at ? new Date(u.last_login_at).toLocaleDateString('en-US', { timeZone: OBI_TIME_ZONE }) : 'Never'}</td>
                   <td>
                     {/* 0072 · the person's book. A super admin sees every

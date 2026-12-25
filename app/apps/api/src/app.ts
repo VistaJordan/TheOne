@@ -69,6 +69,7 @@ import aiRoutes from './routes/ai.js';
 import aiConnectorRoutes from './routes/aiConnector.js';
 import addressRoutes from './routes/address.js';
 import clientReportRoutes from './routes/clientReport.js';
+import holoRoutes from './routes/holo.js';
 
 export async function buildApp(): Promise<FastifyInstance> {
   const app = Fastify({ logger: true });
@@ -187,6 +188,8 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(clientUpdateRoutes, { prefix: '/api' });
   // 0256 — /green-thumb: a client's own dashboard, for the people named on it.
   await app.register(clientReportRoutes, { prefix: '/api' });
+  // 0261 — Holo: a person's requests to the Innovation Team, and its inbox.
+  await app.register(holoRoutes, { prefix: '/api' });
   // 0068 — the assistant: questions answered from live look-ups, as the asker.
   await app.register(assistantRoutes, { prefix: '/api' });
   // 0138 — AI usage: the model, daily limit and monthly budget per AI feature.

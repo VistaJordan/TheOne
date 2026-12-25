@@ -110,6 +110,32 @@ export const INSIGHT_PART: DocPart = {
           since: '0209',
           audit: ['app_update_posted', 'app_update_edited', 'app_update_removed'],
         },
+        {
+          name: 'Holo',
+          what: 'The character at the bottom right of every page: Troubleshoot with the Innovation Team. Report a bug (what it is about, what happened, what was expected, does it stop the work), Request a feature, Add a note, Talk to someone. A bug or a feature carries the page, the work order and the browser; a bug also the last message OBI showed; a picture of the screen is optional, shown first and removable. My requests lists what the person sent, its status and the replies, with Contact the Innovation Team and Still happening. It can be dragged, or tucked away at the edge.',
+          value: 'A problem reaches the people who can fix it with everything they need, and the person knows by when they will hear back.',
+          rules: [
+            'A bug is promised a fix or an update within 48 working hours: weekends and holidays do not count. The date is shown to the person, and the team is told 12 hours before it and when it passes.',
+            'The person reads the replies and cannot write back to one: they ask to be contacted, or say a fixed bug still happens within 7 days.',
+            'People see their own requests only. Until it is shown to everyone, only the Innovation Team sees Holo.',
+          ],
+          permissions: ['Anyone signed in, once it is shown to everyone'],
+          since: '0261',
+          audit: ['holo_ticket_sent', 'holo_contact_asked', 'holo_ticket_reopened'],
+        },
+        {
+          name: 'Innovation inbox',
+          what: 'Admin › Innovation inbox: everything sent with Holo, under All, Needs us, Bugs, Features, Wants to talk, Notes and Solved by Holo, with a search and Export CSV. A click opens the request beside the list: the answers, the picture, what happened so far, the reply box, a new promised date, status, owner, type, and merging it into another that asks the same. Notifications chooses, event by event, what goes to the Teams group (shared) and to one\'s own OBI notifications. Show Holo to everyone is the switch that turns it on for all.',
+          value: 'One list of what people need from OBI, with a date and an owner, instead of messages in several places.',
+          rules: [
+            'Only the Innovation Team replies or changes a request. A super admin without the switch reads the list and gets no notifications.',
+            'Not a bug and Declined need a reason, which the person reads.',
+            'Everyone whose request was merged gets the replies written after the merge.',
+          ],
+          permissions: ['The Innovation Team switch in Admin › Users, changed by super admins only', 'Show Holo to everyone: super admins'],
+          since: '0261',
+          audit: ['holo_ticket_replied', 'holo_ticket_changed', 'holo_ticket_merged', 'holo_settings_updated', 'holo_exported', 'innovation_team_added', 'innovation_team_removed'],
+        },
       ],
     },
     {

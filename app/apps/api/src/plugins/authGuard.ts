@@ -60,6 +60,8 @@ const PUBLIC_PATHS = new Set([
   // 0055: the hourly cron that sends scheduled client updates (CRON_SECRET).
   '/api/webhooks/client-updates-run',
   '/api/webhooks/sharepoint-run',
+  // 0261: every 10 minutes, the 48-hour clock on reported bugs (CRON_SECRET).
+  '/api/webhooks/holo-run',
   // 0078: the once-a-minute cron that pushes work-order changes to ClickUp
   // (CRON_SECRET).
   '/api/webhooks/clickup-sync',

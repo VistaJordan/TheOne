@@ -1656,6 +1656,16 @@ async function main() {
      ON CONFLICT DO NOTHING`,
   );
 
+  // 0261 · the Innovation Team. The TRUNCATE of principal emptied the list; the
+  // same two people as the migration — KEEP IN STEP.
+  await query(
+    `INSERT INTO innovation_team (principal_id)
+     SELECT id FROM principal
+      WHERE kind = 'human' AND status <> 'disabled'
+        AND lower(email) IN ('eliseam@byblosvista.com', 'jordan@byblosvista.com')
+     ON CONFLICT DO NOTHING`,
+  );
+
   // ── Last: the seed marker (W4-11) ──────────────────────────────────────────
   // app_meta is migration 0082's (`npm run setup` migrates before it seeds) and
   // is NOT on the TRUNCATE list above — no FK reaches it, the row is simply

@@ -66,6 +66,19 @@ import type {
   MailStatus,
 } from '@theone/shared';
 import type {
+  HoloChoices,
+  HoloInbox,
+  HoloMine,
+  HoloMineDetail,
+  HoloSendInput,
+  HoloSendResult,
+  HoloSettings,
+  HoloState,
+  HoloTicketDetail,
+  HoloTicketPatch,
+} from '@theone/shared';
+import { noteLastMessage } from '../lib/lastMessage';
+import type {
   ApprovalCounts,
   ApprovalListResponse,
   ApprovalTask,
@@ -711,7 +724,10 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     // /auth/me answers "not signed in" with a 200, so a 401 here is always a
     // session that died mid-flight — never the initial unauthenticated load.
     if (res.status === 401 && onUnauthorized) onUnauthorized();
-    throw new ApiRequestError(res.status, body, `Request failed: ${res.status}`);
+    const failure = new ApiRequestError(res.status, body, `Request failed: ${res.status}`);
+    // 0261 · Holo sends the last refusal with a bug report.
+    if (res.status !== 401 && init?.method && init.method !== 'GET') noteLastMessage(failure.message);
+    throw failure;
   }
   if (res.status === 204) return undefined as T;
   return (await res.json()) as T;
@@ -4640,3 +4656,24 @@ export const markAssistantReviewed = (messageId: string, reviewed: boolean) => p
 // ── 0256 · the client dashboards (/green-thumb) ──────────────────────────────
 export const getClientReport = (code: string) => request<ClientReportResponse>(`/client-reports/${enc(code)}`);
 export const getClientReportWorkOrder = (code: string, wo: string) => request<ClientReportWoDetail>(`/client-reports/${enc(code)}/work-orders/${enc(wo)}`);
+
+// ── 0261 · Holo and the Innovation inbox ─────────────────────────────────────
+export const getHoloState = () => request<HoloState>('/holo');
+export const listMyHolo = () => request<{ items: HoloMine[] }>('/holo/mine');
+export const getMyHolo = (id: string) => request<HoloMineDetail>(`/holo/mine/${enc(id)}`);
+export const sendHolo = (input: HoloSendInput) => post<HoloSendResult>('/holo/mine', input);
+export const contactInnovationTeam = (id: string, note: string) => post<HoloMineDetail>(`/holo/mine/${enc(id)}/contact`, { note });
+export const holoStillHappening = (id: string, note: string) => post<HoloMineDetail>(`/holo/mine/${enc(id)}/still`, { note });
+export const holoPictureUrl = (id: string) => `/api/holo/tickets/${enc(id)}/picture`;
+export const getHoloInbox = () => request<HoloInbox>('/holo/inbox');
+export const getHoloTicket = (id: string) => request<HoloTicketDetail>(`/holo/inbox/${enc(id)}`);
+export const replyHolo = (id: string, body: string, new_date: string | null) => post<HoloTicketDetail>(`/holo/inbox/${enc(id)}/reply`, { body, new_date });
+export const patchHolo = (id: string, patch: HoloTicketPatch) => post<HoloTicketDetail>(`/holo/inbox/${enc(id)}`, patch, 'PATCH');
+export const mergeHolo = (id: string, into: string) => post<HoloTicketDetail>(`/holo/inbox/${enc(id)}/merge`, { into });
+export const HOLO_EXPORT_URL = '/api/holo/inbox/export.csv';
+export const getHoloSettings = () => request<HoloSettings>('/holo/settings');
+export const saveHoloSettings = (input: { teams_link?: string | null; teams?: HoloChoices; mine?: HoloChoices }) => post<HoloSettings>('/holo/settings', input, 'PUT');
+export const testHoloTeams = () => post<{ ok: true }>('/holo/settings/test', {});
+export const setHoloEveryone = (everyone: boolean) => post<HoloInbox>('/holo/everyone', { everyone }, 'PUT');
+export const listInnovationTeam = () => request<{ ids: string[] }>('/admin/innovation-team');
+export const setInnovationTeam = (id: string, on: boolean) => post<{ ids: string[] }>(`/admin/innovation-team/${enc(id)}`, { on }, 'PUT');

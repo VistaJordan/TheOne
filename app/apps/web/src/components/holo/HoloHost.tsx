@@ -1,0 +1,554 @@
+// Holo on every page (0261, Elise 2026-12-25): the button in the corner and
+// the panel it opens. Report a bug, request a feature, add a note, talk to the
+// Innovation Team, and My requests with the team's replies. A person cannot
+// write back to a reply: they click Contact the Innovation Team, or Still
+// happening after a fix. Drawn by AppShell; nothing at all until Holo is on
+// for the person.
+
+import { useEffect, useRef, useState } from 'react';
+import type { FormEvent, PointerEvent as ReactPointerEvent, ReactNode } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  HOLO_BLOCKING,
+  HOLO_OFTEN,
+  HOLO_QUESTIONS,
+  HOLO_STATUS_LABEL,
+  HOLO_TEXT_MAX,
+  HOLO_TOPICS,
+  holoAnswerLines,
+  holoClock,
+  holoDueText,
+  holoFinished,
+  holoFormProblem,
+  holoPage,
+  holoPageWo,
+} from '@theone/shared';
+import type { HoloEvent, HoloMine, HoloMineDetail, HoloSendKind } from '@theone/shared';
+import { contactInnovationTeam, getMyHolo, holoPictureUrl, holoStillHappening, listMyHolo, sendHolo } from '../../api/client';
+import { useHoloState } from '../../hooks/useHoloState';
+import { HOLO_HOME, holoInCorner, holoMet, holoNow, meetHolo, readHoloSpot, setHolo, useHolo, writeHoloSpot } from '../../lib/holoStore';
+import type { HoloSpot } from '../../lib/holoStore';
+import { lastMessageShown } from '../../lib/lastMessage';
+import { pictureFromFile, pictureOfScreen } from '../../lib/screenPicture';
+import { errText, stampText } from '../ui/Sheet';
+import { Icon } from '../Icon';
+import { HoloBadge } from './HoloFace';
+import type { HoloMood } from './HoloFace';
+
+export function HoloHost() {
+  const st = useHoloState();
+  const { open } = useHolo();
+  const { search, pathname } = useLocation();
+  const navigate = useNavigate();
+  const visible = st?.visible ?? false;
+
+  // A notice about a request opens it here (?holo=<id>).
+  const wanted = new URLSearchParams(search).get('holo');
+  useEffect(() => {
+    if (!wanted || !visible) return;
+    setHolo({ open: true, view: 'request', requestId: wanted });
+    const rest = new URLSearchParams(search);
+    rest.delete('holo');
+    navigate({ pathname, search: rest.toString() }, { replace: true });
+  }, [wanted, visible]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const [spot, setSpot] = useState(readHoloSpot);
+  const place = (s: HoloSpot) => {
+    setSpot(s);
+    writeHoloSpot(s);
+  };
+  const corner = visible && holoInCorner(spot);
+  useEffect(() => {
+    document.body.classList.toggle('holo-corner', corner);
+    return () => document.body.classList.remove('holo-corner');
+  }, [corner]);
+  // The team works its inbox without the button on top of the reply box.
+  if (!st || !visible || (!open && pathname === '/admin/innovation')) return null;
+  return open ? (
+    <Panel openCount={st.open} spot={spot} place={place} />
+  ) : (
+    <HoloButton spot={spot} place={place} />
+  );
+}
+
+// ── The button ───────────────────────────────────────────────────────────────
+
+const DRAG_FROM = 5;
+const EDGE = 6;
+
+function HoloButton({ spot, place }: { spot: HoloSpot; place: (s: HoloSpot) => void }) {
+  const ref = useRef<HTMLButtonElement>(null);
+  const drag = useRef<{ x: number; y: number; right: number; bottom: number; moved: boolean } | null>(null);
+  const [live, setLive] = useState<HoloSpot | null>(null);
+  const s = live ?? spot;
+  const [met] = useState(holoMet);
+
+  const at = (e: ReactPointerEvent): HoloSpot => {
+    const d = drag.current!;
+    const box = ref.current!.getBoundingClientRect();
+    const right = d.right - (e.clientX - d.x);
+    const bottom = d.bottom - (e.clientY - d.y);
+    return {
+      right: Math.max(0, Math.min(window.innerWidth - box.width, right)),
+      bottom: Math.max(0, Math.min(window.innerHeight - box.height - 70, bottom)),
+      tucked: right < EDGE,
+    };
+  };
+  return (
+    <button
+      ref={ref}
+      type="button"
+      className={`holo holo-btn${s.tucked ? ' is-tucked' : ''}${met ? ' is-met' : ''}${live ? ' is-dragged' : ''}`}
+      style={{ right: s.tucked ? 0 : s.right, bottom: s.bottom }}
+      aria-label="Troubleshoot with the Innovation Team"
+      title={s.tucked ? 'Troubleshoot with the Innovation Team' : 'Drag to move, or to the right edge to tuck away'}
+      onPointerDown={(e) => {
+        if (e.button !== 0) return;
+        drag.current = { x: e.clientX, y: e.clientY, right: s.tucked ? 0 : s.right, bottom: s.bottom, moved: false };
+        e.currentTarget.setPointerCapture(e.pointerId);
+      }}
+      onPointerMove={(e) => {
+        const d = drag.current;
+        if (!d) return;
+        if (!d.moved && Math.hypot(e.clientX - d.x, e.clientY - d.y) < DRAG_FROM) return;
+        d.moved = true;
+        setLive(at(e));
+      }}
+      onPointerUp={(e) => {
+        if (drag.current?.moved) place(at(e));
+        else drag.current = null;
+        setLive(null);
+      }}
+      onPointerCancel={() => {
+        drag.current = null;
+        setLive(null);
+      }}
+      onClick={() => {
+        // The click that ends a drag is not a click on Holo.
+        const moved = drag.current?.moved;
+        drag.current = null;
+        if (moved) return;
+        meetHolo();
+        setHolo({ open: true });
+      }}
+    >
+      {!s.tucked && (
+        <span className="holo-btn-label">
+          Troubleshoot with
+          <br />
+          the Innovation Team
+        </span>
+      )}
+      <HoloBadge mood="hi" size={58} />
+    </button>
+  );
+}
+
+// ── The panel ────────────────────────────────────────────────────────────────
+
+const close = () => setHolo({ open: false });
+const toMenu = () => setHolo({ view: 'menu', sent: null, pictureProblem: null });
+
+function Panel({ openCount, spot, place }: { openCount: number; spot: HoloSpot; place: (s: HoloSpot) => void }) {
+  const s = useHolo();
+  const box = useRef<HTMLElement>(null);
+  useEffect(() => {
+    box.current?.focus();
+  }, [s.view]);
+  return (
+    <section
+      ref={box}
+      tabIndex={-1}
+      className="holo holo-panel"
+      role="dialog"
+      aria-labelledby="holo-title"
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') {
+          e.stopPropagation();
+          close();
+        }
+      }}
+    >
+      {s.view === 'menu' && <Menu openCount={openCount} spot={spot} place={place} />}
+      {s.view === 'form' && <Form kind={s.kind} />}
+      {s.view === 'sent' && s.sent && <Sent r={s.sent} pictureProblem={s.pictureProblem} />}
+      {s.view === 'mine' && <Mine />}
+      {s.view === 'request' && s.requestId && <Request key={s.requestId} id={s.requestId} />}
+    </section>
+  );
+}
+
+function Head({ mood, title, sub, back }: { mood: HoloMood; title: string; sub?: ReactNode; back?: () => void }) {
+  return (
+    <header className="holo-head">
+      {back && (
+        <button type="button" className="holo-x" aria-label="Back" title="Back" onClick={back}>
+          <Icon name="arrow-l" size={16} />
+        </button>
+      )}
+      <HoloBadge mood={mood} size={56} />
+      <div className="holo-head-t">
+        <h2 id="holo-title">{title}</h2>
+        {sub && <p>{sub}</p>}
+      </div>
+      <button type="button" className="holo-x" aria-label="Close" title="Close" onClick={close}>
+        <Icon name="x" size={16} />
+      </button>
+    </header>
+  );
+}
+
+const Problem = ({ text }: { text: string | null }) =>
+  text ? (
+    <p className="holo-err" role="alert">
+      <Icon name="alert-circle" size={14} />
+      <span>{text}</span>
+    </p>
+  ) : null;
+
+const PICKS: { kind: HoloSendKind; title: string; sub: string; path: string }[] = [
+  { kind: 'bug', title: 'Report a bug', sub: 'Something is not working', path: 'M8 9a4 4 0 0 1 8 0M7 10h10v5a5 5 0 0 1-10 0zM12 10v10M3 8l4 3M21 8l-4 3M2.5 14.5H7M21.5 14.5H17M4 21l3.5-3M20 21l-3.5-3M9 5L7.5 3M15 5l1.5-2' },
+  { kind: 'feature', title: 'Request a feature', sub: 'Something you wish OBI could do', path: 'M9 18h6M10 21h4M12 3a6.5 6.5 0 0 0-4 11.5c.7.7 1 1.3 1 2.5h6c0-1.2.3-1.8 1-2.5A6.5 6.5 0 0 0 12 3z' },
+  { kind: 'note', title: 'Add a note', sub: 'A comment for the team', path: 'M5 4h14v11l-5 5H5zM14 20v-5h5M8.5 9h7M8.5 13h4' },
+  { kind: 'talk', title: 'Talk to someone', sub: 'A person on the team follows up with you', path: 'M4 5h16v11h-9l-5 4v-4H4z' },
+];
+
+function Menu({ openCount, spot, place }: { openCount: number; spot: HoloSpot; place: (s: HoloSpot) => void }) {
+  const { pathname } = useLocation();
+  return (
+    <>
+      <Head mood="hi" title="Hi, I’m Holo" sub="What can the Innovation Team help you with?" />
+      <div className="holo-body">
+        {PICKS.map((p) => (
+          <button
+            key={p.kind}
+            type="button"
+            className="holo-pick"
+            onClick={() => setHolo({ view: 'form', kind: p.kind, page: pathname, lastMessage: lastMessageShown() })}
+          >
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d={p.path} />
+            </svg>
+            <span>
+              <b>{p.title}</b>
+              <small>{p.sub}</small>
+            </span>
+          </button>
+        ))}
+        <div className="holo-foot">
+          <button type="button" className="linkbtn" onClick={() => setHolo({ view: 'mine' })}>
+            My requests{openCount > 0 ? ` (${openCount} open)` : ''}
+          </button>
+          <button
+            type="button"
+            className="linkbtn"
+            title="Where Holo waits on this computer. You can also drag it."
+            onClick={() => {
+              place(spot.tucked ? HOLO_HOME : { ...spot, tucked: true });
+              close();
+            }}
+          >
+            {spot.tucked ? 'Bring Holo back' : 'Tuck Holo away'}
+          </button>
+        </div>
+      </div>
+    </>
+  );
+}
+
+const FORM: Record<HoloSendKind, { title: string; sub: string; send: string }> = {
+  bug: { title: 'Report a bug', sub: 'Four quick questions', send: 'Send' },
+  feature: { title: 'Request a feature', sub: 'Three quick questions', send: 'Send' },
+  note: { title: 'Add a note', sub: 'It goes straight to the team', send: 'Send' },
+  talk: { title: 'Talk to someone', sub: 'They will follow up with you', send: 'Send to the team' },
+};
+const LISTS: Record<string, readonly string[]> = { topic: HOLO_TOPICS, blocking: HOLO_BLOCKING, often: HOLO_OFTEN };
+
+function Form({ kind }: { kind: HoloSendKind }) {
+  const s = useHolo();
+  const st = useHoloState();
+  const qc = useQueryClient();
+  const a = s.drafts[kind] ?? {};
+  const [problem, setProblem] = useState<string | null>(null);
+  const put = (key: string, value: string) => {
+    setProblem(null);
+    setHolo({ drafts: { ...holoNow().drafts, [kind]: { ...holoNow().drafts[kind], [key]: value } } });
+  };
+  const withPicture = kind === 'bug' || kind === 'feature';
+  const send = useMutation({
+    mutationFn: () => {
+      const now = holoNow();
+      return sendHolo({
+        kind,
+        answers: now.drafts[kind] ?? {},
+        page: now.page,
+        last_message: kind === 'bug' ? now.lastMessage : null,
+        browser: withPicture ? browserName() : null,
+        picture: withPicture && now.picture ? now.picture.slice(now.picture.indexOf(',') + 1) : null,
+      });
+    },
+    onSuccess: (r) => {
+      setHolo({ view: 'sent', sent: r.request, pictureProblem: r.picture_problem, picture: null, drafts: { ...holoNow().drafts, [kind]: undefined } });
+      void qc.invalidateQueries({ queryKey: ['holo'] });
+    },
+    onError: (e) => setProblem(errText(e, 'It could not be sent. Please try again.')),
+  });
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    const p = holoFormProblem(kind, a);
+    if (p) setProblem(p);
+    else send.mutate();
+  };
+  const page = holoPage(s.page);
+  const wo = holoPageWo(s.page);
+  return (
+    <>
+      <Head mood="listen" title={FORM[kind].title} sub={FORM[kind].sub} back={toMenu} />
+      <form className="holo-body" onSubmit={submit} noValidate>
+        {HOLO_QUESTIONS[kind].map((q) => (
+          <label key={q.key} className="holo-q">
+            <span>{q.label}</span>
+            {LISTS[q.key] ? (
+              <select className="fld" value={a[q.key] ?? ''} onChange={(e) => put(q.key, e.target.value)}>
+                <option value="">Pick one</option>
+                {LISTS[q.key].map((o) => (
+                  <option key={o} value={o}>{o}</option>
+                ))}
+              </select>
+            ) : (
+              <textarea className="fld" rows={kind === 'note' || kind === 'talk' ? 5 : 3} maxLength={HOLO_TEXT_MAX} value={a[q.key] ?? ''} onChange={(e) => put(q.key, e.target.value)} />
+            )}
+          </label>
+        ))}
+        {withPicture && st?.pictures && <PicturePicker picture={s.picture} />}
+        {(page || (kind === 'bug' && s.lastMessage)) && (
+          <p className="holo-along">
+            Sent with it: {wo ? <>work order <b>{wo}</b></> : page ? <>the page you are on</> : null}
+            {kind === 'bug' && s.lastMessage && <>{page ? ', and ' : ''}the last message OBI showed: “{s.lastMessage.length > 140 ? `${s.lastMessage.slice(0, 139)}…` : s.lastMessage}”</>}
+          </p>
+        )}
+        <Problem text={problem} />
+        <div className="holo-acts">
+          <button type="submit" className="btn btn-primary" disabled={send.isPending}>{send.isPending ? 'Sending…' : FORM[kind].send}</button>
+          <button type="button" className="btn" onClick={toMenu}>Back</button>
+        </div>
+      </form>
+    </>
+  );
+}
+
+function PicturePicker({ picture }: { picture: string | null }) {
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const file = useRef<HTMLInputElement>(null);
+  const take = async (from: () => Promise<string>, failed: string) => {
+    setBusy(true);
+    setProblem(null);
+    try {
+      setHolo({ picture: await from() });
+    } catch {
+      setProblem(failed);
+    } finally {
+      setBusy(false);
+    }
+  };
+  if (picture) {
+    return (
+      <figure className="holo-pic">
+        <img src={picture} alt="The picture that goes with your request" />
+        <figcaption>
+          <span>The Innovation Team will see this picture.</span>
+          <button type="button" className="linkbtn is-danger" onClick={() => setHolo({ picture: null })}>Remove</button>
+        </figcaption>
+      </figure>
+    );
+  }
+  return (
+    <div className="holo-picadd">
+      <button type="button" className="btn btn-sm" disabled={busy} onClick={() => void take(pictureOfScreen, 'The picture could not be taken. You can choose one instead.')}>
+        <Icon name="camera" size={14} />
+        {busy ? 'Taking the picture…' : 'Add a picture of this screen'}
+      </button>
+      <button type="button" className="linkbtn" disabled={busy} onClick={() => file.current?.click()}>Choose a picture</button>
+      <input
+        ref={file}
+        type="file"
+        accept="image/*"
+        hidden
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          e.target.value = '';
+          if (f) void take(() => pictureFromFile(f), 'That file could not be opened as a picture.');
+        }}
+      />
+      <Problem text={problem} />
+    </div>
+  );
+}
+
+function browserName(): string {
+  const ua = navigator.userAgent;
+  const m = /(Edg|OPR|Firefox)\/(\d+)/.exec(ua) ?? /(Chrome)\/(\d+)/.exec(ua) ?? /(Version)\/(\d+)/.exec(ua);
+  const name = ({ Edg: 'Edge', OPR: 'Opera', Version: 'Safari' } as Record<string, string>)[m?.[1] ?? ''] ?? m?.[1] ?? 'Unknown browser';
+  return `${name} ${m?.[2] ?? ''} · ${window.innerWidth} × ${window.innerHeight}`.replace(/\s+·/, ' ·');
+}
+
+function DueBox({ iso, late }: { iso: string; late?: boolean }) {
+  return (
+    <div className={`holo-due${late ? ' is-late' : ''}`}>
+      <span>A fix or an update by</span>
+      <b>{holoDueText(iso)}</b>
+    </div>
+  );
+}
+
+function Sent({ r, pictureProblem }: { r: HoloMineDetail; pictureProblem: string | null }) {
+  const copy: Record<string, [HoloMood, string, string]> = {
+    bug: ['bug', 'The team has your report', 'You will get a notification when they reply or fix it.'],
+    feature: ['happy', 'The team has your request', 'You will get a notification when they decide on it.'],
+    note: ['happy', 'Your note was sent', 'Thank you. The Innovation Team reads every note.'],
+    talk: ['happy', 'The team has been told', 'Someone will follow up with you, and you will get a notification when they reply.'],
+  };
+  const [mood, title, text] = copy[r.kind] ?? copy.note;
+  return (
+    <>
+      <Head mood={mood} title={title} sub={r.ref} />
+      <div className="holo-body">
+        {r.due_at && <DueBox iso={r.due_at} />}
+        <p>{text}</p>
+        {pictureProblem && <p className="holo-along">{pictureProblem}</p>}
+        <div className="holo-acts">
+          <button type="button" className="btn btn-primary" onClick={() => { toMenu(); close(); }}>Done</button>
+          <button type="button" className="btn" onClick={() => setHolo({ view: 'mine', sent: null })}>See my requests</button>
+        </div>
+      </div>
+    </>
+  );
+}
+
+const statusTone = (r: Pick<HoloMine, 'status'>) =>
+  r.status === 'fixed' || r.status === 'done' || r.status === 'solved' ? 'ok' : holoFinished(r.status) ? 'off' : r.status === 'new' ? 'new' : 'on';
+export const HoloStatusChip = ({ r }: { r: Pick<HoloMine, 'status'> }) => <span className={`holo-chip is-${statusTone(r)}`}>{HOLO_STATUS_LABEL[r.status]}</span>;
+
+function Mine() {
+  const q = useQuery({ queryKey: ['holo', 'mine'], queryFn: listMyHolo });
+  const items = q.data?.items ?? [];
+  return (
+    <>
+      <Head mood="hi" title="My requests" back={toMenu} />
+      <div className="holo-body">
+        {q.isLoading && <p>Loading your requests…</p>}
+        {q.isError && <Problem text="Your requests could not be loaded. Please try again." />}
+        {q.data && items.length === 0 && <p>You have not sent anything yet.</p>}
+        <ul className="holo-list">
+          {items.map((r) => (
+            <li key={r.id}>
+              <button type="button" onClick={() => setHolo({ view: 'request', requestId: r.id })}>
+                <span>
+                  <b>{r.title}</b>
+                  <small>
+                    {r.ref} · {r.due_at && !holoFinished(r.status) ? `Update by ${holoDueText(r.due_at)}` : `Sent ${stampText(r.created_at)}`}
+                  </small>
+                </span>
+                <HoloStatusChip r={r} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </>
+  );
+}
+
+function eventText(e: HoloEvent): string {
+  switch (e.kind) {
+    case 'sent': return 'You sent this';
+    case 'reply': return e.detail.due_at ? `${e.author} replied, with a new date: ${holoDueText(e.detail.due_at)}` : `${e.author} replied`;
+    case 'status': return e.detail.status ? `Marked ${HOLO_STATUS_LABEL[e.detail.status].toLowerCase()}` : 'Changed';
+    case 'contact': return 'You asked to talk to the team';
+    case 'reopened': return 'You said it is still happening';
+    default: return '';
+  }
+}
+
+function Request({ id }: { id: string }) {
+  const qc = useQueryClient();
+  const q = useQuery({ queryKey: ['holo', 'mine', id], queryFn: () => getMyHolo(id) });
+  // Reading it marks its notice read.
+  useEffect(() => {
+    if (q.data) void qc.invalidateQueries({ queryKey: ['notices'] });
+  }, [q.data?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [asking, setAsking] = useState<'contact' | 'still' | null>(null);
+  const [note, setNote] = useState('');
+  const act = useMutation({
+    mutationFn: () => (asking === 'still' ? holoStillHappening(id, note) : contactInnovationTeam(id, note)),
+    onSuccess: (r) => {
+      qc.setQueryData(['holo', 'mine', id], r);
+      setAsking(null);
+      setNote('');
+      void qc.invalidateQueries({ queryKey: ['holo'] });
+    },
+  });
+  const r = q.data;
+  const back = () => setHolo({ view: 'mine' });
+  if (!r) {
+    return (
+      <>
+        <Head mood="think" title="Your request" back={back} />
+        <div className="holo-body">{q.isError ? <Problem text={errText(q.error, 'That request could not be opened.')} /> : <p>Loading…</p>}</div>
+      </>
+    );
+  }
+  const news = r.events.filter((e) => e.kind !== 'sent');
+  return (
+    <>
+      <Head mood={r.kind === 'bug' && !holoFinished(r.status) ? 'bug' : 'hi'} title={r.title} sub={<>{r.ref} <HoloStatusChip r={r} /></>} back={back} />
+      <div className="holo-body">
+        {r.due_at && !holoFinished(r.status) && <DueBox iso={r.due_at} late={holoClock(r) === 'late'} />}
+        {news.length > 0 && (
+          <ol className="holo-news">
+            {news.map((e) => (
+              <li key={e.id} className={e.kind === 'reply' ? 'is-reply' : undefined}>
+                <small>{eventText(e)} · {stampText(e.created_at)}</small>
+                {e.body && <p>{e.body}</p>}
+              </li>
+            ))}
+          </ol>
+        )}
+        {news.length === 0 && <p>The team has it. Their reply will show here, and you will get a notification.</p>}
+        <details className="holo-wrote">
+          <summary>What you sent on {stampText(r.created_at)}</summary>
+          <dl>
+            {holoAnswerLines(r.ref, r.answers).map((l) => (
+              <div key={l.label}><dt>{l.label}</dt><dd>{l.text}</dd></div>
+            ))}
+          </dl>
+          {r.has_picture && <a href={holoPictureUrl(r.id)} target="_blank" rel="noreferrer">Open the picture</a>}
+        </details>
+        {asking ? (
+          <form className="holo-ask" onSubmit={(e) => { e.preventDefault(); act.mutate(); }}>
+            <label className="holo-q">
+              <span>{asking === 'still' ? 'What still happens? (optional)' : 'Anything to add? (optional)'}</span>
+              <textarea className="fld" rows={3} maxLength={2000} autoFocus value={note} onChange={(e) => setNote(e.target.value)} />
+            </label>
+            <Problem text={act.isError ? errText(act.error, 'It could not be sent. Please try again.') : null} />
+            <div className="holo-acts">
+              <button type="submit" className="btn btn-primary" disabled={act.isPending}>Send to the team</button>
+              <button type="button" className="btn" onClick={() => { setAsking(null); act.reset(); }}>Back</button>
+            </div>
+          </form>
+        ) : (
+          <div className="holo-acts">
+            {r.can_reopen && <button type="button" className="btn btn-primary" onClick={() => setAsking('still')}>Still happening</button>}
+            {r.talk_at ? (
+              <p className="holo-along">The team knows you want to talk. They will follow up with you.</p>
+            ) : (
+              <button type="button" className="btn" onClick={() => setAsking('contact')}>Contact the Innovation Team</button>
+            )}
+          </div>
+        )}
+      </div>
+    </>
+  );
+}

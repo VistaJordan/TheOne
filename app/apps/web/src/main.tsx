@@ -28,6 +28,7 @@ import './styles/client-updates.css';
 import './styles/assistant.css';
 import './styles/docs.css';
 import './styles/parity.css';
+import './styles/holo.css';
 import { App } from './App';
 import { initNoAutofill } from './lib/noAutofill';
 import { initCopyReason } from './lib/copyReason';

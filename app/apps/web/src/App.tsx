@@ -38,6 +38,7 @@ import { AdminIntegrationsPage } from './pages/admin/AdminIntegrationsPage';
 import { ClickUpMonitorPage } from './pages/admin/ClickUpMonitorPage';
 import { ClickUpChangesPage } from './pages/admin/ClickUpChangesPage';
 // L5 (UAT Wave D): its own chunk — only someone who opens Documentation downloads it.
+const HoloInboxPage = lazy(() => import('./pages/admin/HoloInboxPage').then((m) => ({ default: m.HoloInboxPage })));
 const AdminDocsPage = lazy(() => import('./pages/admin/AdminDocsPage').then((m) => ({ default: m.AdminDocsPage })));
 // 0256: its own chunk — a page on its own, for the people named on it.
 const ClientReportPage = lazy(() => import('./pages/ClientReportPage').then((m) => ({ default: m.ClientReportPage })));
@@ -352,6 +353,8 @@ export function App() {
               <Route path="/admin/integrations/clickup-changes" element={<RequireAuth><ClickUpChangesPage /></RequireAuth>} />
               {/* 0138 · AI usage moved to a Dashboard tab (super admins) the same day. */}
               <Route path="/admin/ai" element={<Navigate to="/dashboard?tab=ai" replace />} />
+              {/* 0261 · the requests people send with Holo. */}
+              <Route path="/admin/innovation" element={<RequireAuth><Suspense fallback={null}><HoloInboxPage /></Suspense></RequireAuth>} />
               {/* 0075 — the living BRD, SOP and work-order lifecycle. */}
               <Route path="/admin/docs" element={<RequireAuth><Suspense fallback={null}><AdminDocsPage /></Suspense></RequireAuth>} />
             </Routes>

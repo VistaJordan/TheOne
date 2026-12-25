@@ -109,6 +109,9 @@ export type AdminEntity =
   | 'tour'
   // 0209 · an OBI update (Admin › Settings › OBI updates).
   | 'app_update'
+  // 0261 · a request sent with Holo, and Holo's settings (entity_id 'config').
+  | 'holo_ticket'
+  | 'holo_setting'
   // 0145: a saved quote template (private, or shared with everyone).
   | 'quote_template';
 

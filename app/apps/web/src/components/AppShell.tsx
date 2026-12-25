@@ -17,12 +17,14 @@ import { ChangePasswordDialog } from './PasswordDialogs';
 import { AssistantButton } from './assistant/AssistantPanel';
 import { useAuth } from '../auth/AuthProvider';
 import { useAppLiveUpdates } from '../hooks/useAppLiveUpdates';
-import { ADMIN_SECTIONS } from '../lib/adminSections';
+import { ADMIN_SECTIONS, INNOVATION_INBOX } from '../lib/adminSections';
 import { initialsOf, roleLabel } from '../lib/actor';
 import { isVersionTwo } from '../lib/versionTwo';
 import { navAllows, navTourId } from '../lib/navPerm';
 import { GuidedTour } from './GuidedTour';
 import { AppUpdatesPopup } from './AppUpdates';
+import { HoloHost } from './holo/HoloHost';
+import { useHoloState } from '../hooks/useHoloState';
 import { startTour } from '../lib/tourStore';
 import { autoTurnPopupsOn, listenToPopupWorker, syncPopupsForUser } from '../lib/popups';
 import { applyNavOrder, moveNavTab, useNavOrder } from '../lib/navOrder';
@@ -242,13 +244,17 @@ export function AppShell({ children, total, breadcrumb, active = 'Work Orders', 
   // Admin group with no visible section leaves with it. The Admin group follows
   // the acting principal like everything else, so viewing as a dispatcher hides
   // the console exactly as it is hidden for them.
+  // 0261 · the Innovation inbox joins the Admin menu for the Innovation Team
+  // (a tick, not a role) and for super admins.
+  const holo = useHoloState();
   const visibleNav = NAV.map((item) =>
     item.children
       ? {
           ...item,
-          children: item.children.filter((c) =>
-            can(adminPermKey(c.to.replace(/^\/admin\//, '')), 'view'),
-          ),
+          children: [
+            ...item.children.filter((c) => can(adminPermKey(c.to.replace(/^\/admin\//, '')), 'view')),
+            ...(holo && holo.inbox !== 'none' ? [INNOVATION_INBOX] : []),
+          ],
         }
       : item,
   ).filter((item) => {
@@ -683,6 +689,8 @@ export function AppShell({ children, total, breadcrumb, active = 'Work Orders', 
       <AppUpdatesPopup />
       {/* 2026-12-15 · ticking Not Fully Paid asks for its comment, on any screen. */}
       <NotPaidCommentHost />
+      {/* 0261 · Holo: report a bug, ask for a feature, talk to the team. */}
+      <HoloHost />
     </div>
   );
 }

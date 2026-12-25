@@ -2590,3 +2590,4 @@ export * from './groupedList';
 export * from './rowOrder';
 export * from './clientReport';
 export * from './aiConnector';
+export * from './holo';

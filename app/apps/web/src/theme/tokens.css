@@ -154,3 +154,19 @@
 /* 0172 · the guided tour's dimmed page (components/GuidedTour.tsx). */
 :root[data-theme="night"]{ --tour-scrim: rgba(0,0,0,.62); }
 :root[data-theme="day"]  { --tour-scrim: rgba(24,24,24,.45); }
+
+/* ══ 0261 — Holo, the helper character (components/holo/HoloFace.tsx) ═══════
+   The drawing's own colours: brand teal by day, brighter at night so the head
+   stands off the dark page. Art only: no text wears them. */
+:root[data-theme="day"] {
+  --holo-face:#0a7ea4;  --holo-edge:#075d7a;  --holo-top:#5fd3ee;  --holo-screen:#052530;
+  --holo-disc:#d9eefb;
+}
+:root[data-theme="night"] {
+  --holo-face:#17a9d1;  --holo-edge:#0c7fa3;  --holo-top:#a5ecff;  --holo-screen:#04202b;
+  --holo-disc:#12384a;
+}
+:root {
+  --holo-light:#4fe0ff;  --holo-beam:#19b5dc;  --holo-base:#0a3a4a;  --holo-glint:#ffffff;
+  --holo-lens:#e3f8ff;   --holo-pencil:#ff9d1c; --holo-tool:#8b9aa8;
+}
