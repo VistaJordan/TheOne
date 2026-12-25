@@ -32,10 +32,9 @@
 .holo-btn:hover .holo-btn-label { background: var(--side-active-bg); }
 .holo-btn-dot { position: absolute; top: -2px; right: 4px; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
 .holo-btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; border-radius: 12px; }
-.holo-btn.is-tucked .holo-face { margin-right: -44px; }
 .holo-btn.is-met:not(:hover, :focus-visible) .holo-btn-label { display: none; }
 /* Room under a page's last line, so no button is ever behind Holo. */
-body.holo-corner .canvas { padding-bottom: 84px; }
+body.holo-corner .canvas { padding-bottom: 96px; }
 
 /* Above the pinned work orders. */
 .shell:has(.wopins) .holo { margin-bottom: 36px; }
@@ -46,14 +45,18 @@ body.holo-corner .canvas { padding-bottom: 84px; }
   .holo-btn-label { display: none; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .holo-btn .holo-face { transition: transform .16s ease-out, margin-right .16s ease-out; }
+  .holo-btn .holo-face { transition: transform .16s ease-out; }
   .holo-btn:hover:not(.is-dragged) .holo-face { transform: translateY(-3px); }
-  .holo-btn.is-tucked:hover .holo-face { margin-right: -14px; transform: none; }
-  .holo-btn .holo-eyes { transform-origin: 100px 84px; animation: holo-blink 6s infinite; }
+  .holo-btn .holo-eyes { transform-origin: 120px 121px; animation: holo-blink 6s infinite; }
   .holo-panel { animation: holo-in .16s ease-out; }
 }
 @keyframes holo-blink { 0%, 95%, 100% { transform: scaleY(1); } 97.5% { transform: scaleY(.1); } }
 @keyframes holo-in { from { opacity: 0; transform: translateY(8px); } }
+
+/* ── Hidden: a small button in the top bar ───────────────────────────────── */
+.holo-top { justify-content: center; padding: 0; }
+.holo-top.is-on { background: var(--topbar-hover); }
+.holo-top .holo-btn-dot { top: -3px; right: -3px; }
 
 /* ── The panel ───────────────────────────────────────────────────────────── */
 .holo-panel {
@@ -73,6 +76,7 @@ body.holo-corner .canvas { padding-bottom: 84px; }
   box-shadow: 0 12px 40px rgba(0, 0, 0, .3);
   font: 400 14px/1.5 var(--font-ui);
 }
+.holo-panel.is-top { top: 66px; bottom: auto; }
 .holo-panel:focus { outline: none; }
 .holo-panel p { margin: 0; }
 .holo-head {

@@ -229,6 +229,21 @@ describe('one place for help', () => {
     expect(f).toMatch(/requireAsk\(asker\);\n  const \{ own \} = await ownTicket\(asker\.user\.id, id\);/);
     expect(f).not.toContain('own.found');
   });
+  it('Hide Holo is the person’s own choice, and the top bar keeps the way back', () => {
+    expect(host).toContain("{hidden ? 'Show Holo on the page' : 'Hide Holo'}");
+    expect(host).toContain("hidden !== false || pathname === '/admin/innovation'");
+    expect(read('apps/web/src/hooks/useHoloHidden.ts')).toContain('setUserPref(HOLO_HIDDEN_PREF_KEY, next)');
+    expect(read('apps/web/src/components/AppShell.tsx')).toContain('{holo?.visible && <HoloTopButton />}');
+    expect(host).not.toMatch(/tucked/i);
+  });
+  it('every colour of the drawing is a token', () => {
+    const face = read('apps/web/src/components/holo/HoloFace.tsx');
+    const tokens = read('apps/web/src/theme/tokens.css');
+    expect(face).not.toMatch(/#[0-9a-f]{3,6}\b/i);
+    const used = [...face.matchAll(/(?:c\('|color=")([a-z-]+)['"]/g)].map((m) => m[1]);
+    expect(used.length).toBeGreaterThan(20);
+    for (const name of used) expect(tokens, name).toContain(`--holo-${name}:`);
+  });
   it('the robot stands alone: no disc, no beam', () => {
     expect(read('apps/web/src/components/holo/HoloFace.tsx')).not.toMatch(/beam|badge/);
     expect(read('apps/web/src/styles/holo.css')).not.toContain('holo-badge');

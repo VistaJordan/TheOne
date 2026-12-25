@@ -336,6 +336,8 @@ export interface HoloState {
   inbox: HoloInboxAccess;
   /** The person's own requests still open. */
   open: number;
+  /** Answers and replies they have not read. */
+  unread: number;
   /** Screen pictures can be stored here. */
   pictures: boolean;
 }

@@ -635,7 +635,7 @@ export function AssistantPanel({ holo = false }: { holo?: boolean }) {
         {holo && (
           <button type="button" className="asst-icon" onClick={() => { set({ open: false }); setHolo({ open: true, view: 'menu' }); }} aria-label="Back to Holo’s menu" title="Back to Holo’s menu"><Icon name="arrow-l" size={16} /></button>
         )}
-        <span className="asst-title">{holo ? <><HoloFace size={26} arms={false} />Chat with Holo</> : <><Icon name="sparkle" size={16} />Assistant</>}</span>
+        <span className="asst-title">{holo ? <><HoloFace size={30} arms={false} />Chat with Holo</> : <><Icon name="sparkle" size={16} />Assistant</>}</span>
         <button type="button" className="asst-icon" onClick={newChat} aria-label="New conversation" title="New conversation"><Icon name="plus" size={16} /></button>
         <button type="button" className="asst-icon" onClick={() => set({ open: false })} aria-label={holo ? 'Close the chat' : 'Close the assistant'} title="Close (Esc)"><Icon name="x" size={16} /></button>
       </header>

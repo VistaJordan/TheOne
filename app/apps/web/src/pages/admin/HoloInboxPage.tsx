@@ -137,7 +137,7 @@ export function HoloInboxPage() {
           </table>
           {box && rows.length === 0 && (
             <div className="hin-empty">
-              <HoloFace mood="happy" size={64} />
+              <HoloFace mood="happy" size={84} />
               {text ? 'No request matches your search.' : all.length === 0 ? 'Nobody has sent anything yet.' : 'Nothing here.'}
             </div>
           )}
@@ -328,7 +328,7 @@ function TicketPanel({ id, box, onClose, onOpen }: { id: string; box: HoloInbox;
   return (
     <aside className="hin" aria-label={t.ref}>
       <div className="hin-t">
-        <HoloFace mood={moodOf(t.kind)} size={40} />
+        <HoloFace mood={moodOf(t.kind)} size={48} />
         <div>
           <h2>{t.title}</h2>
           <p className="hin-meta">

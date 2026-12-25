@@ -156,15 +156,14 @@
 :root[data-theme="day"]  { --tour-scrim: rgba(24,24,24,.45); }
 
 /* ══ 0261 — Holo, the helper character (components/holo/HoloFace.tsx) ═══════
-   The drawing's own colours: brand teal by day, brighter at night so the head
-   stands off the dark page. Art only: no text wears them. */
-:root[data-theme="day"] {
-  --holo-face:#0a7ea4;  --holo-edge:#075d7a;  --holo-top:#5fd3ee;  --holo-screen:#052530;
-}
-:root[data-theme="night"] {
-  --holo-face:#17a9d1;  --holo-edge:#0c7fa3;  --holo-top:#a5ecff;  --holo-screen:#04202b;
-}
+   The drawing's own colours, the same in both themes but for the outline,
+   lighter at night so it shows on a dark page. Art only: no text wears them. */
+:root[data-theme="day"]   { --holo-ink:#0b3442; }
+:root[data-theme="night"] { --holo-ink:#3a7480; }
 :root {
-  --holo-light:#4fe0ff;  --holo-base:#0a3a4a;  --holo-glint:#ffffff;
-  --holo-lens:#e3f8ff;   --holo-pencil:#ff9d1c; --holo-tool:#8b9aa8;
+  --holo-brow:#2a2430;   --holo-hair:#ffffff;  --holo-hair-shade:#cdeed6;
+  --holo-skin:#fff1ea;   --holo-blush:#ff7fa8;  --holo-lip:#8c2f4c;   --holo-mouth:#d8486f;
+  --holo-eye:#a9d9d3;    --holo-eye-ring:#4f8f90; --holo-pupil:#24535c; --holo-glint:#ffffff;
+  --holo-puff:#f3dca6;   --holo-shine:#fffaf0;  --holo-suit:#f7fff8;  --holo-green:#a8e6b8;
+  --holo-light:#8ff0ff;  --holo-lens:#e3f8ff;   --holo-pencil:#ff9d1c; --holo-tool:#a9b8c4;
 }

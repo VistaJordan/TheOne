@@ -262,7 +262,7 @@ export function buildTourSteps(ctx: TourContext): TourStep[] {
       id: 'assistant',
       title: 'Ask for help',
       body: 'Ask a question about your work orders, or how to do something in OBI. It only shows you what you are allowed to see.',
-      target: ['.asst-btn', '.holo-btn'],
+      target: ['.asst-btn', '.holo-btn', '.holo-top'],
     });
   }
   if (isOnCallRole(role)) {

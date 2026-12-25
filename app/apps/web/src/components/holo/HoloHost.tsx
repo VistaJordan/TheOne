@@ -34,8 +34,9 @@ import {
 import type { HoloEvent, HoloMine, HoloMineDetail, HoloSendKind } from '@theone/shared';
 import { contactInnovationTeam, getMyHolo, holoFollowUp, holoPictureUrl, holoSolvedIt, holoStillHappening, listMyHolo, sendHolo } from '../../api/client';
 import { useAuth } from '../../auth/AuthProvider';
+import { useHoloHidden } from '../../hooks/useHoloHidden';
 import { useHoloState } from '../../hooks/useHoloState';
-import { HOLO_HOME, holoInCorner, holoMet, holoNow, meetHolo, readHoloSpot, setHolo, useHolo, writeHoloSpot } from '../../lib/holoStore';
+import { holoInCorner, holoMet, holoNow, meetHolo, readHoloSpot, setHolo, useHolo, writeHoloSpot } from '../../lib/holoStore';
 import type { HoloSpot } from '../../lib/holoStore';
 import { setReasonHelp } from '../../lib/copyReason';
 import { lastMessageShown } from '../../lib/lastMessage';
@@ -102,29 +103,54 @@ export function HoloHost() {
     setSpot(s);
     writeHoloSpot(s);
   };
-  const corner = visible && holoInCorner(spot);
+  const { hidden } = useHoloHidden(visible);
+  const corner = visible && hidden === false && holoInCorner(spot);
   useEffect(() => {
     document.body.classList.toggle('holo-corner', corner);
     return () => document.body.classList.remove('holo-corner');
   }, [corner]);
   // The team works its inbox without the button on top of the reply box.
   if (chatting) return <AssistantPanel holo />;
-  if (!st || (!visible && !open) || (!open && pathname === '/admin/innovation')) return null;
-  return open ? (
-    <Panel openCount={st.open} spot={spot} place={place} />
-  ) : (
-    <HoloButton spot={spot} place={place} busy={chat.pending !== null} />
+  if (!st) return null;
+  if (open) return <Panel openCount={st.open} unread={st.unread} hidden={visible && hidden === true} />;
+  if (!visible || hidden !== false || pathname === '/admin/innovation') return null;
+  return <HoloButton spot={spot} place={place} busy={chat.pending !== null} unread={st.unread} />;
+}
+
+/** Holo in the top bar, for whoever chose Hide Holo. */
+export function HoloTopButton() {
+  const { hidden } = useHoloHidden(true);
+  const st = useHoloState();
+  const { open } = useHolo();
+  const chat = useAssistant();
+  if (!hidden) return null;
+  const on = open || chat.open;
+  const unread = st?.unread ?? 0;
+  return (
+    <button
+      type="button"
+      className={`topbar-bell holo-top${on ? ' is-on' : ''}`}
+      aria-label={unread > 0 ? `${ASK}, new answer` : ASK}
+      aria-expanded={on}
+      title={ASK}
+      onClick={() => {
+        if (chat.open) closeAssistant();
+        else setHolo({ open: !open });
+      }}
+    >
+      <HoloFace mood="hi" size={24} arms={false} />
+      {!on && (chat.pending !== null || unread > 0) && <span className="holo-btn-dot" aria-hidden="true" />}
+    </button>
   );
 }
 
 // ── The button ───────────────────────────────────────────────────────────────
 
 const DRAG_FROM = 5;
-const EDGE = 6;
 
 const ASK = 'Need help? Ask Holo';
 
-function HoloButton({ spot, place, busy }: { spot: HoloSpot; place: (s: HoloSpot) => void; /** The chat is still answering. */ busy: boolean }) {
+function HoloButton({ spot, place, busy, unread }: { spot: HoloSpot; place: (s: HoloSpot) => void; /** The chat is still answering. */ busy: boolean; unread: number }) {
   const ref = useRef<HTMLButtonElement>(null);
   const drag = useRef<{ x: number; y: number; right: number; bottom: number; moved: boolean } | null>(null);
   const [live, setLive] = useState<HoloSpot | null>(null);
@@ -139,20 +165,19 @@ function HoloButton({ spot, place, busy }: { spot: HoloSpot; place: (s: HoloSpot
     return {
       right: Math.max(0, Math.min(window.innerWidth - box.width, right)),
       bottom: Math.max(0, Math.min(window.innerHeight - box.height - 70, bottom)),
-      tucked: right < EDGE,
     };
   };
   return (
     <button
       ref={ref}
       type="button"
-      className={`holo holo-btn${s.tucked ? ' is-tucked' : ''}${met ? ' is-met' : ''}${live ? ' is-dragged' : ''}`}
-      style={{ right: s.tucked ? 0 : s.right, bottom: s.bottom }}
-      aria-label={ASK}
-      title={s.tucked ? ASK : 'Drag to move, or to the right edge to tuck away'}
+      className={`holo holo-btn${met ? ' is-met' : ''}${live ? ' is-dragged' : ''}`}
+      style={{ right: s.right, bottom: s.bottom }}
+      aria-label={unread > 0 ? `${ASK}, new answer` : ASK}
+      title="Drag to move"
       onPointerDown={(e) => {
         if (e.button !== 0) return;
-        drag.current = { x: e.clientX, y: e.clientY, right: s.tucked ? 0 : s.right, bottom: s.bottom, moved: false };
+        drag.current = { x: e.clientX, y: e.clientY, right: s.right, bottom: s.bottom, moved: false };
         e.currentTarget.setPointerCapture(e.pointerId);
       }}
       onPointerMove={(e) => {
@@ -180,15 +205,13 @@ function HoloButton({ spot, place, busy }: { spot: HoloSpot; place: (s: HoloSpot
         setHolo({ open: true });
       }}
     >
-      {!s.tucked && (
-        <span className="holo-btn-label">
-          Need help?
-          <br />
-          Ask Holo
-        </span>
-      )}
-      <HoloFace mood="hi" size={58} />
-      {busy && <span className="holo-btn-dot" aria-hidden="true" />}
+      <span className="holo-btn-label">
+        Need help?
+        <br />
+        Ask Holo
+      </span>
+      <HoloFace mood="hi" size={76} />
+      {(busy || unread > 0) && <span className="holo-btn-dot" aria-hidden="true" />}
     </button>
   );
 }
@@ -198,7 +221,7 @@ function HoloButton({ spot, place, busy }: { spot: HoloSpot; place: (s: HoloSpot
 const close = () => setHolo({ open: false });
 const toMenu = () => setHolo({ view: 'menu', sent: null, pictureProblem: null });
 
-function Panel({ openCount, spot, place }: { openCount: number; spot: HoloSpot; place: (s: HoloSpot) => void }) {
+function Panel({ openCount, unread, hidden }: { openCount: number; unread: number; hidden: boolean }) {
   const s = useHolo();
   const box = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -208,7 +231,7 @@ function Panel({ openCount, spot, place }: { openCount: number; spot: HoloSpot; 
     <section
       ref={box}
       tabIndex={-1}
-      className="holo holo-panel"
+      className={`holo holo-panel${hidden ? ' is-top' : ''}`}
       role="dialog"
       aria-labelledby="holo-title"
       onKeyDown={(e) => {
@@ -218,7 +241,7 @@ function Panel({ openCount, spot, place }: { openCount: number; spot: HoloSpot; 
         }
       }}
     >
-      {s.view === 'menu' && <Menu openCount={openCount} spot={spot} place={place} />}
+      {s.view === 'menu' && <Menu openCount={openCount} unread={unread} />}
       {s.view === 'form' && <Form kind={s.kind} />}
       {s.view === 'sent' && s.sent && <Sent r={s.sent} pictureProblem={s.pictureProblem} />}
       {s.view === 'mine' && <Mine />}
@@ -235,7 +258,7 @@ function Head({ mood, title, sub, back }: { mood: HoloMood; title: string; sub?:
           <Icon name="arrow-l" size={16} />
         </button>
       )}
-      <HoloFace mood={mood} size={50} />
+      <HoloFace mood={mood} size={58} />
       <div className="holo-head-t">
         <h2 id="holo-title">{title}</h2>
         {sub && <p>{sub}</p>}
@@ -275,10 +298,11 @@ function Pick({ title, sub, path, onClick }: { title: string; sub: string; path:
   );
 }
 
-function Menu({ openCount, spot, place }: { openCount: number; spot: HoloSpot; place: (s: HoloSpot) => void }) {
+function Menu({ openCount, unread }: { openCount: number; unread: number }) {
   const { pathname } = useLocation();
   const { can } = useAuth();
   const chat = useAssistant();
+  const { hidden, setHidden } = useHoloHidden(true);
   const form = (kind: HoloSendKind) => setHolo({ view: 'form', kind, page: pathname, lastMessage: lastMessageShown() });
   return (
     <>
@@ -297,18 +321,18 @@ function Menu({ openCount, spot, place }: { openCount: number; spot: HoloSpot; p
           <button type="button" className="linkbtn" onClick={() => form('talk')}>Talk to someone</button>
           <button type="button" className="linkbtn" onClick={() => form('note')}>Add a note</button>
           <button type="button" className="linkbtn" onClick={() => setHolo({ view: 'mine' })}>
-            My requests{openCount > 0 ? ` (${openCount} open)` : ''}
+            My requests{unread > 0 ? ` (${unread} new)` : openCount > 0 ? ` (${openCount} open)` : ''}
           </button>
           <button
             type="button"
             className="linkbtn"
-            title="Where Holo waits on this computer. You can also drag it."
+            title={hidden ? 'Back to the bottom right of every page' : 'Holo moves to a small button in the top bar'}
             onClick={() => {
-              place(spot.tucked ? HOLO_HOME : { ...spot, tucked: true });
+              setHidden(!hidden);
               close();
             }}
           >
-            {spot.tucked ? 'Bring Holo back' : 'Tuck Holo away'}
+            {hidden ? 'Show Holo on the page' : 'Hide Holo'}
           </button>
         </div>
       </div>
@@ -609,7 +633,9 @@ function Request({ id }: { id: string }) {
   }, [checking, qc]);
   // Reading it marks its notice read.
   useEffect(() => {
-    if (q.data) void qc.invalidateQueries({ queryKey: ['notices'] });
+    if (!q.data) return;
+    void qc.invalidateQueries({ queryKey: ['notices'] });
+    void qc.invalidateQueries({ queryKey: ['holo', 'state'] });
   }, [q.data?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const { can } = useAuth();
   const chat = useMutation({

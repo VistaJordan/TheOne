@@ -270,7 +270,7 @@ async function assertTeam(p: SessionPrincipal): Promise<void> {
 /** `user` is the person signed in (whose requests these are); `actingAs` is
     who a super admin is viewing as (whose inbox it would be). */
 export async function holoState(user: SessionPrincipal, actingAs: SessionPrincipal): Promise<HoloState> {
-  const [s, member, trial, inbox, open] = await Promise.all([
+  const [s, member, trial, inbox, open, unread] = await Promise.all([
     setting(),
     isInnovationTeam(user.id),
     query(`SELECT 1 FROM holo_trial WHERE principal_id = $1`, [user.id]),
@@ -280,8 +280,9 @@ export async function holoState(user: SessionPrincipal, actingAs: SessionPrincip
         WHERE h.reporter_id = $1 AND COALESCE(m.finished_at, h.finished_at) IS NULL`,
       [user.id],
     ),
+    query<{ n: number }>(`SELECT count(DISTINCT link)::int AS n FROM app_notice WHERE principal_id = $1 AND kind = $2 AND read_at IS NULL`, [user.id, HOLO_UPDATE_NOTICE_KIND]),
   ]);
-  return { visible: s.everyone || member || trial.rows.length > 0, inbox, open: open.rows[0]?.n ?? 0, pictures: storageReady() };
+  return { visible: s.everyone || member || trial.rows.length > 0, inbox, open: open.rows[0]?.n ?? 0, unread: unread.rows[0]?.n ?? 0, pictures: storageReady() };
 }
 
 export async function innovationTeamIds(): Promise<string[]> {

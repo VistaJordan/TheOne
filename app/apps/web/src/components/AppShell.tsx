@@ -23,7 +23,7 @@ import { isVersionTwo } from '../lib/versionTwo';
 import { navAllows, navTourId } from '../lib/navPerm';
 import { GuidedTour } from './GuidedTour';
 import { AppUpdatesPopup } from './AppUpdates';
-import { HoloHost } from './holo/HoloHost';
+import { HoloHost, HoloTopButton } from './holo/HoloHost';
 import { useHoloState } from '../hooks/useHoloState';
 import { startTour } from '../lib/tourStore';
 import { autoTurnPopupsOn, listenToPopupWorker, syncPopupsForUser } from '../lib/popups';
@@ -479,6 +479,7 @@ export function AppShell({ children, total, breadcrumb, active = 'Work Orders', 
             {/* 0068 — ask anything; answers are looked up as the person asking.
                 Whoever has Holo asks from Holo's menu instead. */}
             {holo && !holo.visible && can(ASSISTANT_PERM_KEY, 'view') && <AssistantButton />}
+            {holo?.visible && <HoloTopButton />}
             <ThemeToggle />
             {/* 2026-11-30 · Notifications is the bell; its badge is the unread count. */}
             {notificationsItem && (

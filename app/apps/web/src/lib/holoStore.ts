@@ -75,12 +75,10 @@ export function reportFromChat(kind: 'bug' | 'feature', question: string, at: { 
 export interface HoloSpot {
   right: number;
   bottom: number;
-  /** Tucked half behind the right edge. */
-  tucked: boolean;
 }
-export const HOLO_HOME: HoloSpot = { right: 24, bottom: 12, tucked: false };
+export const HOLO_HOME: HoloSpot = { right: 24, bottom: 12 };
 /** In its corner, so the pages keep a strip free under their last line. */
-export const holoInCorner = (s: HoloSpot): boolean => !s.tucked && s.bottom < 40;
+export const holoInCorner = (s: HoloSpot): boolean => s.bottom < 40;
 const SPOT_KEY = 'theone.holo.spot';
 const MET_KEY = 'theone.holo.met';
 
@@ -103,7 +101,7 @@ export function meetHolo(): void {
 export function readHoloSpot(): HoloSpot {
   try {
     const s = JSON.parse(localStorage.getItem(SPOT_KEY) ?? 'null') as Partial<HoloSpot> | null;
-    if (s && Number.isFinite(s.right) && Number.isFinite(s.bottom)) return { right: s.right!, bottom: s.bottom!, tucked: s.tucked === true };
+    if (s && Number.isFinite(s.right) && Number.isFinite(s.bottom)) return { right: s.right!, bottom: s.bottom! };
   } catch {
     /* a browser that keeps nothing: the usual corner */
   }
