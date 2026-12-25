@@ -4,8 +4,15 @@
 const KEEP_MS = 10 * 60_000;
 let last: { text: string; at: number } | null = null;
 
+const told = new Set<(text: string) => void>();
+
 export function noteLastMessage(text: string): void {
   last = { text, at: Date.now() };
+  told.forEach((f) => f(text));
+}
+/** Called with each refusal as it arrives (lib/copyReason.ts). */
+export function onLastMessage(f: (text: string) => void): void {
+  told.add(f);
 }
 
 /** What is on the screen now, else the last refusal of the past ten minutes. */

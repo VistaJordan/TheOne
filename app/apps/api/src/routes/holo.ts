@@ -4,6 +4,7 @@
 //   GET    /holo/mine                   → { items }   my own requests
 //   GET    /holo/mine/:id               → HoloMineDetail
 //   POST   /holo/mine                   HoloSendInput → HoloSendResult
+//   POST   /holo/mine/:id/solved        This solved it (0262: Holo's answer)
 //   POST   /holo/mine/:id/contact       { note? }     Contact the Innovation Team
 //   POST   /holo/mine/:id/still         { note? }     Still happening
 //   GET    /holo/tickets/:id/picture    the screen picture (the sender, the inbox)
@@ -27,6 +28,7 @@ import type { HoloChoices } from '@theone/shared';
 import { forbidden, parse } from '../errors.js';
 import { unauthorized, type AuthContext } from '../services/auth.js';
 import {
+  confirmHolo,
   contactTeam,
   exportHolo,
   holoPicture,
@@ -82,9 +84,10 @@ export default async function holoRoutes(app: FastifyInstance): Promise<void> {
   app.get('/holo/mine/:id', async (req) => myRequest(auth(req).user.id, id(req)));
   app.post('/holo/mine', { bodyLimit: Math.floor(4.4 * 1024 * 1024) }, async (req, reply) => {
     const a = auth(req);
-    const r = await sendHolo(a.user, a.isImpersonating ? a.actingAs : null, parse(sendSchema, req.body));
+    const r = await sendHolo(app, { user: a.user, actingAs: a.actingAs, cookie: req.headers.cookie ?? '' }, parse(sendSchema, req.body));
     return reply.status(201).send(r);
   });
+  app.post('/holo/mine/:id/solved', async (req) => confirmHolo(auth(req).user, id(req)));
   app.post('/holo/mine/:id/contact', async (req) => contactTeam(auth(req).user, id(req), parse(noteSchema, req.body ?? {}).note ?? null));
   app.post('/holo/mine/:id/still', async (req) => stillHappening(auth(req).user, id(req), parse(noteSchema, req.body ?? {}).note ?? null));
 

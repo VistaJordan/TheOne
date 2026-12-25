@@ -12,9 +12,15 @@
 //     (.modal-error, .composer-err, .err … — MESSAGE_SELECTOR),
 //   - a MessageLines block (.msg-lines: refusals with their steps),
 //   - anything marked data-copy-reason (the attribute's value, or its text).
+// While Holo is on for the person (0262) the chip also holds "Need help with
+// this?", which opens a bug report with the message in it, and it shows by
+// itself for a few seconds when OBI has just refused something.
+//
 // Never a button or a field (Elise, 2026-12-21): a locked button's tooltip
 // stays a tooltip, and the pointer over a control inside a message shows no
 // chip — the Copy belongs to texts and errors only.
+
+import { onLastMessage } from './lastMessage';
 
 const MESSAGE_SELECTOR = [
   '[role="alert"]',
@@ -33,6 +39,14 @@ const MESSAGE_SELECTOR = [
 /** Controls: no chip over them, and a message that IS one is not a message. */
 const CONTROL_SELECTOR = 'button, select, input, textarea, a[href], [role="button"], [role="menuitem"], [role="option"]';
 const HIDE_DELAY_MS = 350;
+/** How long it stays by a refusal that just appeared. */
+const FRESH_MS = 8000;
+
+let help: ((message: string) => void) | null = null;
+/** What Need help with this? does; null while Holo is not on for the person. */
+export function setReasonHelp(f: ((message: string) => void) | null): void {
+  help = f;
+}
 
 interface Target {
   el: Element;
@@ -98,17 +112,25 @@ export function initCopyReason(): void {
   if (started || typeof document === 'undefined') return;
   started = true;
 
-  const chip = document.createElement('button');
-  chip.type = 'button';
+  const chip = document.createElement('div');
   chip.className = 'copy-reason-chip';
   chip.hidden = true;
-  chip.textContent = 'Copy';
-  chip.setAttribute('aria-label', 'Copy this message');
+  const button = (text: string, label?: string) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = text;
+    if (label) b.setAttribute('aria-label', label);
+    chip.appendChild(b);
+    return b;
+  };
+  const ask = button('Need help with this?');
+  const copy = button('Copy', 'Copy this message');
   document.body.appendChild(chip);
 
   let current: Target | null = null;
   let hideTimer: ReturnType<typeof setTimeout> | null = null;
   let resetTimer: ReturnType<typeof setTimeout> | null = null;
+  let freshUntil = 0;
 
   const place = () => {
     if (!current) return;
@@ -121,6 +143,7 @@ export function initCopyReason(): void {
       hide();
       return;
     }
+    ask.hidden = help === null || current.el.closest('.holo') !== null;
     chip.hidden = false;
     const w = chip.offsetWidth || 48;
     const top = Math.max(4, r.top - 10);
@@ -133,8 +156,8 @@ export function initCopyReason(): void {
     if (hideTimer) clearTimeout(hideTimer);
     hideTimer = null;
     if (current?.el !== t.el) {
-      chip.textContent = 'Copy';
-      chip.classList.remove('is-copied');
+      copy.textContent = 'Copy';
+      copy.classList.remove('is-copied');
     }
     current = t;
     place();
@@ -142,6 +165,7 @@ export function initCopyReason(): void {
 
   const hide = () => {
     current = null;
+    freshUntil = 0;
     chip.hidden = true;
   };
 
@@ -150,15 +174,31 @@ export function initCopyReason(): void {
     hideTimer = setTimeout(() => {
       hideTimer = null;
       hide();
-    }, HIDE_DELAY_MS);
+    }, Math.max(HIDE_DELAY_MS, freshUntil - Date.now()));
   };
+
+  // OBI has just refused something: find where the page wrote it.
+  onLastMessage((text) => {
+    if (!help) return;
+    const first = text.split('\n')[0].trim().toLowerCase();
+    setTimeout(() => {
+      for (const el of document.querySelectorAll<HTMLElement>(MESSAGE_SELECTOR)) {
+        const t = el.closest('.holo') || el.offsetParent === null ? null : reasonOf(el);
+        if (!t || !first || !t.text.toLowerCase().includes(first)) continue;
+        freshUntil = Date.now() + FRESH_MS;
+        show(t);
+        scheduleHide();
+        return;
+      }
+    }, 150);
+  });
 
   document.addEventListener(
     'pointermove',
     (e) => {
       if (e.pointerType === 'touch') return;
       const target = e.target instanceof Element ? e.target : null;
-      if (target === chip) {
+      if (target && chip.contains(target)) {
         if (hideTimer) clearTimeout(hideTimer);
         hideTimer = null;
         return;
@@ -175,18 +215,25 @@ export function initCopyReason(): void {
   window.addEventListener('scroll', () => place(), { passive: true, capture: true });
   window.addEventListener('resize', () => place(), { passive: true });
 
-  chip.addEventListener('click', async (e) => {
+  ask.addEventListener('click', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const text = current?.text;
+    hide();
+    if (text) help?.(text);
+  });
+  copy.addEventListener('click', async (e) => {
     e.preventDefault();
     e.stopPropagation();
     if (!current) return;
     const ok = await writeClipboard(current.text);
-    chip.textContent = ok ? 'Copied' : 'Could not copy';
-    chip.classList.toggle('is-copied', ok);
+    copy.textContent = ok ? 'Copied' : 'Could not copy';
+    copy.classList.toggle('is-copied', ok);
     place();
     if (resetTimer) clearTimeout(resetTimer);
     resetTimer = setTimeout(() => {
-      chip.textContent = 'Copy';
-      chip.classList.remove('is-copied');
+      copy.textContent = 'Copy';
+      copy.classList.remove('is-copied');
       place();
     }, 1400);
   });

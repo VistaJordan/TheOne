@@ -6,6 +6,10 @@
 // changes one. A super admin without the tick reads the inbox. The person who
 // sent a ticket reads the replies; they cannot write back, only click Contact
 // the Innovation Team or Still happening.
+//
+// Holo checks each bug and feature request before the team gets it (0262,
+// services/holoCheck.ts) and gives one of the HOLO_SAID answers. What it
+// settles alone is kept as Solved by Holo; the rest goes to the team.
 
 import { OBI_TIME_ZONE, easternDate } from './easternTime';
 
@@ -20,7 +24,8 @@ export const HOLO_KIND_LABEL: Record<HoloKind, string> = {
 };
 const REF_PREFIX: Record<HoloKind, string> = { bug: 'BUG', feature: 'FEATURE', talk: 'TALK', unsure: 'ASK', note: 'NOTE' };
 
-/** BUG-014. The number is kept for good, also when the type changes. */
+/** BUG-014. Kept for good once the team has it, also when the type changes;
+    while Holo checks, the person is not shown one yet. */
 export function holoRef(kind: HoloKind, n: number): string {
   return `${REF_PREFIX[kind]}-${String(n).padStart(3, '0')}`;
 }
@@ -123,9 +128,9 @@ export function holoCleanAnswers(kind: HoloSendKind, a: HoloAnswers): HoloAnswer
 }
 
 /** What the person wrote, each answer under the question it was asked with
-    (also after the team changed the type). */
+    (also after Holo or the team changed the type). */
 export function holoAnswerLines(ref: string, a: HoloAnswers): { label: string; text: string }[] {
-  const sent = HOLO_KINDS.find((k) => ref.startsWith(`${REF_PREFIX[k]}-`)) ?? 'note';
+  const sent = a.need ? 'feature' : a.what ? 'bug' : HOLO_KINDS.find((k) => ref.startsWith(`${REF_PREFIX[k]}-`)) ?? 'note';
   return HOLO_QUESTIONS[sent].filter((q) => a[q.key]).map((q) => ({ label: q.label, text: a[q.key] }));
 }
 
@@ -140,6 +145,79 @@ export function holoTitle(kind: HoloKind, a: HoloAnswers): string {
 }
 
 export const holoBlocking = (a: HoloAnswers): boolean => a.blocking === HOLO_BLOCKING[0];
+
+// ── What Holo answers (0262) ─────────────────────────────────────────────────
+
+export type HoloSaid = 'can_do' | 'another_way' | 'not_in_obi' | 'on_purpose' | 'bug' | 'known' | 'unsure' | 'no_access';
+export const HOLO_SAID: Record<HoloSaid, {
+  /** The heading the person reads. */
+  title: string;
+  /** The inbox column What Holo said. */
+  label: string;
+  mood: 'happy' | 'bug' | 'think' | 'listen';
+  tone: 'ok' | 'warn' | 'plain';
+  /** The type it is filed under with the team; null = settled, kept as Solved by Holo. */
+  files: 'bug' | 'feature' | 'unsure' | null;
+}> = {
+  can_do: { title: 'OBI can already do this', label: 'Already in OBI', mood: 'happy', tone: 'ok', files: null },
+  another_way: { title: 'There is another way', label: 'Another way offered', mood: 'happy', tone: 'ok', files: 'feature' },
+  not_in_obi: { title: 'Not in OBI yet', label: 'Not in OBI', mood: 'listen', tone: 'plain', files: 'feature' },
+  on_purpose: { title: 'OBI is holding this on purpose', label: 'Held on purpose', mood: 'happy', tone: 'ok', files: null },
+  bug: { title: 'This looks like a bug', label: 'Looks like a bug', mood: 'bug', tone: 'warn', files: 'bug' },
+  known: { title: 'We already know about this one', label: 'Already reported', mood: 'bug', tone: 'warn', files: 'bug' },
+  unsure: { title: 'I’m not sure about this one', label: 'Could not tell', mood: 'think', tone: 'plain', files: 'unsure' },
+  no_access: { title: 'I can’t help with that one', label: 'Outside their access', mood: 'listen', tone: 'plain', files: null },
+};
+/** Bugs and feature requests; a note or a wish to talk goes straight through. */
+export const holoIsChecked = (kind: HoloKind): boolean => kind === 'bug' || kind === 'feature';
+/** A check that has not ended by then goes to the team as Not sure. */
+export const HOLO_CHECK_MAX_MS = 5 * 60_000;
+export const holoCheckSteps = (wo: string | null): string[] => [
+  'Reading what you wrote',
+  wo ? `Checking your access and ${wo}` : 'Checking your access',
+  'Checking how OBI works today',
+  'Looking for the same report',
+];
+export type HoloSure = 'high' | 'medium' | 'low';
+export const HOLO_SURE_LABEL: Record<HoloSure, string> = { high: 'Sure', medium: 'Fairly sure', low: 'Not sure' };
+
+/** What about an answer must not reach the person who asked, or null. `seen`
+    is everything they may know already: what they wrote, and what the look-ups
+    made as them returned. `names` are the client and company names on file. */
+export function holoLeak(text: string, seen: string, names: readonly string[]): string | null {
+  const known = seen.toLowerCase();
+  const code = /`|\b[\w-]+\.(?:tsx?|mjs|cjs|js|sql|css|json|env)\b|\b(?:apps|packages|src)\/|\bprocess\.env\b|=>|\b\w+\(\)|\b[A-Za-z][A-Za-z0-9]*_[A-Za-z0-9_]+\b/g;
+  for (const m of text.match(code) ?? []) if (m === '`' || !known.includes(m.toLowerCase())) return m;
+  for (const n of names) {
+    const name = n.trim();
+    if (name.length < 2) continue;
+    // A one-word name only as it is spelled: "Target" the client, not a target.
+    const re = new RegExp(`(?<![\\p{L}\\p{N}])${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, /\s/.test(name) ? 'iu' : 'u');
+    if (re.test(text) && !re.test(seen)) return name;
+  }
+  return null;
+}
+
+/** The topic a refusal belongs to, for Need help with this? */
+export function holoTopicFor(message: string, page: string | null, tab: string | null): (typeof HOLO_TOPICS)[number] {
+  const by: [RegExp, (typeof HOLO_TOPICS)[number]][] = [
+    [/check[- ]?(in|out)\b|cico|visit/i, 'Check-in or check-out'],
+    [/status|missing steps?/i, 'Moving a status'],
+    [/quote/i, 'Quotes'],
+    [/payment|payee|vendor bill/i, 'Payments'],
+    [/photo|picture|file|upload|attachment/i, 'Photos or files'],
+    [/approv|notification/i, 'Notifications or approvals'],
+    [/filter|search|view\b/i, 'Lists, search or filters'],
+    [/client|vendor|technician|\bsite\b/i, 'Clients, vendors or sites'],
+    [/message/i, 'Messages'],
+  ];
+  const places: Record<string, (typeof HOLO_TOPICS)[number]> = {
+    cico: 'Check-in or check-out', quotes: 'Quotes', payables: 'Payments', finances: 'Payments', drive: 'Photos or files', messages: 'Messages',
+  };
+  return by.find(([re]) => re.test(message))?.[1]
+    ?? places[tab ?? '']
+    ?? (/^\/incoming/.test(page ?? '') ? 'Adding a work order' : 'Something else');
+}
 
 // ── The clock ────────────────────────────────────────────────────────────────
 
@@ -272,12 +350,12 @@ export interface HoloSendInput {
   picture?: string | null;
 }
 
-export type HoloEventKind = 'sent' | 'reply' | 'status' | 'owner' | 'type' | 'merged' | 'contact' | 'followed_up' | 'reopened';
+export type HoloEventKind = 'sent' | 'reply' | 'status' | 'owner' | 'type' | 'merged' | 'contact' | 'followed_up' | 'reopened' | 'answered' | 'solved';
 export interface HoloEvent {
   id: string;
   kind: HoloEventKind;
   body: string | null;
-  detail: { status?: HoloStatus; from?: HoloStatus; to?: HoloKind; owner?: string | null; due_at?: string; ref?: string };
+  detail: { status?: HoloStatus; from?: HoloStatus; to?: HoloKind; owner?: string | null; due_at?: string; ref?: string; said?: HoloSaid };
   author: string;
   visible: boolean;
   created_at: string;
@@ -294,9 +372,26 @@ export interface HoloMine {
   finished_at: string | null;
   talk_at: string | null;
   can_reopen: boolean;
+  /** Holo is still checking it. */
+  checking: boolean;
+  /** What Holo answered; null = it went to the team unchecked. */
+  said: HoloSaid | null;
   created_at: string;
 }
+/** The part of Holo's answer the person reads. */
+export interface HoloAnswer {
+  message: string;
+  steps: string[];
+  /** A page inside OBI to open. */
+  page: string | null;
+}
 export interface HoloMineDetail extends HoloMine {
+  /** While checking: how far it is, 0 to 3 (holoCheckSteps). */
+  check_step: number;
+  wo_number: string | null;
+  answer: HoloAnswer | null;
+  /** They clicked This solved it. */
+  confirmed: boolean;
   answers: HoloAnswers;
   has_picture: boolean;
   events: HoloEvent[];
@@ -322,6 +417,7 @@ export interface HoloTicket {
   due_at: string | null;
   talk_at: string | null;
   finished_at: string | null;
+  said: HoloSaid | null;
   /** How many people asked for the same thing (merged tickets included). */
   asked: number;
   created_at: string;
@@ -332,8 +428,20 @@ export interface HoloTicketDetail extends HoloTicket {
   browser: string | null;
   has_picture: boolean;
   events: HoloEvent[];
+  holo: HoloFound | null;
   /** The tickets merged into this one. */
   merged: { id: string; ref: string; title: string; reporter: string; answers: HoloAnswers; has_picture: boolean }[];
+}
+/** What Holo found, for the team only. */
+export interface HoloFound extends HoloAnswer {
+  found: string;
+  /** Files to look in. */
+  where: string[];
+  sure: HoloSure | null;
+  /** Why it was not checked, or could not finish. */
+  problem: string | null;
+  /** The person clicked This solved it. */
+  confirmed: boolean;
 }
 export interface HoloInbox {
   access: Exclude<HoloInboxAccess, 'none'>;
@@ -371,6 +479,7 @@ export const HOLO_TABS: { id: HoloTab; label: string }[] = [
   { id: 'solved', label: 'Solved by Holo' },
 ];
 export function holoInTab(tab: HoloTab, t: Pick<HoloTicket, 'kind' | 'status' | 'due_at' | 'talk_at'>, now = Date.now()): boolean {
+  if (t.status === 'solved') return tab === 'all' || tab === 'solved';
   switch (tab) {
     case 'all': return true;
     case 'needs': return holoNeedsUs(t, now);
@@ -378,6 +487,6 @@ export function holoInTab(tab: HoloTab, t: Pick<HoloTicket, 'kind' | 'status' | 
     case 'features': return t.kind === 'feature';
     case 'talk': return t.kind === 'talk' || t.talk_at !== null;
     case 'notes': return t.kind === 'note';
-    case 'solved': return t.status === 'solved';
+    case 'solved': return false;
   }
 }

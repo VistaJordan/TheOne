@@ -2,33 +2,39 @@
 // the panel it opens. Report a bug, request a feature, add a note, talk to the
 // Innovation Team, and My requests with the team's replies. A person cannot
 // write back to a reply: they click Contact the Innovation Team, or Still
-// happening after a fix. Drawn by AppShell; nothing at all until Holo is on
-// for the person.
+// happening after a fix. A bug or a feature request is checked first (0262):
+// the panel follows the check and shows the answer, and Need help with this?
+// beside a refusal opens the form with it. Drawn by AppShell; nothing at all
+// until Holo is on for the person.
 
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent, PointerEvent as ReactPointerEvent, ReactNode } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   HOLO_BLOCKING,
   HOLO_OFTEN,
   HOLO_QUESTIONS,
+  HOLO_SAID,
   HOLO_STATUS_LABEL,
   HOLO_TEXT_MAX,
   HOLO_TOPICS,
   holoAnswerLines,
+  holoCheckSteps,
   holoClock,
   holoDueText,
   holoFinished,
   holoFormProblem,
   holoPage,
   holoPageWo,
+  holoTopicFor,
 } from '@theone/shared';
 import type { HoloEvent, HoloMine, HoloMineDetail, HoloSendKind } from '@theone/shared';
-import { contactInnovationTeam, getMyHolo, holoPictureUrl, holoStillHappening, listMyHolo, sendHolo } from '../../api/client';
+import { contactInnovationTeam, getMyHolo, holoPictureUrl, holoSolvedIt, holoStillHappening, listMyHolo, sendHolo } from '../../api/client';
 import { useHoloState } from '../../hooks/useHoloState';
 import { HOLO_HOME, holoInCorner, holoMet, holoNow, meetHolo, readHoloSpot, setHolo, useHolo, writeHoloSpot } from '../../lib/holoStore';
 import type { HoloSpot } from '../../lib/holoStore';
+import { setReasonHelp } from '../../lib/copyReason';
 import { lastMessageShown } from '../../lib/lastMessage';
 import { pictureFromFile, pictureOfScreen } from '../../lib/screenPicture';
 import { errText, stampText } from '../ui/Sheet';
@@ -52,6 +58,34 @@ export function HoloHost() {
     rest.delete('holo');
     navigate({ pathname, search: rest.toString() }, { replace: true });
   }, [wanted, visible]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Need help with this?, beside a refusal.
+  useEffect(() => {
+    if (!visible) return;
+    setReasonHelp((message) => {
+      const now = holoNow();
+      const page = window.location.pathname;
+      const written = now.drafts.bug?.what?.trim();
+      setHolo({
+        open: true,
+        view: 'form',
+        kind: 'bug',
+        page,
+        lastMessage: message,
+        // A report they had started is theirs: only the message changes.
+        drafts: written ? now.drafts : {
+          ...now.drafts,
+          bug: {
+            ...now.drafts.bug,
+            topic: holoTopicFor(message, page, new URLSearchParams(window.location.search).get('tab')),
+            what: `OBI showed me this message: “${message}”`,
+            expected: 'It goes through without this message',
+          },
+        },
+      });
+    });
+    return () => setReasonHelp(null);
+  }, [visible]);
 
   const [spot, setSpot] = useState(readHoloSpot);
   const place = (s: HoloSpot) => {
@@ -258,8 +292,8 @@ function Menu({ openCount, spot, place }: { openCount: number; spot: HoloSpot; p
 }
 
 const FORM: Record<HoloSendKind, { title: string; sub: string; send: string }> = {
-  bug: { title: 'Report a bug', sub: 'Four quick questions', send: 'Send' },
-  feature: { title: 'Request a feature', sub: 'Three quick questions', send: 'Send' },
+  bug: { title: 'Report a bug', sub: 'Four quick questions, and I check it right away', send: 'Send' },
+  feature: { title: 'Request a feature', sub: 'Three quick questions, and I check it right away', send: 'Send' },
   note: { title: 'Add a note', sub: 'It goes straight to the team', send: 'Send' },
   talk: { title: 'Talk to someone', sub: 'They will follow up with you', send: 'Send to the team' },
 };
@@ -289,7 +323,9 @@ function Form({ kind }: { kind: HoloSendKind }) {
       });
     },
     onSuccess: (r) => {
-      setHolo({ view: 'sent', sent: r.request, pictureProblem: r.picture_problem, picture: null, drafts: { ...holoNow().drafts, [kind]: undefined } });
+      const next = r.request.checking ? { view: 'request' as const, requestId: r.request.id, sent: null } : { view: 'sent' as const, sent: r.request };
+      if (r.request.checking) qc.setQueryData(['holo', 'mine', r.request.id], r.request);
+      setHolo({ ...next, pictureProblem: r.picture_problem, picture: null, drafts: { ...holoNow().drafts, [kind]: undefined } });
       void qc.invalidateQueries({ queryKey: ['holo'] });
     },
     onError: (e) => setProblem(errText(e, 'It could not be sent. Please try again.')),
@@ -448,10 +484,10 @@ function Mine() {
                 <span>
                   <b>{r.title}</b>
                   <small>
-                    {r.ref} · {r.due_at && !holoFinished(r.status) ? `Update by ${holoDueText(r.due_at)}` : `Sent ${stampText(r.created_at)}`}
+                    {r.checking ? '' : `${r.ref} · `}{r.due_at && !holoFinished(r.status) ? `Update by ${holoDueText(r.due_at)}` : `Sent ${stampText(r.created_at)}`}
                   </small>
                 </span>
-                <HoloStatusChip r={r} />
+                {r.checking ? <span className="holo-chip is-on">Checking</span> : <HoloStatusChip r={r} />}
               </button>
             </li>
           ))}
@@ -472,9 +508,80 @@ function eventText(e: HoloEvent): string {
   }
 }
 
+/** Text of Holo's, with **names** in bold. */
+const Said = ({ text }: { text: string }) => <>{text.split(/\*\*(.+?)\*\*/g).map((t, i) => (i % 2 ? <b key={i}>{t}</b> : t))}</>;
+
+function Checking({ r, pictureProblem }: { r: HoloMineDetail; pictureProblem: string | null }) {
+  return (
+    <>
+      <Head mood="think" title="Checking your request…" sub="You can close this and keep working. A notification brings you back to the answer." />
+      <div className="holo-body">
+        <ol className="holo-steps" aria-live="polite">
+          {holoCheckSteps(r.wo_number).map((s, i) => (
+            <li key={s} className={i < r.check_step ? 'is-done' : i === r.check_step ? 'is-now' : undefined} aria-current={i === r.check_step ? 'step' : undefined}>{s}</li>
+          ))}
+        </ol>
+        {pictureProblem && <p className="holo-along">{pictureProblem}</p>}
+      </div>
+    </>
+  );
+}
+
+/** What Holo answered, and what happens with the request now. */
+function Answer({ r }: { r: HoloMineDetail }) {
+  const a = r.answer;
+  const { pathname } = useLocation();
+  const inOwnWords = r.said !== 'known';
+  return (
+    <>
+      {r.said === 'bug' && r.due_at && !holoFinished(r.status) && <DueBox iso={r.due_at} late={holoClock(r) === 'late'} />}
+      {inOwnWords && a?.message && <p className="holo-said"><Said text={a.message} /></p>}
+      {inOwnWords && a && a.steps.length > 0 && (
+        <>
+          {r.said === 'bug' && <p>Until then, this may work:</p>}
+          <ol className="holo-do">{a.steps.map((s, i) => <li key={i}><Said text={s} /></li>)}</ol>
+        </>
+      )}
+      {inOwnWords && a?.page && a.page !== pathname && (
+        <p><Link to={a.page} className="holo-go">Open the page<Icon name="chev-r" size={14} /></Link></p>
+      )}
+      {r.said === 'bug' && <p>Reported to the Innovation Team as {r.ref}. You will get a notification when they reply or fix it.</p>}
+      {r.said === 'known' && <p>I added you to the report. You will get a notification when it is fixed.</p>}
+      {r.said === 'another_way' && <p>Your idea went to the Innovation Team too, as {r.ref}.</p>}
+      {r.said === 'not_in_obi' && <p>I sent your request to the Innovation Team as {r.ref}. You will get a notification when they decide on it.</p>}
+      {r.said === 'unsure' && (
+        <>
+          <p>I could not settle this one, so I passed it to the Innovation Team instead of guessing.</p>
+          <p>They have everything you wrote, and will reply in <b>My requests</b>.</p>
+        </>
+      )}
+      {r.said === 'no_access' && (
+        <>
+          <p>I can only answer about the pages and work orders your account can open in OBI.</p>
+          <p>If you need more access, the Innovation Team can look at it.</p>
+        </>
+      )}
+    </>
+  );
+}
+
 function Request({ id }: { id: string }) {
   const qc = useQueryClient();
-  const q = useQuery({ queryKey: ['holo', 'mine', id], queryFn: () => getMyHolo(id) });
+  const { pictureProblem } = useHolo();
+  const q = useQuery({ queryKey: ['holo', 'mine', id], queryFn: () => getMyHolo(id), refetchInterval: (x) => (x.state.data?.checking ? 2000 : false) });
+  const checking = q.data?.checking ?? false;
+  const wasChecking = useRef(false);
+  // The answer read here as it arrives needs no notice: a second read, after
+  // the notice was written, marks it read.
+  useEffect(() => {
+    if (checking) wasChecking.current = true;
+    else if (wasChecking.current) {
+      wasChecking.current = false;
+      const t = setTimeout(() => void qc.invalidateQueries({ queryKey: ['holo'] }).then(() => qc.invalidateQueries({ queryKey: ['notices'] })), 1500);
+      return () => clearTimeout(t);
+    }
+    return undefined;
+  }, [checking, qc]);
   // Reading it marks its notice read.
   useEffect(() => {
     if (q.data) void qc.invalidateQueries({ queryKey: ['notices'] });
@@ -490,8 +597,15 @@ function Request({ id }: { id: string }) {
       void qc.invalidateQueries({ queryKey: ['holo'] });
     },
   });
+  const solved = useMutation({
+    mutationFn: () => holoSolvedIt(id),
+    onSuccess: (r) => {
+      qc.setQueryData(['holo', 'mine', id], r);
+      void qc.invalidateQueries({ queryKey: ['holo'] });
+    },
+  });
   const r = q.data;
-  const back = () => setHolo({ view: 'mine' });
+  const back = () => setHolo({ view: 'mine', pictureProblem: null });
   if (!r) {
     return (
       <>
@@ -500,12 +614,32 @@ function Request({ id }: { id: string }) {
       </>
     );
   }
+  if (r.checking) return <Checking r={r} pictureProblem={pictureProblem} />;
   const news = r.events.filter((e) => e.kind !== 'sent');
+  const said = r.said ? HOLO_SAID[r.said] : null;
+  // The answer leads until the team, or a word to them, adds to it.
+  const fresh = said !== null && news.length === 0;
+  const helps = r.said === 'can_do' || r.said === 'on_purpose' || r.said === 'another_way';
+  if (r.confirmed && fresh && solved.isSuccess) {
+    return (
+      <>
+        <Head mood="happy" title="Glad that helped" />
+        <div className="holo-body">
+          <p>{r.status === 'solved' ? 'I closed the request.' : 'The Innovation Team still has your idea.'} You can find the answer again in <b>My requests</b>.</p>
+          <div className="holo-acts"><button type="button" className="btn btn-primary" onClick={() => { toMenu(); close(); }}>Done</button></div>
+        </div>
+      </>
+    );
+  }
   return (
     <>
-      <Head mood={r.kind === 'bug' && !holoFinished(r.status) ? 'bug' : 'hi'} title={r.title} sub={<>{r.ref} <HoloStatusChip r={r} /></>} back={back} />
+      {fresh
+        ? <Head mood={said.mood} title={said.title} sub={r.title} back={back} />
+        : <Head mood={r.kind === 'bug' && !holoFinished(r.status) ? 'bug' : 'hi'} title={r.title} sub={<>{r.ref} <HoloStatusChip r={r} /></>} back={back} />}
       <div className="holo-body">
-        {r.due_at && !holoFinished(r.status) && <DueBox iso={r.due_at} late={holoClock(r) === 'late'} />}
+        {fresh && <Answer r={r} />}
+        {fresh && pictureProblem && <p className="holo-along">{pictureProblem}</p>}
+        {!fresh && r.due_at && !holoFinished(r.status) && <DueBox iso={r.due_at} late={holoClock(r) === 'late'} />}
         {news.length > 0 && (
           <ol className="holo-news">
             {news.map((e) => (
@@ -516,7 +650,10 @@ function Request({ id }: { id: string }) {
             ))}
           </ol>
         )}
-        {news.length === 0 && <p>The team has it. Their reply will show here, and you will get a notification.</p>}
+        {!fresh && said && (
+          <details className="holo-wrote"><summary>What Holo answered: {said.title}</summary><div className="holo-was"><Answer r={{ ...r, due_at: null }} /></div></details>
+        )}
+        {news.length === 0 && !fresh && <p>The team has it. Their reply will show here, and you will get a notification.</p>}
         <details className="holo-wrote">
           <summary>What you sent on {stampText(r.created_at)}</summary>
           <dl>
@@ -540,6 +677,12 @@ function Request({ id }: { id: string }) {
           </form>
         ) : (
           <div className="holo-acts">
+            {fresh && helps && !r.confirmed && (
+              <button type="button" className="btn btn-primary" disabled={solved.isPending} onClick={() => solved.mutate()}>{r.said === 'another_way' ? 'That works' : 'This solved it'}</button>
+            )}
+            {fresh && r.said === 'no_access' && <button type="button" className="btn btn-primary" onClick={toMenu}>Ask another question</button>}
+            {fresh && !helps && r.said !== 'no_access' && <button type="button" className="btn btn-primary" onClick={() => { toMenu(); close(); }}>OK, thanks</button>}
+            <Problem text={solved.isError ? errText(solved.error, 'It could not be saved. Please try again.') : null} />
             {r.can_reopen && <button type="button" className="btn btn-primary" onClick={() => setAsking('still')}>Still happening</button>}
             {r.talk_at ? (
               <p className="holo-along">The team knows you want to talk. They will follow up with you.</p>

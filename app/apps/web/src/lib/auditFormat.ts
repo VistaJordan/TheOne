@@ -508,6 +508,8 @@ export const ACTION_LABELS: Record<string, string> = {
   app_update_removed: 'OBI update removed',
   // 0261 · Holo and the Innovation inbox.
   holo_ticket_sent: 'Request sent with Holo',
+  holo_ticket_checked: 'Request checked by Holo',
+  holo_answer_confirmed: 'Said Holo’s answer solved it',
   holo_contact_asked: 'Asked to talk to the Innovation Team',
   holo_ticket_reopened: 'Request reopened (still happening)',
   holo_ticket_replied: 'Request answered',

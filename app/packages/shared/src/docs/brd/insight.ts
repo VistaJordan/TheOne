@@ -112,20 +112,23 @@ export const INSIGHT_PART: DocPart = {
         },
         {
           name: 'Holo',
-          what: 'The character at the bottom right of every page: Troubleshoot with the Innovation Team. Report a bug (what it is about, what happened, what was expected, does it stop the work), Request a feature, Add a note, Talk to someone. A bug or a feature carries the page, the work order and the browser; a bug also the last message OBI showed; a picture of the screen is optional, shown first and removable. My requests lists what the person sent, its status and the replies, with Contact the Innovation Team and Still happening. It can be dragged, or tucked away at the edge.',
+          what: 'The character at the bottom right of every page: Troubleshoot with the Innovation Team. Report a bug (what it is about, what happened, what was expected, does it stop the work), Request a feature, Add a note, Talk to someone. A bug or a feature carries the page, the work order and the browser; a bug also the last message OBI showed; a picture of the screen is optional, shown first and removable. Holo checks each bug and feature request right away and answers with one of eight answers: OBI can already do this (the steps), There is another way, Not in OBI yet, OBI is holding this on purpose (what is missing), This looks like a bug, We already know about this one, I\'m not sure about this one, I can\'t help with that one. This solved it closes an answer. Need help with this? beside a message that refuses something opens the bug report with the message in it. My requests lists what the person sent, its status and the replies, with Contact the Innovation Team and Still happening. It can be dragged, or tucked away at the edge.',
           value: 'A problem reaches the people who can fix it with everything they need, and the person knows by when they will hear back.',
           rules: [
-            'A bug is promised a fix or an update within 48 working hours: weekends and holidays do not count. The date is shown to the person, and the team is told 12 hours before it and when it passes.',
+            'Holo reads as the person who asked: only the pages, work orders and companies their account can open. It never shows code, somebody else\'s request, or a client or company they have not seen; what it may not answer reads the same whether or not the thing exists.',
+            'What Holo is not sure of goes to the team instead of being guessed. A check ends after 5 minutes at most.',
+            'A person has 15 checks a day and the team $50 a month (Dashboard › AI usage). Past either, or with Claude switched off, a request goes straight to the team.',
+            'A bug is promised a fix or an update within 48 working hours, from when Holo says it looks like one: weekends and holidays do not count. The date is shown to the person, and the team is told 12 hours before it and when it passes.',
             'The person reads the replies and cannot write back to one: they ask to be contacted, or say a fixed bug still happens within 7 days.',
             'People see their own requests only. Until it is shown to everyone, only the Innovation Team sees Holo.',
           ],
           permissions: ['Anyone signed in, once it is shown to everyone'],
-          since: '0261',
-          audit: ['holo_ticket_sent', 'holo_contact_asked', 'holo_ticket_reopened'],
+          since: '0261, the checks 0262',
+          audit: ['holo_ticket_sent', 'holo_ticket_checked', 'holo_answer_confirmed', 'holo_contact_asked', 'holo_ticket_reopened'],
         },
         {
           name: 'Innovation inbox',
-          what: 'Admin › Innovation inbox: everything sent with Holo, under All, Needs us, Bugs, Features, Wants to talk, Notes and Solved by Holo, with a search and Export CSV. A click opens the request beside the list: the answers, the picture, what happened so far, the reply box, a new promised date, status, owner, type, and merging it into another that asks the same. Notifications chooses, event by event, what goes to the Teams group (shared) and to one\'s own OBI notifications. Show Holo to everyone is the switch that turns it on for all.',
+          what: 'Admin › Innovation inbox: everything sent with Holo, under All, Needs us, Bugs, Features, Wants to talk, Notes and Solved by Holo, with a search and Export CSV. A column says What Holo said. A click opens the request beside the list: the answers, the picture, what Holo found and where to look, what happened so far, the reply box, a new promised date, status, owner, type, and merging it into another that asks the same. Notifications chooses, event by event, what goes to the Teams group (shared) and to one\'s own OBI notifications. Show Holo to everyone is the switch that turns it on for all.',
           value: 'One list of what people need from OBI, with a date and an owner, instead of messages in several places.',
           rules: [
             'Only the Innovation Team replies or changes a request. A super admin without the switch reads the list and gets no notifications.',
@@ -177,12 +180,12 @@ export const INSIGHT_PART: DocPart = {
       key: 'ai',
       title: 'Dashboard › AI usage',
       where: 'Dashboard › AI usage (a tab of the Dashboard, drawn for super admins only).',
-      purpose: 'Open to super admins only. Every AI feature in OBI on one page — the Assistant, the AI quote draft and Improve message — with the Claude model each runs on, how many times one person may use it a day, what the team may spend on it in a month, and what it cost per feature, per person and per day.',
+      purpose: 'Open to super admins only. Every AI feature in OBI on one page — the Assistant, the AI quote draft, Improve message and Holo — with the Claude model each runs on, how many times one person may use it a day, what the team may spend on it in a month, and what it cost per feature, per person and per day.',
       value: 'AI spend is a figure an administrator sets and watches, not a surprise on the bill; a person using a feature far more than the rest shows up without anyone digging.',
       features: [
         {
           name: 'Model, daily limit and monthly budget per feature',
-          what: 'By feature: one row each with Model (Claude Haiku 5.5, Claude Haiku 4.5, Claude Sonnet 5.5, Claude Opus 5.5, each with its price per million tokens), Daily limit per person (blank = no limit, 0 = off for everyone) and Monthly budget (US$; blank = none), Save, who changed it last, and This month spent against the budget with a meter. A feature nobody has saved runs on what it always did: the assistant on ASSISTANT_AI_MODEL with ASSISTANT_DAILY_LIMIT, the quote draft on QUOTE_AI_MODEL with 30 a day, Improve message on Claude Haiku 5.5 with 100 a day. Before each use the API asks the Claude switch (Admin › Integrations), the key, the perso’ count for the Eastern day and the mont’ spend; a refusal is a 409 with details.code AI_OFF / AI_DAILY_LIMIT / AI_MONTHLY_BUDGET and a sentence saying when it comes back. The allowance is the signed-in perso’ — viewing as someone never spends theirs. The effort setting and the refusal fallback are sent only to models that take them.',
+          what: 'By feature: one row each with Model (Claude Haiku 5.5, Claude Haiku 4.5, Claude Sonnet 5.5, Claude Opus 5.5, each with its price per million tokens), Daily limit per person (blank = no limit, 0 = off for everyone) and Monthly budget (US$; blank = none), Save, who changed it last, and This month spent against the budget with a meter. A feature nobody has saved runs on what it always did: the assistant on ASSISTANT_AI_MODEL with ASSISTANT_DAILY_LIMIT, the quote draft on QUOTE_AI_MODEL with 30 a day, Improve message on Claude Haiku 5.5 with 100 a day, Holo on Claude Opus 5.5 with 15 a day and $50 a month. Before each use the API asks the Claude switch (Admin › Integrations), the key, the perso’ count for the Eastern day and the mont’ spend; a refusal is a 409 with details.code AI_OFF / AI_DAILY_LIMIT / AI_MONTHLY_BUDGET and a sentence saying when it comes back. The allowance is the signed-in perso’ — viewing as someone never spends theirs. The effort setting and the refusal fallback are sent only to models that take them.',
           value: 'The cheapest model that does the job, a cap on each person and on the month, changed without a deploy.',
           permissions: ['super admins only (the person whose view it is: viewing as someone shows what they see)'],
           audit: ['ai_setting_updated (whole before / after; a save that changes nothing logs nothing)'],

@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 import {
   HOLO_BLOCKING,
   HOLO_KINDS,
+  HOLO_SAID,
   HOLO_QUESTIONS,
   HOLO_STATUSES,
   HOLO_TOPICS,
@@ -15,13 +16,19 @@ import {
   holoFinished,
   holoFormProblem,
   holoInTab,
+  holoIsChecked,
+  holoLeak,
   holoMayReopen,
   holoNeedsUs,
   holoPage,
   holoPageWo,
   holoStatusNeedsReason,
+  holoTopicFor,
   holoWants,
 } from '../packages/shared/src/holo';
+import { evenRefusal, readVerdict } from '../apps/api/src/services/holoCheck';
+import { CODE_DIRS, isCodeFile, isObiPage, readCode, searchCode } from '../apps/api/src/lib/obiCode';
+import { outOfScope } from '../apps/api/src/services/woScope';
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const HOUR = 3_600_000;
@@ -84,6 +91,8 @@ describe('the inbox', () => {
     expect(holoInTab('features', t, now)).toBe(true);
     expect(holoInTab('bugs', t, now)).toBe(false);
     expect(holoInTab('talk', { ...t, talk_at: at(-1) }, now)).toBe(true);
+    const solved = { ...t, status: 'solved' as const };
+    expect(['all', 'needs', 'features', 'solved'].map((x) => holoInTab(x as 'all', solved, now))).toEqual([true, false, false, true]);
   });
   it('a choice made wins over the one it ships with', () => {
     expect(holoWants('bug', 'teams', null)).toBe(true);
@@ -107,5 +116,82 @@ describe('who works it', () => {
   it('Holo is drawn by AppShell only, so never on a shared or printed page', () => {
     expect(read('apps/web/src/components/AppShell.tsx')).toContain('<HoloHost />');
     for (const p of ['QuotePrintPage', 'ClientSharePage', 'SignoffFormPage']) expect(read(`apps/web/src/pages/${p}.tsx`), p).not.toMatch(/HoloHost/);
+  });
+});
+
+describe('what Holo may show the person', () => {
+  const names = ['PH', 'Target', 'Sun Holdings', 'Lids'];
+  it('no code, and no field key they were not shown', () => {
+    for (const t of ['See woCreate.ts', 'Look in apps/api', 'Call `move`', 'The client_portal key', 'Runs changeStatus()']) expect(holoLeak(t, '', []), t).toBeTruthy();
+    expect(holoLeak('Open the CICO tab, then click Check out - Completed.', '', names)).toBeNull();
+    expect(holoLeak('Your file IMG_2041 is on Drive', 'I added IMG_2041', [])).toBeNull();
+  });
+  it('no client or company name they have not seen, a short one included', () => {
+    expect(holoLeak('This also happens for Sun Holdings', 'my work order', names)).toBe('Sun Holdings');
+    expect(holoLeak('Only PH needs it', 'the phone number', names)).toBe('PH');
+    expect(holoLeak('Only PH needs it', 'a PH work order', names)).toBeNull();
+    expect(holoLeak('Set a target date', '', names)).toBeNull();
+  });
+  it('a work order outside their access reads like one that does not exist', () => {
+    const said = evenRefusal(`403: ${outOfScope().message}`);
+    expect(said).not.toContain(outOfScope().message);
+    expect(evenRefusal('Two photos')).toBe('Two photos');
+  });
+});
+
+describe('what Holo answered', () => {
+  const v = (o: object) => readVerdict(JSON.stringify({ answer: 'can_do', message: 'Yes', steps: ['Open Drive'], page: '/work-orders', found: 'It exists', where: ['apps/web/src/App.tsx:12', 'made/up.ts'], sure: 'high', ...o }));
+  it('keeps real files and real pages only', () => {
+    expect(v({})).toMatchObject({ said: 'can_do', page: '/work-orders', where: ['apps/web/src/App.tsx:12'] });
+    expect(v({ page: 'https://elsewhere.example' })?.page).toBeNull();
+    expect(v({ page: '/no-such-page' })?.page).toBeNull();
+  });
+  it('a guess goes to the team as Not sure, with nothing said to the person', () => {
+    expect(v({ sure: 'low' })).toMatchObject({ said: 'unsure', message: '', steps: [], page: null });
+    expect(v({ sure: 'maybe' })?.said).toBe('unsure');
+  });
+  it('a refusal carries no words of its own', () => {
+    expect(v({ answer: 'no_access', message: 'WO-9 belongs to someone else' })).toMatchObject({ said: 'no_access', message: '', steps: [], page: null });
+  });
+  it('is not an answer when it is empty, unreadable, or says known by itself', () => {
+    expect(readVerdict('sorry')).toBeNull();
+    expect(v({ answer: 'known' })).toBeNull();
+    expect(v({ message: '', steps: [] })).toBeNull();
+  });
+  it('the table takes every answer', () => {
+    const mig = read('packages/db/migrations/0262_holo_checks.sql');
+    for (const s of Object.keys(HOLO_SAID)) expect(mig, s).toContain(`'${s}'`);
+    expect(HOLO_KINDS.filter(holoIsChecked)).toEqual(['bug', 'feature']);
+  });
+});
+
+describe('the code Holo reads', () => {
+  it('is the same folders packed as read, without the records', () => {
+    const packed = /\[([^\]]+)\]\.forEach\(walk\)/.exec(read('scripts/bundle-api.mjs'))![1];
+    expect([...packed.matchAll(/'([^']+)'/g)].map((m) => m[1])).toEqual(CODE_DIRS);
+    expect(CODE_DIRS.some((d) => d.includes('db'))).toBe(false);
+    expect(read('api/index.js')).toContain("require('./_code.cjs')");
+  });
+  it('finds and reads a file, and nothing outside it', () => {
+    expect(searchCode(['export const HOLO_SAID'])).toContain('packages/shared/src/holo.ts');
+    expect(readCode('packages/shared/src/holo.ts', 1, 2)).toContain('lines 1 to 2');
+    expect(readCode('../.env')).toContain('no such file');
+    expect(isCodeFile('packages/db/src/seed.ts')).toBe(false);
+    expect(isObiPage('/payments')).toBe(true);
+  });
+  it('other people’s requests are not in front of the call that writes the answer', () => {
+    const s = read('apps/api/src/services/holoCheck.ts');
+    const check = s.slice(s.indexOf('async function check('), s.indexOf('async function runTool('));
+    expect(check.length).toBeGreaterThan(500);
+    expect(check).not.toMatch(/hooks\.open|sameAs/);
+  });
+});
+
+describe('Need help with this?', () => {
+  it('opens on the topic of the message, else of the tab', () => {
+    expect(holoTopicFor('Missing step:\n- Must CICO', '/work-orders/WO-1', null)).toBe('Check-in or check-out');
+    expect(holoTopicFor('Missing steps:\n- Must have a quote', null, null)).toBe('Moving a status');
+    expect(holoTopicFor('That did not work', '/work-orders/WO-1', 'drive')).toBe('Photos or files');
+    expect(holoTopicFor('That did not work', '/incoming', null)).toBe('Adding a work order');
   });
 });

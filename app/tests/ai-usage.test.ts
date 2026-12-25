@@ -97,6 +97,13 @@ describe('every AI feature asks the gate and records its use', () => {
     const improve = read('apps', 'api', 'src', 'services', 'aiImprove.ts');
     expect(improve).toContain("aiGate('message_improve', userId)");
     expect(improve).toContain("feature: 'message_improve'");
+    const holo = read('apps', 'api', 'src', 'services', 'holo.ts');
+    expect(holo).toContain("aiGate('holo', userId)");
+    expect(holo).toContain("feature: 'holo'");
+    // Every feature is one the table takes.
+    const mig = read('packages', 'db', 'migrations', '0262_holo_checks.sql');
+    for (const f of AI_FEATURES) expect(mig).toContain(`'${f}'`);
+    expect(mig).toContain("('holo', 'claude-opus-5-5', 15, 50)");
   });
 
   it('Improve needs what posting needs, and spends the signed-in person’s allowance', () => {

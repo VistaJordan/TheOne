@@ -10,15 +10,23 @@
 // A person never sees somebody else's words: when tickets are merged, each
 // person keeps their own text and reads the status and the replies written
 // after the merge.
+//
+// 0262 · A bug or a feature request is checked by Holo first (holoCheck.ts),
+// after the reply has left. Until that ends it is nobody's: the inbox does not
+// list it. finishCheck files the outcome, once, whoever gets there first: the
+// check, or the sweep that takes over one that ran past five minutes.
 
 import { put } from '@vercel/blob';
+import type { FastifyInstance } from 'fastify';
 import {
+  HOLO_CHECK_MAX_MS,
   HOLO_DAILY_MAX,
   HOLO_FIX_HOURS,
   HOLO_KIND_LABEL,
   HOLO_NOTIFY_EVENTS,
   HOLO_PICTURE_MAX_BYTES,
   HOLO_REOPEN_DAYS,
+  HOLO_SAID,
   HOLO_SOON_HOURS,
   HOLO_STATUSES,
   HOLO_STATUS_LABEL,
@@ -33,6 +41,7 @@ import {
   holoFinished,
   holoFormProblem,
   holoInboxLink,
+  holoIsChecked,
   holoMayReopen,
   holoMineLink,
   holoNoticeTitle,
@@ -44,18 +53,23 @@ import {
   holoTitle,
   holoWants,
   isTestAccountEmail,
+  AI_BUDGET_CODE,
+  AI_DAILY_LIMIT_CODE,
 } from '@theone/shared';
 import type {
+  HoloAnswer,
   HoloAnswers,
   HoloChoices,
   HoloEvent,
   HoloEventKind,
+  HoloFound,
   HoloInbox,
   HoloInboxAccess,
   HoloKind,
   HoloMine,
   HoloMineDetail,
   HoloNotifyEvent,
+  HoloSaid,
   HoloSendInput,
   HoloSendResult,
   HoloSettings,
@@ -74,8 +88,12 @@ import { maskWebhook, teamsWebhookProblem } from '../lib/clickupCheck.js';
 import { logAdminEvent, type Snapshot } from './adminAudit.js';
 import { storageReady, streamStoredFile } from './attachments.js';
 import type { SessionPrincipal } from './auth.js';
+import { aiGate, recordAiUse } from './aiUsage.js';
+import type { Asker } from './assistant.js';
+import { runHoloCheck, type HoloVerdict } from './holoCheck.js';
 import { holidayDays } from './holidays.js';
 import { notify } from './notices.js';
+import { serviceActorId } from './serviceActors.js';
 import { toCsv } from './woBulk.js';
 
 // ── Rows ─────────────────────────────────────────────────────────────────────
@@ -104,6 +122,13 @@ interface Row {
   talk_at: Date | null;
   merged_into: string | null;
   merged_at: Date | null;
+  check_state: 'checking' | 'done' | null;
+  checking_since: Date | null;
+  check_step: number;
+  said: HoloSaid | null;
+  answer: HoloAnswer | null;
+  found: Pick<HoloFound, 'found' | 'where' | 'sure' | 'problem'> | null;
+  confirmed_at: Date | null;
   created_at: Date;
   asked: number;
 }
@@ -131,6 +156,7 @@ function toTicket(r: Row): HoloTicket {
     due_at: iso(r.due_at),
     talk_at: iso(r.talk_at),
     finished_at: iso(r.finished_at),
+    said: r.said,
     asked: r.asked,
     created_at: iso(r.created_at)!,
   };
@@ -166,7 +192,7 @@ interface EventInput {
   detail?: HoloEvent['detail'];
   visible?: boolean;
   onlyFor?: string | null;
-  author: { id: string; name: string };
+  author: { id: string | null; name: string };
 }
 async function addEvent(tx: Queryable, e: EventInput): Promise<void> {
   await tx.query(
@@ -457,7 +483,31 @@ function pictureType(b: Buffer): string | null {
 
 const clip = (s: string | null | undefined, n: number): string | null => s?.trim().slice(0, n) || null;
 
-export async function sendHolo(user: SessionPrincipal, viewingAs: SessionPrincipal | null, input: HoloSendInput): Promise<HoloSendResult> {
+/** The next BUG-…, FEATURE-… */
+async function nextRef(tx: Queryable, kind: HoloKind): Promise<string> {
+  const seq = await tx.query<{ last: number }>(
+    `INSERT INTO holo_sequence (kind, last) VALUES ($1, 1) ON CONFLICT (kind) DO UPDATE SET last = holo_sequence.last + 1 RETURNING last`,
+    [kind],
+  );
+  return holoRef(kind, seq.rows[0].last);
+}
+
+/** The model to check with, or why there is no check: the request then goes
+    straight to the team. */
+async function mayCheck(userId: string): Promise<{ model: string } | { problem: string }> {
+  try {
+    return { model: (await aiGate('holo', userId)).model };
+  } catch (e) {
+    const code = e instanceof ApiError ? (e.details as { code?: string } | undefined)?.code : undefined;
+    if (code === AI_DAILY_LIMIT_CODE) return { problem: 'They had used all their checks for today' };
+    if (code === AI_BUDGET_CODE) return { problem: 'Holo’s budget for this month was used up' };
+    return { problem: 'The AI was switched off' };
+  }
+}
+
+export async function sendHolo(app: FastifyInstance, asker: Asker, input: HoloSendInput): Promise<HoloSendResult> {
+  const user = asker.user;
+  const viewingAs = asker.actingAs.id === user.id ? null : asker.actingAs;
   if (!(await holoState(user, user)).visible) throw forbidden('Holo is not switched on for you yet');
   const problem = holoFormProblem(input.kind, input.answers);
   if (problem) throw badRequest(problem);
@@ -467,6 +517,9 @@ export async function sendHolo(user: SessionPrincipal, viewingAs: SessionPrincip
   if (picture && !type) throw badRequest('The picture must be a JPEG or a PNG');
   if (picture && picture.length > HOLO_PICTURE_MAX_BYTES) throw badRequest('The picture is too large. Remove it, or choose a smaller one.');
 
+  const gate = holoIsChecked(input.kind) ? await mayCheck(user.id) : null;
+  const model = gate && 'model' in gate ? gate.model : null;
+
   const id = await withTransaction(async (tx) => {
     // The person's own lock: a double click cannot pass the limit twice.
     await tx.query(`SELECT 1 FROM principal WHERE id = $1 FOR NO KEY UPDATE`, [user.id]);
@@ -474,16 +527,13 @@ export async function sendHolo(user: SessionPrincipal, viewingAs: SessionPrincip
     if (today.rows[0].n >= HOLO_DAILY_MAX) {
       throw new ApiError('TOO_MANY_REQUESTS', 'You have sent a lot of requests today. Please write to the Innovation Team directly, or try again tomorrow.');
     }
-    const seq = await tx.query<{ last: number }>(
-      `INSERT INTO holo_sequence (kind, last) VALUES ($1, 1) ON CONFLICT (kind) DO UPDATE SET last = holo_sequence.last + 1 RETURNING last`,
-      [input.kind],
-    );
-    const due = input.kind === 'bug' ? await fixDue(new Date(), tx) : null;
+    // The promise is made when Holo says it looks like a bug.
+    const due = input.kind === 'bug' && !model ? await fixDue(new Date(), tx) : null;
     const r = await tx.query<{ id: string }>(
-      `INSERT INTO holo_ticket (ref, kind, status, title, answers, blocking, page, wo_number, last_message, browser, reporter_id, reporter_name, viewing_as_name, due_at)
-       VALUES ($1, $2, 'new', $3, $4::jsonb, $5, $6, $7, $8, $9, $10, $11, $12, $13) RETURNING id`,
+      `INSERT INTO holo_ticket (ref, kind, status, title, answers, blocking, page, wo_number, last_message, browser, reporter_id, reporter_name, viewing_as_name, due_at, check_state, checking_since, found)
+       VALUES ($1, $2, 'new', $3, $4::jsonb, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, CASE WHEN $14::text IS NOT NULL THEN now() END, $15::jsonb) RETURNING id`,
       [
-        holoRef(input.kind, seq.rows[0].last),
+        await nextRef(tx, input.kind),
         input.kind,
         holoTitle(input.kind, answers),
         JSON.stringify(answers),
@@ -496,6 +546,8 @@ export async function sendHolo(user: SessionPrincipal, viewingAs: SessionPrincip
         user.name,
         viewingAs?.name ?? null,
         due,
+        model ? 'checking' : null,
+        gate && 'problem' in gate ? JSON.stringify({ found: '', where: [], sure: null, problem: gate.problem }) : null,
       ],
     );
     await addEvent(tx, { ticketId: r.rows[0].id, kind: 'sent', author: user });
@@ -508,8 +560,139 @@ export async function sendHolo(user: SessionPrincipal, viewingAs: SessionPrincip
   }
   const row = await rowById(id);
   await logAdminEvent({ actorId: user.id, entity: 'holo_ticket', entityId: id, action: 'holo_ticket_sent', after: snapshot(row) });
-  afterReply(tellTeam(holoEventFor(row.kind, row.blocking), row, user.id));
+  afterReply(model ? checkTicket(app, asker, model, row, picture && type ? { data: picture.toString('base64'), type: type as 'image/jpeg' | 'image/png' } : null) : tellTeam(holoEventFor(row.kind, row.blocking), row, user.id));
   return { request: await myRequest(user.id, id), picture_problem };
+}
+
+// ── The check (0262) ─────────────────────────────────────────────────────────
+
+const HOLO = { id: null, name: 'Holo' };
+
+/** Runs after the reply has left. Never throws. */
+async function checkTicket(app: FastifyInstance, asker: Asker, model: string, t: Row, picture: { data: string; type: 'image/jpeg' | 'image/png' } | null): Promise<void> {
+  try {
+    const r = await runHoloCheck(
+      app,
+      asker,
+      model,
+      {
+        kind: t.kind === 'feature' ? 'feature' : 'bug',
+        lines: holoAnswerLines(t.ref, t.answers),
+        page: t.page,
+        wo: t.wo_number,
+        last_message: t.last_message,
+        browser: t.browser,
+        picture,
+      },
+      {
+        onStep: async (n) => void (await query(`UPDATE holo_ticket SET check_step = $2 WHERE id = $1 AND check_state = 'checking'`, [t.id, n])),
+        names: namesOnFile,
+        open: async (kind) =>
+          (
+            await query<Row>(
+              `${TICKET_SQL} WHERE h.kind = $1 AND h.id <> $2 AND h.merged_into IS NULL AND h.finished_at IS NULL AND h.check_state IS DISTINCT FROM 'checking'
+                ORDER BY h.created_at DESC LIMIT 100`,
+              [kind, t.id],
+            )
+          ).rows.map((o) => ({ id: o.id, title: o.title, lines: holoAnswerLines(o.ref, o.answers) })),
+      },
+    );
+    await recordAiUse({ feature: 'holo', principalId: asker.user.id, responses: r.responses, status: r.failed ? 'error' : 'ok', model: r.model });
+    await finishCheck(t.id, r.verdict, r.same_as, r.looked, r.model);
+  } catch (e) {
+    // The sweep hands it to the team if this fails too.
+    console.warn('[holo] a check could not be filed:', e instanceof Error ? e.message : e);
+    await finishCheck(t.id, { ...LATE, problem: 'The check stopped on an error' }).catch(() => undefined);
+  }
+}
+
+const LATE: HoloVerdict = { said: 'unsure', message: '', steps: [], page: null, found: '', where: [], sure: null, problem: 'The check ran out of time' };
+
+/** Every client and company name OBI knows (holoLeak). */
+async function namesOnFile(): Promise<string[]> {
+  const r = await query<{ name: string }>(
+    `SELECT DISTINCT btrim(x.name) AS name FROM (
+       SELECT name FROM client UNION SELECT DISTINCT client FROM task UNION SELECT DISTINCT billing_entity FROM task
+       UNION SELECT DISTINCT billing_entity FROM client) x WHERE btrim(x.name) <> ''`,
+  );
+  return r.rows.map((x) => x.name);
+}
+
+/** Files what Holo said: settled, with the team, or added to the open request
+    about the same thing. Once: a ticket no longer being checked is left alone. */
+async function finishCheck(id: string, v: HoloVerdict, sameAs: string | null = null, looked: string[] = [], model: string | null = null): Promise<void> {
+  const files = HOLO_SAID[v.said].files;
+  const done = await withTransaction(async (tx) => {
+    for (const x of [id, sameAs].filter((y): y is string => y !== null).sort()) await tx.query(`SELECT 1 FROM holo_ticket WHERE id = $1 FOR UPDATE`, [x]);
+    const was = await rowById(id, tx);
+    if (was.check_state !== 'checking') return null;
+    const same = sameAs ? await rowById(sameAs, tx) : null;
+    // It may have been fixed or merged while Holo was checking.
+    const into = same && same.kind === files && !same.merged_into && !holoFinished(same.status) ? same : null;
+    const said: HoloSaid = into && v.said === 'bug' ? 'known' : v.said;
+    const kind = files ?? was.kind;
+    await tx.query(
+      `UPDATE holo_ticket SET check_state = 'done', check_step = 3, kind = $2, ref = $3, status = $4, said = $5, answer = $6::jsonb, found = $7::jsonb,
+              due_at = $8, finished_at = CASE WHEN $4 = 'solved' THEN now() END, updated_at = now() WHERE id = $1`,
+      [
+        id,
+        kind,
+        kind === was.kind ? was.ref : await nextRef(tx, kind),
+        files ? 'new' : 'solved',
+        said,
+        JSON.stringify({ message: v.message, steps: v.steps, page: v.page }),
+        JSON.stringify({ found: v.found, where: v.where, sure: v.sure, problem: v.problem, looked, model }),
+        kind === 'bug' && files ? await fixDue(new Date(), tx) : null,
+      ],
+    );
+    await addEvent(tx, { ticketId: id, kind: 'answered', detail: { said }, author: HOLO });
+    const now = await rowById(id, tx);
+    if (into) await mergeInto(tx, now, into, HOLO);
+    return { was, now, into };
+  });
+  if (!done) return;
+  const { was, now, into } = done;
+  await logAdminEvent({
+    actorId: await serviceActorId('Holo', 'HO'),
+    entity: 'holo_ticket',
+    entityId: id,
+    action: 'holo_ticket_checked',
+    before: snapshot(was),
+    after: { ...snapshot(now), holo_said: HOLO_SAID[now.said!].label, ...(into ? { merged_into: into.ref } : {}) },
+  });
+  await notify([now.reporter_id], {
+    kind: HOLO_UPDATE_NOTICE_KIND,
+    title: `Holo checked: ${now.title}`,
+    body: HOLO_SAID[now.said!].title,
+    link: holoMineLink(id),
+    actorId: null,
+  });
+  if (!files) await tellTeam('solved', now, now.reporter_id);
+  else if (!into) await tellTeam(holoEventFor(now.kind, now.blocking), now, now.reporter_id);
+  // One more person on a known bug is news only when it now stops work.
+  else if (now.kind === 'bug' && now.blocking && !into.blocking) await tellTeam('bug_blocking', { ...into, blocking: true }, now.reporter_id, `Also from ${now.reporter_name}`);
+}
+
+/** Checks that never ended (the server stopped under them) go to the team. */
+async function endLateChecks(): Promise<void> {
+  const r = await query<{ id: string }>(
+    `SELECT id FROM holo_ticket WHERE check_state = 'checking' AND checking_since < now() - interval '${HOLO_CHECK_MAX_MS} milliseconds'`,
+  );
+  for (const { id } of r.rows) await finishCheck(id, LATE);
+}
+
+/** This solved it, That works. */
+export async function confirmHolo(user: SessionPrincipal, id: string): Promise<HoloMineDetail> {
+  const row = await withTransaction(async (tx) => {
+    const { own } = await ownTicket(user.id, id, tx);
+    if (own.said !== 'can_do' && own.said !== 'on_purpose' && own.said !== 'another_way') throw conflict('There is no answer to confirm on this request');
+    const r = await tx.query(`UPDATE holo_ticket SET confirmed_at = now(), updated_at = now() WHERE id = $1 AND confirmed_at IS NULL RETURNING 1`, [id]);
+    if (r.rows.length === 0) return null;
+    await addEvent(tx, { ticketId: id, kind: 'solved', author: user });
+    return own;
+  });
+  if (row) await logAdminEvent({ actorId: user.id, entity: 'holo_ticket', entityId: id, action: 'holo_answer_confirmed', after: { ...snapshot(row), holo_said: HOLO_SAID[row.said!].label } });
+  return myRequest(user.id, id);
 }
 
 async function storePicture(id: string, bytes: Buffer, type: string): Promise<void> {
@@ -540,6 +723,8 @@ function toMine(own: Row, now: Row): HoloMine {
     due_at: iso(now.due_at),
     talk_at: iso(own.talk_at),
     can_reopen: holoMayReopen(m),
+    checking: own.check_state === 'checking',
+    said: own.said,
     created_at: iso(own.created_at)!,
   };
 }
@@ -559,7 +744,11 @@ async function ownTicket(userId: string, id: string, q: Queryable = { query }): 
 }
 
 export async function myRequest(userId: string, id: string): Promise<HoloMineDetail> {
-  const { own, now } = await ownTicket(userId, id);
+  let { own, now } = await ownTicket(userId, id);
+  if (own.check_state === 'checking' && Date.now() - own.checking_since!.getTime() > HOLO_CHECK_MAX_MS) {
+    await finishCheck(id, LATE);
+    ({ own, now } = await ownTicket(userId, id));
+  }
   const ev = await query<EventRow>(
     `SELECT id, kind, body, detail, author_name, visible, created_at FROM holo_event
       WHERE visible AND (only_for IS NULL OR only_for = $3)
@@ -573,7 +762,16 @@ export async function myRequest(userId: string, id: string): Promise<HoloMineDet
     HOLO_UPDATE_NOTICE_KIND,
     holoMineLink(own.id),
   ]);
-  return { ...toMine(own, now), answers: own.answers, has_picture: own.picture_key !== null, events: ev.rows.map(toEvent) };
+  return {
+    ...toMine(own, now),
+    check_step: own.check_step,
+    wo_number: own.wo_number,
+    answer: own.answer,
+    confirmed: own.confirmed_at !== null,
+    answers: own.answers,
+    has_picture: own.picture_key !== null,
+    events: ev.rows.map(toEvent),
+  };
 }
 
 /** Contact the Innovation Team, about one of their own requests. */
@@ -581,8 +779,14 @@ export async function contactTeam(user: SessionPrincipal, id: string, note: stri
   const text = clip(note, 2000);
   const asked = await withTransaction(async (tx) => {
     const { own, now } = await ownTicket(user.id, id, tx);
+    if (own.check_state === 'checking') throw conflict('Holo is still checking this one. Wait for the answer, it takes a few minutes at most.');
     const r = await tx.query(`UPDATE holo_ticket SET talk_at = now(), updated_at = now() WHERE id = $1 AND talk_at IS NULL RETURNING 1`, [own.id]);
     if (r.rows.length === 0) throw conflict('The team already knows you want to talk. They will follow up with you.', { code: 'HOLO_ALREADY_ASKED' });
+    // What Holo settled alone reaches the team with this.
+    if (now.status === 'solved') {
+      await tx.query(`UPDATE holo_ticket SET kind = 'talk', status = 'new', finished_at = NULL, due_at = NULL, confirmed_at = NULL WHERE id = $1`, [now.id]);
+      now.status = 'new';
+    }
     if (now.id !== own.id) await tx.query(`UPDATE holo_ticket SET talk_at = COALESCE(talk_at, now()), updated_at = now() WHERE id = $1`, [now.id]);
     await addEvent(tx, { ticketId: now.id, kind: 'contact', body: text, visible: true, onlyFor: user.id, author: user });
     return { ...now, reporter_name: user.name };
@@ -623,7 +827,7 @@ export async function listHoloInbox(p: SessionPrincipal): Promise<HoloInbox> {
   // Under `npm run dev` no cron runs; reading the inbox does its work too.
   await sweepHolo();
   const [t, members, s] = await Promise.all([
-    query<Row>(`${TICKET_SQL} WHERE h.merged_into IS NULL ORDER BY (h.finished_at IS NOT NULL), h.created_at DESC LIMIT ${INBOX_MAX}`),
+    query<Row>(`${TICKET_SQL} WHERE h.merged_into IS NULL AND h.check_state IS DISTINCT FROM 'checking' ORDER BY (h.finished_at IS NOT NULL), h.created_at DESC LIMIT ${INBOX_MAX}`),
     team(),
     setting(),
   ]);
@@ -650,6 +854,7 @@ export async function holoTicket(p: SessionPrincipal, id: string): Promise<HoloT
     browser: r.browser,
     has_picture: r.picture_key !== null,
     events: ev.rows.map(toEvent),
+    holo: r.found ? { message: '', steps: [], page: null, ...r.answer, found: r.found.found, where: r.found.where, sure: r.found.sure, problem: r.found.problem, confirmed: r.confirmed_at !== null } : null,
     merged: merged.rows.map((m) => ({ id: m.id, ref: m.ref, title: m.title, reporter: m.reporter_name, answers: m.answers, has_picture: m.picture_key !== null })),
   };
 }
@@ -764,18 +969,23 @@ export async function mergeHolo(p: SessionPrincipal, id: string, intoId: string)
     const a = rows.get(id)!;
     const b = rows.get(intoId)!;
     if (holoFinished(b.status)) throw conflict(`${b.ref} is already finished. Merge into an open request.`, { code: 'HOLO_MERGE_FINISHED' });
-    await tx.query(`UPDATE holo_ticket SET merged_into = $2, merged_at = now(), updated_at = now() WHERE id = $1 OR merged_into = $1`, [id, intoId]);
-    await tx.query(
-      `UPDATE holo_ticket SET updated_at = now(), blocking = blocking OR $2, talk_at = COALESCE(talk_at, $3),
-              due_at = CASE WHEN kind = 'bug' THEN LEAST(due_at, $4) ELSE due_at END WHERE id = $1`,
-      [intoId, a.blocking && b.kind === 'bug', a.talk_at, a.kind === 'bug' && !holoFinished(a.status) ? a.due_at : null],
-    );
-    await addEvent(tx, { ticketId: intoId, kind: 'merged', detail: { ref: a.ref }, author: p });
-    await addEvent(tx, { ticketId: id, kind: 'merged', detail: { ref: b.ref }, author: p });
+    await mergeInto(tx, a, b, p);
     return { from: a, into: b };
   });
   await logAdminEvent({ actorId: p.id, entity: 'holo_ticket', entityId: id, action: 'holo_ticket_merged', before: snapshot(from), after: { ...snapshot(from), merged_into: into.ref } });
   return holoTicket(p, intoId);
+}
+
+/** Both rows are locked by the caller. */
+async function mergeInto(tx: Queryable, a: Row, b: Row, author: { id: string | null; name: string }): Promise<void> {
+  await tx.query(`UPDATE holo_ticket SET merged_into = $2, merged_at = now(), updated_at = now() WHERE id = $1 OR merged_into = $1`, [a.id, b.id]);
+  await tx.query(
+    `UPDATE holo_ticket SET updated_at = now(), blocking = blocking OR $2, talk_at = COALESCE(talk_at, $3),
+            due_at = CASE WHEN kind = 'bug' THEN LEAST(due_at, $4) ELSE due_at END WHERE id = $1`,
+    [b.id, a.blocking && b.kind === 'bug', a.talk_at, a.kind === 'bug' && !holoFinished(a.status) ? a.due_at : null],
+  );
+  await addEvent(tx, { ticketId: b.id, kind: 'merged', detail: { ref: a.ref }, author });
+  await addEvent(tx, { ticketId: a.id, kind: 'merged', detail: { ref: b.ref }, author });
 }
 
 export async function exportHolo(p: SessionPrincipal): Promise<string> {
@@ -783,12 +993,12 @@ export async function exportHolo(p: SessionPrincipal): Promise<string> {
   const r = await query<Row & { into_ref: string | null; last_reply: string | null }>(
     `SELECT x.*, (SELECT ref FROM holo_ticket i WHERE i.id = x.merged_into) AS into_ref,
             (SELECT body FROM holo_event e WHERE e.ticket_id = x.id AND e.kind = 'reply' ORDER BY e.id DESC LIMIT 1) AS last_reply
-       FROM (${TICKET_SQL}) x ORDER BY x.created_at DESC`,
+       FROM (${TICKET_SQL}) x WHERE x.check_state IS DISTINCT FROM 'checking' ORDER BY x.created_at DESC`,
   );
   await logAdminEvent({ actorId: p.id, entity: 'export', entityId: p.id, action: 'holo_exported', after: { name: 'Innovation inbox', rows: r.rows.length } });
   const day = (d: Date | null) => (d ? holoDueText(d.toISOString()) : '');
   return toCsv(
-    ['Request', 'Type', 'Status', 'Title', 'What they wrote', 'From', 'Work order', 'Page', 'Stops their work', 'Owner', 'Asked by', 'Merged into', 'Wants to talk', 'Sent (ET)', 'Due (ET)', 'Finished (ET)', 'Last reply'],
+    ['Request', 'Type', 'Status', 'Title', 'What they wrote', 'From', 'Work order', 'Page', 'Stops their work', 'Owner', 'Asked by', 'What Holo said', 'What Holo found', 'Merged into', 'Wants to talk', 'Sent (ET)', 'Due (ET)', 'Finished (ET)', 'Last reply'],
     r.rows.map((t) => [
       t.ref,
       HOLO_KIND_LABEL[t.kind],
@@ -801,6 +1011,8 @@ export async function exportHolo(p: SessionPrincipal): Promise<string> {
       t.kind === 'bug' ? (t.blocking ? 'Yes' : 'No') : '',
       t.owner_name ?? '',
       t.asked,
+      t.said ? HOLO_SAID[t.said].label : '',
+      [t.found?.found, t.found?.problem].filter(Boolean).join('\n'),
       t.into_ref ?? '',
       t.talk_at ? 'Yes' : '',
       day(t.created_at),
@@ -819,6 +1031,7 @@ export async function exportHolo(p: SessionPrincipal): Promise<string> {
 export async function sweepHolo(): Promise<{ soon: number; late: number }> {
   const out = { soon: 0, late: 0 };
   try {
+    await endLateChecks();
     const open = `merged_into IS NULL AND kind = 'bug' AND finished_at IS NULL`;
     const late = await query<{ id: string }>(
       `UPDATE holo_ticket SET warned_late_at = now(), warned_soon_at = COALESCE(warned_soon_at, now())

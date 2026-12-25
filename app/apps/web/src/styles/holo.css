@@ -65,7 +65,7 @@ body.holo-corner .canvas { padding-bottom: 84px; }
 /* ── The panel ───────────────────────────────────────────────────────────── */
 .holo-panel {
   position: fixed;
-  z-index: 85;
+  z-index: 3550; /* over a dialog: Need help with this? opens it from one */
   right: 20px;
   bottom: 20px;
   width: min(410px, calc(100vw - 24px));
@@ -146,6 +146,22 @@ body.holo-corner .canvas { padding-bottom: 84px; }
 .holo-due b { font-size: 17px; color: var(--side-active-ink); }
 .holo-due.is-late { background: var(--warn-bg); }
 .holo-due.is-late b { color: var(--warn); }
+
+.holo-steps, .holo-do { margin: 0; padding: 0; display: flex; flex-direction: column; }
+.holo-steps { list-style: none; gap: 12px; color: var(--ink-3); }
+.holo-steps li { display: flex; align-items: center; gap: 12px; }
+.holo-steps li::before { content: ''; flex: none; width: 14px; height: 14px; border: 2px solid var(--border-strong); border-radius: 50%; }
+.holo-steps .is-done, .holo-steps .is-now { color: var(--ink); }
+.holo-steps .is-done::before { border-color: var(--btn-accent); background: var(--btn-accent); }
+.holo-steps .is-now::before { border-color: var(--btn-accent); }
+.holo-do { gap: 8px; padding-left: 22px; }
+.holo-said { white-space: pre-line; overflow-wrap: anywhere; }
+.holo-go { color: var(--accent-text); display: inline-flex; align-items: center; gap: 4px; font-weight: 600; }
+.holo-was { display: flex; flex-direction: column; gap: 10px; padding-top: 8px; }
+@media (prefers-reduced-motion: no-preference) {
+  .holo-steps .is-now::before { animation: holo-pulse 1.4s ease-in-out infinite; }
+}
+@keyframes holo-pulse { 50% { box-shadow: 0 0 0 4px var(--side-active-bg); } }
 
 .holo-chip {
   display: inline-block;
@@ -228,6 +244,9 @@ body.holo-corner .canvas { padding-bottom: 84px; }
 .hin h2 { margin: 0; font-size: 16px; line-height: 1.3; overflow-wrap: anywhere; }
 .hin h3 { margin: 0 0 4px; font-size: 13px; }
 .hin p { margin: 0; }
+.hin h3 .holo-chip { margin-left: 8px; }
+.hin-found { white-space: pre-line; overflow-wrap: anywhere; }
+.hin-where { margin: 0; padding-left: 18px; font-family: var(--font-mono, monospace); font-size: 12px; overflow-wrap: anywhere; }
 .hin-meta { color: var(--ink-2); font-size: 12.5px; }
 .hin-facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 14px; margin: 0; }
 .hin-facts > span:nth-child(odd) { color: var(--ink-2); }

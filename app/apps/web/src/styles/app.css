@@ -2130,7 +2130,11 @@ button.cum-tile:hover { border-color: var(--ink-3); }
    error, refusal or locked-button reason under the pointer. */
 .copy-reason-chip {
   position: fixed;
-  z-index: 2000;
+  z-index: 3600; /* over a dialog, whose refusals it is for */
+  display: flex;
+  gap: 4px;
+}
+.copy-reason-chip button {
   padding: 2px 9px;
   font: 600 11px/18px var(--font-ui);
   color: var(--on-accent);
@@ -2141,9 +2145,10 @@ button.cum-tile:hover { border-color: var(--ink-3); }
   cursor: pointer;
 }
 .copy-reason-chip[hidden] { display: none; }
-.copy-reason-chip:hover { filter: brightness(1.08); }
-.copy-reason-chip:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
-.copy-reason-chip.is-copied { background: var(--ink-2); color: var(--surface); }
+.copy-reason-chip button[hidden] { display: none; }
+.copy-reason-chip button:hover { filter: brightness(1.08); }
+.copy-reason-chip button:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+.copy-reason-chip .is-copied { background: var(--ink-2); color: var(--surface); }
 
 /* ── Pinned work orders (2026-11-30) ───────────────────────────────────────
    PinnedWoBar: the person's pinned work orders as tabs along the bottom of

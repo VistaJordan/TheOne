@@ -10,19 +10,21 @@
 // Pure: the API and the browser share these figures, so the page and the
 // refusal sentences say the same thing.
 
-export const AI_FEATURES = ['assistant', 'quote_draft', 'message_improve'] as const;
+export const AI_FEATURES = ['assistant', 'quote_draft', 'message_improve', 'holo'] as const;
 export type AiFeature = (typeof AI_FEATURES)[number];
 
 export const AI_FEATURE_LABELS: Record<AiFeature, string> = {
   assistant: 'Assistant',
   quote_draft: 'AI quote draft',
   message_improve: 'Improve message',
+  holo: 'Holo',
 };
 
 export const AI_FEATURE_DESCRIPTIONS: Record<AiFeature, string> = {
   assistant: 'Answers questions about OBI and its records (the sparkle button in the top bar). One use = one question.',
   quote_draft: 'Drafts a quote from a call transcript (Tech Hub › Technician calls, Import transcript). One use = one draft.',
   message_improve: 'Rewrites a message before it is posted (Improve on the Messages tab). One use = one suggestion.',
+  holo: 'Checks a bug or a feature request sent with Holo before it reaches the Innovation Team. One use = one check. Past a limit, requests go straight to the team.',
 };
 
 export function isAiFeature(v: unknown): v is AiFeature {
@@ -124,6 +126,7 @@ export const AI_DEFAULT_MODEL: Record<AiFeature, string> = {
   assistant: 'claude-opus-5-5',
   quote_draft: 'claude-haiku-4-5',
   message_improve: 'claude-haiku-5-5',
+  holo: 'claude-opus-5-5',
 };
 
 /** Uses per person per Eastern day when nobody has set a limit. */
@@ -131,6 +134,7 @@ export const AI_DEFAULT_DAILY_LIMIT: Record<AiFeature, number> = {
   assistant: 100,
   quote_draft: 30,
   message_improve: 100,
+  holo: 15,
 };
 
 export const AI_DAILY_LIMIT_MAX = 10_000;
@@ -223,7 +227,7 @@ export const AI_OFF_CODE = 'AI_OFF';
 
 export function aiDailyLimitSentence(feature: AiFeature, limit: number): string {
   if (limit === 0) return `${AI_FEATURE_LABELS[feature]} is switched off for everyone (daily limit 0 in Dashboard › AI usage).`;
-  const unit = feature === 'assistant' ? 'questions' : feature === 'quote_draft' ? 'drafts' : 'suggestions';
+  const unit = feature === 'assistant' ? 'questions' : feature === 'quote_draft' ? 'drafts' : feature === 'holo' ? 'checks' : 'suggestions';
   return `You have used ${limit} ${AI_FEATURE_LABELS[feature]} ${unit} today, which is the daily limit. It resets at midnight (Central).`;
 }
 

@@ -30,4 +30,5 @@ Thumbs.db
 
 # Vercel build artifact (scripts/bundle-api.mjs output)
 app/api/_bundle.cjs
+app/api/_code.cjs
 .vercel

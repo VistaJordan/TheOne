@@ -179,7 +179,7 @@ async function fetchAsAsker(app: FastifyInstance, cookie: string, url: string): 
   return { status: res.statusCode, body };
 }
 
-async function runLookup(app: FastifyInstance, cookie: string, tool: string, input: unknown): Promise<{ text: string; lookup: AssistantLookup }> {
+export async function runLookup(app: FastifyInstance, cookie: string, tool: string, input: unknown): Promise<{ text: string; lookup: AssistantLookup }> {
   const started = Date.now();
   try {
     const plan = planLookup(tool, input);
@@ -199,7 +199,7 @@ async function runLookup(app: FastifyInstance, cookie: string, tool: string, inp
 
 /** The reference block: read through the same routes, so a field this person
     may not see is not even named to the model. */
-async function loadReference(app: FastifyInstance, cookie: string): Promise<string> {
+export async function loadReference(app: FastifyInstance, cookie: string): Promise<string> {
   const [statuses, groups, fields, notes] = await Promise.all([
     fetchAsAsker(app, cookie, '/statuses'),
     fetchAsAsker(app, cookie, '/status-groups'),
@@ -223,7 +223,7 @@ type Param = Anthropic.Beta.BetaMessageParam;
  * first model produced before that point are left out, as the API requires;
  * everything after it is echoed as it came.
  */
-function echoable(content: Block[]): Block[] {
+export function echoable(content: Block[]): Block[] {
   let boundary = -1;
   content.forEach((b, i) => {
     if ((b.type as string) === 'fallback') boundary = i;

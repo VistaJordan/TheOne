@@ -10,8 +10,10 @@ import {
   HOLO_KINDS,
   HOLO_KIND_LABEL,
   HOLO_NOTIFY_EVENTS,
+  HOLO_SAID,
   HOLO_STATUSES,
   HOLO_STATUS_LABEL,
+  HOLO_SURE_LABEL,
   HOLO_TABS,
   easternDay,
   holoAnswerLines,
@@ -109,9 +111,9 @@ export function HoloInboxPage() {
       <div className={`hin-grid${picked ? '' : ' is-list'}`}>
         <div className="table-wrap">
           <table className="ct hin-table">
-            <thead><tr><th>Request</th><th>From</th><th>Type</th><th>Status</th><th>Clock</th><th>Owner</th></tr></thead>
+            <thead><tr><th>Request</th><th>From</th><th>Type</th><th>What Holo said</th><th>Status</th><th>Clock</th><th>Owner</th></tr></thead>
             <tbody>
-              {q.isLoading && <tr className="ct-empty"><td colSpan={6}>Loading requests…</td></tr>}
+              {q.isLoading && <tr className="ct-empty"><td colSpan={7}>Loading requests…</td></tr>}
               {rows.map((t) => (
                 <tr key={t.id} className={t.id === picked ? 'is-on' : undefined} onClick={() => go({ t: t.id })}>
                   <td>
@@ -120,6 +122,7 @@ export function HoloInboxPage() {
                   </td>
                   <td>{t.reporter.name}{t.wo_number && <small>{t.wo_number}</small>}</td>
                   <td><KindChip kind={t.kind} />{t.blocking && !holoFinished(t.status) && <small>Stops their work</small>}</td>
+                  <td>{t.said ? HOLO_SAID[t.said].label : <span className="faint">{t.kind === 'bug' || t.kind === 'feature' ? 'Not checked' : 'No check needed'}</span>}</td>
                   <td><HoloStatusChip r={t} />{t.talk_at && <small>Wants to talk</small>}</td>
                   <td><Clock t={t} /></td>
                   <td>{t.owner?.name ?? <span className="faint">No owner</span>}</td>
@@ -176,6 +179,8 @@ function eventText(e: HoloEvent): string {
     case 'contact': return `${e.author} asked to talk to the team`;
     case 'followed_up': return `${e.author} followed up`;
     case 'reopened': return `${e.author} said it is still happening`;
+    case 'answered': return `Holo checked it: ${d.said ? HOLO_SAID[d.said].label.toLowerCase() : 'answered'}`;
+    case 'solved': return `${e.author} said the answer solved it`;
   }
 }
 
@@ -191,6 +196,29 @@ function Answers({ refNo, answers }: { refNo: string; answers: HoloTicketDetail[
 const Picture = ({ id }: { id: string }) => (
   <a className="hin-pic" href={holoPictureUrl(id)} target="_blank" rel="noreferrer" title="Open the picture"><img src={holoPictureUrl(id)} alt="Their screen" loading="lazy" /></a>
 );
+
+/** What Holo checked, and the answer the person was given. */
+function WhatHoloFound({ t }: { t: HoloTicketDetail }) {
+  const h = t.holo!;
+  const words = [h.message, ...h.steps.map((s, i) => `${i + 1}. ${s}`)].filter(Boolean).join('\n').replace(/\*\*/g, '');
+  return (
+    <div className="hin-box">
+      <h3>What Holo found{h.sure && <span className="holo-chip">{HOLO_SURE_LABEL[h.sure]}</span>}</h3>
+      {h.problem && <p>{t.said ? h.problem : `Holo did not check this one. ${h.problem}`}.</p>}
+      {h.found && <p className="hin-found">{h.found}</p>}
+      {h.where.length > 0 && (
+        <div><h3>Where to look</h3><ul className="hin-where">{h.where.map((w) => <li key={w}>{w}</li>)}</ul></div>
+      )}
+      {t.said && (
+        <details className="holo-wrote">
+          <summary>What {t.reporter.name.split(' ')[0]} was told: {HOLO_SAID[t.said].title}</summary>
+          {words && <p className="hin-found">{words}</p>}
+        </details>
+      )}
+      {h.confirmed && <p>{t.reporter.name.split(' ')[0]} said it solved it.</p>}
+    </div>
+  );
+}
 
 function TicketPanel({ id, box, onClose, onOpen }: { id: string; box: HoloInbox; onClose: () => void; onOpen: (id: string) => void }) {
   const qc = useQueryClient();
@@ -264,6 +292,7 @@ function TicketPanel({ id, box, onClose, onOpen }: { id: string; box: HoloInbox;
           {t.browser && <><span>Browser</span><span>{t.browser}</span></>}
         </div>
       )}
+      {t.holo && <WhatHoloFound t={t} />}
       {t.merged.map((m) => (
         <details key={m.id} className="holo-wrote">
           <summary>{m.ref}, from {m.reporter}</summary>
