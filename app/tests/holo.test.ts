@@ -22,6 +22,7 @@ import {
   holoNeedsUs,
   holoPage,
   holoPageWo,
+  holoShownToText,
   holoStatusNeedsReason,
   holoTopicFor,
   holoWants,
@@ -107,6 +108,15 @@ describe('who works it', () => {
     const a = people(read('packages/db/migrations/0261_holo.sql'));
     expect(a).toHaveLength(2);
     expect(people(read('packages/db/src/seed.ts'))).toEqual(a);
+  });
+  it('the trial shows Holo and opens nothing else', () => {
+    expect(holoShownToText({ everyone: false, trial: 0 })).toBe('Only the team');
+    expect(holoShownToText({ everyone: false, trial: 1 })).toBe('The team and 1 person');
+    expect(holoShownToText({ everyone: true, trial: 3 })).toBe('Everyone');
+    const s = read('apps/api/src/services/holo.ts');
+    const access = s.slice(s.indexOf('async function inboxAccess('), s.indexOf('export async function holoState('));
+    expect(access).not.toContain('holo_trial');
+    for (const f of ['holoShownTo', 'setHoloShownTo']) expect(s, f).toMatch(new RegExp(`function ${f}\\([^{]*(\\{[^}]*\\}[^{]*)?\\{\\n  assertShows\\(p\\);`));
   });
   it('the webhook link never reaches the audit row or the reply', () => {
     const s = read('apps/api/src/services/holo.ts');

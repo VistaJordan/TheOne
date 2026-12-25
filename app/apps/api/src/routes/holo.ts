@@ -15,7 +15,8 @@
 //   PATCH  /holo/inbox/:id              HoloTicketPatch       Innovation Team
 //   POST   /holo/inbox/:id/merge        { into }              Innovation Team
 //   GET    /holo/settings | PUT | POST /test                  Innovation Team
-//   PUT    /holo/everyone               { everyone }          super admins
+//   GET    /holo/shown-to               → HoloShownTo         super admins
+//   PUT    /holo/shown-to               { everyone, trial }   super admins
 //   GET    /admin/innovation-team | PUT /:id { on }           super admins
 //
 // A request belongs to the person SIGNED IN, also while they view as someone
@@ -32,6 +33,7 @@ import {
   contactTeam,
   exportHolo,
   holoPicture,
+  holoShownTo,
   holoSettings,
   holoState,
   holoTicket,
@@ -44,7 +46,7 @@ import {
   replyHolo,
   saveHoloSettings,
   sendHolo,
-  setHoloEveryone,
+  setHoloShownTo,
   setInnovationTeam,
   stillHappening,
   testHoloTeams,
@@ -128,7 +130,10 @@ export default async function holoRoutes(app: FastifyInstance): Promise<void> {
     ),
   );
   app.post('/holo/settings/test', async (req) => testHoloTeams(auth(req).actingAs));
-  app.put('/holo/everyone', async (req) => setHoloEveryone(auth(req).actingAs, parse(z.object({ everyone: z.boolean() }), req.body).everyone));
+  app.get('/holo/shown-to', async (req) => holoShownTo(auth(req).actingAs));
+  app.put('/holo/shown-to', async (req) =>
+    setHoloShownTo(auth(req).actingAs, parse(z.object({ everyone: z.boolean(), trial: z.array(z.string().uuid()).max(500) }), req.body)),
+  );
 
   const superAdmin = (req: FastifyRequest): string => {
     const p = auth(req).actingAs;

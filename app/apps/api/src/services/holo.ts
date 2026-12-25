@@ -5,7 +5,8 @@
 //   · reading the inbox: the Innovation Team, and super admins.
 //   · replying, changing, merging, the notification settings: the Innovation
 //     Team only.
-//   · the Innovation Team tick, and Holo on for everyone: super admins.
+//   · the Innovation Team tick, and who sees Holo (the trial, or everyone):
+//     super admins.
 //
 // A person never sees somebody else's words: when tickets are merged, each
 // person keeps their own text and reads the status and the replies written
@@ -73,6 +74,7 @@ import type {
   HoloSendInput,
   HoloSendResult,
   HoloSettings,
+  HoloShownTo,
   HoloState,
   HoloStatus,
   HoloTicket,
@@ -266,9 +268,10 @@ async function assertTeam(p: SessionPrincipal): Promise<void> {
 /** `user` is the person signed in (whose requests these are); `actingAs` is
     who a super admin is viewing as (whose inbox it would be). */
 export async function holoState(user: SessionPrincipal, actingAs: SessionPrincipal): Promise<HoloState> {
-  const [s, member, inbox, open] = await Promise.all([
+  const [s, member, trial, inbox, open] = await Promise.all([
     setting(),
     isInnovationTeam(user.id),
+    query(`SELECT 1 FROM holo_trial WHERE principal_id = $1`, [user.id]),
     inboxAccess(actingAs),
     query<{ n: number }>(
       `SELECT count(*)::int AS n FROM holo_ticket h LEFT JOIN holo_ticket m ON m.id = h.merged_into
@@ -276,7 +279,7 @@ export async function holoState(user: SessionPrincipal, actingAs: SessionPrincip
       [user.id],
     ),
   ]);
-  return { visible: s.everyone || member, inbox, open: open.rows[0]?.n ?? 0, pictures: storageReady() };
+  return { visible: s.everyone || member || trial.rows.length > 0, inbox, open: open.rows[0]?.n ?? 0, pictures: storageReady() };
 }
 
 export async function innovationTeamIds(): Promise<string[]> {
@@ -313,21 +316,65 @@ export async function setInnovationTeam(targetId: string, on: boolean, actorId: 
   return innovationTeamIds();
 }
 
-export async function setHoloEveryone(p: SessionPrincipal, everyone: boolean): Promise<HoloInbox> {
-  if (!p.isSuperAdmin) throw forbidden('Only a super admin can switch Holo on or off for everyone');
-  const was = (await setting()).everyone;
-  await query(`UPDATE holo_setting SET everyone = $1, updated_by = $2, updated_at = now() WHERE key = 'config'`, [everyone, p.id]);
-  if (was !== everyone) {
+function assertShows(p: SessionPrincipal): void {
+  if (!p.isSuperAdmin) throw forbidden('Only a super admin can change who sees Holo');
+}
+
+/** The people in the trial (0264) and everyone who could be. */
+export async function holoShownTo(p: SessionPrincipal): Promise<HoloShownTo> {
+  assertShows(p);
+  const [s, members, r] = await Promise.all([
+    setting(),
+    team(),
+    query<{ id: string; name: string; email: string | null; role: string | null; on: boolean }>(
+      `SELECT p.id, p.display_name AS name, p.email, r.label AS role, t.principal_id IS NOT NULL AS "on"
+         FROM principal p LEFT JOIN role r ON r.code = p.role LEFT JOIN holo_trial t ON t.principal_id = p.id
+        WHERE p.kind = 'human' AND p.status <> 'disabled' ORDER BY lower(p.display_name)`,
+    ),
+  ]);
+  const people = r.rows.filter((x) => !isTestAccountEmail(x.email) && !members.some((m) => m.id === x.id));
+  return {
+    everyone: s.everyone,
+    trial: people.filter((x) => x.on).map((x) => x.id),
+    people: people.map(({ id, name, role }) => ({ id, name, role })),
+    team: members.map((m) => m.name),
+  };
+}
+
+export async function setHoloShownTo(p: SessionPrincipal, input: { everyone: boolean; trial: string[] }): Promise<HoloShownTo> {
+  assertShows(p);
+  const wanted = [...new Set(input.trial)];
+  const change = await withTransaction(async (tx) => {
+    // The one settings row serialises two super admins saving at once.
+    const cur = await tx.query<{ everyone: boolean }>(`SELECT everyone FROM holo_setting WHERE key = 'config' FOR UPDATE`);
+    if (!cur.rows[0]) throw notFound('Holo is not set up on this database');
+    const ok = await tx.query<{ id: string; email: string | null }>(
+      `SELECT id, email FROM principal WHERE id = ANY($1::uuid[]) AND kind = 'human' AND status <> 'disabled'`,
+      [wanted],
+    );
+    if (ok.rows.filter((x) => !isTestAccountEmail(x.email)).length !== wanted.length) {
+      throw conflict('One of these accounts is no longer active. Close this and open it again.');
+    }
+    const names = async (): Promise<string> =>
+      (await tx.query<{ n: string | null }>(`SELECT string_agg(p.display_name, ', ' ORDER BY lower(p.display_name)) AS n FROM holo_trial t JOIN principal p ON p.id = t.principal_id`)).rows[0].n ?? 'Nobody';
+    const before = { everyone: cur.rows[0].everyone, names: await names() };
+    await tx.query(`DELETE FROM holo_trial WHERE NOT (principal_id = ANY($1::uuid[]))`, [wanted]);
+    await tx.query(`INSERT INTO holo_trial (principal_id, added_by) SELECT unnest($1::uuid[]), $2 ON CONFLICT DO NOTHING`, [wanted, p.id]);
+    await tx.query(`UPDATE holo_setting SET everyone = $1, updated_by = $2, updated_at = now() WHERE key = 'config'`, [input.everyone, p.id]);
+    return { before, after: { everyone: input.everyone, names: await names() } };
+  });
+  const shot = (x: { everyone: boolean; names: string }): Snapshot => ({ name: 'Holo', shown_to: x.everyone ? 'Everyone' : 'The Innovation Team and the trial', trial: x.names });
+  if (JSON.stringify(change.before) !== JSON.stringify(change.after)) {
     await logAdminEvent({
       actorId: p.id,
       entity: 'holo_setting',
       entityId: 'config',
       action: 'holo_settings_updated',
-      before: { name: 'Holo', shown_to: was ? 'Everyone' : 'The Innovation Team' },
-      after: { name: 'Holo', shown_to: everyone ? 'Everyone' : 'The Innovation Team' },
+      before: shot(change.before),
+      after: shot(change.after),
     });
   }
-  return listHoloInbox(p);
+  return holoShownTo(p);
 }
 
 export async function holoSettings(p: SessionPrincipal): Promise<HoloSettings> {
@@ -826,16 +873,21 @@ export async function listHoloInbox(p: SessionPrincipal): Promise<HoloInbox> {
   const access = await assertReadInbox(p);
   // Under `npm run dev` no cron runs; reading the inbox does its work too.
   await sweepHolo();
-  const [t, members, s] = await Promise.all([
+  const [t, members, s, trial] = await Promise.all([
     query<Row>(`${TICKET_SQL} WHERE h.merged_into IS NULL AND h.check_state IS DISTINCT FROM 'checking' ORDER BY (h.finished_at IS NOT NULL), h.created_at DESC LIMIT ${INBOX_MAX}`),
     team(),
     setting(),
+    query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM holo_trial t JOIN principal p ON p.id = t.principal_id
+        WHERE p.status <> 'disabled' AND NOT EXISTS (SELECT 1 FROM innovation_team i WHERE i.principal_id = t.principal_id)`,
+    ),
   ]);
   return {
     access,
     tickets: t.rows.map(toTicket),
     team: members.map(({ id, name }) => ({ id, name })),
     everyone: s.everyone,
+    trial: trial.rows[0]?.n ?? 0,
     teams_error: s.teams_error,
   };
 }
