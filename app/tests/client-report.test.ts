@@ -14,7 +14,11 @@ import {
   reportGroups,
   reportInvoiceTimes,
   reportInvoicing,
+  reportHour,
+  reportHoursOf,
   reportMedian,
+  reportOutlierLimit,
+  reportOutliers,
   reportProposal,
   reportRevisions,
   reportStats,
@@ -274,10 +278,40 @@ it('Work orders has a chart per location, busiest first, every location one clic
   expect(page).toContain('limit={all ? Infinity : PLACES_SHOWN}');
 });
 
+describe('outliers in the time to accept', () => {
+  const at = (assigned_at: string, minutes: number | null, wo = '1') => row({ wo, assigned_at, accept_days: minutes === null ? null : minutes / 1440 });
+  it('normal hours are 9 AM to 6 PM Eastern, summer and winter, weekends too', () => {
+    expect(reportHour('2026-12-01T13:30:00Z')).toBe(8.5);
+    expect(reportHour('2026-12-01T05:00:00Z')).toBe(0);
+    const of = (t: string) => reportHoursOf(at(t, 1));
+    expect(['2026-12-01T13:59:00Z', '2026-12-01T14:00:00Z', '2026-12-01T22:59:00Z', '2026-12-01T23:00:00Z'].map(of)).toEqual(['after', 'normal', 'normal', 'after']);
+    expect(of('2026-08-03T13:00:00Z')).toBe('normal');
+    expect(of('2026-12-06T18:00:00Z')).toBe('normal'); // a Sunday
+  });
+  it('the limit is the top of the middle half plus three times its width, and one extreme job does not move it', () => {
+    expect(reportOutlierLimit([1, 2, 3, 4, 5])).toBe(4 + 3 * 2);
+    expect(reportOutlierLimit([1, 2, 3, 4, 5000])).toBe(10);
+    expect(reportOutlierLimit([4, 1, 3, 2])).toBeCloseTo(3.25 + 3 * 1.5);
+    expect(reportOutlierLimit([1, 2, 3])).toBeNull();
+  });
+  it('each view has its own limit, set by every job whatever the filters leave', () => {
+    const day = [1, 2, 3, 4, 5, 60].map((m, i) => at('2026-12-01T15:00:00Z', m, `d${i}`));
+    const night = [100, 200, 300, 400, 500].map((m, i) => at('2026-12-01T06:00:00Z', m, `n${i}`));
+    const every = [...day, ...night, at('2026-12-01T15:00:00Z', null, 'x')];
+    expect(reportOutliers(every, every, 'normal').outliers.map((r) => r.wo)).toEqual(['d5']);
+    expect(reportOutliers(every, every, 'after').outliers).toEqual([]);
+    const only = reportOutliers(every, [day[5]], 'normal');
+    expect(only.limit).toBe(reportOutliers(every, every, 'normal').limit);
+    expect(only.outliers).toHaveLength(1);
+    expect(only.averageWithout).toBeNull();
+    expect(reportOutliers(every, every, 'all').accepted).toHaveLength(11);
+  });
+});
+
 it('every chart has its own labels button, and one button turns them all', () => {
   const page = read('apps', 'web', 'src', 'pages', 'ClientReportPage.tsx');
-  // Every card but the list of work orders draws a chart.
-  expect(page.match(/<(Time)?Card\b/g)!.length - 1).toBe(page.match(/\bchart=["{]/g)!.length);
+  // Every card draws a chart but the two lists: all work orders, and the outliers.
+  expect(page.match(/<(Time)?Card\b/g)!.length - 2).toBe(page.match(/\bchart=["{]/g)!.length);
   expect(page).toContain('saveLabels({ all: !labels.all, except: [] })');
 });
 
