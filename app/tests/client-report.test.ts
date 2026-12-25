@@ -490,6 +490,9 @@ describe('quote turnaround and the NTE', () => {
     // Left first, or the quote was only being written: not sent from the store.
     expect(ask(at(10, 'En Route', 'Arrived'), at(12, 'Submitting Proposal', 'Proposal Submitted'))).toBe('Required quote approval');
     expect(ask(at(12, 'Accepted', 'Proposal Submitted'))).toBe('Required quote approval');
+    // No check-out: only within the 4-hour safety limit.
+    expect(ask(at(10, 'En Route', 'Arrived'), at(14, 'Arrived', 'Proposal Submitted'))).toBe('Work exceeded the NTE');
+    expect(ask(at(10, 'En Route', 'Arrived'), at(15, 'Arrived', 'Proposal Submitted'))).toBe('Not clear');
     expect(ask(at(10, 'En Route', 'Arrived'), at(34, 'Arrived', 'Proposal Submitted'))).toBe('Not clear');
     // The first one decides, whatever was sent again on site.
     expect(ask(at(8, 'Accepted', 'Proposal Submitted'), at(10, 'En Route', 'Arrived'), at(11, 'Arrived', 'Proposal Submitted'))).toBe('Required quote approval');

@@ -116,10 +116,10 @@ export function reportRevisions(history: EcotrakHistoryEntry[]): { rejections: n
 /** Why we sent a proposal, from where the job stood on Ecotrak when we first
     sent it: checked in = the work turned out to cost more than the NTE;
     otherwise the quote had to be approved before we could do the work. A
-    check-in left open for more than REPORT_ON_SITE_HOURS says neither. */
+    check-in left open for more than REPORT_ON_SITE_HOURS says neither: a safety limit, for a forgotten check-out. */
 export const REPORT_ASKS = ['Work exceeded the NTE', 'Required quote approval', 'Not clear', 'No proposal sent'] as const;
 export type ReportAsk = (typeof REPORT_ASKS)[number];
-export const REPORT_ON_SITE_HOURS = 12;
+export const REPORT_ON_SITE_HOURS = 4;
 
 export interface ReportQuote {
   ask: ReportAsk;

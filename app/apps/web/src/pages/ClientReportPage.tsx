@@ -1283,7 +1283,7 @@ const HELP: [string, [string, string][]][] = [
     ['P1 emergencies, in Speed', 'How long we take to check in to an emergency after it is assigned to us, and how many we reached within four hours.'],
     ['Work orders and projects, in Cost and profit', 'A job invoiced for $10,000 or more is a project. The buttons show that part of the page for all jobs, for work orders under $10,000, or for projects. The amounts invoiced come from the invoices on Ecotrak.'],
     ['Outliers, in Speed', 'The jobs that took far longer to accept than we usually take. The buttons pick all jobs, the ones assigned to us in normal hours, or the ones after hours; each has its own limit. Click a dot to open the work order.'],
-    ['Why we sent a proposal, in Proposals', 'Work exceeded the NTE: we sent it while checked in on site. Required quote approval: we sent it after leaving, or before any visit. The buttons show the whole page for one of them; the cards list the jobs.'],
+    ['Why we sent a proposal, in Proposals', 'Work exceeded the NTE: we sent it between our check-in and our check-out. Required quote approval: we sent it after checking out, or before any visit. The buttons show the whole page for one of them; the cards list the jobs.'],
     ['Quote turnaround, in Proposals', 'How long we take to send a quote after our first check-in, and how long the client takes to approve it. It also shows the quotes we still have to send, and how many were above the NTE.'],
     ['First time fix', 'The completed jobs that took one visit. Jobs billed for incurred are left out. Click a bar to see which jobs needed more visits, and why.'],
     ['Repeat issues', 'The jobs that came back after we finished them, and the stores where the same thing keeps needing repair. Click a line in the list to see its jobs and what the store asked for.'],
@@ -1948,8 +1948,8 @@ function Report({ data }: { data: ClientReportResponse }) {
           })}
         </div>
         <p className="crp-note">
-          Work exceeded the NTE: we sent the proposal while still checked in on site. Required quote approval: we sent it after leaving, or before any visit, and waited for the answer.
-          {notClear.length > 0 && <>{' '}<button type="button" className="crp-link" onClick={list('ask', 'Not clear: the check-in was left open', notClear)}>{jobs(notClear.length)}</button> {notClear.length === 1 ? 'is' : 'are'} in neither: the check-in was still open more than {REPORT_ON_SITE_HOURS} hours later.</>}
+          Work exceeded the NTE: we sent the proposal between our check-in and our check-out. Required quote approval: we sent it after checking out, or before any visit, and waited for the answer.
+          {notClear.length > 0 && <>{' '}<button type="button" className="crp-link" onClick={list('ask', 'Not clear: the check-in was left open', notClear)}>{jobs(notClear.length)}</button> {notClear.length === 1 ? 'is' : 'are'} in neither: there was no check-out, and we sent the proposal more than {REPORT_ON_SITE_HOURS} hours after the check-in.</>}
         </p>
         <div className="crp-kpis">
           <Kpi label="Needed a proposal" value={num(need.length)} note={`${pct(need.length, anyAsk.length)} of ${jobs(anyAsk.length)}`} whole={whole((all) => num(all.filter(needed).length))}

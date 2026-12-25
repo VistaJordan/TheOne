@@ -44,8 +44,8 @@ export const MEASURED: readonly (readonly [title: string, lines: readonly Measur
   ]],
   ['Proposals', [
     [['Needed a proposal'], ['Ecotrak'], 'We sent a proposal for the job, or started one.'],
-    [['Work exceeded the NTE'], ['Ecotrak'], `We sent the first proposal while still checked in, within ${REPORT_ON_SITE_HOURS} hours of the check-in.`],
-    [['Required quote approval'], ['Ecotrak'], `We sent the first proposal after leaving, or before any visit. When a check-in was still open more than ${REPORT_ON_SITE_HOURS} hours later we cannot tell, so the job is in neither.`],
+    [['Work exceeded the NTE'], ['Ecotrak'], `We sent the first proposal between our check-in and our check-out. When there is no check-out, it counts only if we sent it within ${REPORT_ON_SITE_HOURS} hours of the check-in: a safety limit, in case someone forgot to check out.`],
+    [['Required quote approval'], ['Ecotrak'], `We sent the first proposal after checking out, or before any visit. With no check-out and a proposal sent more than ${REPORT_ON_SITE_HOURS} hours after the check-in we cannot tell, so the job is in neither.`],
     [['Proposals sent', 'Approved'], ['Ecotrak'], 'Approved is out of all the proposals sent, the ones still waiting for an answer included.'],
     [['Revisions per rejected job'], ['Ecotrak'], 'How many times we sent a proposal again after a rejection, divided by the jobs rejected at least once. Several edits before one sending count as one.'],
     [['Average quote turnaround', 'Median quote turnaround'], ['Ecotrak'], 'From our first check-in to the first proposal sent. A quote sent before any check-in is left out.'],

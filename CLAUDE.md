@@ -1999,7 +1999,7 @@ the moment it was sent, read back from the history's `nte` changes (`STORED_SQL`
 them: a new thing read from the history must be let through there).
 **Why we sent a proposal** (Proposals, Elise 2026-12-25, no migration; `ReportQuote.ask`, `REPORT_ASKS`):
 read off the first Proposal Submitted's own `from` on Ecotrak. From Arrived within
-`REPORT_ON_SITE_HOURS` (12) of the check-in = Work exceeded the NTE; any other status before it =
+`REPORT_ON_SITE_HOURS` (4, a safety limit for a forgotten check-out) of the check-in = Work exceeded the NTE; any other status before it =
 Required quote approval; from an Arrived left open longer = Not clear, listed apart. A page
 filter (`ask`) like any other, set by the switch at the top of Proposals; the two cards always
 show both kinds, out of all proposals sent.
