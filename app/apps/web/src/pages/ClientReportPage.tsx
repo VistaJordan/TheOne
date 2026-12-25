@@ -1148,7 +1148,7 @@ const HELP: [string, [string, string][]][] = [
     ['First time fix', 'The completed jobs that took one visit. Jobs billed for incurred are left out. Click a bar to see which jobs needed more visits, and why.'],
     ['Repeat issues', 'The jobs that came back after we finished them, and the stores where the same thing keeps needing repair. Click a line in the list to see its jobs and what the store asked for.'],
     ['Store feedback', 'What the store manager said when our team called after the job. Happy stores and problems are out of the stores that answered, problems resolved out of the problems reported. Click a line in the list to open its work order.'],
-    ['IVR compliance', 'Compares three dates from Ecotrak: the day we scheduled, the due date and our first check-in. The three cards at the top give each percentage. Click one and everything under them follows.'],
+    ['IVR compliance', 'Compares three dates from Ecotrak: the day we scheduled, the due date and our first check-in. The three cards at the top give each percentage. The buttons under them, or a click on a card, pick the one shown in detail below.'],
     ['Lines across a chart', 'The dashed line is the average, the dotted one the median: half are below it, half above.'],
   ]],
   ['Make it yours', [
@@ -1653,8 +1653,10 @@ function Report({ data }: { data: ClientReportResponse }) {
             <Kpi key={c} label={BY_NAME[c]} value={pct(checkCount(c, 'on', 'early'), judged(c))} active={check === c} note={`${num(checkCount(c, 'on', 'early'))} of ${jobs(judged(c))}`} whole={wholeCheck(c, 'on', 'early')} onClick={() => pickCheck(c)} />
           ))}
         </div>
-        <h3 className="crp-part">{CHECK_TEXT[check].title}</h3>
-        <p className="crp-note">{CHECK_TEXT[check].note} Click a card above to see another comparison.</p>
+        <div className="crp-controls">
+          <Switch label="Compare with" value={check} onChange={pickCheck} options={[['ivr', 'Scheduled date'], ['ivr_due', 'Due date'], ['sched_due', 'Scheduled vs due date']]} />
+          <span className="crp-note">{CHECK_TEXT[check].note}</span>
+        </div>
         <div className="crp-kpis is-four">
           {timingKpi('on')}
           {timingKpi('early')}
