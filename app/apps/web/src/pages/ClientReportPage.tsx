@@ -1295,6 +1295,7 @@ const HELP: [string, [string, string][]][] = [
   ]],
   ['Make it yours', [
     ['Click a tab', 'Goes to that part of the page.'],
+    ['Open a tab in a new browser tab', 'Right click it and choose Open link in new tab, or Ctrl + click it. The new one opens on that part, with the same filters.'],
     ['Drag a tab', 'Moves that part of the page. The order is saved for you only.'],
     ['Sun or moon, top right', 'Switches between light and dark.'],
     ['Copy the address', 'It keeps your filters, so you can save the view or send it to someone who has access.'],
@@ -1302,23 +1303,28 @@ const HELP: [string, [string, string][]][] = [
   ]],
 ];
 
-/** The tabs: a click goes to the section, a drag (or Alt + arrow) moves it. */
+/** The tabs: a click goes to the section, a drag (or Alt + arrow) moves it. Links, so the browser can open one in a new tab. */
 function SectionTabs({ order, current, onGo, onMove }: { order: SectionKey[]; current: SectionKey; onGo: (k: SectionKey) => void; onMove: (from: number, to: number) => void }) {
   const [from, setFrom] = useState<number | null>(null);
   const [over, setOver] = useState<number | null>(null);
+  const { pathname, search } = useLocation();
   const end = () => { setFrom(null); setOver(null); };
   return (
     <nav className="crp-tabs" aria-label="Sections">
       {order.map((k, i) => (
-        <button
+        <a
           key={k}
-          type="button"
+          href={`${pathname}${search}#${k}`}
           draggable
-          title="Drag to reorder the page"
+          title="Drag to reorder the page. Right click or Ctrl + click to open in a new tab."
           aria-current={current === k ? 'true' : undefined}
           aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight"
           className={from === i ? 'is-dragging' : from !== null && over === i ? (from < i ? 'is-after' : 'is-before') : undefined}
-          onClick={() => onGo(k)}
+          onClick={(e) => {
+            if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+            e.preventDefault();
+            onGo(k);
+          }}
           onKeyDown={(e: KeyboardEvent) => {
             const step = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
             if (!e.altKey || !step) return;
@@ -1331,7 +1337,7 @@ function SectionTabs({ order, current, onGo, onMove }: { order: SectionKey[]; cu
           onDragEnd={end}
         >
           {SECTIONS.find(([x]) => x === k)![1]}
-        </button>
+        </a>
       ))}
     </nav>
   );
@@ -1472,11 +1478,17 @@ function Report({ data }: { data: ClientReportResponse }) {
     const at = el.scrollTop + el.clientHeight >= el.scrollHeight - 2 ? all[all.length - 1] : past[past.length - 1] ?? all[0];
     setCurrent((at?.dataset.section as SectionKey) ?? null);
   };
-  const goTo = (k: SectionKey) => {
+  const goTo = (k: SectionKey, jump = false) => {
     const el = sections().find((x) => x.dataset.section === k);
     const top = page.current!.querySelector('.crp-top')!.getBoundingClientRect();
-    if (el) page.current!.scrollBy({ top: el.getBoundingClientRect().top - top.bottom - 16, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    if (el) page.current!.scrollBy({ top: el.getBoundingClientRect().top - top.bottom - 16, behavior: jump || window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   };
+
+  // A tab opened in a new browser tab names its section in the address.
+  const openAt = useRef(useLocation().hash.slice(1) as SectionKey);
+  useEffect(() => {
+    if (saved.ready) goTo(openAt.current, true);
+  }, [saved.ready]);
 
   const months = useMemo(() => reportMonths(rows, today), [rows, today]);
   // Fixed by the whole client's totals, so a filter never repaints a status.

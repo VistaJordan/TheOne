@@ -1947,7 +1947,8 @@ kept are left alone). **Sections** are the tabs, stacked on one page: Work
 orders, Cost and profit, Proposals, Speed, First time fix, Repeat issues, Store feedback, Follow-ups, IVR compliance, Invoicing, All work orders. User
 help is last (`HELP`: a new feature on the page adds its line; `MEASURED` in
 `lib/clientReportMeasures.ts` says where each number comes from and its rule: change a rule in shared
-and its line there, and a card with no line fails the test). A click scrolls there; a
+and its line there, and a card with no line fails the test). A click scrolls there; the tabs are links
+(`#<section>`, the filters kept), so one opens in a new browser tab on its part; a
 drag (or Alt + arrow) moves the section for that person only (user_pref
 `report.<code>.order`, `useNavOrder`). State and trade are Ecotrak's own.
 **Cards** (Elise 2026-12-25): the big figure follows the filters, and while any is on `Kpi` `whole` (`MoneyCard` `wholeRows`) adds "Without filters: …".
