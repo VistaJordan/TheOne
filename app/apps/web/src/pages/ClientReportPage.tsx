@@ -1134,7 +1134,7 @@ const HELP: [string, [string, string][]][] = [
     ['Quote turnaround, in Proposals', 'How long we take to send a quote after our first check-in, and how long the client takes to approve it. It also shows the quotes we still have to send, and how many were above the NTE.'],
     ['First time fix', 'The completed jobs that took one visit. Jobs billed for incurred are left out. Click a bar to see which jobs needed more visits, and why.'],
     ['Repeat issues', 'The jobs that came back after we finished them, and the stores where the same thing keeps needing repair. Click a line in the list to see its jobs and what the store asked for.'],
-    ['Store feedback', 'What the store manager said when our team called after the job. The percentage counts only the stores that answered. Click a line in the list to open its work order.'],
+    ['Store feedback', 'What the store manager said when our team called after the job. Happy stores and problems are out of the stores that answered, problems resolved out of the problems reported. Click a line in the list to open its work order.'],
     ['IVR compliance', 'Compares three dates from Ecotrak: the day we scheduled, the due date and our first check-in. The buttons at the top of that part pick the scheduled date or the due date, and all its charts follow.'],
     ['Lines across a chart', 'The dashed line is the average, the dotted one the median: half are below it, half above.'],
   ]],
@@ -1486,7 +1486,9 @@ function Report({ data }: { data: ClientReportResponse }) {
   const isHappy = (r: ClientReportRow) => r.store === 'Happy';
   const happyPct = (all: ClientReportRow[]) => pct(all.filter(isHappy).length, all.filter(reportAnswered).length);
   const heardPct = (all: ClientReportRow[]) => pct(all.filter(reportAnswered).length, all.filter((r) => reportAnswered(r) || reportToCall(r)).length);
-  const nOf = (of: (r: ClientReportRow) => boolean) => (all: ClientReportRow[]) => num(all.filter(of).length);
+  const problemPct = (all: ClientReportRow[]) => pct(all.filter(reportStoreProblem).length, all.filter(reportAnswered).length);
+  const resolvedPct = (all: ClientReportRow[]) => pct(all.filter(isResolved).length, all.filter(reportStoreProblem).length);
+  const unheardPct = (all: ClientReportRow[]) => pct(all.filter(reportToCall).length, all.filter((r) => reportAnswered(r) || reportToCall(r)).length);
   const isResolved = (r: ClientReportRow) => r.store === 'Problem resolved';
   const storeIssues = now.filter(reportStoreProblem).sort((a, b) => (b.store_on ?? b.day).localeCompare(a.store_on ?? a.day));
   const uncalled = now.filter((r) => r.store === 'No call needed').length;
@@ -1583,9 +1585,9 @@ function Report({ data }: { data: ClientReportResponse }) {
         <div className="crp-kpis">
           <Kpi label="Happy stores" value={happyPct(now)} active={reportPicked(filters.store, 'Happy')} note={`${num(heard.filter(isHappy).length)} of ${num(heard.length)} that answered`} whole={whole(happyPct)} {...storeMarks.on({ store: 'Happy' })} />
           <Kpi label="Stores that answered" value={heardPct(now)} note={`${num(heard.length)} of ${num(heard.length + toCall.length)} completed jobs`} whole={whole(heardPct)} onClick={list('store', 'Stores that answered', heard)} />
-          <Kpi label="Told us about a problem" value={num(storeIssues.length)} note="when we called after the job" whole={whole(nOf(reportStoreProblem))} onClick={list('store', 'Told us about a problem', storeIssues)} />
-          <Kpi label="Problems resolved" value={num(now.filter(isResolved).length)} active={reportPicked(filters.store, 'Problem resolved')} note={`of ${num(storeIssues.length)} reported`} whole={whole(nOf(isResolved))} {...storeMarks.on({ store: 'Problem resolved' })} />
-          <Kpi label="No answer yet" value={num(toCall.length)} note="completed, still to call or no result" whole={whole(nOf(reportToCall))} onClick={list('tocall', 'No answer from the store yet', toCall)} />
+          <Kpi label="Told us about a problem" value={problemPct(now)} note={`${num(storeIssues.length)} of ${num(heard.length)} that answered`} whole={whole(problemPct)} onClick={list('store', 'Told us about a problem', storeIssues)} />
+          <Kpi label="Problems resolved" value={resolvedPct(now)} active={reportPicked(filters.store, 'Problem resolved')} note={`${num(now.filter(isResolved).length)} of ${num(storeIssues.length)} reported`} whole={whole(resolvedPct)} {...storeMarks.on({ store: 'Problem resolved' })} />
+          <Kpi label="No answer yet" value={unheardPct(now)} note={`${num(toCall.length)} of ${num(heard.length + toCall.length)} completed jobs`} whole={whole(unheardPct)} onClick={list('tocall', 'No answer from the store yet', toCall)} />
         </div>
         <div className="crp-pair">
           <Card chart="store-total" title="What the stores said">
@@ -1600,7 +1602,7 @@ function Report({ data }: { data: ClientReportResponse }) {
         </Card>
         <RateCard chart="store-pct" title="Happy stores" measure="store_happy" what="were happy" rowsFor={groupRows} columns={{ ...columns, marks: storeMarks }} />
         <p className="crp-note">
-          Our team calls the store manager after a job is completed and notes the answer on ClickUp. The percentages count only the stores that answered.
+          Our team calls the store manager after a job is completed and notes the answer on ClickUp. Happy stores and problems are out of the stores that answered.
           Not part of our work = we looked into it, and it was outside this work order.
           {uncalled > 0 && ` ${jobs(uncalled)} needed no call, mostly because they were billed for incurred.`}
         </p>

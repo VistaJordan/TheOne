@@ -276,18 +276,19 @@ export async function captureReportTasks(tasks: ReportClickUpTask[]): Promise<nu
   }
 }
 
-/** The tasks the monitor has not brought: a work order with no task read yet
-    (found in OBI's copy of the ClickUp space), then those whose store call was
-    never read (0266, a problem first), then those last read a week ago. `read` answers null for a deleted task. Never throws. */
+/** The tasks the monitor has not brought: those whose store reported a problem
+    and whose note was never read (0266), then a work order with no task read yet
+    (found in OBI's copy of the ClickUp space) and the other unread calls, mixed so
+    neither holds up the other, then those last read a week ago. `read` answers null for a deleted task. Never throws. */
 export async function fillReportTasks(read: (cuTaskId: string) => Promise<ReportClickUpTask | null>, limit = 5): Promise<void> {
   try {
     const due = await query<{ external_id: string }>(
       `SELECT x.id AS external_id /* the ClickUp task */ FROM (
-         SELECT s.cu_task_id AS id, 0 AS rank FROM client_report_wo r
+         SELECT s.cu_task_id AS id, 2 AS rank FROM client_report_wo r
            JOIN LATERAL (SELECT c.cu_task_id FROM clickup_recent_task c WHERE c.name_key = r.external_id LIMIT 1) s ON true
           WHERE NOT EXISTS (SELECT 1 FROM client_report_clickup k WHERE k.report = r.report AND k.external_id = r.external_id)
          UNION ALL
-         SELECT cu_task_id, CASE WHEN mod_read_at IS NOT NULL THEN 4 WHEN COALESCE(mod_call, '') = '' THEN 3 WHEN mod_call ~* 'positive|no call' THEN 2 ELSE 1 END
+         SELECT cu_task_id, CASE WHEN mod_read_at IS NOT NULL THEN 4 WHEN COALESCE(mod_call, '') = '' OR mod_call ~* 'positive|no call' THEN 2 ELSE 1 END
            FROM client_report_clickup WHERE mod_read_at IS NULL OR read_at < now() - interval '7 days') x
        ORDER BY x.rank, random() LIMIT $1`,
       [limit],

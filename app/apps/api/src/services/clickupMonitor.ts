@@ -67,6 +67,8 @@ const CHECK_EVERY_SECONDS = 270;
 const CALL_BUDGET = 15;
 const PAGES_PER_RUN = 8;
 const CONFIRM_MAX = 4;
+/** Tasks of the client dashboards read a run, beside CALL_BUDGET: the daily re-reads would use that up first. */
+const REPORT_READS = 25;
 const TIME_BUDGET_MS = 40_000;
 const EVAL_CAP = 400;
 const REREAD_AFTER = '24 hours';
@@ -535,16 +537,17 @@ async function runOnce(reason: string, force: boolean): Promise<{ note: string }
     try {
       const pass = await readUpdated(cfg, s, reads, calls);
       notes.push(pass.note);
+      // 0256 · tasks of the client dashboards nobody has read yet.
+      const own = new Calls(calls.started);
+      await fillReportTasks(async (id) => {
+        if (!reads.has(id)) await readOne(id, reads, own);
+        return reads.get(id) ?? null;
+      }, REPORT_READS);
       // Single tasks once the space's changes are read through (the first
       // pass covers most of them).
       if (pass.finished) {
         const n = await rereadStale(SCOPE_FROM, reads, calls, CONFIRM_MAX);
         if (n) notes.push(`${n} task${n === 1 ? '' : 's'} re-read`);
-        // 0256 · tasks of the client dashboards nobody has read yet.
-        await fillReportTasks(async (id) => {
-          if (!reads.has(id)) await readOne(id, reads, calls);
-          return reads.get(id) ?? null;
-        }, Math.max(0, Math.min(10, calls.left() - CONFIRM_MAX)));
         // 0265 · every status those tasks have been in, for the first time fix.
         if (calls.left() > CONFIRM_MAX && (await fillReportStatuses(getStatusHistories))) calls.n++;
       }

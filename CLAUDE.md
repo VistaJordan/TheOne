@@ -1969,6 +1969,8 @@ and MOD date (`reportClickUpMod`: '' = left blank, NULL = the account cannot see
 last answer stays). Both fields count: MoD Call decides, and without a result the note does when it
 says what the manager told us. Happy % counts only the stores that answered; Dismissed by TL and Out of
 Scope read "Not part of our work"; phone numbers are taken out of the notes on the way out.
+The cards are percentages: problems of the stores that answered, resolved of the problems, no answer of the
+completed jobs that needed a call; the problem list shows 3, then View more. The monitor reads the notes 25 tasks a run on their own allowance (`REPORT_READS`).
 MGR-Rating is left out on purpose (nearly all 5 stars, some on jobs the store complained about).
 **Repeat issues** (Elise 2026-12-25, no migration; `reportRepeats` / `reportRecurring` in shared):
 a repeat call = reopened (an Arrived after a Completed) or a new work order for the same asset
