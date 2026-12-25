@@ -33,7 +33,11 @@ import {
   reportAmount,
   reportAverage,
   reportGroups,
+  reportHour,
+  reportHoursOf,
   reportMedian,
+  reportOutliers,
+  REPORT_WORKDAY,
   reportStats,
   reportMonths,
   reportPace,
@@ -47,6 +51,7 @@ import {
   type ReportFilters,
   type ReportGroupBy,
   type ReportGroup,
+  type ReportHours,
   type ReportMoney,
   type ReportRange,
 } from '@theone/shared';
@@ -77,6 +82,12 @@ const days = (n: number | null) => {
   if (m < 60) return m < 1 ? 'under 1 minute' : `${m} minute${m === 1 ? '' : 's'}`;
   const h = Math.round(n * 24);
   return h < 24 ? `${h} hour${h === 1 ? '' : 's'}` : `${n.toFixed(1)} days`;
+};
+/** Next to a limit an hour is too coarse: 52 minutes, 3 h 52 min, 1.1 days. */
+const took = (n: number | null) => {
+  if (n === null) return '–';
+  const m = Math.round(n * 1440);
+  return m < 60 ? days(n) : m < 1440 ? `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ''}` : `${n.toFixed(1)} days`;
 };
 const daysShort = (n: number) => (n * 1440 < 59.5 ? `${Math.round(n * 1440)}m` : n < 1 ? `${Math.round(n * 24)}h` : `${n.toFixed(1)}d`);
 const utc = (ymd: string) => new Date(`${ymd.length === 7 ? `${ymd}-01` : ymd}T12:00:00Z`);
@@ -366,12 +377,12 @@ function StatusBars({ rows, dim, order, color, plain, limit, filters, marks }: {
   );
 }
 
-type Col = 'scheduled_at' | 'due_at' | 'checked_in_at' | ReportCheck | 'revisions' | 'accepted_at' | 'accept_days' | 'completed_at' | 'complete_days' | 'cycle_days' | 'ready_at' | 'submitted_at' | 'invoice_days' | 'invoice_status' | 'cost' | 'quote' | 'invoiced' | 'profit' | 'proposal' | 'wo' | 'obi_wo' | 'assigned_at' | 'place' | 'state' | 'trade' | 'priority' | 'acceptance' | 'eco' | 'obi';
+type Col = 'hours' | 'scheduled_at' | 'due_at' | 'checked_in_at' | ReportCheck | 'revisions' | 'accepted_at' | 'accept_days' | 'completed_at' | 'complete_days' | 'cycle_days' | 'ready_at' | 'submitted_at' | 'invoice_days' | 'invoice_status' | 'cost' | 'quote' | 'invoiced' | 'profit' | 'proposal' | 'wo' | 'obi_wo' | 'assigned_at' | 'place' | 'state' | 'trade' | 'priority' | 'acceptance' | 'eco' | 'obi';
 const COLS: [Col, string][] = [
   ['wo', 'Ecotrak WO #'], ['obi_wo', 'OBI WO #'], ['assigned_at', 'Received'], ['place', 'Location'], ['state', 'State'], ['trade', 'Trade'],
   ['priority', 'Priority'], ['acceptance', 'Accepted'], ['eco', 'Status on Ecotrak'], ['obi', 'Status in OBI'],
   ['proposal', 'Proposal'], ['revisions', 'Times revised'], ['quote', 'Quote'], ['cost', 'Cost'], ['invoiced', 'Invoiced'], ['profit', 'Profit'],
-  ['accepted_at', 'Accepted on'], ['accept_days', 'Time to accept'], ['completed_at', 'Completed'], ['complete_days', 'Completion time'], ['ready_at', 'Completed'], ['submitted_at', 'Invoice submitted'], ['invoice_days', 'Time to invoice'], ['cycle_days', 'Received to invoiced'], ['invoice_status', 'Invoice on Ecotrak'],
+  ['accepted_at', 'Accepted on'], ['accept_days', 'Time to accept'], ['hours', 'Assigned during'], ['completed_at', 'Completed'], ['complete_days', 'Completion time'], ['ready_at', 'Completed'], ['submitted_at', 'Invoice submitted'], ['invoice_days', 'Time to invoice'], ['cycle_days', 'Received to invoiced'], ['invoice_status', 'Invoice on Ecotrak'],
   ['due_at', 'Due date'], ['scheduled_at', 'Scheduled'], ['checked_in_at', 'First check-in'],
   ['ivr', DIM_LABEL.ivr], ['ivr_due', DIM_LABEL.ivr_due], ['sched_due', DIM_LABEL.sched_due],
 ];
@@ -379,12 +390,13 @@ const MONEY_COLS: readonly Col[] = ['quote', 'cost', 'invoiced', 'profit'];
 /** Figures to the right, and what a list is worth sorting by from the top. */
 const NUM_COLS: readonly Col[] = ['revisions', ...MONEY_COLS, 'accept_days', 'invoice_days', 'complete_days', 'cycle_days'];
 const DATE_COLS: readonly Col[] = ['assigned_at', 'accepted_at', 'ready_at', 'completed_at', 'submitted_at', 'due_at', 'scheduled_at', 'checked_in_at'];
-type ListKind = ReportCheck | 'revised' | 'accept' | 'completion' | 'cycle' | 'volume' | 'money' | 'proposals' | 'invoicing';
+type ListKind = ReportCheck | 'outliers' | 'revised' | 'accept' | 'completion' | 'cycle' | 'volume' | 'money' | 'proposals' | 'invoicing';
 const DRAWER_COLS: Record<ListKind, Col[]> = {
   ivr: ['wo', 'place', 'scheduled_at', 'checked_in_at', 'ivr'],
   ivr_due: ['wo', 'place', 'due_at', 'checked_in_at', 'ivr_due'],
   sched_due: ['wo', 'place', 'due_at', 'scheduled_at', 'sched_due'],
   accept: ['wo', 'place', 'trade', 'assigned_at', 'accepted_at', 'accept_days'],
+  outliers: ['wo', 'place', 'trade', 'assigned_at', 'accepted_at', 'accept_days', 'hours'],
   completion: ['wo', 'place', 'trade', 'assigned_at', 'completed_at', 'complete_days'],
   cycle: ['wo', 'place', 'assigned_at', 'submitted_at', 'cycle_days'],
   volume: ['wo', 'assigned_at', 'place', 'eco', 'obi'],
@@ -393,8 +405,9 @@ const DRAWER_COLS: Record<ListKind, Col[]> = {
   proposals: ['wo', 'assigned_at', 'place', 'proposal', 'quote'],
   invoicing: ['wo', 'place', 'ready_at', 'submitted_at', 'invoice_days', 'invoice_status'],
 };
+const HOURS_NAME: Record<ReportHours, string> = { all: 'All', normal: 'Normal hours', after: 'After hours' };
 const cell = (r: ClientReportRow, c: Col): string | number | null =>
-  c === 'profit' ? reportAmount(r, 'profit') : c === 'invoice_days' ? r.invoice_days ?? r.waiting_days : r[c];
+  c === 'hours' ? HOURS_NAME[reportHoursOf(r)] : c === 'profit' ? reportAmount(r, 'profit') : c === 'invoice_days' ? r.invoice_days ?? r.waiting_days : r[c];
 const cellText = (r: ClientReportRow, c: Col, timed?: boolean): ReactNode => {
   if (c === 'assigned_at') return timed ? stamp(r.assigned_at) : dayText(r.day);
   if (c === 'obi_wo') return r.obi_wo ?? NOT_IN_OBI;
@@ -410,9 +423,9 @@ const cellText = (r: ClientReportRow, c: Col, timed?: boolean): ReactNode => {
 const PAGE = 25;
 
 function RowsTable({ rows, kind, onOpen }: { rows: ClientReportRow[]; kind?: ListKind; onOpen: (wo: string) => void }) {
-  const [sort, setSort] = useState<{ col: Col; up: boolean }>({ col: kind === 'invoicing' ? 'invoice_days' : kind === 'revised' ? 'revisions' : kind === 'accept' ? 'accept_days' : kind === 'completion' ? 'complete_days' : kind === 'cycle' ? 'cycle_days' : 'assigned_at', up: false });
+  const [sort, setSort] = useState<{ col: Col; up: boolean }>({ col: kind === 'invoicing' ? 'invoice_days' : kind === 'revised' ? 'revisions' : kind === 'accept' || kind === 'outliers' ? 'accept_days' : kind === 'completion' ? 'complete_days' : kind === 'cycle' ? 'cycle_days' : 'assigned_at', up: false });
   const [limit, setLimit] = useState(PAGE);
-  const cols = kind ? COLS.filter(([c]) => DRAWER_COLS[kind].includes(c)) : COLS.filter(([c]) => c !== 'ready_at');
+  const cols = kind ? COLS.filter(([c]) => DRAWER_COLS[kind].includes(c)) : COLS.filter(([c]) => c !== 'ready_at' && c !== 'hours');
   const sorted = useMemo(
     () =>
       [...rows].sort((a, b) => {
@@ -447,7 +460,7 @@ function RowsTable({ rows, kind, onOpen }: { rows: ClientReportRow[]; kind?: Lis
                   <td key={c} className={NUM_COLS.includes(c) ? 'is-num' : undefined}>
                     {c === 'wo' ? (
                       <button type="button" className="crp-link" onClick={(e) => { e.stopPropagation(); onOpen(r.wo); }}>{r.wo}</button>
-                    ) : cellText(r, c, kind === 'accept' || kind === 'completion')}
+                    ) : kind === 'outliers' && c === 'accept_days' ? took(r.accept_days) : cellText(r, c, kind === 'accept' || kind === 'outliers' || kind === 'completion')}
                   </td>
                 ))}
               </tr>
@@ -773,6 +786,86 @@ function TimeCard({ chart, title, note, measure, per, color, rowsFor, columns }:
   );
 }
 
+const HOURS: readonly ReportHours[] = ['all', 'normal', 'after'];
+const clock = (h: number) => `${h % 12 || 12} ${h % 24 < 12 ? 'AM' : 'PM'}`;
+const WORKDAY = `${clock(REPORT_WORKDAY.from)} to ${clock(REPORT_WORKDAY.to)} Eastern`;
+/** A job is accepted in a minute or in twenty hours, so each line is about ten times the one below. */
+const TICKS: [number, string][] = [[1, '1 min'], [10, '10 min'], [60, '1 hour'], [600, '10 hours']];
+
+/** The slow ones, in the hours picked for this part. Every view has its own
+    limit, from all of the client's jobs assigned in those hours. */
+function OutliersPart({ every, shown, onList, onOpen }: {
+  every: ClientReportRow[];
+  shown: ClientReportRow[];
+  onList: (title: string, rows: ClientReportRow[]) => void;
+  onOpen: (wo: string) => void;
+}) {
+  const [hours, setHours] = useState<ReportHours>('all');
+  const views = { all: reportOutliers(every, shown, 'all'), normal: reportOutliers(every, shown, 'normal'), after: reportOutliers(every, shown, 'after') };
+  const v = views[hours];
+  const slow = new Set(v.outliers);
+  const where = hours === 'all' ? '' : hours === 'normal' ? ' in normal hours' : ' after hours';
+  const top = Math.log10(Math.max(1440, ...v.accepted.map((r) => r.accept_days! * 1440)));
+  const up = (d: number) => Math.log10(Math.max(1, d * 1440)) / top;
+  return (
+    <>
+      <h3 className="crp-part">Outliers in the time to accept</h3>
+      <div className="crp-controls">
+        <Switch label="Assigned to us during" value={hours} onChange={setHours} options={HOURS.map((h) => [h, HOURS_NAME[h]] as const)} />
+        <span className="crp-note">
+          Outliers: {views.all.outliers.length} in all, {views.normal.outliers.length} in normal hours, {views.after.outliers.length} after hours.
+          Each view has its own limit, so the two do not add up to all. Normal hours are {WORKDAY}, every day.
+        </span>
+      </div>
+      <div className="crp-kpis">
+        <Kpi label="Outliers" value={num(v.outliers.length)} note={`${pct(v.outliers.length, v.accepted.length)} of ${num(v.accepted.length)} accepted${where}`}
+          onClick={() => onList(`Outliers${where}`, v.outliers)} />
+        <Kpi label="Limit" value={took(v.limit)} note={v.limit === null ? 'too few jobs to set one' : 'longer than this is an outlier'} />
+        <Kpi label="Median" value={took(v.median)} note="half are faster, half slower" />
+        <Kpi label="Average with outliers" value={took(v.average)} note={`over ${jobs(v.accepted.length)}`} />
+        <Kpi label="Average without outliers" value={took(v.averageWithout)} note={`over ${jobs(v.accepted.length - v.outliers.length)}`} />
+      </div>
+      <Card chart="outliers" title="Time to accept, by the time of day the job was assigned to us" note="Eastern time, one dot per job">
+        {v.accepted.length ? (
+          <>
+            <div className="crp-dots">
+              <i className="crp-dots-off" style={{ left: 0, width: `${(REPORT_WORKDAY.from / 24) * 100}%` }} />
+              <i className="crp-dots-off" style={{ left: `${(REPORT_WORKDAY.to / 24) * 100}%`, right: 0 }} />
+              {TICKS.map(([m, text]) => <span key={m} className="crp-dots-y" style={{ bottom: `${(Math.log10(m) / top) * 100}%` }}><em>{text}</em></span>)}
+              {[0, 3, 6, 9, 12, 15, 18, 21, 24].map((h) => <span key={h} className="crp-dots-x" style={{ left: `${(h / 24) * 100}%` }}>{clock(h)}</span>)}
+              {v.accepted.map((r) => (
+                <button
+                  key={r.wo} type="button" tabIndex={-1} className={slow.has(r) ? 'is-out' : undefined}
+                  style={{ left: `${(reportHour(r.assigned_at) / 24) * 100}%`, bottom: `${up(r.accept_days!) * 100}%` }}
+                  aria-label={`Work order ${r.wo}, ${took(r.accept_days)}`}
+                  data-tip={`${r.wo} · ${r.place}: assigned ${stamp(r.assigned_at)}, accepted in ${took(r.accept_days)}`}
+                  onClick={() => onOpen(r.wo)}
+                />
+              ))}
+              {v.limit !== null && <span className="crp-dots-limit" style={{ bottom: `${up(v.limit) * 100}%` }}><em>Limit {took(v.limit)}</em></span>}
+            </div>
+            <div className="crp-linekey crp-dots-key">
+              <span><i className="is-dot is-out" />Outlier</span>
+              <span><i className="is-dot" />Within the limit</span>
+              <span><i className="is-off" />After hours</span>
+              <span>The time grows faster going up: from 1 minute at the bottom to over 10 hours at the top</span>
+            </div>
+          </>
+        ) : (
+          <p className="crp-empty">Nothing matches these filters.</p>
+        )}
+      </Card>
+      <Card title={`Outliers${where}`} note="slowest first">
+        {v.outliers.length ? <RowsTable key={hours} kind="outliers" rows={v.outliers} onOpen={onOpen} /> : <p className="crp-empty">No outliers here.</p>}
+      </Card>
+      <p className="crp-note">
+        The limit comes from our own times: take the middle half of the jobs, from the fastest quarter to the slowest quarter, and add three times its width to
+        its top. All the jobs set it, so the filters at the top of the page change what is shown here, never which jobs are outliers.
+      </p>
+    </>
+  );
+}
+
 const BY_NAME: Record<ReportCheck, string> = {
   ivr: 'Arrived on or before the scheduled day', ivr_due: 'Arrived on or before the due date', sched_due: 'Scheduled on or before the due date',
 };
@@ -844,6 +937,7 @@ const HELP: [string, [string, string][]][] = [
     ['Hide labels', 'Beside the filters: takes the names and numbers off every chart. Click again to bring them back.'],
     ['The tag on a chart', 'Shows or hides the labels of that chart only.'],
     ['Buttons above a chart', 'Switch between month, state and trade, and between total, average and median.'],
+    ['Outliers, in Speed', 'The jobs that took far longer to accept than we usually take. The buttons pick all jobs, the ones assigned to us in normal hours, or the ones after hours; each has its own limit. Click a dot to open the work order.'],
     ['IVR compliance', 'Compares three dates from Ecotrak: the day we scheduled, the due date and our first check-in. The buttons at the top of that part pick the scheduled date or the due date, and all its charts follow.'],
     ['Lines across a chart', 'The dashed line is the average, the dotted one the median: half are below it, half above.'],
   ]],
@@ -1301,6 +1395,7 @@ function Report({ data }: { data: ClientReportResponse }) {
           <TimeCard chart="finish" title="Time to finish a job" note="From assigned to us to completed, on Ecotrak" measure="complete_days" per="job" color="var(--chart-3)" rowsFor={groupRows} columns={{ ...columns, marks: finishMarks }} />
         </div>
         <p className="crp-note">Nights and weekends are counted. Months are when the work order was received. A job reopened and finished again counts to its last finish.</p>
+        <OutliersPart every={rows} shown={now} onList={(title, of) => setOpen({ kind: 'outliers', title, rows: of, wo: null })} onOpen={(wo) => setOpen({ title: '', rows: null, wo })} />
       </>
     ),
 

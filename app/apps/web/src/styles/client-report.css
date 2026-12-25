@@ -169,6 +169,23 @@ button.crp-kpi:hover { border-color: var(--border-strong); }
 .crp-table td { padding: 8px 10px; border-bottom: 1px solid var(--row-border); vertical-align: top; }
 .crp-table tbody tr { cursor: pointer; }
 .crp-table tbody tr:hover { background: var(--chip); }
+.crp-part { margin-top: 12px; font-size: 16px; font-weight: 600; }
+/* A dot per job: the hour it reached us across, how long we took going up. */
+.crp-dots { position: relative; height: 300px; margin: 14px 10px 30px 62px; border-bottom: 1px solid var(--border-strong); }
+.crp-dots-off { position: absolute; inset-block: 0; background: var(--chip); }
+.crp-dots-y { position: absolute; inset-inline: 0; border-top: 1px solid var(--row-border); }
+.crp-dots-y em, .crp-dots-x { color: var(--ink-3); font-size: 11px; font-style: normal; white-space: nowrap; }
+.crp-dots-y em { position: absolute; right: calc(100% + 8px); transform: translateY(-50%); }
+.crp-dots-x { position: absolute; top: calc(100% + 8px); transform: translateX(-50%); }
+.crp-dots button { position: absolute; width: 9px; height: 9px; padding: 0; border: 0; border-radius: 50%; background: var(--chart-1); opacity: .55; transform: translate(-50%, 50%); }
+.crp-dots button.is-out { width: 11px; height: 11px; background: var(--chart-4); opacity: .9; }
+.crp-dots button:hover { z-index: 1; opacity: 1; box-shadow: 0 0 0 2px var(--surface), 0 0 0 3px var(--ink-2); }
+.crp-dots-limit { position: absolute; inset-inline: 0; border-top: 1.5px dashed var(--ink-2); pointer-events: none; }
+.crp-dots-limit em { position: absolute; left: 6px; bottom: 3px; padding: 0 4px; border-radius: 3px; background: var(--surface); color: var(--ink); font-size: 12px; font-style: normal; font-weight: 600; }
+.is-bare .crp-dots-limit em { display: none; }
+.crp-dots-key i.is-dot { width: 9px; height: 9px; border: 0; border-radius: 50%; background: var(--chart-1); }
+.crp-dots-key i.is-dot.is-out { background: var(--chart-4); }
+.crp-dots-key i.is-off { height: 12px; border: 1px solid var(--border); background: var(--chip); }
 .crp-link { padding: 0; border: 0; background: none; color: var(--accent-text) !important; font-weight: 600 !important; }
 .crp-more { margin-top: 12px; }
 
@@ -231,5 +248,7 @@ button.crp-kpi:hover { border-color: var(--border-strong); }
   .crp-card { padding: 14px; }
   .crp-bar { grid-template-columns: 10px minmax(0, 9em) minmax(20px, 1fr) 2.5em 2.5em; gap: 8px; }
   .crp-detail dl { grid-template-columns: minmax(0, 1fr); }
+  .crp-dots { margin-left: 52px; }
+  .crp-dots-x:nth-of-type(even) { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .crp-seg { transition: none; } }

@@ -534,6 +534,65 @@ export function reportStats(rows: ClientReportRow[], m: ReportMeasure): ReportSt
   return { n: v.length, total: sum(v), average: reportAverage(v), median: reportMedian(v), low: pick((a, b) => a < b), high: pick((a, b) => a > b) };
 }
 
+// ── Time to accept: outliers ─────────────────────────────────────────────────
+
+/** The team's day, 4 PM to 1 AM in Lebanon, kept as 9 AM to 6 PM Eastern all year. */
+export const REPORT_WORKDAY = { from: 9, to: 18 } as const;
+const CLOCK = new Intl.DateTimeFormat('en-US', { timeZone: OBI_TIME_ZONE, hour: 'numeric', minute: 'numeric', hourCycle: 'h23' });
+/** The Eastern hour of the day, 8:30 AM = 8.5. */
+export function reportHour(at: string): number {
+  const part = (type: string) => Number(CLOCK.formatToParts(new Date(at)).find((p) => p.type === type)!.value);
+  return part('hour') + part('minute') / 60;
+}
+export type ReportHours = 'all' | 'normal' | 'after';
+/** By when the job was assigned to us; weekends keep the same hours. */
+export const reportHoursOf = (r: ClientReportRow): Exclude<ReportHours, 'all'> => {
+  const h = reportHour(r.assigned_at);
+  return h >= REPORT_WORKDAY.from && h < REPORT_WORKDAY.to ? 'normal' : 'after';
+};
+
+/** The value a share of them is under, read between two neighbours when it falls there. */
+function quantile(sorted: number[], share: number): number {
+  const k = (sorted.length - 1) * share;
+  const low = Math.floor(k);
+  return sorted[low] + ((sorted[low + 1] ?? sorted[low]) - sorted[low]) * (k - low);
+}
+/** Longer than this is an outlier: the top of the middle half of the values,
+    plus three times that half's width. A few extreme ones hardly move it. */
+export function reportOutlierLimit(values: number[]): number | null {
+  if (values.length < 4) return null;
+  const s = [...values].sort((a, b) => a - b);
+  const [q1, q3] = [quantile(s, 0.25), quantile(s, 0.75)];
+  return q3 + 3 * (q3 - q1);
+}
+
+export interface ReportOutliers {
+  /** Days; null when there are too few jobs to say. */
+  limit: number | null;
+  accepted: ClientReportRow[];
+  /** Slowest first. */
+  outliers: ClientReportRow[];
+  median: number | null;
+  average: number | null;
+  averageWithout: number | null;
+}
+/** `every` sets the limit, so the page's filters never change which jobs are
+    outliers; `shown` is what the filters leave. */
+export function reportOutliers(every: ClientReportRow[], shown: ClientReportRow[], hours: ReportHours): ReportOutliers {
+  const take = (rows: ClientReportRow[]) => rows.filter((r) => r.accept_days !== null && (hours === 'all' || reportHoursOf(r) === hours));
+  const times = (rows: ClientReportRow[]) => rows.map((r) => r.accept_days!);
+  const limit = reportOutlierLimit(times(take(every)));
+  const accepted = take(shown);
+  const over = (r: ClientReportRow) => limit !== null && r.accept_days! > limit;
+  return {
+    limit, accepted,
+    outliers: accepted.filter(over).sort((a, b) => b.accept_days! - a.accept_days!),
+    median: reportMedian(times(accepted)),
+    average: reportAverage(times(accepted)),
+    averageWithout: reportAverage(times(accepted.filter((r) => !over(r)))),
+  };
+}
+
 export type ReportGroupBy = 'month' | 'state' | 'trade';
 export interface ReportGroup {
   name: string;

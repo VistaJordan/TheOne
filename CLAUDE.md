@@ -1945,6 +1945,12 @@ orders, Cost and profit, Proposals, Speed, IVR compliance, Invoicing, All work o
 help is last (`HELP`: a new feature on the page adds its line). A click scrolls there; a
 drag (or Alt + arrow) moves the section for that person only (user_pref
 `report.<code>.order`, `useNavOrder`). State and trade are Ecotrak's own.
+**Outliers** (Speed, Elise 2026-12-25; `reportOutliers` in shared, `OutliersPart`): time to
+accept only. The limit is the third quartile plus 3 × the interquartile range, from
+every job of the client (page filters change what is shown, never the limit), one limit
+per view: All, Normal hours, After hours, by when the job was assigned to us. Normal
+hours are `REPORT_WORKDAY`, 9 AM to 6 PM Eastern all year (4 PM to 1 AM in Lebanon),
+weekends included.
 **Money:** cost and Total Invoiced come from ClickUp (`client_report_clickup`,
 filed by the ClickUp monitor's reads, `captureReportTasks`, and
 `fillReportTasks`, so nothing moves while the monitor is off); the API does not
