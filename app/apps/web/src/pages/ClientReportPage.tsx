@@ -134,6 +134,8 @@ const DIM_LABEL: Record<ReportDim, string> = {
   repeat: 'Repeat call',
   asset: 'What was repaired',
 };
+/** The filters always on show; the rest wait behind More filters, unless one is on. */
+const MAIN_FILTERS: readonly string[] = ['period', 'place', 'state', 'trade', 'priority', 'acceptance', 'stage', 'eco'];
 const RANGE_LABEL: Record<ReportRange, string> = {
   invoiced: 'Total invoiced', cost: 'Cost', quote: 'Quote total', profit: 'Profit', accept_hours: 'Time to accept', complete_days: 'Completion time', invoice_days: 'Time to invoice',
 };
@@ -1054,6 +1056,7 @@ const HELP: [string, [string, string][]][] = [
     ['Click in more than one chart', 'The filters add up: a state, then a trade, then a month.'],
     ['Click an empty space', 'Takes off the filters you set by clicking charts. The ones picked in the boxes at the top stay.'],
     ['Boxes at the top', 'Pick a value, or type in the list to find it.'],
+    ['More filters', 'Brings the rest of the filters. A filter that is on always stays in view.'],
     ['Work order or location', 'Type part of a work order number, a location or a city.'],
     ['Any time', 'Pick a month, the last 7, 30 or 90 days, one day, or two dates.'],
     ['Cost, Total invoiced, Profit and the times', 'Set the least, the most, or both.'],
@@ -1234,6 +1237,11 @@ function Report({ data }: { data: ClientReportResponse }) {
     go(next, clicked.filter((x) => x !== key));
   };
   const active = REPORT_FILTER_KEYS.some((d) => filters[d]);
+  const [allFilters, setAllFilters] = useState(false);
+  const shownFilter = (k: ReportDim | ReportRange) => allFilters || MAIN_FILTERS.includes(k) || !!filters[k];
+  // The everyday ones first, in their own order; the rest follow.
+  const filterDims = [...REPORT_DIMS].sort((a, b) => (MAIN_FILTERS.indexOf(a) + 1 || 99) - (MAIN_FILTERS.indexOf(b) + 1 || 99)).filter(shownFilter);
+  const hiddenFilters = REPORT_DIMS.length + REPORT_RANGES.length - filterDims.length - REPORT_RANGES.filter(shownFilter).length;
 
   const [labels, setLabels] = useState(readLabels);
   const saveLabels = (next: Labels) => {
@@ -1757,7 +1765,7 @@ function Report({ data }: { data: ClientReportResponse }) {
         <div className="crp-filters" role="group" aria-label="Filters">
           <input className={`fld crp-find${filters.text ? ' is-on' : ''}`} type="search" placeholder="Work order or location" aria-label="Work order or location"
             value={filters.text ?? ''} onChange={(e) => set('text', e.target.value)} />
-          {REPORT_DIMS.map((d) => (
+          {filterDims.map((d) => (
             <SearchSelect
               key={d}
               className={`fld crp-f${filters[d] ? ' is-on' : ''}`}
@@ -1790,7 +1798,10 @@ function Report({ data }: { data: ClientReportResponse }) {
               )}
             </SearchSelect>
           ))}
-          {REPORT_RANGES.map((k) => <RangeFilter key={k} range={k} value={filters[k] ?? ''} onChange={(v) => set(k, v)} />)}
+          {REPORT_RANGES.filter(shownFilter).map((k) => <RangeFilter key={k} range={k} value={filters[k] ?? ''} onChange={(v) => set(k, v)} />)}
+          <button type="button" className="crp-btn" aria-expanded={allFilters} onClick={() => setAllFilters(!allFilters)}>
+            <Icon name="sliders" size={14} />{allFilters ? 'Fewer filters' : `More filters (${hiddenFilters})`}
+          </button>
           <button type="button" className="crp-btn" disabled={!active} onClick={() => go({})}>Clear filters</button>
           <button type="button" className="crp-btn crp-labels-all" onClick={() => saveLabels({ all: !labels.all, except: [] })}>
             <Icon name="tag" size={14} />{labels.all ? 'Hide labels' : 'Show labels'}

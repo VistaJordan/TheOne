@@ -1922,6 +1922,9 @@ Steven, Peter), not a permission: `assertReportAccess` wants the person signed
 in AND the person viewed as on it, super admins included; 0256 and seed.ts carry
 the same names (keep in step; a name matching no account, or several, is skipped
 with a NOTICE). `/auth/me` `reports` draws the link in the account menu.
+The dashboard is titled **GTI**. Its filter row shows `MAIN_FILTERS` (Any time,
+Location, State, Trade, Priority, Accepted, Progress, Ecotrak status); the rest
+open with **More filters (n)**, and one that is on always shows (Elise, 2026-12-25).
 Signing in from the link opens it (`/sign-in?report=`), the one exception to
 "every sign-in lands on Work Orders". **Data:** `client_report_wo` keeps every
 Ecotrak work order of the client, accepted or not, with the whole payload and
