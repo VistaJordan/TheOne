@@ -50,6 +50,9 @@ import {
   visitTechMissingText,
   visitTechs,
   visitTypeLockedText,
+  ivrReminder,
+  PORTAL_TYPE_KEY,
+  type IvrAction,
   type VisitPerson,
   type ActivityEntry,
   type CheckOutOutcome,
@@ -403,6 +406,16 @@ function VisitLog({
     return () => clearInterval(t);
   }, [hasOpen, visits]);
 
+  // 2026-12-25 (Elise) · a Service Channel check-in / check-out goes through
+  // the client's IVR: whoever requests one is told to call before it is sent.
+  const [ivr, setIvr] = useState<{ action: IvrAction; send: () => void } | null>(null);
+  const portalType = str((wo.fields ?? {})[PORTAL_TYPE_KEY]);
+  const remind = (action: IvrAction, send: () => void) => {
+    if (requestMode && ivrReminder(action, portalType, defaultDetail)) setIvr({ action, send });
+    else send();
+  };
+  const ivrText = ivr && ivrReminder(ivr.action, portalType, defaultDetail);
+
   const [composing, setComposing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Rule 2.2.2: the check-in stood but the On Site move was refused (a gate,
@@ -552,6 +565,7 @@ function VisitLog({
               person={person}
               requestMode={requestMode}
               otherPending={pendingVisit !== null && pendingVisit.id !== v.id}
+              remind={remind}
               onPatch={(input) => update.mutate({ id: v.id, input })}
               onDelete={() => remove.mutate(v.id)}
               onSchedule={(input, done) => schedule.mutate({ id: v.id, input }, { onSuccess: done })}
@@ -565,6 +579,23 @@ function VisitLog({
       {moveNote && <p className="afp-error cv-error" role="status"><MessageLines text={moveNote} /></p>}
       {teamsNote && <p className="afp-error cv-error" role="status"><MessageLines text={teamsNote} /></p>}
 
+      {ivr && ivrText && (
+        <ConfirmDialog
+          title={ivrText.title}
+          icon="phone"
+          message={
+            <>
+              {ivrText.lines.map((l, i) => <span key={l}>{i > 0 && <br />}{l}</span>)}
+              {ivrText.number && <> <a href={`tel:${ivrText.number}`}><b>{ivrText.number}</b></a></>}
+              {ivrText.after && <><br />{ivrText.after}</>}
+            </>
+          }
+          confirmLabel="Send request"
+          onConfirm={() => { setIvr(null); ivr.send(); }}
+          onCancel={() => setIvr(null)}
+        />
+      )}
+
       {canEdit && (
         composing ? (
           <VisitComposer
@@ -577,7 +608,7 @@ function VisitLog({
             busy={create.isPending}
             requestMode={requestMode}
             onCancel={() => { setComposing(false); setError(null); }}
-            onSubmit={(input) => create.mutate(input)}
+            onSubmit={(input) => remind('check_in', () => create.mutate(input))}
           />
         ) : (
           <div className="cv-foot">
@@ -628,6 +659,8 @@ interface VisitRowProps {
   requestMode?: boolean;
   /** Another visit's request is waiting: a new one would replace it. */
   otherPending?: boolean;
+  /** 2026-12-25 · the Service Channel IVR popup, then the send. */
+  remind: (action: IvrAction, send: () => void) => void;
   onPatch: (input: VisitInput) => void;
   onDelete: () => void;
   /** 0253 · schedule / change the check-out; `done` runs once it is saved. */
@@ -636,7 +669,7 @@ interface VisitRowProps {
 }
 
 function VisitRow({
-  v, now, canEdit, busy, visitTypes, checkInBlocked = false, person, requestMode = false, otherPending = false, onPatch, onDelete,
+  v, now, canEdit, busy, visitTypes, checkInBlocked = false, person, requestMode = false, otherPending = false, remind, onPatch, onDelete,
   onSchedule, onUnschedule,
 }: VisitRowProps) {
   const locked = visitLockedText(person, v);
@@ -705,7 +738,13 @@ function VisitRow({
             outBlocked={outBlocked}
             busy={busy}
             onCancel={() => setEditing(false)}
-            onSave={(input) => { onPatch(input); setEditing(false); }}
+            onSave={(input) => {
+              const send = () => { onPatch(input); setEditing(false); };
+              // Typing a time that was not there IS the check-in / check-out.
+              if (input.checked_out_at && !v.checked_out_at) remind('check_out', send);
+              else if (input.checked_in_at && !v.checked_in_at) remind('check_in', send);
+              else send();
+            }}
           />
         ) : (
           <>
@@ -883,9 +922,11 @@ function VisitRow({
           onSubmit={(e) => {
             e.preventDefault();
             if (outNoteMissing) return;
-            if (checkingOut.status === 'checked_in') onPatch({ ...checkingOut, checkin_note: outNote.trim() || null });
-            else onPatch({ ...checkingOut, checkout_note: outNote.trim() });
-            setCheckingOut(null);
+            const checkIn = checkingOut.status === 'checked_in';
+            const input = checkIn
+              ? { ...checkingOut, checkin_note: outNote.trim() || null }
+              : { ...checkingOut, checkout_note: outNote.trim() };
+            remind(checkIn ? 'check_in' : 'check_out', () => { onPatch(input); setCheckingOut(null); });
           }}
           onKeyDown={(e) => { if (e.key === 'Escape') setCheckingOut(null); }}
         >
@@ -925,7 +966,12 @@ function VisitRow({
           busy={busy}
           requestMode={requestMode}
           onCancel={() => setScheduling(false)}
-          onSave={(input) => onSchedule(input, () => setScheduling(false))}
+          onSave={(input) => {
+            const send = () => onSchedule(input, () => setScheduling(false));
+            // Changing a schedule already set: they were told when they made it.
+            if (sched) send();
+            else remind('check_out', send);
+          }}
         />
       )}
 

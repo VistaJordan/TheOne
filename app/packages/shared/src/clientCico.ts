@@ -11,6 +11,7 @@
  * (fm_cico_method) when the client has none.
  */
 import { pickClientTeam } from './clientTeams';
+import { clientMessageTarget } from './messaging';
 
 export interface ClientCicoMethod {
   id: string;
@@ -124,4 +125,51 @@ export function pickClientPortalType(
   const rec = entries.find((e) => e.billing_entity === '' && e.client.trim().toLowerCase() === c);
   if (rec) return rec.portal_type;
   return pickClientTeam(entries.filter((e) => e.billing_entity !== ''), client, comp)?.portal_type ?? null;
+}
+
+// ── Service Channel check-ins go through the IVR (Elise, 2026-12-25) ──────────
+//
+// A dispatcher who requests a check-in or a check-out on a Service Channel
+// work order is told to call the IVR first. The number is the one written in
+// the client's check-in method ("Service Channel · (516) 500-7776").
+
+export type IvrAction = 'check_in' | 'check_out';
+
+/** The US phone number written in a check-in instruction, or null. */
+export function ivrNumberIn(detail: string | null | undefined): string | null {
+  const m = /(?<!\d)(?:\+?1[\s.-]?)?\(?(\d{3})\)?[\s.-]*(\d{3})[\s.-]*(\d{4})(?!\d)/.exec(detail ?? '');
+  return m ? `(${m[1]}) ${m[2]}-${m[3]}` : null;
+}
+
+export interface IvrReminder {
+  title: string;
+  /** One sentence per line. */
+  lines: string[];
+  /** Printed after the lines, as a tel: link; null = none on file. */
+  number: string | null;
+  /** The last line, under the number. */
+  after: string | null;
+}
+
+/** What the popup says, or null when the work order's Client Portal Type is
+    not Service Channel. */
+export function ivrReminder(
+  action: IvrAction,
+  portalType: string | null | undefined,
+  detail: string | null | undefined,
+): IvrReminder | null {
+  if (clientMessageTarget(portalType) !== 'servicechannel') return null;
+  const what = action === 'check_in' ? 'CI' : 'CO';
+  const number = ivrNumberIn(detail);
+  return {
+    title: action === 'check_in' ? 'Check in through IVR' : 'Check out through IVR',
+    lines: [
+      `You must process this ${what} through IVR.`,
+      number
+        ? `Call this IVR number to ${what}:`
+        : 'There is no IVR number on file for this client. Ask an admin or a manager for the number.',
+    ],
+    number,
+    after: action === 'check_out' ? 'The CO note will be sent by the Admin.' : null,
+  };
 }

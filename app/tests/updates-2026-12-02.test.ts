@@ -34,7 +34,7 @@ describe('check-out note', () => {
   it('is asked by the CICO card before a check-out is sent', () => {
     const card = src('apps/web/src/components/wo/CicoCard.tsx');
     expect(card).toContain("if (patch.status === 'checked_out' && v.status !== 'checked_out')");
-    expect(card).toContain('onPatch({ ...checkingOut, checkout_note: outNote.trim() })');
+    expect(card).toContain('{ ...checkingOut, checkout_note: outNote.trim() }');
     expect(card).toContain('if (noteMissing) return;');
   });
 });
