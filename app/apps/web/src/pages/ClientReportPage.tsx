@@ -1478,7 +1478,6 @@ function Report({ data }: { data: ClientReportResponse }) {
   /** Of the jobs not cancelled, the total Repeat calls is cut from too. */
   const ofLive = (n: number) => `${pct(n, now.filter(live).length)} of ${num(now.filter(live).length)} jobs`;
   const issues = reportRecurring(now);
-  const issueTotal = (of: ReportRecurring[]) => usd(of.reduce((n, x) => n + x.invoiced, 0));
   const places = palettes.place;
   const catchAll = now.filter((r) => live(r) && !reportOneAsset(r.asset));
   const both = now.filter((r) => r.repeat === 'Reopened' && r.repeat_of).length;
@@ -1550,12 +1549,11 @@ function Report({ data }: { data: ClientReportResponse }) {
     ),
     repeat: (
       <>
-        <div className="crp-kpis">
+        <div className="crp-kpis is-four">
           <Kpi label="Repeat calls" value={repeatPct(now)} note={`${num(repeated.length)} of ${num(now.filter(live).length)} jobs`} whole={whole(repeatPct)} onClick={list('repeat', 'Repeat calls', repeated)} />
           <Kpi label="Reopened after completion" value={nRepeat('Reopened')(now)} active={reportPicked(filters.repeat, 'Reopened')} note={`${ofLive(now.filter((r) => r.repeat === 'Reopened').length)} · same work order, we checked in again`} whole={whole(nRepeat('Reopened'))} {...repeatMarks.on({ repeat: 'Reopened' })} />
           <Kpi label="New work order" value={nRepeat('New work order')(now)} active={reportPicked(filters.repeat, 'New work order')} note={`${ofLive(now.filter((r) => r.repeat === 'New work order').length)} · same store and asset, within ${REPORT_REPEAT_DAYS} days`} whole={whole(nRepeat('New work order'))} {...repeatMarks.on({ repeat: 'New work order' })} />
           <Kpi label="Recurring issues" value={num(issues.length)} note={`${ofLive(issues.reduce((n, x) => n + x.rows.length, 0))} · at ${num(new Set(issues.map((x) => x.place)).size)} location${new Set(issues.map((x) => x.place)).size === 1 ? '' : 's'}, ${REPORT_RECURRING} times or more`} whole={whole((all) => num(reportRecurring(all).length))} />
-          <Kpi label="Invoiced on recurring issues" value={issueTotal(issues)} note={`${pct(issues.reduce((n, x) => n + x.invoiced, 0), now.reduce((n, r) => n + (r.invoiced ?? 0), 0))} of the total invoiced, from ClickUp`} whole={whole((all) => issueTotal(reportRecurring(all)))} />
         </div>
         <div className="crp-switches">
           <Switch label="Came back as" value={repeatKind} onChange={setRepeatKind} options={[['all', 'All repeats'], ['Reopened', 'Same work order'], ['New work order', 'New work order, same store and asset']]} />

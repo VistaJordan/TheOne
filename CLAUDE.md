@@ -1976,7 +1976,7 @@ a repeat call = reopened (an Arrived after a Completed) or a new work order for 
 the server over all the client's jobs, so page filters never change it. Recurring = the same
 store and asset 3 times or more, a reopening counting as one, over the filtered jobs. The
 Handyman asset is a catch-all: only a reopening counts there. Cancelled jobs are out.
-The cards give their share of the jobs not cancelled (the money: of the total invoiced). A switch,
+The cards give their share of the jobs not cancelled. A switch,
 **All repeats · Same work order · New work order, same store and asset** (`reportRecurringOf`),
 narrows the list (3 lines, then View more), the by-asset chart and the rate, never the cards.
 **Quote turnaround and the NTE** (Proposals, Elise 2026-12-25, no migration; `reportQuote` in
