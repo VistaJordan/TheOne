@@ -155,7 +155,7 @@
 :root[data-theme="night"]{ --tour-scrim: rgba(0,0,0,.62); }
 :root[data-theme="day"]  { --tour-scrim: rgba(24,24,24,.45); }
 
-/* ══ 0261 — Holo, the helper character (components/holo/HoloFace.tsx) ═══════
+/* ══ 0261 — Komobi, the helper character (components/holo/HoloFace.tsx) ═══════
    The drawing's own colours, the same in both themes but for the outline,
    lighter at night so it shows on a dark page. Art only: no text wears them. */
 :root[data-theme="day"]   { --holo-ink:#0b3442; }

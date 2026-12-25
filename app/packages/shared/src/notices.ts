@@ -59,7 +59,7 @@ export const NOTICE_TYPES: Record<string, { label: string; group: NoticeGroupId 
   signoff_low_rating: { label: 'Low sign-off ratings', group: 'work_orders' },
   quote_edited: { label: 'Changes to your quotes', group: 'work_orders' },
   quote_decided: { label: 'Decisions on your quotes', group: 'approvals' },
-  // 0261 · Holo: to the Innovation Team, and to whoever sent the request.
+  // 0261 · Komobi: to the Innovation Team, and to whoever sent the request.
   holo_ticket: { label: 'Innovation inbox', group: 'other' },
   holo_update: { label: 'Your requests to the Innovation Team', group: 'other' },
 };

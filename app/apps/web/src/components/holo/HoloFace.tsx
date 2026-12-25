@@ -1,4 +1,4 @@
-// Holo, drawn (0261; the girl robot since 2026-12-25, Elise): white spiky hair,
+// Komobi, drawn (0261; the girl robot since 2026-12-25, Elise): white spiky hair,
 // thick eyebrows, two ringed puffs and a pastel green suit, on her own with
 // nothing behind her. Five moods. `arms={false}` is the head without its puffs, for small
 // sizes, where they are only noise.

@@ -1,4 +1,4 @@
-// 0262 · Holo checks one request (Elise, 2026-12-25).
+// 0262 · Komobi checks one request (Elise, 2026-12-25).
 //
 // The model is given what the person wrote, OBI's guide, what their role
 // allows, the assistant's look-ups (the app's own GET routes fetched with the

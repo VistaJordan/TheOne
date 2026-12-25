@@ -353,7 +353,7 @@ export function App() {
               <Route path="/admin/integrations/clickup-changes" element={<RequireAuth><ClickUpChangesPage /></RequireAuth>} />
               {/* 0138 · AI usage moved to a Dashboard tab (super admins) the same day. */}
               <Route path="/admin/ai" element={<Navigate to="/dashboard?tab=ai" replace />} />
-              {/* 0261 · the requests people send with Holo. */}
+              {/* 0261 · the requests people send with Komobi. */}
               <Route path="/admin/innovation" element={<RequireAuth><Suspense fallback={null}><HoloInboxPage /></Suspense></RequireAuth>} />
               {/* 0075 — the living BRD, SOP and work-order lifecycle. */}
               <Route path="/admin/docs" element={<RequireAuth><Suspense fallback={null}><AdminDocsPage /></Suspense></RequireAuth>} />

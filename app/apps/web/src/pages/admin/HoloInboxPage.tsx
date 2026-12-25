@@ -1,4 +1,4 @@
-// Admin › Innovation inbox (0261): what people sent with Holo. The Innovation
+// Admin › Innovation inbox (0261): what people sent with Komobi. The Innovation
 // Team replies, sets the status, the owner and the type, and merges two that
 // ask for the same thing; a super admin without the tick only reads.
 
@@ -89,7 +89,7 @@ export function HoloInboxPage() {
       <div className="hin-head">
         <h1>Innovation inbox</h1>
         {box && actingAs?.is_super_admin && (
-          <button type="button" className="btn" onClick={() => setShown(true)}><Icon name="user-plus" size={14} />Who sees Holo<span className="faint">{holoShownToText(box)}</span></button>
+          <button type="button" className="btn" onClick={() => setShown(true)}><Icon name="user-plus" size={14} />Who sees Komobi<span className="faint">{holoShownToText(box)}</span></button>
         )}
         <a className="btn" href={HOLO_EXPORT_URL}><Icon name="export" size={14} />Export CSV</a>
         {box?.access === 'work' && (
@@ -116,7 +116,7 @@ export function HoloInboxPage() {
       <div className={`hin-grid${picked ? '' : ' is-list'}`}>
         <div className="table-wrap">
           <table className="ct hin-table">
-            <thead><tr><th>Request</th><th>From</th><th>Type</th><th>What Holo said</th><th>Status</th><th>Clock</th><th>Owner</th></tr></thead>
+            <thead><tr><th>Request</th><th>From</th><th>Type</th><th>What Komobi said</th><th>Status</th><th>Clock</th><th>Owner</th></tr></thead>
             <tbody>
               {q.isLoading && <tr className="ct-empty"><td colSpan={7}>Loading requests…</td></tr>}
               {rows.map((t) => (
@@ -157,12 +157,12 @@ function Clock({ t }: { t: HoloTicket }) {
   return <><span className={`holo-chip is-${c === 'late' ? 'late' : 'new'}`}>{c === 'late' ? 'Late' : 'Less than 12 hours'}</span><small>By {holoDueText(t.due_at)}</small></>;
 }
 
-/** Super admins: Holo for the team, for a few people trying it, or for all. */
+/** Super admins: Komobi for the team, for a few people trying it, or for all. */
 function ShownToSheet({ onClose }: { onClose: () => void }) {
   const q = useQuery({ queryKey: ['holo', 'shown-to'], queryFn: getHoloShownTo, retry: 0, gcTime: 0 });
   if (!q.data) {
     return (
-      <Sheet title="Who sees Holo" icon="user-plus" onClose={onClose} problem={q.isError ? errText(q.error, 'The list could not be loaded.') : null} footer={<button type="button" className="btn" onClick={onClose}>Close</button>}>
+      <Sheet title="Who sees Komobi" icon="user-plus" onClose={onClose} problem={q.isError ? errText(q.error, 'The list could not be loaded.') : null} footer={<button type="button" className="btn" onClick={onClose}>Close</button>}>
         {q.isLoading && <p>Loading…</p>}
       </Sheet>
     );
@@ -194,7 +194,7 @@ function ShownToForm({ s, onClose }: { s: HoloShownTo; onClose: () => void }) {
   });
   return (
     <Sheet
-      title="Who sees Holo"
+      title="Who sees Komobi"
       icon="user-plus"
       onClose={onClose}
       problem={save.isError ? errText(save.error, 'It could not be saved.') : null}
@@ -209,11 +209,11 @@ function ShownToForm({ s, onClose }: { s: HoloShownTo; onClose: () => void }) {
       <label className="sw sm">
         <input type="checkbox" checked={everyone} onChange={(e) => setEveryone(e.target.checked)} />
         <span className="sw-track" aria-hidden="true" />
-        <span>Show Holo to everyone</span>
+        <span>Show Komobi to everyone</span>
       </label>
       {!everyone && (
         <>
-          <F label="People trying it" wide hint="They see Holo on every page and can send requests. They do not see this inbox.">
+          <F label="People trying it" wide hint="They see Komobi on every page and can send requests. They do not see this inbox.">
             <input className="fld" type="search" placeholder="Search a name or a role" value={find} onChange={(e) => setFind(e.target.value)} />
           </F>
           <div className="dash-share-list hin-people">
@@ -226,7 +226,7 @@ function ShownToForm({ s, onClose }: { s: HoloShownTo; onClose: () => void }) {
             ))}
             {rows.length === 0 && <p className="hint">Nobody matches your search.</p>}
           </div>
-          <p className="hint" aria-live="polite">{picked.length === 0 ? 'Nobody picked: only the team sees Holo.' : `Picked: ${picked.map((p) => p.name).join(', ')}.`}</p>
+          <p className="hint" aria-live="polite">{picked.length === 0 ? 'Nobody picked: only the team sees Komobi.' : `Picked: ${picked.map((p) => p.name).join(', ')}.`}</p>
         </>
       )}
     </Sheet>
@@ -245,7 +245,7 @@ function eventText(e: HoloEvent): string {
     case 'contact': return `${e.author} asked to talk to the team`;
     case 'followed_up': return `${e.author} followed up`;
     case 'reopened': return `${e.author} said it is still happening`;
-    case 'answered': return `Holo checked it: ${d.said ? HOLO_SAID[d.said].label.toLowerCase() : 'answered'}`;
+    case 'answered': return `Komobi checked it: ${d.said ? HOLO_SAID[d.said].label.toLowerCase() : 'answered'}`;
     case 'solved': return `${e.author} said the answer solved it`;
   }
 }
@@ -263,14 +263,14 @@ const Picture = ({ id }: { id: string }) => (
   <a className="hin-pic" href={holoPictureUrl(id)} target="_blank" rel="noreferrer" title="Open the picture"><img src={holoPictureUrl(id)} alt="Their screen" loading="lazy" /></a>
 );
 
-/** What Holo checked, and the answer the person was given. */
+/** What Komobi checked, and the answer the person was given. */
 function WhatHoloFound({ t }: { t: HoloTicketDetail }) {
   const h = t.holo!;
   const words = [h.message, ...h.steps.map((s, i) => `${i + 1}. ${s}`)].filter(Boolean).join('\n').replace(/\*\*/g, '');
   return (
     <div className="hin-box">
-      <h3>What Holo found{h.sure && <span className="holo-chip">{HOLO_SURE_LABEL[h.sure]}</span>}</h3>
-      {h.problem && <p>{t.said ? h.problem : `Holo did not check this one. ${h.problem}`}.</p>}
+      <h3>What Komobi found{h.sure && <span className="holo-chip">{HOLO_SURE_LABEL[h.sure]}</span>}</h3>
+      {h.problem && <p>{t.said ? h.problem : `Komobi did not check this one. ${h.problem}`}.</p>}
       {h.found && <p className="hin-found">{h.found}</p>}
       {h.where.length > 0 && (
         <div><h3>Where to look</h3><ul className="hin-where">{h.where.map((w) => <li key={w}>{w}</li>)}</ul></div>

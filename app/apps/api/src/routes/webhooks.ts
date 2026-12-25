@@ -125,7 +125,7 @@ export default async function webhookRoutes(app: FastifyInstance): Promise<void>
   app.get('/webhooks/sharepoint-run', async (req) => sharePointRun(req));
   app.post('/webhooks/sharepoint-run', async (req) => sharePointRun(req));
 
-  // 0261 · Holo: warns the Innovation Team with 12 hours left on a bug, and
+  // 0261 · Komobi: warns the Innovation Team with 12 hours left on a bug, and
   // when its promised time has passed.
   const holoRun = async (req: { headers: Record<string, unknown> }) => {
     if (config.demoMode) throw new ApiError('FORBIDDEN', 'Webhooks are disabled in the public demo.');

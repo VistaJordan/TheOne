@@ -26,7 +26,7 @@ await build({
   logLevel: 'info',
 });
 
-// The code itself, packed for Holo to read (apps/api/src/lib/obiCode.ts): the
+// The code itself, packed for Komobi to read (apps/api/src/lib/obiCode.ts): the
 // version of OBI people are using is the one it checks a request against. The
 // folders and what is skipped are the same as there: KEEP IN STEP.
 const files = {};

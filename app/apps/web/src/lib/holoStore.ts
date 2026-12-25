@@ -1,4 +1,4 @@
-// What Holo's panel holds (0261). Kept outside the component, like the
+// What Komobi's panel holds (0261). Kept outside the component, like the
 // assistant's: every page draws its own AppShell, and a half-written report
 // must survive going to another page and back.
 

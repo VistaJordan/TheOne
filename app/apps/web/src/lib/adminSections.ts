@@ -28,6 +28,6 @@ export const ADMIN_SECTIONS: AdminSection[] = [
   { to: '/admin/docs', label: 'Documentation', icon: 'file' },
 ];
 
-/** 0261 — the requests people send with Holo. Not in ADMIN_SECTIONS: it is
+/** 0261 — the requests people send with Komobi. Not in ADMIN_SECTIONS: it is
     opened by the Innovation Team tick (or super admin), not by a role. */
 export const INNOVATION_INBOX = { to: '/admin/innovation', label: 'Innovation inbox' };

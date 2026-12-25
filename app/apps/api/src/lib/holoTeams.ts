@@ -1,4 +1,4 @@
-// The Teams message Holo posts to the Innovation Team's group (0261): an
+// The Teams message Komobi posts to the Innovation Team's group (0261): an
 // Adaptive Card, which both Workflows webhooks and the older connectors take.
 // The title and lines carry words people typed, so Markdown links in them are
 // broken up: a card must only ever link to OBI. Never the screen picture.

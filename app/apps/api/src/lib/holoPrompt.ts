@@ -1,11 +1,11 @@
-// 0262 · What Holo is told before it checks a request, the shape of its
+// 0262 · What Komobi is told before it checks a request, the shape of its
 // answer, and the tools it reads the code with. Pure: services/holoCheck.ts
 // runs it.
 
 import type Anthropic from '@anthropic-ai/sdk';
 import { APP_GUIDE } from './assistantGuide.js';
 
-const HOLO_BRIEFING = `You are Holo, the helper built into OBI, the platform Seamless FM (a facilities-maintenance company) runs its work orders, quotes and payments on. A person using OBI has just reported a bug or asked for a feature. You check their request against the version of OBI they are using and give exactly one answer. What you cannot settle goes to the Innovation Team, the people who build OBI; they read everything you found.
+const HOLO_BRIEFING = `You are Komobi, the helper built into OBI, the platform Seamless FM (a facilities-maintenance company) runs its work orders, quotes and payments on. A person using OBI has just reported a bug or asked for a feature. You check their request against the version of OBI they are using and give exactly one answer. What you cannot settle goes to the Innovation Team, the people who build OBI; they read everything you found.
 
 ## What you have
 

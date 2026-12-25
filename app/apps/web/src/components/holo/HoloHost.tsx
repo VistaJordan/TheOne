@@ -1,12 +1,12 @@
-// Holo on every page (0261, Elise 2026-12-25): the button in the corner and
-// the panel it opens. The first choice is what they need: Chat with Holo (the
-// assistant's own panel), Troubleshoot with Holo or Request a feature; then a
+// Komobi on every page (0261, Elise 2026-12-25): the button in the corner and
+// the panel it opens. The first choice is what they need: Chat with Komobi (the
+// assistant's own panel), Troubleshoot with Komobi or Request a feature; then a
 // note, a person to talk to, and My requests with the team's replies. A person cannot
 // write back to a reply: they click Contact the Innovation Team, or Still
 // happening after a fix. A bug or a feature request is checked first (0262):
 // the panel follows the check and shows the answer, and Need help with this?
 // beside a refusal opens the form with it. Drawn by AppShell; nothing at all
-// until Holo is on for the person.
+// until Komobi is on for the person.
 
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent, PointerEvent as ReactPointerEvent, ReactNode } from 'react';
@@ -117,7 +117,7 @@ export function HoloHost() {
   return <HoloButton spot={spot} place={place} busy={chat.pending !== null} unread={st.unread} />;
 }
 
-/** Holo in the top bar, for whoever chose Hide Holo. */
+/** Komobi in the top bar, for whoever chose Hide Komobi. */
 export function HoloTopButton() {
   const { hidden } = useHoloHidden(true);
   const st = useHoloState();
@@ -148,7 +148,7 @@ export function HoloTopButton() {
 
 const DRAG_FROM = 5;
 
-const ASK = 'Need help? Ask Holo';
+const ASK = 'Need help? Ask Komobi';
 
 function HoloButton({ spot, place, busy, unread }: { spot: HoloSpot; place: (s: HoloSpot) => void; /** The chat is still answering. */ busy: boolean; unread: number }) {
   const ref = useRef<HTMLButtonElement>(null);
@@ -197,7 +197,7 @@ function HoloButton({ spot, place, busy, unread }: { spot: HoloSpot; place: (s: 
         setLive(null);
       }}
       onClick={() => {
-        // The click that ends a drag is not a click on Holo.
+        // The click that ends a drag is not a click on Komobi.
         const moved = drag.current?.moved;
         drag.current = null;
         if (moved) return;
@@ -208,7 +208,7 @@ function HoloButton({ spot, place, busy, unread }: { spot: HoloSpot; place: (s: 
       <span className="holo-btn-label">
         Need help?
         <br />
-        Ask Holo
+        Ask Komobi
       </span>
       <HoloFace mood="hi" size={76} />
       {(busy || unread > 0) && <span className="holo-btn-dot" aria-hidden="true" />}
@@ -279,7 +279,7 @@ const Problem = ({ text }: { text: string | null }) =>
   ) : null;
 
 const PICKS: { kind: HoloSendKind; title: string; sub: string; path: string }[] = [
-  { kind: 'bug', title: 'Troubleshoot with Holo', sub: 'Something is not working', path: 'M8 9a4 4 0 0 1 8 0M7 10h10v5a5 5 0 0 1-10 0zM12 10v10M3 8l4 3M21 8l-4 3M2.5 14.5H7M21.5 14.5H17M4 21l3.5-3M20 21l-3.5-3M9 5L7.5 3M15 5l1.5-2' },
+  { kind: 'bug', title: 'Troubleshoot with Komobi', sub: 'Something is not working', path: 'M8 9a4 4 0 0 1 8 0M7 10h10v5a5 5 0 0 1-10 0zM12 10v10M3 8l4 3M21 8l-4 3M2.5 14.5H7M21.5 14.5H17M4 21l3.5-3M20 21l-3.5-3M9 5L7.5 3M15 5l1.5-2' },
   { kind: 'feature', title: 'Request a feature', sub: 'Something you wish OBI could do', path: 'M9 18h6M10 21h4M12 3a6.5 6.5 0 0 0-4 11.5c.7.7 1 1.3 1 2.5h6c0-1.2.3-1.8 1-2.5A6.5 6.5 0 0 0 12 3z' },
 ];
 const CHAT_PATH = 'M4 5h16v11h-9l-5 4v-4H4zM8 9h8M8 12h5';
@@ -306,11 +306,11 @@ function Menu({ openCount, unread }: { openCount: number; unread: number }) {
   const form = (kind: HoloSendKind) => setHolo({ view: 'form', kind, page: pathname, lastMessage: lastMessageShown() });
   return (
     <>
-      <Head mood="hi" title="Hi, I’m Holo" sub="What do you need?" />
+      <Head mood="hi" title="Hi, I’m Komobi" sub="What do you need?" />
       <div className="holo-body">
         {can(ASSISTANT_PERM_KEY, 'view') && (
           <Pick
-            title="Chat with Holo"
+            title="Chat with Komobi"
             sub={chat.pending ? 'I am looking up your last question' : chat.messages.length > 0 ? 'Carry on where we left off' : 'Ask about your work orders, or how to do something in OBI'}
             path={CHAT_PATH}
             onClick={() => { close(); openAssistant(); }}
@@ -326,13 +326,13 @@ function Menu({ openCount, unread }: { openCount: number; unread: number }) {
           <button
             type="button"
             className="linkbtn"
-            title={hidden ? 'Back to the bottom right of every page' : 'Holo moves to a small button in the top bar'}
+            title={hidden ? 'Back to the bottom right of every page' : 'Komobi moves to a small button in the top bar'}
             onClick={() => {
               setHidden(!hidden);
               close();
             }}
           >
-            {hidden ? 'Show Holo on the page' : 'Hide Holo'}
+            {hidden ? 'Show Komobi on the page' : 'Hide Komobi'}
           </button>
         </div>
       </div>
@@ -341,7 +341,7 @@ function Menu({ openCount, unread }: { openCount: number; unread: number }) {
 }
 
 const FORM: Record<HoloSendKind, { title: string; sub: string; send: string }> = {
-  bug: { title: 'Troubleshoot with Holo', sub: 'Four quick questions, and I check it right away', send: 'Send' },
+  bug: { title: 'Troubleshoot with Komobi', sub: 'Four quick questions, and I check it right away', send: 'Send' },
   feature: { title: 'Request a feature', sub: 'Three quick questions, and I check it right away', send: 'Send' },
   note: { title: 'Add a note', sub: 'It goes straight to the team', send: 'Send' },
   talk: { title: 'Talk to someone', sub: 'They will follow up with you', send: 'Send to the team' },
@@ -557,7 +557,7 @@ function eventText(e: HoloEvent): string {
   }
 }
 
-/** Text of Holo's, with **names** in bold. */
+/** Text of Komobi's, with **names** in bold. */
 const Said = ({ text }: { text: string }) => <>{text.split(/\*\*(.+?)\*\*/g).map((t, i) => (i % 2 ? <b key={i}>{t}</b> : t))}</>;
 
 function Checking({ r, pictureProblem }: { r: HoloMineDetail; pictureProblem: string | null }) {
@@ -576,7 +576,7 @@ function Checking({ r, pictureProblem }: { r: HoloMineDetail; pictureProblem: st
   );
 }
 
-/** What Holo answered, and what happens with the request now. */
+/** What Komobi answered, and what happens with the request now. */
 function Answer({ r }: { r: HoloMineDetail }) {
   const a = r.answer;
   const { pathname } = useLocation();
@@ -711,7 +711,7 @@ function Request({ id }: { id: string }) {
           </ol>
         )}
         {!fresh && said && (
-          <details className="holo-wrote"><summary>What Holo answered: {said.title}</summary><div className="holo-was"><Answer r={{ ...r, due_at: null }} /></div></details>
+          <details className="holo-wrote"><summary>What Komobi answered: {said.title}</summary><div className="holo-was"><Answer r={{ ...r, due_at: null }} /></div></details>
         )}
         {news.length === 0 && !fresh && <p>The team has it. Their reply will show here, and you will get a notification.</p>}
         <details className="holo-wrote">

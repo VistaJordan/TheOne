@@ -1,10 +1,10 @@
-// Routes: Holo and the Innovation inbox (migration 0261, services/holo.ts).
+// Routes: Komobi and the Innovation inbox (migration 0261, services/holo.ts).
 //
 //   GET    /holo                        → HoloState   is it on for me, is the inbox mine
 //   GET    /holo/mine                   → { items }   my own requests
 //   GET    /holo/mine/:id               → HoloMineDetail
 //   POST   /holo/mine                   HoloSendInput → HoloSendResult
-//   POST   /holo/mine/:id/solved        This solved it (0262: Holo's answer)
+//   POST   /holo/mine/:id/solved        This solved it (0262: Komobi's answer)
 //   POST   /holo/mine/:id/chat          → AssistantConversation   Ask a follow-up
 //   POST   /holo/mine/:id/contact       { note? }     Contact the Innovation Team
 //   POST   /holo/mine/:id/still         { note? }     Still happening

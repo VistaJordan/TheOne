@@ -477,7 +477,7 @@ export function AppShell({ children, total, breadcrumb, active = 'Work Orders', 
             <AfterHoursButton />
             <ActorSwitcher />
             {/* 0068 — ask anything; answers are looked up as the person asking.
-                Whoever has Holo asks from Holo's menu instead. */}
+                Whoever has Komobi asks from Komobi's menu instead. */}
             {holo && !holo.visible && can(ASSISTANT_PERM_KEY, 'view') && <AssistantButton />}
             {holo?.visible && <HoloTopButton />}
             <ThemeToggle />
@@ -691,7 +691,7 @@ export function AppShell({ children, total, breadcrumb, active = 'Work Orders', 
       <AppUpdatesPopup />
       {/* 2026-12-15 · ticking Not Fully Paid asks for its comment, on any screen. */}
       <NotPaidCommentHost />
-      {/* 0261 · Holo: report a bug, ask for a feature, talk to the team. */}
+      {/* 0261 · Komobi: report a bug, ask for a feature, talk to the team. */}
       <HoloHost />
     </div>
   );

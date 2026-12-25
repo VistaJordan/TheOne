@@ -1,5 +1,5 @@
 // 0068 · The assistant: a button in the top bar and the panel it opens.
-// Whoever has Holo opens it from Holo's menu instead (Chat with Holo,
+// Whoever has Komobi opens it from Komobi's menu instead (Chat with Komobi,
 // Elise 2026-12-25), and the button in the top bar is not drawn for them.
 //
 // The panel hangs on the right edge over whatever page is open and does not
@@ -284,7 +284,7 @@ function Answer({ m }: { m: AssistantMessage }) {
 const STARTERS = ['Which work orders are waiting on a quote?', 'What is due today?', 'How do I save a view of the work orders list?'];
 const WO_STARTERS = ['Summarise this work order', 'What happened on this work order in the last week?', 'Is anything blocking this work order?'];
 
-/** Under the last answer, for whoever has Holo: what they asked goes to the
+/** Under the last answer, for whoever has Komobi: what they asked goes to the
     team's forms, where they finish it and send it themselves. */
 function ToTheTeam({ question }: { question: string }) {
   const { pathname, search } = useLocation();
@@ -630,12 +630,12 @@ export function AssistantPanel({ holo = false }: { holo?: boolean }) {
   );
 
   return createPortal(
-    <aside className="asst" role="complementary" aria-label={holo ? 'Chat with Holo' : 'Assistant'}>
+    <aside className="asst" role="complementary" aria-label={holo ? 'Chat with Komobi' : 'Assistant'}>
       <header className="asst-head">
         {holo && (
-          <button type="button" className="asst-icon" onClick={() => { set({ open: false }); setHolo({ open: true, view: 'menu' }); }} aria-label="Back to Holo’s menu" title="Back to Holo’s menu"><Icon name="arrow-l" size={16} /></button>
+          <button type="button" className="asst-icon" onClick={() => { set({ open: false }); setHolo({ open: true, view: 'menu' }); }} aria-label="Back to Komobi’s menu" title="Back to Komobi’s menu"><Icon name="arrow-l" size={16} /></button>
         )}
-        <span className="asst-title">{holo ? <><HoloFace size={30} arms={false} />Chat with Holo</> : <><Icon name="sparkle" size={16} />Assistant</>}</span>
+        <span className="asst-title">{holo ? <><HoloFace size={30} arms={false} />Chat with Komobi</> : <><Icon name="sparkle" size={16} />Assistant</>}</span>
         <button type="button" className="asst-icon" onClick={newChat} aria-label="New conversation" title="New conversation"><Icon name="plus" size={16} /></button>
         <button type="button" className="asst-icon" onClick={() => set({ open: false })} aria-label={holo ? 'Close the chat' : 'Close the assistant'} title="Close (Esc)"><Icon name="x" size={16} /></button>
       </header>

@@ -726,7 +726,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     // session that died mid-flight — never the initial unauthenticated load.
     if (res.status === 401 && onUnauthorized) onUnauthorized();
     const failure = new ApiRequestError(res.status, body, `Request failed: ${res.status}`);
-    // 0261 · Holo sends the last refusal with a bug report.
+    // 0261 · Komobi sends the last refusal with a bug report.
     if (res.status !== 401 && init?.method && init.method !== 'GET') noteLastMessage(failure.message);
     throw failure;
   }
@@ -4658,12 +4658,12 @@ export const markAssistantReviewed = (messageId: string, reviewed: boolean) => p
 export const getClientReport = (code: string) => request<ClientReportResponse>(`/client-reports/${enc(code)}`);
 export const getClientReportWorkOrder = (code: string, wo: string) => request<ClientReportWoDetail>(`/client-reports/${enc(code)}/work-orders/${enc(wo)}`);
 
-// ── 0261 · Holo and the Innovation inbox ─────────────────────────────────────
+// ── 0261 · Komobi and the Innovation inbox ─────────────────────────────────────
 export const getHoloState = () => request<HoloState>('/holo');
 export const listMyHolo = () => request<{ items: HoloMine[] }>('/holo/mine');
 export const getMyHolo = (id: string) => request<HoloMineDetail>(`/holo/mine/${enc(id)}`);
 export const sendHolo = (input: HoloSendInput) => post<HoloSendResult>('/holo/mine', input);
-/** Holo's answer as the start of a chat, to ask more about it. */
+/** Komobi's answer as the start of a chat, to ask more about it. */
 export const holoFollowUp = (id: string) => post<AssistantConversation>(`/holo/mine/${enc(id)}/chat`, {});
 export const holoSolvedIt = (id: string) => post<HoloMineDetail>(`/holo/mine/${enc(id)}/solved`, {});
 export const contactInnovationTeam = (id: string, note: string) => post<HoloMineDetail>(`/holo/mine/${enc(id)}/contact`, { note });

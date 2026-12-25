@@ -1,4 +1,5 @@
-// Holo, the helper on every OBI page, and the Innovation Team's inbox
+// Komobi (called Holo at first; the code, the tables and the ?holo= links keep
+// that word), the helper on every OBI page, and the Innovation Team's inbox
 // (migration 0261, Elise 2026-12-25). Pure vocabulary and rules, read by the
 // API (services/holo.ts) and the screens (components/holo, HoloInboxPage).
 //
@@ -7,9 +8,9 @@
 // sent a ticket reads the replies; they cannot write back, only click Contact
 // the Innovation Team or Still happening.
 //
-// Holo checks each bug and feature request before the team gets it (0262,
+// Komobi checks each bug and feature request before the team gets it (0262,
 // services/holoCheck.ts) and gives one of the HOLO_SAID answers. What it
-// settles alone is kept as Solved by Holo; the rest goes to the team.
+// settles alone is kept as Solved by Komobi; the rest goes to the team.
 
 import { OBI_TIME_ZONE, easternDate } from './easternTime';
 
@@ -25,7 +26,7 @@ export const HOLO_KIND_LABEL: Record<HoloKind, string> = {
 const REF_PREFIX: Record<HoloKind, string> = { bug: 'BUG', feature: 'FEATURE', talk: 'TALK', unsure: 'ASK', note: 'NOTE' };
 
 /** BUG-014. Kept for good once the team has it, also when the type changes;
-    while Holo checks, the person is not shown one yet. */
+    while Komobi checks, the person is not shown one yet. */
 export function holoRef(kind: HoloKind, n: number): string {
   return `${REF_PREFIX[kind]}-${String(n).padStart(3, '0')}`;
 }
@@ -43,7 +44,7 @@ export const HOLO_STATUS_LABEL: Record<HoloStatus, string> = {
   declined: 'Declined',
   closed: 'Closed',
   read: 'Read',
-  solved: 'Solved by Holo',
+  solved: 'Solved by Komobi',
 };
 
 export const HOLO_STATUSES: Record<HoloKind, HoloStatus[]> = {
@@ -98,7 +99,7 @@ export const HOLO_QUESTIONS: Record<HoloKind, { key: string; label: string }[]> 
   note: [{ key: 'text', label: 'Your note' }],
 };
 
-/** The kinds a person picks in Holo; "Not sure" is only ever Holo's answer. */
+/** The kinds a person picks in Komobi; "Not sure" is only ever Komobi's answer. */
 export type HoloSendKind = Exclude<HoloKind, 'unsure'>;
 
 export const HOLO_TEXT_MAX = 4000;
@@ -128,7 +129,7 @@ export function holoCleanAnswers(kind: HoloSendKind, a: HoloAnswers): HoloAnswer
 }
 
 /** What the person wrote, each answer under the question it was asked with
-    (also after Holo or the team changed the type). */
+    (also after Komobi or the team changed the type). */
 export function holoAnswerLines(ref: string, a: HoloAnswers): { label: string; text: string }[] {
   const sent = a.need ? 'feature' : a.what ? 'bug' : HOLO_KINDS.find((k) => ref.startsWith(`${REF_PREFIX[k]}-`)) ?? 'note';
   return HOLO_QUESTIONS[sent].filter((q) => a[q.key]).map((q) => ({ label: q.label, text: a[q.key] }));
@@ -146,17 +147,17 @@ export function holoTitle(kind: HoloKind, a: HoloAnswers): string {
 
 export const holoBlocking = (a: HoloAnswers): boolean => a.blocking === HOLO_BLOCKING[0];
 
-// ── What Holo answers (0262) ─────────────────────────────────────────────────
+// ── What Komobi answers (0262) ─────────────────────────────────────────────────
 
 export type HoloSaid = 'can_do' | 'another_way' | 'not_in_obi' | 'on_purpose' | 'bug' | 'known' | 'unsure' | 'no_access';
 export const HOLO_SAID: Record<HoloSaid, {
   /** The heading the person reads. */
   title: string;
-  /** The inbox column What Holo said. */
+  /** The inbox column What Komobi said. */
   label: string;
   mood: 'happy' | 'bug' | 'think' | 'listen';
   tone: 'ok' | 'warn' | 'plain';
-  /** The type it is filed under with the team; null = settled, kept as Solved by Holo. */
+  /** The type it is filed under with the team; null = settled, kept as Solved by Komobi. */
   files: 'bug' | 'feature' | 'unsure' | null;
 }> = {
   can_do: { title: 'OBI can already do this', label: 'Already in OBI', mood: 'happy', tone: 'ok', files: null },
@@ -265,12 +266,12 @@ export const HOLO_NOTIFY_EVENTS: { key: HoloNotifyEvent; label: string; teams: b
   { key: 'bug_blocking', label: 'Bug that stops someone’s work', teams: true, obi: true },
   { key: 'bug', label: 'Any other bug', teams: true, obi: true },
   { key: 'talk', label: 'Someone wants to talk to us', teams: true, obi: true },
-  { key: 'unsure', label: 'Holo was not sure', teams: true, obi: true },
+  { key: 'unsure', label: 'Komobi was not sure', teams: true, obi: true },
   { key: 'feature', label: 'Feature request', teams: false, obi: true },
   { key: 'due_soon', label: '12 hours left on a bug', teams: true, obi: true },
   { key: 'overdue', label: 'Bug past its 48 hours', teams: true, obi: true },
   { key: 'note', label: 'Note', teams: false, obi: false },
-  { key: 'solved', label: 'Solved by Holo', teams: false, obi: false },
+  { key: 'solved', label: 'Solved by Komobi', teams: false, obi: false },
 ];
 export type HoloChoices = Partial<Record<HoloNotifyEvent, boolean>>;
 
@@ -291,12 +292,12 @@ export function holoNoticeTitle(event: HoloNotifyEvent, t: { title: string; repo
     case 'bug_blocking': return `Bug stopping work: ${t.title}`;
     case 'bug': return `Bug: ${t.title}`;
     case 'talk': return `${t.reporter_name} wants to talk to us`;
-    case 'unsure': return `Holo was not sure: ${t.title}`;
+    case 'unsure': return `Komobi was not sure: ${t.title}`;
     case 'feature': return `Feature request: ${t.title}`;
     case 'due_soon': return `12 hours left: ${t.title}`;
     case 'overdue': return `Past the promised time: ${t.title}`;
     case 'note': return `Note: ${t.title}`;
-    case 'solved': return `Solved by Holo: ${t.title}`;
+    case 'solved': return `Solved by Komobi: ${t.title}`;
   }
 }
 
@@ -305,7 +306,7 @@ export const HOLO_TEAM_NOTICE_KIND = 'holo_ticket';
 export const HOLO_UPDATE_NOTICE_KIND = 'holo_update';
 
 export const holoInboxLink = (id: string): string => `/admin/innovation?t=${encodeURIComponent(id)}`;
-/** Opens the request in Holo, over the Notifications page everyone has. */
+/** Opens the request in Komobi, over the Notifications page everyone has. */
 export const holoMineLink = (id: string): string => `/notifications?holo=${encodeURIComponent(id)}`;
 
 /** The page a ticket was sent from, as a path inside OBI and nothing else:
@@ -331,7 +332,7 @@ export function holoPageWo(path: string | null | undefined): string | null {
 export type HoloInboxAccess = 'none' | 'read' | 'work';
 
 export interface HoloState {
-  /** Draw Holo: on for everyone, or the person is on the Innovation Team or in the trial. */
+  /** Draw Komobi: on for everyone, or the person is on the Innovation Team or in the trial. */
   visible: boolean;
   inbox: HoloInboxAccess;
   /** The person's own requests still open. */
@@ -374,13 +375,13 @@ export interface HoloMine {
   finished_at: string | null;
   talk_at: string | null;
   can_reopen: boolean;
-  /** Holo is still checking it. */
+  /** Komobi is still checking it. */
   checking: boolean;
-  /** What Holo answered; null = it went to the team unchecked. */
+  /** What Komobi answered; null = it went to the team unchecked. */
   said: HoloSaid | null;
   created_at: string;
 }
-/** The part of Holo's answer the person reads. */
+/** The part of Komobi's answer the person reads. */
 export interface HoloAnswer {
   message: string;
   steps: string[];
@@ -434,7 +435,7 @@ export interface HoloTicketDetail extends HoloTicket {
   /** The tickets merged into this one. */
   merged: { id: string; ref: string; title: string; reporter: string; answers: HoloAnswers; has_picture: boolean }[];
 }
-/** What Holo found, for the team only. */
+/** What Komobi found, for the team only. */
 export interface HoloFound extends HoloAnswer {
   found: string;
   /** Files to look in. */
@@ -456,7 +457,7 @@ export interface HoloInbox {
   /** The last Teams message that did not go through, until one does. */
   teams_error: string | null;
 }
-/** Who sees Holo (0264): the Innovation Team always does. */
+/** Who sees Komobi (0264): the Innovation Team always does. */
 export interface HoloShownTo {
   everyone: boolean;
   /** The people in the trial. */
@@ -493,7 +494,7 @@ export const HOLO_TABS: { id: HoloTab; label: string }[] = [
   { id: 'features', label: 'Features' },
   { id: 'talk', label: 'Wants to talk' },
   { id: 'notes', label: 'Notes' },
-  { id: 'solved', label: 'Solved by Holo' },
+  { id: 'solved', label: 'Solved by Komobi' },
 ];
 export function holoInTab(tab: HoloTab, t: Pick<HoloTicket, 'kind' | 'status' | 'due_at' | 'talk_at'>, now = Date.now()): boolean {
   if (t.status === 'solved') return tab === 'all' || tab === 'solved';

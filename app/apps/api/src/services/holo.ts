@@ -1,18 +1,18 @@
-// Holo's tickets and the Innovation inbox (migration 0261, shared holo.ts).
+// Komobi's tickets and the Innovation inbox (migration 0261, shared holo.ts).
 //
 // Who may do what, checked here and nowhere else:
 //   · sending, My requests: the person signed in, on their own tickets only.
 //   · reading the inbox: the Innovation Team, and super admins.
 //   · replying, changing, merging, the notification settings: the Innovation
 //     Team only.
-//   · the Innovation Team tick, and who sees Holo (the trial, or everyone):
+//   · the Innovation Team tick, and who sees Komobi (the trial, or everyone):
 //     super admins.
 //
 // A person never sees somebody else's words: when tickets are merged, each
 // person keeps their own text and reads the status and the replies written
 // after the merge.
 //
-// 0262 · A bug or a feature request is checked by Holo first (holoCheck.ts),
+// 0262 · A bug or a feature request is checked by Komobi first (holoCheck.ts),
 // after the reply has left. Until that ends it is nobody's: the inbox does not
 // list it. finishCheck files the outcome, once, whoever gets there first: the
 // check, or the sweep that takes over one that ran past five minutes.
@@ -320,7 +320,7 @@ export async function setInnovationTeam(targetId: string, on: boolean, actorId: 
 }
 
 function assertShows(p: SessionPrincipal): void {
-  if (!p.isSuperAdmin) throw forbidden('Only a super admin can change who sees Holo');
+  if (!p.isSuperAdmin) throw forbidden('Only a super admin can change who sees Komobi');
 }
 
 /** The people in the trial (0264) and everyone who could be. */
@@ -350,7 +350,7 @@ export async function setHoloShownTo(p: SessionPrincipal, input: { everyone: boo
   const change = await withTransaction(async (tx) => {
     // The one settings row serialises two super admins saving at once.
     const cur = await tx.query<{ everyone: boolean }>(`SELECT everyone FROM holo_setting WHERE key = 'config' FOR UPDATE`);
-    if (!cur.rows[0]) throw notFound('Holo is not set up on this database');
+    if (!cur.rows[0]) throw notFound('Komobi is not set up on this database');
     const ok = await tx.query<{ id: string; email: string | null }>(
       `SELECT id, email FROM principal WHERE id = ANY($1::uuid[]) AND kind = 'human' AND status <> 'disabled'`,
       [wanted],
@@ -366,7 +366,7 @@ export async function setHoloShownTo(p: SessionPrincipal, input: { everyone: boo
     await tx.query(`UPDATE holo_setting SET everyone = $1, updated_by = $2, updated_at = now() WHERE key = 'config'`, [input.everyone, p.id]);
     return { before, after: { everyone: input.everyone, names: await names() } };
   });
-  const shot = (x: { everyone: boolean; names: string }): Snapshot => ({ name: 'Holo', shown_to: x.everyone ? 'Everyone' : 'The Innovation Team and the trial', trial: x.names });
+  const shot = (x: { everyone: boolean; names: string }): Snapshot => ({ name: 'Komobi', shown_to: x.everyone ? 'Everyone' : 'The Innovation Team and the trial', trial: x.names });
   if (JSON.stringify(change.before) !== JSON.stringify(change.after)) {
     await logAdminEvent({
       actorId: p.id,
@@ -410,7 +410,7 @@ export async function saveHoloSettings(
       `SELECT everyone, teams_webhook_url, teams_choices, teams_error FROM holo_setting WHERE key = 'config' FOR UPDATE`,
     );
     const was = cur.rows[0];
-    if (!was) throw notFound('Holo is not set up on this database');
+    if (!was) throw notFound('Komobi is not set up on this database');
     const url = link === undefined ? was.teams_webhook_url : link;
     const choices = { ...was.teams_choices, ...(input.teams ?? {}) };
     await tx.query(
@@ -424,8 +424,8 @@ export async function saveHoloSettings(
     }
     return { was, url, choices };
   });
-  const before = { name: 'Holo', teams_group: maskWebhook(change.was.teams_webhook_url) ?? 'None', teams_is_told: onList(change.was.teams_choices, 'teams') };
-  const after = { name: 'Holo', teams_group: maskWebhook(change.url) ?? 'None', teams_is_told: onList(change.choices, 'teams') };
+  const before = { name: 'Komobi', teams_group: maskWebhook(change.was.teams_webhook_url) ?? 'None', teams_is_told: onList(change.was.teams_choices, 'teams') };
+  const after = { name: 'Komobi', teams_group: maskWebhook(change.url) ?? 'None', teams_is_told: onList(change.choices, 'teams') };
   // The link itself is a secret: only its masked form is ever logged, so a
   // change that masks the same is still recorded as a change.
   if (JSON.stringify(before) !== JSON.stringify(after) || change.was.teams_webhook_url !== change.url) {
@@ -461,7 +461,7 @@ export async function testHoloTeams(p: SessionPrincipal): Promise<{ ok: true }> 
   const s = await setting();
   if (!s.teams_webhook_url) throw badRequest('Save the Teams group link first');
   try {
-    await postTeams(s.teams_webhook_url, holoTeamsCard({ title: 'Holo is connected to this group', lines: ['The requests people send with Holo will show here.'], url: `${origin()}/admin/innovation` }));
+    await postTeams(s.teams_webhook_url, holoTeamsCard({ title: 'Komobi is connected to this group', lines: ['The requests people send with Komobi will show here.'], url: `${origin()}/admin/innovation` }));
   } catch (e) {
     throw conflict(`The test did not go through. ${teamsProblem(e)}.`, { code: 'HOLO_TEAMS_FAILED' });
   }
@@ -550,7 +550,7 @@ async function mayCheck(userId: string): Promise<{ model: string } | { problem: 
   } catch (e) {
     const code = e instanceof ApiError ? (e.details as { code?: string } | undefined)?.code : undefined;
     if (code === AI_DAILY_LIMIT_CODE) return { problem: 'They had used all their checks for today' };
-    if (code === AI_BUDGET_CODE) return { problem: 'Holo’s budget for this month was used up' };
+    if (code === AI_BUDGET_CODE) return { problem: 'Komobi’s budget for this month was used up' };
     return { problem: 'The AI was switched off' };
   }
 }
@@ -558,7 +558,7 @@ async function mayCheck(userId: string): Promise<{ model: string } | { problem: 
 export async function sendHolo(app: FastifyInstance, asker: Asker, input: HoloSendInput): Promise<HoloSendResult> {
   const user = asker.user;
   const viewingAs = asker.actingAs.id === user.id ? null : asker.actingAs;
-  if (!(await holoState(user, user)).visible) throw forbidden('Holo is not switched on for you yet');
+  if (!(await holoState(user, user)).visible) throw forbidden('Komobi is not switched on for you yet');
   const problem = holoFormProblem(input.kind, input.answers);
   if (problem) throw badRequest(problem);
   const answers = holoCleanAnswers(input.kind, input.answers);
@@ -577,7 +577,7 @@ export async function sendHolo(app: FastifyInstance, asker: Asker, input: HoloSe
     if (today.rows[0].n >= HOLO_DAILY_MAX) {
       throw new ApiError('TOO_MANY_REQUESTS', 'You have sent a lot of requests today. Please write to the Innovation Team directly, or try again tomorrow.');
     }
-    // The promise is made when Holo says it looks like a bug.
+    // The promise is made when Komobi says it looks like a bug.
     const due = input.kind === 'bug' && !model ? await fixDue(new Date(), tx) : null;
     const r = await tx.query<{ id: string }>(
       `INSERT INTO holo_ticket (ref, kind, status, title, answers, blocking, page, wo_number, last_message, browser, reporter_id, reporter_name, viewing_as_name, due_at, check_state, checking_since, found)
@@ -616,7 +616,7 @@ export async function sendHolo(app: FastifyInstance, asker: Asker, input: HoloSe
 
 // ── The check (0262) ─────────────────────────────────────────────────────────
 
-const HOLO = { id: null, name: 'Holo' };
+const HOLO = { id: null, name: 'Komobi' };
 
 /** Runs after the reply has left. Never throws. */
 async function checkTicket(app: FastifyInstance, asker: Asker, model: string, t: Row, picture: { data: string; type: 'image/jpeg' | 'image/png' } | null): Promise<void> {
@@ -668,7 +668,7 @@ async function namesOnFile(): Promise<string[]> {
   return r.rows.map((x) => x.name);
 }
 
-/** Files what Holo said: settled, with the team, or added to the open request
+/** Files what Komobi said: settled, with the team, or added to the open request
     about the same thing. Once: a ticket no longer being checked is left alone. */
 async function finishCheck(id: string, v: HoloVerdict, sameAs: string | null = null, looked: string[] = [], model: string | null = null): Promise<void> {
   const files = HOLO_SAID[v.said].files;
@@ -677,7 +677,7 @@ async function finishCheck(id: string, v: HoloVerdict, sameAs: string | null = n
     const was = await rowById(id, tx);
     if (was.check_state !== 'checking') return null;
     const same = sameAs ? await rowById(sameAs, tx) : null;
-    // It may have been fixed or merged while Holo was checking.
+    // It may have been fixed or merged while Komobi was checking.
     const into = same && same.kind === files && !same.merged_into && !holoFinished(same.status) ? same : null;
     const said: HoloSaid = into && v.said === 'bug' ? 'known' : v.said;
     const kind = files ?? was.kind;
@@ -703,7 +703,7 @@ async function finishCheck(id: string, v: HoloVerdict, sameAs: string | null = n
   if (!done) return;
   const { was, now, into } = done;
   await logAdminEvent({
-    actorId: await serviceActorId('Holo', 'HO'),
+    actorId: await serviceActorId('Komobi', 'KO'),
     entity: 'holo_ticket',
     entityId: id,
     action: 'holo_ticket_checked',
@@ -712,7 +712,7 @@ async function finishCheck(id: string, v: HoloVerdict, sameAs: string | null = n
   });
   await notify([now.reporter_id], {
     kind: HOLO_UPDATE_NOTICE_KIND,
-    title: `Holo checked: ${now.title}`,
+    title: `Komobi checked: ${now.title}`,
     body: HOLO_SAID[now.said!].title,
     link: holoMineLink(id),
     actorId: null,
@@ -745,7 +745,7 @@ export async function confirmHolo(user: SessionPrincipal, id: string): Promise<H
   return myRequest(user.id, id);
 }
 
-/** Ask a follow-up: what they asked and what Holo answered become the first
+/** Ask a follow-up: what they asked and what Komobi answered become the first
     two messages of a chat of theirs, which carries on from there. The chat has
     the request's own id, so a second click opens the same one. */
 export async function followUpHolo(asker: Asker, id: string): Promise<AssistantConversation> {
@@ -854,10 +854,10 @@ export async function contactTeam(user: SessionPrincipal, id: string, note: stri
   const text = clip(note, 2000);
   const asked = await withTransaction(async (tx) => {
     const { own, now } = await ownTicket(user.id, id, tx);
-    if (own.check_state === 'checking') throw conflict('Holo is still checking this one. Wait for the answer, it takes a few minutes at most.');
+    if (own.check_state === 'checking') throw conflict('Komobi is still checking this one. Wait for the answer, it takes a few minutes at most.');
     const r = await tx.query(`UPDATE holo_ticket SET talk_at = now(), updated_at = now() WHERE id = $1 AND talk_at IS NULL RETURNING 1`, [own.id]);
     if (r.rows.length === 0) throw conflict('The team already knows you want to talk. They will follow up with you.', { code: 'HOLO_ALREADY_ASKED' });
-    // What Holo settled alone reaches the team with this.
+    // What Komobi settled alone reaches the team with this.
     if (now.status === 'solved') {
       await tx.query(`UPDATE holo_ticket SET kind = 'talk', status = 'new', finished_at = NULL, due_at = NULL, confirmed_at = NULL WHERE id = $1`, [now.id]);
       now.status = 'new';
@@ -1032,7 +1032,7 @@ export async function patchHolo(p: SessionPrincipal, id: string, patch: HoloTick
 }
 
 const STATUS_BODY: Partial<Record<HoloStatus, string>> = {
-  fixed: `If it is still happening, open the request in Holo and click Still happening. You can do that for ${HOLO_REOPEN_DAYS} days.`,
+  fixed: `If it is still happening, open the request in Komobi and click Still happening. You can do that for ${HOLO_REOPEN_DAYS} days.`,
   in_progress: 'The Innovation Team is working on it.',
   planned: 'The Innovation Team plans to add it to OBI.',
   done: 'It is in OBI now.',
@@ -1078,7 +1078,7 @@ export async function exportHolo(p: SessionPrincipal): Promise<string> {
   await logAdminEvent({ actorId: p.id, entity: 'export', entityId: p.id, action: 'holo_exported', after: { name: 'Innovation inbox', rows: r.rows.length } });
   const day = (d: Date | null) => (d ? holoDueText(d.toISOString()) : '');
   return toCsv(
-    ['Request', 'Type', 'Status', 'Title', 'What they wrote', 'From', 'Work order', 'Page', 'Stops their work', 'Owner', 'Asked by', 'What Holo said', 'What Holo found', 'Merged into', 'Wants to talk', 'Sent (ET)', 'Due (ET)', 'Finished (ET)', 'Last reply'],
+    ['Request', 'Type', 'Status', 'Title', 'What they wrote', 'From', 'Work order', 'Page', 'Stops their work', 'Owner', 'Asked by', 'What Komobi said', 'What Komobi found', 'Merged into', 'Wants to talk', 'Sent (ET)', 'Due (ET)', 'Finished (ET)', 'Last reply'],
     r.rows.map((t) => [
       t.ref,
       HOLO_KIND_LABEL[t.kind],

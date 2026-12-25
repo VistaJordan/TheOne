@@ -1,4 +1,4 @@
-// Hide Holo (Elise, 2026-12-25): Holo leaves the page and waits as a small
+// Hide Komobi (Elise, 2026-12-25): Komobi leaves the page and waits as a small
 // button in the top bar. The person's own choice (user_pref `holo.hidden`), so
 // it follows them to any computer.
 
@@ -8,8 +8,8 @@ import { getUserPref, setUserPref } from '../api/client';
 export const HOLO_HIDDEN_PREF_KEY = 'holo.hidden';
 const QUERY_KEY = ['pref', HOLO_HIDDEN_PREF_KEY] as const;
 
-/** `hidden` is undefined until known, so Holo does not appear and then leave.
-    A choice that cannot be read shows Holo. */
+/** `hidden` is undefined until known, so Komobi does not appear and then leave.
+    A choice that cannot be read shows Komobi. */
 export function useHoloHidden(enabled: boolean): { hidden: boolean | undefined; setHidden: (next: boolean) => void } {
   const qc = useQueryClient();
   const q = useQuery({
@@ -21,7 +21,7 @@ export function useHoloHidden(enabled: boolean): { hidden: boolean | undefined; 
   });
   const save = useMutation({
     mutationFn: (next: boolean) => setUserPref(HOLO_HIDDEN_PREF_KEY, next),
-    // Moves at once; a failed save puts Holo back where the server has her.
+    // Moves at once; a failed save puts Komobi back where the server has her.
     onMutate: async (next) => {
       await qc.cancelQueries({ queryKey: QUERY_KEY });
       qc.setQueryData(QUERY_KEY, next);

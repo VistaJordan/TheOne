@@ -13,7 +13,7 @@
 
 const { buildApp } = require('./_bundle.cjs');
 
-// The code packed beside it, loaded only when Holo reads it (lib/obiCode.ts).
+// The code packed beside it, loaded only when Komobi reads it (lib/obiCode.ts).
 globalThis.__obiCode = () => require('./_code.cjs');
 
 let ready;

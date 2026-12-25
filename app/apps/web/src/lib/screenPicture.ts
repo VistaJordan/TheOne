@@ -1,4 +1,4 @@
-// A picture for a report sent with Holo (0261): of the page as it is on the
+// A picture for a report sent with Komobi (0261): of the page as it is on the
 // screen, or a picture the person chooses. Always a JPEG small enough to send,
 // always shown to the person before it goes.
 

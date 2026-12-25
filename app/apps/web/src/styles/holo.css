@@ -1,4 +1,4 @@
-/* 0261 · Holo: the button in the corner, the panel, and the Innovation inbox. */
+/* 0261 · Komobi: the button in the corner, the panel, and the Innovation inbox. */
 
 @media print { .holo { display: none !important; } }
 
@@ -33,7 +33,7 @@
 .holo-btn-dot { position: absolute; top: -2px; right: 4px; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
 .holo-btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; border-radius: 12px; }
 .holo-btn.is-met:not(:hover, :focus-visible) .holo-btn-label { display: none; }
-/* Room under a page's last line, so no button is ever behind Holo. */
+/* Room under a page's last line, so no button is ever behind Komobi. */
 body.holo-corner .canvas { padding-bottom: 96px; }
 
 /* Above the pinned work orders. */

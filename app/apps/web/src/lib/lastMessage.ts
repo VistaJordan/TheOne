@@ -1,4 +1,4 @@
-// The last refusal OBI showed in this tab, for a bug report sent with Holo
+// The last refusal OBI showed in this tab, for a bug report sent with Komobi
 // (0261). Kept in memory only, and only sent when the person sends a report.
 
 const KEEP_MS = 10 * 60_000;

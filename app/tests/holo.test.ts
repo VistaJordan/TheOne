@@ -1,4 +1,4 @@
-// Holo and the Innovation inbox (0261): the rules both sides share, and the
+// Komobi and the Innovation inbox (0261): the rules both sides share, and the
 // pins that keep people who are not on the team out of the inbox.
 
 import { readFileSync } from 'node:fs';
@@ -110,7 +110,7 @@ describe('who works it', () => {
     expect(a).toHaveLength(2);
     expect(people(read('packages/db/src/seed.ts'))).toEqual(a);
   });
-  it('the trial shows Holo and opens nothing else', () => {
+  it('the trial shows Komobi and opens nothing else', () => {
     expect(holoShownToText({ everyone: false, trial: 0 })).toBe('Only the team');
     expect(holoShownToText({ everyone: false, trial: 1 })).toBe('The team and 1 person');
     expect(holoShownToText({ everyone: true, trial: 3 })).toBe('Everyone');
@@ -124,13 +124,13 @@ describe('who works it', () => {
     expect(s).not.toMatch(/after: \{[^}]*teams_webhook_url/);
     expect(s).not.toMatch(/teams_link: s\.teams_webhook_url/);
   });
-  it('Holo is drawn by AppShell only, so never on a shared or printed page', () => {
+  it('Komobi is drawn by AppShell only, so never on a shared or printed page', () => {
     expect(read('apps/web/src/components/AppShell.tsx')).toContain('<HoloHost />');
     for (const p of ['QuotePrintPage', 'ClientSharePage', 'SignoffFormPage']) expect(read(`apps/web/src/pages/${p}.tsx`), p).not.toMatch(/HoloHost/);
   });
 });
 
-describe('what Holo may show the person', () => {
+describe('what Komobi may show the person', () => {
   const names = ['PH', 'Target', 'Sun Holdings', 'Lids'];
   it('no code, and no field key they were not shown', () => {
     for (const t of ['See woCreate.ts', 'Look in apps/api', 'Call `move`', 'The client_portal key', 'Runs changeStatus()']) expect(holoLeak(t, '', []), t).toBeTruthy();
@@ -150,7 +150,7 @@ describe('what Holo may show the person', () => {
   });
 });
 
-describe('what Holo answered', () => {
+describe('what Komobi answered', () => {
   const v = (o: object) => readVerdict(JSON.stringify({ answer: 'can_do', message: 'Yes', steps: ['Open Drive'], page: '/work-orders', found: 'It exists', where: ['apps/web/src/App.tsx:12', 'made/up.ts'], sure: 'high', ...o }));
   it('keeps real files and real pages only', () => {
     expect(v({})).toMatchObject({ said: 'can_do', page: '/work-orders', where: ['apps/web/src/App.tsx:12'] });
@@ -176,7 +176,7 @@ describe('what Holo answered', () => {
   });
 });
 
-describe('the code Holo reads', () => {
+describe('the code Komobi reads', () => {
   it('is the same folders packed as read, without the records', () => {
     const packed = /\[([^\]]+)\]\.forEach\(walk\)/.exec(read('scripts/bundle-api.mjs'))![1];
     expect([...packed.matchAll(/'([^']+)'/g)].map((m) => m[1])).toEqual(CODE_DIRS);
@@ -209,8 +209,8 @@ describe('Need help with this?', () => {
 
 describe('one place for help', () => {
   const host = read('apps/web/src/components/holo/HoloHost.tsx');
-  it('Holo opens the assistant for whoever may ask it, and then the top bar has no second button', () => {
-    expect(host).toContain('title="Chat with Holo"');
+  it('Komobi opens the assistant for whoever may ask it, and then the top bar has no second button', () => {
+    expect(host).toContain('title="Chat with Komobi"');
     expect(host.match(/can\(ASSISTANT_PERM_KEY, 'view'\)/g)!.length).toBeGreaterThanOrEqual(3);
     expect(read('apps/web/src/components/AppShell.tsx')).toContain("holo && !holo.visible && can(ASSISTANT_PERM_KEY, 'view') && <AssistantButton />");
   });
@@ -229,8 +229,8 @@ describe('one place for help', () => {
     expect(f).toMatch(/requireAsk\(asker\);\n  const \{ own \} = await ownTicket\(asker\.user\.id, id\);/);
     expect(f).not.toContain('own.found');
   });
-  it('Hide Holo is the person’s own choice, and the top bar keeps the way back', () => {
-    expect(host).toContain("{hidden ? 'Show Holo on the page' : 'Hide Holo'}");
+  it('Hide Komobi is the person’s own choice, and the top bar keeps the way back', () => {
+    expect(host).toContain("{hidden ? 'Show Komobi on the page' : 'Hide Komobi'}");
     expect(host).toContain("hidden !== false || pathname === '/admin/innovation'");
     expect(read('apps/web/src/hooks/useHoloHidden.ts')).toContain('setUserPref(HOLO_HIDDEN_PREF_KEY, next)');
     expect(read('apps/web/src/components/AppShell.tsx')).toContain('{holo?.visible && <HoloTopButton />}');
@@ -247,5 +247,23 @@ describe('one place for help', () => {
   it('the robot stands alone: no disc, no beam', () => {
     expect(read('apps/web/src/components/holo/HoloFace.tsx')).not.toMatch(/beam|badge/);
     expect(read('apps/web/src/styles/holo.css')).not.toContain('holo-badge');
+  });
+});
+
+describe('her name', () => {
+  it('is Komobi wherever people read it', () => {
+    for (const f of [
+      'apps/web/src/components/holo/HoloHost.tsx',
+      'apps/web/src/components/assistant/AssistantPanel.tsx',
+      'apps/web/src/pages/admin/HoloInboxPage.tsx',
+      'apps/web/src/lib/auditFormat.ts',
+      'apps/api/src/services/holo.ts',
+      'apps/api/src/lib/holoPrompt.ts',
+      'apps/api/src/lib/holoTeams.ts',
+      'packages/shared/src/aiUsage.ts',
+    ]) {
+      expect(read(f), f).not.toMatch(/\bHolo\b/);
+    }
+    expect(read('apps/web/src/components/holo/HoloHost.tsx')).toContain('Need help? Ask Komobi');
   });
 });

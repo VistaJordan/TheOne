@@ -328,7 +328,7 @@ function UsersTable({
   const aiQ = useQuery({ queryKey: ['admin-ai-access'], queryFn: listAiAccess, enabled: aiAccess });
   const aiBy = useMemo(() => new Map((aiQ.data?.items ?? []).map((a) => [a.principal_id, a])), [aiQ.data]);
   const [aiFor, setAiFor] = useState<AdminUserItem | null>(null);
-  // 0261 · who works the requests people send with Holo: super admins only.
+  // 0261 · who works the requests people send with Komobi: super admins only.
   const teamQ = useQuery({ queryKey: ['innovation-team'], queryFn: listInnovationTeam, enabled: editorIsSuperAdmin });
   const teamSave = useMutation({
     mutationFn: (v: { id: string; on: boolean }) => setInnovationTeam(v.id, v.on),
@@ -345,7 +345,7 @@ function UsersTable({
         <thead>
           <tr>
             <th>User</th><th>Role</th><th>Status</th><th>Super admin</th>
-            {editorIsSuperAdmin && <th title="Reads and answers what people send with Holo. It changes nothing else the person can do.">Innovation Team</th>}
+            {editorIsSuperAdmin && <th title="Reads and answers what people send with Komobi. It changes nothing else the person can do.">Innovation Team</th>}
             <th>Last sign-in</th>
             <th title="The clients this person looks after. Their work orders count as theirs on the Sales dashboard and wherever the role says Only theirs.">Clients</th>
             <th title="The most this person may send to a client on their own. Above it they submit the quote for approval and a Team Lead sends it.">Quote limit</th>

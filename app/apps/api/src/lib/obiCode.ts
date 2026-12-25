@@ -1,4 +1,4 @@
-// The code of the version of OBI people are using, for Holo to read (0262).
+// The code of the version of OBI people are using, for Komobi to read (0262).
 //
 // On Vercel, scripts/bundle-api.mjs packs it at build time into api/_code.cjs
 // and api/index.js says where it is; run from the repository, the files on

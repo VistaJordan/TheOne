@@ -12,7 +12,7 @@
 //     (.modal-error, .composer-err, .err … — MESSAGE_SELECTOR),
 //   - a MessageLines block (.msg-lines: refusals with their steps),
 //   - anything marked data-copy-reason (the attribute's value, or its text).
-// While Holo is on for the person (0262) the chip also holds "Need help with
+// While Komobi is on for the person (0262) the chip also holds "Need help with
 // this?", which opens a bug report with the message in it, and it shows by
 // itself for a few seconds when OBI has just refused something.
 //
@@ -43,7 +43,7 @@ const HIDE_DELAY_MS = 350;
 const FRESH_MS = 8000;
 
 let help: ((message: string) => void) | null = null;
-/** What Need help with this? does; null while Holo is not on for the person. */
+/** What Need help with this? does; null while Komobi is not on for the person. */
 export function setReasonHelp(f: ((message: string) => void) | null): void {
   help = f;
 }
