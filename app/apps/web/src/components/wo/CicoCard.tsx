@@ -37,7 +37,6 @@ import {
   VISIT_MIRROR_KEYS,
   cicoMethodLabel,
   fieldSectionPermKey,
-  usPhoneInputValue,
   usPhoneProblem,
   VISIT_EXTRA_TECHS_MAX,
   checkOutBlockedText,
@@ -84,7 +83,8 @@ import { Icon } from '../Icon';
 import { VisitLocation } from './record/RecordParts';
 import { InlineField, useWoCatalogue } from './fieldEdit';
 import { FieldHistory, HistoryToggle, useCanViewHistory } from './FieldHistory';
-import { TechPicker } from './tech/TechPicker';
+import { TechFields } from './tech/TechFields';
+import type { TechDraft } from './tech/TechFields';
 import { SignoffPanel } from './SignoffPanel';
 
 const CICO_PERM_KEY = fieldSectionPermKey(CICO_SECTION_SLUG);
@@ -1203,20 +1203,17 @@ function VisitEditForm({ v, visitTypes, typeLocked, outBlocked, busy, onCancel, 
             {types.map((t) => <option key={t} value={t}>{t}</option>)}
           </select>
         </label>
-        <label className="field">
-          <span className="lbl">Technician</span>
-          <TechPicker
-            woId={v.task_id}
-            value={tech}
-            disabled={busy}
-            onChange={(name) => { setTech(name); setVendorId(null); }}
-            onPick={(h) => { setTech(h.name); if (h.phone) setPhone(usPhoneInputValue(h.phone)); setVendorId(h.id); }}
-          />
-        </label>
-        <label className="field">
-          <span className="lbl">Phone</span>
-          <PhoneInput value={phone} onChange={setPhone} disabled={busy} />
-        </label>
+        <TechFields
+          woId={v.task_id}
+          value={{ name: tech, phone, vendor_id: vendorId ?? null }}
+          disabled={busy}
+          onChange={(t) => {
+            // A number corrected on its own keeps the record behind the name.
+            if (t.name !== tech || t.vendor_id !== (vendorId ?? null)) setVendorId(t.vendor_id);
+            setTech(t.name);
+            setPhone(t.phone);
+          }}
+        />
         <MethodReadOnly method={v.method} portal={v.method_portal} detail={v.method_detail} />
       </div>
       <ExtraTechs woId={v.task_id} value={extras} onChange={setExtras} busy={busy} />
@@ -1297,28 +1294,25 @@ function VisitComposer({ woId, visitTypes, defaultFrom, defaultMethod, defaultDe
   onSubmit: (input: VisitInput) => void;
 }) {
   const [type, setType] = useState<string>('');
-  const [tech, setTech] = useState('');
-  const [phone, setPhone] = useState('');
-  /** 0057 · the record the technician was picked from; null = typed by hand. */
-  const [vendorId, setVendorId] = useState<string | null>(null);
+  const [tech, setTech] = useState<TechDraft>({ name: '', phone: '', vendor_id: null });
   const [extras, setExtras] = useState<TechDraft[]>([]);
   const [note, setNote] = useState('');
   const [touched, setTouched] = useState(false);
   // 2026-12-03 · a check-in names the technician and their phone.
-  const techMissing = visitTechMissingText(tech, phone) ?? extrasProblem(extras);
+  const techMissing = visitTechMissingText(tech.name, tech.phone) ?? extrasProblem(extras);
 
   const submit = () => {
     setTouched(true);
     if (!type || techMissing) return;
-    if (phone.trim() !== '' && usPhoneProblem(phone)) return;
+    if (usPhoneProblem(tech.phone)) return;
     // A new visit is the technician arriving: it is logged checked in (the
     // API stamps now and runs rule 2.2.2's On Site move or request).
     onSubmit({
       visit_type: type,
       status: 'checked_in',
-      tech_name: tech.trim() || null,
-      tech_phone: phone.trim() || null,
-      ...(vendorId && tech.trim() ? { vendor_id: vendorId } : {}),
+      tech_name: tech.name.trim() || null,
+      tech_phone: tech.phone.trim() || null,
+      ...(tech.vendor_id ? { vendor_id: tech.vendor_id } : {}),
       extra_techs: extrasInput(extras),
       checkin_note: note.trim() || null,
       // 2026-11-10 (Elise) · the method is the client's / FM's, filled by the API.
@@ -1349,21 +1343,7 @@ function VisitComposer({ woId, visitTypes, defaultFrom, defaultMethod, defaultDe
             ))}
           </div>
         </div>
-        <label className="field">
-          <span className={`lbl${touched && !tech.trim() ? ' is-missing' : ''}`}>Technician</span>
-          <TechPicker
-            woId={woId}
-            value={tech}
-            disabled={busy}
-            autoFocus
-            onChange={(name) => { setTech(name); setVendorId(null); }}
-            onPick={(h) => { setTech(h.name); if (h.phone) setPhone(usPhoneInputValue(h.phone)); setVendorId(h.id); }}
-          />
-        </label>
-        <label className="field">
-          <span className={`lbl${touched && !phone.trim() ? ' is-missing' : ''}`}>Phone</span>
-          <PhoneInput value={phone} onChange={setPhone} disabled={busy} />
-        </label>
+        <TechFields woId={woId} value={tech} onChange={setTech} disabled={busy} autoFocus showMissing={touched} />
         <MethodReadOnly method={defaultMethod} portal={defaultPortal} detail={defaultDetail} />
       </div>
       <ExtraTechs woId={woId} value={extras} onChange={setExtras} busy={busy} />
@@ -1392,8 +1372,6 @@ function VisitComposer({ woId, visitTypes, defaultFrom, defaultMethod, defaultDe
 
 // ── The other technicians (0200) ─────────────────────────────────────────────
 
-interface TechDraft { name: string; phone: string; vendor_id: string | null }
-
 const extrasInput = (list: TechDraft[]): VisitTech[] =>
   list.filter((t) => t.name.trim() || t.phone.trim()).map((t) => ({ name: t.name.trim(), phone: t.phone.trim() || null, vendor_id: t.vendor_id }));
 
@@ -1413,20 +1391,7 @@ function ExtraTechs({ woId, value, onChange, busy }: { woId: string; value: Tech
     <>
       {value.map((t, i) => (
         <div className="cv-form-row" key={i}>
-          <label className="field">
-            <span className="lbl">Technician {i + 2}</span>
-            <TechPicker
-              woId={woId}
-              value={t.name}
-              disabled={busy}
-              onChange={(name) => patch(i, { name, vendor_id: null })}
-              onPick={(h) => patch(i, { name: h.name, vendor_id: h.id, ...(h.phone ? { phone: usPhoneInputValue(h.phone) } : {}) })}
-            />
-          </label>
-          <label className="field">
-            <span className="lbl">Phone</span>
-            <PhoneInput value={t.phone} onChange={(phone) => patch(i, { phone })} disabled={busy} />
-          </label>
+          <TechFields woId={woId} value={t} onChange={(next) => patch(i, next)} disabled={busy} label={`Technician ${i + 2}`} />
           <button
             type="button"
             className="afp-act cv-extra-del"
@@ -1448,27 +1413,6 @@ function ExtraTechs({ woId, value, onChange, busy }: { woId: string; value: Tech
           {problem && <span className="cv-hint">{problem}.</span>}
         </div>
       )}
-    </>
-  );
-}
-
-/** 2026-11-16 (Elise) · a visit's phone is a US number: digits only, shaped
-    (409) 555-0143 as they are typed; a number that cannot be a US one says
-    why under the box (the API refuses it too). */
-function PhoneInput({ value, onChange, disabled }: { value: string; onChange: (v: string) => void; disabled: boolean }) {
-  const problem = value.trim() !== '' ? usPhoneProblem(value) : null;
-  return (
-    <>
-      <input
-        className={`fld${problem ? ' is-err' : ''}`}
-        type="tel"
-        inputMode="numeric"
-        value={value}
-        onChange={(e) => onChange(usPhoneInputValue(e.target.value))}
-        aria-invalid={problem ? true : undefined}
-        disabled={disabled}
-      />
-      {problem && <span className="err"><Icon name="alert" size={12} />{problem}</span>}
     </>
   );
 }

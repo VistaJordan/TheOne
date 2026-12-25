@@ -40,6 +40,9 @@ describe('usPhoneInputValue', () => {
     expect(usPhoneInputValue('40955')).toBe('(409) 55');
     expect(usPhoneInputValue('409555014399')).toBe('(409) 555-0143');
     expect(usPhoneInputValue('14095550143')).toBe('(409) 555-0143');
+    // 2026-12-25 · a leading 1 goes at once, so it never costs the last digit.
+    expect(usPhoneInputValue('1')).toBe('');
+    expect(usPhoneInputValue('1409555014')).toBe('(409) 555-014');
     expect(usPhoneInputValue('(409) 555-01x')).toBe('(409) 555-01');
   });
 });

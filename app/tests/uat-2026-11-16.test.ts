@@ -132,6 +132,6 @@ describe('the work-order screens', () => {
   });
   it('a visit’s phone is checked as a US number', () => {
     expect(read('apps/api/src/services/visits.ts')).toContain("out.tech_phone = techPhone(input.tech_phone)");
-    expect(read('apps/web/src/components/wo/CicoCard.tsx')).toContain('usPhoneInputValue(e.target.value)');
+    expect(read('apps/web/src/components/wo/tech/TechPicker.tsx')).toContain('usPhoneInputValue(e.target.value)');
   });
 });

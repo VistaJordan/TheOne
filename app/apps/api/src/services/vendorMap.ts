@@ -53,6 +53,8 @@ import {
   preferredRuleScore,
   preferredRuleText,
   resolveVendorMapScope,
+  sameTechName,
+  wholePhoneDigits,
 } from '@theone/shared';
 import type {
   AdminVendorsResponse,
@@ -69,6 +71,7 @@ import type {
   VendorKind,
   VendorMapScope,
   VendorSettings,
+  VisitTech,
   WoMapResponse,
   WoTechnician,
   WoTechniciansResponse,
@@ -90,7 +93,7 @@ import {
 } from './vendors.js';
 import { clientNamesOnFile, keepClientsOnFile } from './woFields.js';
 import { clientNameFilter } from './woFieldScope.js';
-import { theirTechniciansSql } from './paymentVendors.js';
+import { phoneIsSql, theirTechniciansSql } from './paymentVendors.js';
 import { hiddenVendorBrands, vendorBrandSql } from './woScope.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -520,14 +523,19 @@ export async function searchTechs(taskId: string, q: string, actor: ActingPrinci
   // Elise, 2026-12-04: a dispatcher finds only their own technicians, plus
   // whoever is hired on this work order. An empty box lists the hired ones.
   const hiredHere = `EXISTS (SELECT 1 FROM wo_technician w WHERE w.vendor_id = v.id AND w.task_id = $1 AND w.released_at IS NULL)`;
+  // Elise, 2026-12-25: a WHOLE phone number finds whoever is on file under it,
+  // so the name fills in; a name or part of a number still finds theirs only.
   const theirs = parts.length > 0 ? theirTechniciansSql(actor, params) : null;
+  const whole = theirs ? wholePhoneDigits(text) : null;
+  if (whole) params.push(whole);
+  const byNumber = whole ? ` OR ${phoneIsSql(params.length)}` : '';
   const res = await query<TechSearchHit>(
     `SELECT v.id::text AS id, v.kind, v.name, v.phone, v.primary_trade, v.city, v.state, v.blacklisted,
             ${hiredHere} AS hired
        FROM vendor v
       WHERE v.deleted_at IS NULL AND ${vendorBrandSql(actor)}
         AND (${parts.length > 0 ? parts.join(' OR ') : hiredHere})
-        ${theirs ? `AND (${theirs} OR ${hiredHere})` : ''}
+        ${theirs ? `AND (${theirs} OR ${hiredHere}${byNumber})` : ''}
       ORDER BY hired DESC, v.blacklisted, lower(v.name)
       LIMIT 15`,
     params,
@@ -586,14 +594,55 @@ async function logVisitVendorLink(
   );
 }
 
-/** 0200 · the other technicians picked from the records are the person's own
-    on the map too, like the first one. */
-export async function rememberVisitTechs(techs: { vendor_id?: string | null }[] | undefined, actor: ActingPrincipal): Promise<void> {
-  for (const t of techs ?? []) {
-    if (!t.vendor_id) continue;
-    await liveVendor(t.vendor_id);
-    await linkDispatcher(t.vendor_id, actor.id, 'visit');
+/** The technician record behind a name and number typed on a visit (Elise,
+    2026-12-25: the number is who they are). The number is on file under that
+    name → that record. Under another name → null: someone else came, the visit
+    keeps the name as typed and the record is not renamed. Not on file → they
+    are saved as a technician. Never throws: a check-in stands whatever happens
+    to the technician list. */
+export async function visitTechnicianId(name: string | null, phone: string | null, actor: ActingPrincipal): Promise<string | null> {
+  const digits = wholePhoneDigits(phone);
+  const who = (name ?? '').trim();
+  if (!digits || !who) return null;
+  try {
+    const found = await query<{ id: string; name: string }>(
+      `SELECT v.id::text AS id, v.name FROM vendor v
+        WHERE v.deleted_at IS NULL AND ${phoneIsSql(1)} ORDER BY v.created_at, v.id`,
+      [digits],
+    );
+    if (found.rows.length > 0) return found.rows.find((r) => sameTechName(r.name, who))?.id ?? null;
+    return await insertVendor({ kind: 'tech', name: who, status: 'ACTIVE', phones: [{ phone: phone!.trim() }] }, actor);
+  } catch (err) {
+    console.error('[visits] the technician was not saved to the list', err);
+    return null;
   }
+}
+
+/** The record behind a visit's technician, null when typed by hand. */
+export async function visitVendorId(visitId: string): Promise<string | null> {
+  const r = await query<{ id: string | null }>(`SELECT vendor_id::text AS id FROM wo_visit WHERE id = $1`, [visitId]);
+  return r.rows[0]?.id ?? null;
+}
+
+/** 0200 · the other technicians on a visit: one picked from the records is the
+    person's own on the map too, like the first; one typed by hand is matched or
+    saved the same way, and the visit's row then names the record. */
+export async function rememberVisitTechs(visitId: string, techs: VisitTech[], actor: ActingPrincipal): Promise<void> {
+  const linked: VisitTech[] = [];
+  for (const t of techs) {
+    const id = t.vendor_id ?? (await visitTechnicianId(t.name, t.phone, actor));
+    linked.push({ ...t, vendor_id: id });
+    if (!id) continue;
+    await liveVendor(id);
+    await linkDispatcher(id, actor.id, 'visit');
+  }
+  if (!linked.some((t, i) => t.vendor_id !== (techs[i].vendor_id ?? null))) return;
+  // Only while the list is still the one just saved.
+  await query(`UPDATE wo_visit SET extra_techs = $2::jsonb WHERE id = $1 AND extra_techs = $3::jsonb`, [
+    visitId,
+    JSON.stringify(linked),
+    JSON.stringify(techs),
+  ]);
 }
 
 export interface AddTechResult extends WoTechniciansResponse {

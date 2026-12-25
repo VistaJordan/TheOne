@@ -113,7 +113,9 @@
 .pay .finput:disabled { opacity: 0.6; cursor: not-allowed; }
 
 /* Vendor search. */
-.pay .vpick-search { padding-bottom: 10px; }
+.pay .payee-row { align-items: start; }
+@media (min-width: 901px) { .pay .payee-row { grid-template-columns: 1fr 1fr; } }
+.pay .payee-row .field { margin-top: 0; }
 .pay .vpick-results {
   list-style: none;
   margin: 8px 0 0;

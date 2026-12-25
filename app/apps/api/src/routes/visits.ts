@@ -31,7 +31,7 @@ import {
   taskIdOfVisit,
   updateVisit,
 } from '../services/visits.js';
-import { linkVisitVendor, rememberVisitTechs } from '../services/vendorMap.js';
+import { linkVisitVendor, rememberVisitTechs, visitTechnicianId, visitVendorId } from '../services/vendorMap.js';
 import { assertRecordInScope } from '../services/recordScope.js';
 
 const idParamsSchema = z.object({ id: z.string().min(1) });
@@ -88,8 +88,10 @@ export default async function visitRoutes(app: FastifyInstance): Promise<void> {
     const res = await createVisit(taskId, body, actor);
     // 0057 · a picked technician is remembered on the visit and becomes one of
     // this person's own on the map. After the visit is saved, never part of it.
-    if (vendor_id) await linkVisitVendor(res.item.id, vendor_id, actor);
-    await rememberVisitTechs(body.extra_techs, actor);
+    // One typed by hand is matched by number, or saved (2026-12-25).
+    const techId = vendor_id ?? (await visitTechnicianId(res.item.tech_name, res.item.tech_phone, actor));
+    if (techId) await linkVisitVendor(res.item.id, techId, actor);
+    await rememberVisitTechs(res.item.id, res.item.extra_techs, actor);
     return reply.code(201).send(res);
   });
 
@@ -104,13 +106,18 @@ export default async function visitRoutes(app: FastifyInstance): Promise<void> {
     if (Object.keys(body).length === 0 && vendor_id !== undefined) {
       requireVisitEdit(actor);
       await assertVisitNotLocked(id, actor);
-      await linkVisitVendor(id, vendor_id, actor);
       const all = await listVisits((await taskIdOfVisit(id))!);
-      return { item: all.items.find((v) => v.id === id)!, items: all.items };
+      const item = all.items.find((v) => v.id === id)!;
+      await linkVisitVendor(id, vendor_id ?? (await visitTechnicianId(item.tech_name, item.tech_phone, actor)), actor);
+      return { item, items: all.items };
     }
     const res = await updateVisit(id, body, actor);
-    if (vendor_id !== undefined) await linkVisitVendor(id, vendor_id, actor);
-    await rememberVisitTechs(body.extra_techs, actor);
+    // Only when the technician was touched: a check-out or a note on an older
+    // visit saves nobody to the list.
+    if (vendor_id) await linkVisitVendor(id, vendor_id, actor);
+    // A number corrected on its own keeps the record already behind the visit.
+    else if (vendor_id === null || (body.tech_phone !== undefined && !(await visitVendorId(id)))) await linkVisitVendor(id, await visitTechnicianId(res.item.tech_name, res.item.tech_phone, actor), actor);
+    if (body.extra_techs) await rememberVisitTechs(id, res.item.extra_techs, actor);
     return res;
   });
 

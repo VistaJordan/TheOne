@@ -20,11 +20,11 @@ describe('who searches only their technicians', () => {
     expect(paymentVendorsOnlyTheirs('om', true)).toBe(false);
   });
 
-  it('the search is handed the person, and narrows by link or by name; a phone number finds nobody else’s', () => {
+  it('the search is handed the person, and narrows by link or by name; only a whole phone number finds anyone’s (2026-12-25)', () => {
     expect(routes).toMatch(/searchPaymentVendors\(q\.q \?\? null, q\.trade \?\? null, q\.limit, actingPrincipalFromRequest\(req\)\)/);
     expect(vendorsSvc).toContain('FROM vendor_dispatcher d WHERE d.vendor_id = v.id AND d.principal_id =');
     expect(vendorsSvc).toContain('FROM vendor_dispatcher_name n WHERE n.vendor_id = v.id AND n.name_key =');
-    expect(vendorsSvc).not.toMatch(/wholePhone|\$\{whole\}/);
+    expect(vendorsSvc).toContain('where.push(`(${theirs} OR ${phoneIsSql(params.length)})`)');
   });
 });
 
@@ -33,7 +33,7 @@ describe('the visit’s Technician box', () => {
     const map = read('apps/api/src/services/vendorMap.ts');
     expect(read('apps/api/src/routes/vendors.ts')).toContain('searchTechs(taskId, q.q, actingPrincipalFromRequest(req))');
     expect(map).toContain('theirTechniciansSql(actor, params)');
-    expect(map).toContain('AND (${theirs} OR ${hiredHere})');
+    expect(map).toContain('AND (${theirs} OR ${hiredHere}${byNumber})');
   });
 });
 

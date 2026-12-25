@@ -54,7 +54,7 @@ import {
   toPaymentAddress,
 } from '../components/payments/PaymentAddressFields';
 import type { AddressDraft } from '../components/payments/PaymentAddressFields';
-import { VendorPicker } from '../components/payments/VendorPicker';
+import { PayeeFields } from '../components/payments/PayeeFields';
 import { OverageReasonDialog } from '../components/payments/OverageReasonDialog';
 import { parseMoney, usd } from '../lib/quoteTotals';
 import { deriveSite } from '../lib/woDerive';
@@ -138,11 +138,10 @@ export function RequestPayment({
   }, [messagesQuery.data, items]);
 
   // ── Form state ─────────────────────────────────────────────────────────────
-  const [mode, setMode] = useState<'linked' | 'search' | 'manual'>('linked');
+  const [mode, setMode] = useState<'linked' | 'search'>('linked');
   const [picked, setPicked] = useState<Vendor | null>(null);
   const [manualName, setManualName] = useState('');
   const [manualPhone, setManualPhone] = useState('');
-  const [phoneTouched, setPhoneTouched] = useState(false);
   // 0083 (#24): J (Job), M (Materials) or A (Assessment); the server numbers
   // repeats on the work order (J, J1, J2…).
   const [purpose, setPurpose] = useState<PaymentPurposeCode | ''>('');
@@ -172,13 +171,13 @@ export function RequestPayment({
   }, [messagesQuery.isLoading, paymentsQuery.isLoading, linkedPayee, mode]);
 
   const payee: Payee | null =
-    mode === 'manual'
-      ? null
-      : mode === 'search'
-        ? picked
-          ? { vendor_id: picked.id, name: picked.name, phone: picked.phone, is_w9_present: picked.is_w9_present, is_blacklisted: picked.is_blacklisted, source: 'picked' }
-          : null
-        : linkedPayee;
+    mode === 'search'
+      ? picked
+        ? { vendor_id: picked.id, name: picked.name, phone: picked.phone, is_w9_present: picked.is_w9_present, is_blacklisted: picked.is_blacklisted, source: 'picked' }
+        : null
+      : linkedPayee;
+  // 2026-12-25 · nobody on file is picked: the number and name as typed.
+  const manual = mode === 'search' && picked === null;
 
   const wo = woQuery.data;
   const actionState = wo?.actions?.['payment.request'] ?? null;
@@ -194,7 +193,7 @@ export function RequestPayment({
 
   // Default the method per technician: their last one, else credit (a manual
   // payee, or one never paid). A method picked by hand for them is kept.
-  const payeeKey = mode === 'manual' ? 'manual' : (payee?.vendor_id ?? payee?.name ?? null);
+  const payeeKey = manual ? 'manual' : (payee?.vendor_id ?? payee?.name ?? null);
   const defaultMethod: PaymentMethod | null = !payee?.vendor_id
     ? 'credit'
     : ytdQuery.data
@@ -217,10 +216,9 @@ export function RequestPayment({
   // What the server will store for it — shown so a repeat is no surprise.
   const nextCode = purpose === '' ? null : nextPurpose(purpose, items.map((p) => p.purpose));
   // Elise, 2026-11-03: a new vendor's phone must be a real US number.
-  const phoneProblem = mode === 'manual' ? usPhoneProblem(manualPhone) : null;
-  const phoneError = phoneTouched && manualPhone.trim().length > 0 ? phoneProblem : null;
+  const phoneProblem = manual ? usPhoneProblem(manualPhone) : null;
   const payeeValid =
-    mode === 'manual'
+    manual
       ? manualName.trim().length > 0 && phoneProblem === null
       : payee !== null;
   const addrErrs = addressErrors(method, address);
@@ -237,11 +235,11 @@ export function RequestPayment({
     : blacklisted
       ? 'This technician is blacklisted — AP cannot pay them'
       : !payeeValid
-        ? mode === 'manual' && manualName.trim().length > 0
-          ? manualPhone.trim().length > 0
+        ? manualPhone.trim().length === 0
+          ? 'Add the technician’s phone to submit'
+          : phoneProblem !== null
             ? 'Enter a valid US phone number to submit'
-            : 'Add the technician’s phone to submit'
-          : 'Name the technician to submit'
+            : 'Name the technician to submit'
         : !purposeValid
           ? 'Pick the purpose to submit'
           : !amountValid
@@ -277,7 +275,7 @@ export function RequestPayment({
     mutationFn: (overageReason: string | null = null) =>
       postPaymentRequest(woNumber, {
         submit_key: submitKey.current,
-        ...(mode === 'manual'
+        ...(manual
           ? { vendor_id: null, payee_name: manualName.trim(), payee_phone: manualPhone.trim() }
           : {
               vendor_id: payee?.vendor_id ?? null,
@@ -454,59 +452,10 @@ export function RequestPayment({
               <div className="fsec-body">
                 <div className="field">
                   <span className="flabel" id="lbl-vendor">
-                    Vendor record <span className="req" aria-hidden="true">*</span>
-                    <span className="sr">(required)</span>
+                    Who is paid
                   </span>
 
-                  {mode === 'manual' ? (
-                    <div className="frow">
-                      <div className="field">
-                        <label className="flabel" htmlFor="payee-name">
-                          Technician name <span className="req" aria-hidden="true">*</span>
-                        </label>
-                        <input
-                          className="finput"
-                          id="payee-name"
-                          type="text"
-                          value={manualName}
-                          onChange={(e) => setManualName(e.target.value)}
-                        />
-                      </div>
-                      <div className={`field${phoneError ? ' is-error' : ''}`}>
-                        <label className="flabel" htmlFor="payee-phone">
-                          Phone <span className="req" aria-hidden="true">*</span>
-                          <span className="sr">(required)</span>
-                        </label>
-                        <input
-                          className="finput"
-                          id="payee-phone"
-                          type="tel"
-                          inputMode="tel"
-                          value={manualPhone}
-                          aria-invalid={phoneError ? true : undefined}
-                          aria-describedby={phoneError ? 'payee-phone-err' : undefined}
-                          onChange={(e) => setManualPhone(usPhoneInputValue(e.target.value))}
-                          onBlur={() => setPhoneTouched(true)}
-                        />
-                        {phoneError && (
-                          <p className="ferr" id="payee-phone-err">
-                            <Icon name="alert-circle" size={12} />
-                            {phoneError}
-                          </p>
-                        )}
-                      </div>
-                    </div>
-                  ) : null}
-                  {mode === 'manual' && (
-                    <ManualPayeeHint
-                      phone={phoneProblem === null ? manualPhone : ''}
-                      onUse={(v) => {
-                        setPicked(v);
-                        setMode('search');
-                      }}
-                    />
-                  )}
-                  {mode === 'manual' ? null : payee ? (
+                  {payee ? (
                     <div className={`vpick${blacklisted ? ' is-blocked' : ''}`} role="group" aria-labelledby="lbl-vendor">
                       <div className="vpick-top">
                         <span className="chip chip-outline">
@@ -541,7 +490,7 @@ export function RequestPayment({
                             ? 'Auto-filled from the work order’s technician'
                             : payee.source === 'prior'
                               ? 'From an earlier payment on this WO'
-                              : 'Picked from the vendor list'}
+                              : 'Technician on file'}
                         </span>
                         {ytdQuery.data && (
                           <span className="ro-chip" title="Non-credit payments to this technician this calendar year">
@@ -552,35 +501,41 @@ export function RequestPayment({
                       </div>
                     </div>
                   ) : (
-                    <VendorPicker
+                    <PayeeFields
                       trade={wo?.trade ?? null}
+                      phone={manualPhone}
+                      name={manualName}
+                      onPhone={setManualPhone}
+                      onName={setManualName}
                       onPick={(v) => {
                         setPicked(v);
                         setMode('search');
                       }}
-                      onManual={(prefill) => {
-                        // UAT #7: what was searched for carries over.
-                        if (prefill.name) setManualName(prefill.name);
-                        if (prefill.phone) setManualPhone(usPhoneInputValue(prefill.phone));
-                        setMode('manual');
-                      }}
                     />
                   )}
 
-                  {(payee || mode === 'manual') && (
+                  {(payee || linkedPayee) && (
                     <div className="fallback">
                       <Icon name="user-plus" size={14} />
-                      {mode !== 'manual' && (
-                        <button type="button" className="linkbtn" onClick={() => { setPicked(null); setMode('search'); }}>
+                      {payee ? (
+                        <button
+                          type="button"
+                          className="linkbtn"
+                          onClick={() => {
+                            // Empty boxes, or the number just typed would pick them again.
+                            setPicked(null);
+                            setManualPhone('');
+                            setManualName('');
+                            setMode('search');
+                          }}
+                        >
                           Pay a different technician
                         </button>
+                      ) : (
+                        <button type="button" className="linkbtn" onClick={() => setMode('linked')}>
+                          Pay {linkedPayee?.name} — the technician linked to this work order
+                        </button>
                       )}
-                      {mode !== 'manual' && <span aria-hidden="true"> · </span>}
-                      <button type="button" className="linkbtn" onClick={() => setMode(mode === 'manual' ? (linkedPayee ? 'linked' : 'search') : 'manual')}>
-                        {mode === 'manual'
-                          ? linkedPayee ? `Pay ${linkedPayee.name} — the technician linked to this work order` : 'Search the vendor list instead'
-                          : 'Technician not in the vendor list? Enter a name and phone manually'}
-                      </button>
                     </div>
                   )}
                 </div>
@@ -711,7 +666,7 @@ export function RequestPayment({
                       <Icon name="card" size={14} />
                       <span className="ro-v">
                         {payeeValid
-                          ? `${PAYMENT_METHODS.find((m) => m.value === method)?.label} · ${recipientOpen && recipientName.trim() ? recipientName.trim() : (mode === 'manual' ? manualName.trim() : payee?.name)}`
+                          ? `${PAYMENT_METHODS.find((m) => m.value === method)?.label} · ${recipientOpen && recipientName.trim() ? recipientName.trim() : (manual ? manualName.trim() : payee?.name)}`
                           : 'Name the technician first'}
                       </span>
                     </div>
@@ -977,40 +932,5 @@ export function RequestPayment({
         </aside>
       </div>
     </>,
-  );
-}
-
-/** UAT #7 (2026-11-16): a new technician is saved to the vendor list when the
-    request is submitted. While the phone is being typed, a vendor already on
-    file under that number is offered instead (the API would link to it
-    anyway), so nobody is entered twice. */
-function ManualPayeeHint({ phone, onUse }: { phone: string; onUse: (v: Vendor) => void }) {
-  const digits = phone.replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '');
-  const lookup = useQuery({
-    queryKey: ['vendors', 'search', 'phone', digits],
-    queryFn: () => searchVendors(digits, null),
-    enabled: digits.length === 10,
-    staleTime: 30_000,
-  });
-  const match = (lookup.data?.items ?? []).find(
-    (v) => (v.phone ?? '').replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '') === digits,
-  );
-  if (match) {
-    return (
-      <div className="callout" style={{ marginTop: 8 }}>
-        <Icon name="info" size={14} />
-        <span>
-          This number is on file as <b>{match.name}</b>.{' '}
-          <button type="button" className="linkbtn" onClick={() => onUse(match)}>
-            Pay {match.name}
-          </button>
-        </span>
-      </div>
-    );
-  }
-  return (
-    <p className="fhelp" style={{ marginTop: 6 }}>
-      <Icon name="user-plus" size={12} /> Saved to the vendor list as a technician when you submit — next time they come up in the search.
-    </p>
   );
 }
