@@ -138,7 +138,7 @@ export function HoloTopButton() {
         else setHolo({ open: !open });
       }}
     >
-      <HoloFace mood="hi" size={24} arms={false} />
+      <HoloFace mood="hi" size={42} />
       {!on && (chat.pending !== null || unread > 0) && <span className="holo-btn-dot" aria-hidden="true" />}
     </button>
   );

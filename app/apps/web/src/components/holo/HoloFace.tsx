@@ -1,7 +1,7 @@
 // Komobi, drawn (0261; the girl robot since 2026-12-25, Elise): white spiky hair,
 // thick eyebrows, two ringed puffs and a pastel green suit, on her own with
-// nothing behind her. Five moods. `arms={false}` is the head without its puffs, for small
-// sizes, where they are only noise.
+// nothing behind her. Five moods. Always drawn whole: her head alone does not
+// look like her (Elise 2026-12-25).
 // Her colours are the --holo-* tokens.
 
 export type HoloMood = 'hi' | 'listen' | 'think' | 'happy' | 'bug';
@@ -127,22 +127,18 @@ function Mouth({ mood }: { mood: HoloMood }) {
 }
 
 /** `size` is its height. */
-export function HoloFace({ mood = 'hi', size, arms = true }: { mood?: HoloMood; size: number; arms?: boolean }) {
-  const [x, y, w, h] = arms ? [-22, 8, 284, 222] : [24, 8, 194, 162];
-  const out = { stroke: c('ink'), strokeWidth: arms ? 4 : 6, ...ROUND };
+export function HoloFace({ mood = 'hi', size }: { mood?: HoloMood; size: number }) {
+  const [x, y, w, h] = [-22, 8, 284, 222];
+  const out = { stroke: c('ink'), strokeWidth: 4, ...ROUND };
   return (
     <svg className="holo-face" width={Math.round((size * w) / h)} height={size} viewBox={`${x} ${y} ${w} ${h}`} aria-hidden="true" focusable="false">
-      {arms && (
-        <>
-          <Puff />
-          <Puff flip />
-          <Limb d="M86 194Q64 204 58 218" w={17} color="suit" />
-          <Hand x={57} y={214} />
-          <path d="M94 176h52q12 2 14 16l6 32H74l6-32q2-14 14-16z" fill={c('suit')} {...out} />
-          <path d="M74 212h92l3 14H71z" fill={c('green')} {...out} />
-          <path d="M120 194v14M96 184l5 24M144 184l-5 24" fill="none" stroke={c('green')} strokeWidth="2.5" {...ROUND} />
-        </>
-      )}
+      <Puff />
+      <Puff flip />
+      <Limb d="M86 194Q64 204 58 218" w={17} color="suit" />
+      <Hand x={57} y={214} />
+      <path d="M94 176h52q12 2 14 16l6 32H74l6-32q2-14 14-16z" fill={c('suit')} {...out} />
+      <path d="M74 212h92l3 14H71z" fill={c('green')} {...out} />
+      <path d="M120 194v14M96 184l5 24M144 184l-5 24" fill="none" stroke={c('green')} strokeWidth="2.5" {...ROUND} />
       <path
         d="M62 128Q44 124 30 104Q46 106 54 98Q36 88 28 66Q46 74 58 72Q48 54 52 34Q64 50 76 52Q76 32 92 14Q96 34 108 42Q118 22 138 12Q134 32 142 42Q158 30 178 30Q168 44 170 56Q188 52 208 60Q192 70 188 82Q202 88 214 100Q196 100 186 104Q188 118 178 128z"
         fill={c('hair')}
@@ -167,16 +163,12 @@ export function HoloFace({ mood = 'hi', size, arms = true }: { mood?: HoloMood; 
         d="M62 108Q60 90 68 74Q74 92 86 100Q84 82 94 68Q100 88 116 96Q114 78 126 66Q130 86 146 98Q146 82 152 70Q160 86 172 92Q172 80 170 72Q180 90 178 108L186 80L160 46L120 40L80 46L54 80z"
         fill={c('hair')}
       />
-      {arms && <path d="M84 50q-10 8-13 18M118 44q-8 8-9 20M152 50q8 7 9 16" fill="none" stroke={c('hair-shade')} strokeWidth="4" {...ROUND} />}
+      <path d="M84 50q-10 8-13 18M118 44q-8 8-9 20M152 50q8 7 9 16" fill="none" stroke={c('hair-shade')} strokeWidth="4" {...ROUND} />
       <Brow x={93} s={-1} mood={mood} />
       <Brow x={147} s={1} mood={mood} />
-      {arms && (
-        <>
-          <path d="M98 170h44l-6 14h-32z" fill={c('green')} {...out} />
-          <circle cx="120" cy="178" r="5" fill={c('light')} stroke={c('ink')} strokeWidth="3" />
-          <RaisedHand mood={mood} />
-        </>
-      )}
+      <path d="M98 170h44l-6 14h-32z" fill={c('green')} {...out} />
+      <circle cx="120" cy="178" r="5" fill={c('light')} stroke={c('ink')} strokeWidth="3" />
+      <RaisedHand mood={mood} />
     </svg>
   );
 }

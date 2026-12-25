@@ -250,6 +250,10 @@ describe('one place for help', () => {
     expect(used.length).toBeGreaterThan(20);
     for (const name of used) expect(tokens, name).toContain(`--holo-${name}:`);
   });
+  it('she is drawn whole at every size, the top bar included', () => {
+    expect(read('apps/web/src/components/holo/HoloFace.tsx')).not.toContain('arms =');
+    expect(read('apps/web/src/components/holo/HoloHost.tsx')).toContain('<HoloFace mood="hi" size={42} />');
+  });
   it('the robot stands alone: no disc, no beam', () => {
     expect(read('apps/web/src/components/holo/HoloFace.tsx')).not.toMatch(/beam|badge/);
     expect(read('apps/web/src/styles/holo.css')).not.toContain('holo-badge');
