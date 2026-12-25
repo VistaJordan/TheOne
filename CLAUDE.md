@@ -1945,6 +1945,7 @@ orders, Cost and profit, Proposals, Speed, IVR compliance, Invoicing, All work o
 help is last (`HELP`: a new feature on the page adds its line). A click scrolls there; a
 drag (or Alt + arrow) moves the section for that person only (user_pref
 `report.<code>.order`, `useNavOrder`). State and trade are Ecotrak's own.
+**Cards** (Elise 2026-12-25): the big figure follows the filters, and while any is on `Kpi` `whole` (`MoneyCard` `wholeRows`) adds "Without filters: …".
 **Outliers** (Speed, Elise 2026-12-25; `reportOutliers` in shared, `OutliersPart`): time to
 accept only. The limit is the third quartile plus 3 × the interquartile range, from
 every job of the client (page filters change what is shown, never the limit), one limit

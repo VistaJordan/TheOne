@@ -128,6 +128,7 @@ const rangeText = (k: ReportRange, v: string) => {
   const t = (n: number) => (rangeUnit(k) ? `${num(n)} ${rangeUnit(k)}${n === 1 ? '' : 's'}` : usd(n, n % 1 !== 0));
   return `${RANGE_LABEL[k]}: ${low === null ? `up to ${t(high ?? 0)}` : high === null ? `${t(low)} or more` : `${t(low)} to ${t(high)}`}`;
 };
+type ReportTime = 'accept_days' | 'complete_days' | 'invoice_days' | 'cycle_days';
 const PERIODS: [string, string][] = [['last:7', 'Last 7 days'], ['last:30', 'Last 30 days'], ['last:90', 'Last 90 days']];
 const periodText = (p: string) => PERIODS.find(([k]) => k === p)?.[1] ??
   (p.includes('..') ? p.split('..').map(dayText).join(' to ') : p.length === 10 ? dayText(p) : isReportMonth(p) ? reportPicks(p).map(monthLong).join(', ') : p);
@@ -246,12 +247,14 @@ function Card({ title, note, chart, children }: { title: string; note?: ReactNod
   );
 }
 
-function Kpi({ label, value, note, active, ...mark }: { label: string; value: string; note: string; active?: boolean; onClick?: (e: MouseEvent) => void }) {
+/** `whole` is the same figure without the filters, drawn only while there are some. */
+function Kpi({ label, value, note, whole, active, ...mark }: { label: string; value: string; note: string; whole?: string; active?: boolean; onClick?: (e: MouseEvent) => void }) {
   const inner = (
     <>
       <span className="crp-kpi-label">{label}</span>
       <span className="crp-kpi-value">{value}</span>
       <span className="crp-kpi-note">{note}</span>
+      {whole !== undefined && <span className="crp-kpi-note is-whole">Without filters: {whole}</span>}
     </>
   );
   return mark.onClick ? (
@@ -693,13 +696,16 @@ function GroupBars({ groups, value, lines, per, by, color, text, short, tip, col
 
 /** One amount: its figures, then a bar per month, state or trade with the
     average and the median drawn across. A loss hangs below the line. */
-function MoneyCard({ measure, rows, chartRows, paceRows, by, show, columns, onOpen }: {
+function MoneyCard({ measure, rows, chartRows, paceRows, wholeRows, wholeMonths, by, show, columns, onOpen }: {
   measure: ReportMoney;
   rows: ClientReportRow[];
   /** Without the filter the chart itself sets. */
   chartRows: ClientReportRow[];
   /** Without the period, for the monthly average. */
   paceRows: ClientReportRow[];
+  /** Without any filter; null while there is none. */
+  wholeRows: ClientReportRow[] | null;
+  wholeMonths: string[];
   by: ReportGroupBy;
   show: Show;
   columns: ChartProps;
@@ -709,27 +715,32 @@ function MoneyCard({ measure, rows, chartRows, paceRows, by, show, columns, onOp
   const { title, from, color } = MEASURES[measure];
   const s = reportStats(rows, measure);
   const finishedMonths = months.filter((m) => m < today.slice(0, 7));
-  const monthly = reportGroups(paceRows, measure, 'month', months).filter((g) => finishedMonths.includes(g.name)).map((g) => g.total);
+  const perMonth = (of: ClientReportRow[], all: string[]) => reportGroups(of, measure, 'month', all).filter((g) => g.name < today.slice(0, 7)).map((g) => g.total);
+  const monthly = perMonth(paceRows, finishedMonths);
+  const w = wholeRows && reportStats(wholeRows, measure);
+  const wholeMonthly = wholeRows && perMonth(wholeRows, wholeMonths);
+  const whole = (v: number | null) => <small>{usd(v)}</small>;
   const groups = reportGroups(chartRows, measure, by, months);
   const jobsIn = chartRows.map((r) => reportAmount(r, measure)).filter((v): v is number => v !== null);
   const base = show === 'average' ? jobsIn : by === 'month' ? groups.filter((g) => finishedMonths.includes(g.name)).map((g) => g.total) : groups.map((g) => g.total);
   const lines = averageAndMedian(base);
-  const extreme = (label: string, r: ClientReportRow | null) => (
+  const extreme = (label: string, r: ClientReportRow | null, of: ClientReportRow | null | undefined) => (
     <div>
       <dt>{label}</dt>
-      <dd>{r ? <button type="button" className="crp-link" data-tip={`${r.wo} · ${r.place}`} onClick={() => onOpen(r)}>{usd(reportAmount(r, measure))}</button> : '–'}</dd>
+      <dd>{r ? <button type="button" className="crp-link" data-tip={`${r.wo} · ${r.place}`} onClick={() => onOpen(r)}>{usd(reportAmount(r, measure))}</button> : '–'}{w && whole(of ? reportAmount(of, measure) : null)}</dd>
     </div>
   );
   return (
     <Card chart={measure} title={title} note={from}>
       <p className="crp-money-total">{usd(s.total)}<span>{s.n ? `total of ${jobs(s.n)}` : 'nothing recorded'}</span></p>
+      {w && <p className="crp-note crp-whole">Without filters: {usd(w.total)}, {jobs(w.n)}. The gray figures below are without filters too.</p>}
       <dl className="crp-stats">
-        <div><dt>Average per job</dt><dd>{usd(s.average)}</dd></div>
-        <div><dt>Median per job</dt><dd>{usd(s.median)}</dd></div>
-        <div><dt>Average per month</dt><dd>{usd(reportAverage(monthly))}</dd></div>
-        <div><dt>Median per month</dt><dd>{usd(reportMedian(monthly))}</dd></div>
-        {extreme('Lowest', s.low)}
-        {extreme('Highest', s.high)}
+        <div><dt>Average per job</dt><dd>{usd(s.average)}{w && whole(w.average)}</dd></div>
+        <div><dt>Median per job</dt><dd>{usd(s.median)}{w && whole(w.median)}</dd></div>
+        <div><dt>Average per month</dt><dd>{usd(reportAverage(monthly))}{wholeMonthly && whole(reportAverage(wholeMonthly))}</dd></div>
+        <div><dt>Median per month</dt><dd>{usd(reportMedian(monthly))}{wholeMonthly && whole(reportMedian(wholeMonthly))}</dd></div>
+        {extreme('Lowest', s.low, w?.low)}
+        {extreme('Highest', s.high, w?.high)}
       </dl>
       {!jobsIn.length ? (
         <p className="crp-empty">Nothing matches these filters.</p>
@@ -794,15 +805,17 @@ const TICKS: [number, string][] = [[1, '1 min'], [10, '10 min'], [60, '1 hour'],
 
 /** The slow ones, in the hours picked for this part. Every view has its own
     limit, from all of the client's jobs assigned in those hours. */
-function OutliersPart({ every, shown, onList, onOpen }: {
+function OutliersPart({ every, shown, filtered, onList, onOpen }: {
   every: ClientReportRow[];
   shown: ClientReportRow[];
+  filtered: boolean;
   onList: (title: string, rows: ClientReportRow[]) => void;
   onOpen: (wo: string) => void;
 }) {
   const [hours, setHours] = useState<ReportHours>('all');
   const views = { all: reportOutliers(every, shown, 'all'), normal: reportOutliers(every, shown, 'normal'), after: reportOutliers(every, shown, 'after') };
   const v = views[hours];
+  const w = filtered ? reportOutliers(every, every, hours) : null;
   const slow = new Set(v.outliers);
   const where = hours === 'all' ? '' : hours === 'normal' ? ' in normal hours' : ' after hours';
   const top = Math.log10(Math.max(1440, ...v.accepted.map((r) => r.accept_days! * 1440)));
@@ -818,12 +831,12 @@ function OutliersPart({ every, shown, onList, onOpen }: {
         </span>
       </div>
       <div className="crp-kpis">
-        <Kpi label="Outliers" value={num(v.outliers.length)} note={`${pct(v.outliers.length, v.accepted.length)} of ${num(v.accepted.length)} accepted${where}`}
+        <Kpi label="Outliers" value={num(v.outliers.length)} note={`${pct(v.outliers.length, v.accepted.length)} of ${num(v.accepted.length)} accepted${where}`} whole={w ? num(w.outliers.length) : undefined}
           onClick={() => onList(`Outliers${where}`, v.outliers)} />
         <Kpi label="Limit" value={took(v.limit)} note={v.limit === null ? 'too few jobs to set one' : 'longer than this is an outlier'} />
-        <Kpi label="Median" value={took(v.median)} note="half are faster, half slower" />
-        <Kpi label="Average with outliers" value={took(v.average)} note={`over ${jobs(v.accepted.length)}`} />
-        <Kpi label="Average without outliers" value={took(v.averageWithout)} note={`over ${jobs(v.accepted.length - v.outliers.length)}`} />
+        <Kpi label="Median" value={took(v.median)} note="half are faster, half slower" whole={w ? took(w.median) : undefined} />
+        <Kpi label="Average with outliers" value={took(v.average)} note={`over ${jobs(v.accepted.length)}`} whole={w ? took(w.average) : undefined} />
+        <Kpi label="Average without outliers" value={took(v.averageWithout)} note={`over ${jobs(v.accepted.length - v.outliers.length)}`} whole={w ? took(w.averageWithout) : undefined} />
       </div>
       <Card chart="outliers" title="Time to accept, by the time of day the job was assigned to us" note="Eastern time, one dot per job">
         {v.accepted.length ? (
@@ -920,6 +933,7 @@ const HELP: [string, [string, string][]][] = [
     ['Work order or location', 'Type part of a work order number, a location or a city.'],
     ['Any time', 'Pick a month, the last 7, 30 or 90 days, one day, or two dates.'],
     ['Cost, Total invoiced, Profit and the times', 'Set the least, the most, or both.'],
+    ['Without filters, on a card', 'While a filter is on, the big number counts only what matches it, and this line gives the same figure for everything.'],
     ['Clear filters', 'Takes everything off.'],
   ]],
   ['Open the data', [
@@ -1194,10 +1208,14 @@ function Report({ data }: { data: ClientReportResponse }) {
   const money = now.filter(inMoney);
   const noCost = money.filter((r) => r.finished && r.cost === null);
   const need = now.filter(needed);
-  const sent = need.filter((r) => r.proposal !== 'Not sent yet');
+  const wasSent = (r: ClientReportRow) => needed(r) && r.proposal !== 'Not sent yet';
+  const sent = now.filter(wasSent);
   const rejected = need.filter((r) => r.rejections > 0);
   const revised = rejected.filter((r) => r.revisions > 0);
-  const revisions = rejected.reduce((n, r) => n + r.revisions, 0);
+  const revisionsPer = (of: ClientReportRow[]) => {
+    const turned = of.filter((r) => needed(r) && r.rejections > 0);
+    return turned.length ? (turned.reduce((n, r) => n + r.revisions, 0) / turned.length).toFixed(1) : '–';
+  };
   const approved = need.filter((r) => r.proposal === 'Approved').length;
   const needPace = reportPace(everyPeriod.filter(needed), months, today);
   const proposalMonthRows = filterReport(rows, filters, today, chartExcept('proposal'));
@@ -1205,14 +1223,23 @@ function Report({ data }: { data: ClientReportResponse }) {
   const outcomes = REPORT_PROPOSALS.filter((p) => p !== 'Not needed');
 
   const timing = reportStats(now, 'invoice_days');
-  const quick = now.filter((r) => r.invoicing === 'Within 1 day').length;
+  const isQuick = (r: ClientReportRow) => r.invoicing === 'Within 1 day';
+  const quick = now.filter(isQuick).length;
   const unbilled = now.filter((r) => r.waiting_days !== null);
-  const billed = now.filter((r) => r.finished && r.invoiced !== null);
+  const isBilled = (r: ClientReportRow) => r.finished && r.invoiced !== null;
+  const billed = now.filter(isBilled);
   const invoicedJobs = reportStats(billed, 'invoiced');
   const completion = reportStats(now, 'complete_days');
   const accepting = reportStats(now, 'accept_days');
-  const slowest = (label: string, r: ClientReportRow | null, m: 'accept_days' | 'complete_days' | 'invoice_days') => (
-    <Kpi label={label} value={days(r?.[m] ?? null)} note={r ? `${r.wo} · ${r.place}` : ''} onClick={r ? () => setOpen({ title: '', rows: null, wo: r.wo }) : undefined} />
+  // Every card follows the filters and says under it what it is without them.
+  const whole = (figure: (all: ClientReportRow[]) => string) => (active ? figure(rows) : undefined);
+  const wholeTime = (m: ReportTime, of: 'average' | 'median') => whole((all) => days(reportStats(all, m)[of]));
+  const wholePace = (of: (r: ClientReportRow) => boolean) => whole((all) => {
+    const p = reportPace(all.filter(of), months, today).perMonth;
+    return p === null ? '–' : num(Math.round(p));
+  });
+  const slowest = (label: string, r: ClientReportRow | null, m: Exclude<ReportTime, 'cycle_days'>) => (
+    <Kpi label={label} value={days(r?.[m] ?? null)} note={r ? `${r.wo} · ${r.place}` : ''} whole={whole((all) => days(reportStats(all, m).high?.[m] ?? null))} onClick={r ? () => setOpen({ title: '', rows: null, wo: r.wo }) : undefined} />
   );
   const cycle = reportStats(now, 'cycle_days');
   const list = (kind: ListKind, title: string, of: ClientReportRow[]) => () => setOpen({ kind, title, rows: of, wo: null });
@@ -1220,12 +1247,14 @@ function Report({ data }: { data: ClientReportResponse }) {
   /** The rows a chart of this grouping draws: every bar stays when one is picked. */
   const groupRows = (g: ReportGroupBy) => filterReport(rows, filters, today, g !== 'month' ? [g] : isReportMonth(filters.period) ? ['period'] : []);
 
-  const judged = (c: ReportCheck) => now.filter(judgedIn(c)).length;
-  const checkCount = (c: ReportCheck, ...t: ReportTiming[]) => now.filter((r) => t.some((x) => r[c] === REPORT_CHECKS[c][x])).length;
+  const judged = (c: ReportCheck, of = now) => of.filter(judgedIn(c)).length;
+  const isCheck = (c: ReportCheck, t: ReportTiming[]) => (r: ClientReportRow) => t.some((x) => r[c] === REPORT_CHECKS[c][x]);
+  const checkCount = (c: ReportCheck, ...t: ReportTiming[]) => now.filter(isCheck(c, t)).length;
+  const wholeCheck = (c: ReportCheck, ...t: ReportTiming[]) => whole((all) => pct(all.filter(isCheck(c, t)).length, judged(c, all)));
   const undated = now.filter((r) => r.ivr === 'No date set by us').length;
   const timingKpi = (t: ReportTiming) => {
     const name = REPORT_CHECKS[check][t];
-    return <Kpi label={name} value={pct(checkCount(check, t), judged(check))} active={reportPicked(filters[check], name)} note={`${num(checkCount(check, t))} of ${jobs(judged(check))}`} {...checkMarks[check].on({ [check]: name })} />;
+    return <Kpi label={name} value={pct(checkCount(check, t), judged(check))} active={reportPicked(filters[check], name)} note={`${num(checkCount(check, t))} of ${jobs(judged(check))}`} whole={wholeCheck(check, t)} {...checkMarks[check].on({ [check]: name })} />;
   };
   // The filters of the comparison left behind would narrow the new one unseen.
   const pickCheck = (c: ReportCheck) => {
@@ -1247,9 +1276,9 @@ function Report({ data }: { data: ClientReportResponse }) {
           {timingKpi('on')}
           {timingKpi('early')}
           {timingKpi('late')}
-          <Kpi label={BY_NAME[check]} value={pct(checkCount(check, 'on', 'early'), judged(check))} note={`${num(checkCount(check, 'on', 'early'))} of ${jobs(judged(check))}`}
+          <Kpi label={BY_NAME[check]} value={pct(checkCount(check, 'on', 'early'), judged(check))} note={`${num(checkCount(check, 'on', 'early'))} of ${jobs(judged(check))}`} whole={wholeCheck(check, 'on', 'early')}
             onClick={list(check, BY_NAME[check], now.filter((r) => r[check] === REPORT_CHECKS[check].on || r[check] === REPORT_CHECKS[check].early))} />
-          <Kpi label="No date set by us" value={num(undated)} active={reportPicked(filters.ivr, 'No date set by us')} note="checked in with only Ecotrak's due date" {...undatedMarks.on({ ivr: 'No date set by us' })} />
+          <Kpi label="No date set by us" value={num(undated)} active={reportPicked(filters.ivr, 'No date set by us')} note="checked in with only Ecotrak's due date" whole={whole((all) => num(all.filter((r) => r.ivr === 'No date set by us').length))} {...undatedMarks.on({ ivr: 'No date set by us' })} />
         </div>
         <div className="crp-pair">
           <Card chart="ivr-total" title={CHECK_TEXT[check].title}>
@@ -1270,16 +1299,16 @@ function Report({ data }: { data: ClientReportResponse }) {
     'work-orders': (
       <>
         <div className="crp-kpis is-six">
-          <Kpi label="Work orders received so far" value={num(rows.length)} note={active ? `${num(now.length)} match the filters` : first ? `since ${dayText(first)}` : ''}
+          <Kpi label="Work orders received so far" value={num(now.length)} note={active ? `of ${num(rows.length)} in total` : first ? `since ${dayText(first)}` : ''}
             onClick={list('volume', pickText(filters) || 'All work orders', now)} />
           <Kpi label="Average per month" value={pace.perMonth === null ? '–' : num(Math.round(pace.perMonth))}
-            note={pace.months ? `over ${pace.months} finished month${pace.months === 1 ? '' : 's'}` : 'after the first full month'} />
-          <Kpi label="Average total invoiced" value={usd(invoicedJobs.average)} note={`per job, over ${num(invoicedJobs.n)} invoiced`} onClick={list('money', 'Invoiced', billed)} />
-          <Kpi label="Average time to invoice" value={days(timing.average)} note="from completed to invoice submitted"
+            note={pace.months ? `over ${pace.months} finished month${pace.months === 1 ? '' : 's'}` : 'after the first full month'} whole={wholePace(() => true)} />
+          <Kpi label="Average total invoiced" value={usd(invoicedJobs.average)} note={`per job, over ${num(invoicedJobs.n)} invoiced`} whole={whole((all) => usd(reportStats(all.filter(isBilled), 'invoiced').average))} onClick={list('money', 'Invoiced', billed)} />
+          <Kpi label="Average time to invoice" value={days(timing.average)} note="from completed to invoice submitted" whole={wholeTime('invoice_days', 'average')}
             onClick={list('invoicing', 'Time to invoice', now.filter((r) => r.invoice_days !== null))} />
-          <Kpi label="Average completion time" value={days(completion.average)} note="from assigned to completed"
+          <Kpi label="Average completion time" value={days(completion.average)} note="from assigned to completed" whole={wholeTime('complete_days', 'average')}
             onClick={list('completion', 'Completion time', now.filter((r) => r.complete_days !== null))} />
-          <Kpi label="Average start to finish" value={days(cycle.average)} note="from received to invoice submitted"
+          <Kpi label="Average start to finish" value={days(cycle.average)} note="from received to invoice submitted" whole={wholeTime('cycle_days', 'average')}
             onClick={list('cycle', 'Received to invoice submitted', now.filter((r) => r.cycle_days !== null))} />
         </div>
 
@@ -1342,6 +1371,8 @@ function Report({ data }: { data: ClientReportResponse }) {
               key={m} measure={m} by={by} show={show} rows={money}
               chartRows={groupRows(by).filter(inMoney)}
               paceRows={everyPeriod.filter(inMoney)}
+              wholeRows={active ? rows.filter(inMoney) : null}
+              wholeMonths={months}
               columns={{ ...columns, marks: moneyMarks[m] }}
               onOpen={(r) => setOpen({ title: '', rows: null, wo: r.wo })}
             />
@@ -1353,13 +1384,13 @@ function Report({ data }: { data: ClientReportResponse }) {
     proposals: (
       <>
         <div className="crp-kpis">
-          <Kpi label="Needed a proposal" value={num(need.length)} note={`${pct(need.length, now.length)} of ${jobs(now.length)}`}
+          <Kpi label="Needed a proposal" value={num(need.length)} note={`${pct(need.length, now.length)} of ${jobs(now.length)}`} whole={whole((all) => num(all.filter(needed).length))}
             onClick={() => setOpen({ kind: 'proposals', title: 'Needed a proposal', rows: need, wo: null })} />
-          <Kpi label="Average per month" value={needPace.perMonth === null ? '–' : num(Math.round(needPace.perMonth))} note="needed a proposal, finished months" />
-          <Kpi label="Proposals sent" value={num(sent.length)} note={need.length > sent.length ? `${num(need.length - sent.length)} not sent yet` : 'every one that needed it'}
+          <Kpi label="Average per month" value={needPace.perMonth === null ? '–' : num(Math.round(needPace.perMonth))} note="needed a proposal, finished months" whole={wholePace(needed)} />
+          <Kpi label="Proposals sent" value={num(sent.length)} note={need.length > sent.length ? `${num(need.length - sent.length)} not sent yet` : 'every one that needed it'} whole={whole((all) => num(all.filter(wasSent).length))}
             onClick={() => setOpen({ kind: 'proposals', title: 'Proposals sent', rows: sent, wo: null })} />
-          <Kpi label="Approved" value={pct(approved, sent.length)} active={reportPicked(filters.proposal, 'Approved')} note={`${num(approved)} of ${num(sent.length)} sent`} {...proposalMarks.on({ proposal: 'Approved' })} />
-          <Kpi label="Revisions per rejected job" value={rejected.length ? (revisions / rejected.length).toFixed(1) : '–'}
+          <Kpi label="Approved" value={pct(approved, sent.length)} active={reportPicked(filters.proposal, 'Approved')} note={`${num(approved)} of ${num(sent.length)} sent`} whole={whole((all) => pct(all.filter((r) => r.proposal === 'Approved').length, all.filter(wasSent).length))} {...proposalMarks.on({ proposal: 'Approved' })} />
+          <Kpi label="Revisions per rejected job" value={revisionsPer(now)} whole={whole(revisionsPer)}
             note={rejected.length ? `${num(revised.length)} of ${num(rejected.length)} rejected were revised and sent again` : 'none rejected'}
             onClick={list('revised', 'Rejected at least once', rejected)} />
         </div>
@@ -1381,13 +1412,13 @@ function Report({ data }: { data: ClientReportResponse }) {
     speed: (
       <>
         <div className="crp-kpis is-six">
-          <Kpi label="Average time to accept" value={days(accepting.average)} note={`over ${jobs(accepting.n)} accepted`}
+          <Kpi label="Average time to accept" value={days(accepting.average)} note={`over ${jobs(accepting.n)} accepted`} whole={wholeTime('accept_days', 'average')}
             onClick={list('accept', 'Time to accept', now.filter((r) => r.accept_days !== null))} />
-          <Kpi label="Median time to accept" value={days(accepting.median)} note="half are faster, half slower" />
+          <Kpi label="Median time to accept" value={days(accepting.median)} note="half are faster, half slower" whole={wholeTime('accept_days', 'median')} />
           {slowest('Slowest to accept', accepting.high, 'accept_days')}
-          <Kpi label="Average time to finish a job" value={days(completion.average)} note={`over ${jobs(completion.n)} completed`}
+          <Kpi label="Average time to finish a job" value={days(completion.average)} note={`over ${jobs(completion.n)} completed`} whole={wholeTime('complete_days', 'average')}
             onClick={list('completion', 'Time to finish a job', now.filter((r) => r.complete_days !== null))} />
-          <Kpi label="Median time to finish a job" value={days(completion.median)} note="half are faster, half slower" />
+          <Kpi label="Median time to finish a job" value={days(completion.median)} note="half are faster, half slower" whole={wholeTime('complete_days', 'median')} />
           {slowest('Slowest to finish', completion.high, 'complete_days')}
         </div>
         <div className="crp-pair is-even">
@@ -1395,19 +1426,19 @@ function Report({ data }: { data: ClientReportResponse }) {
           <TimeCard chart="finish" title="Time to finish a job" note="From assigned to us to completed, on Ecotrak" measure="complete_days" per="job" color="var(--chart-3)" rowsFor={groupRows} columns={{ ...columns, marks: finishMarks }} />
         </div>
         <p className="crp-note">Nights and weekends are counted. Months are when the work order was received. A job reopened and finished again counts to its last finish.</p>
-        <OutliersPart every={rows} shown={now} onList={(title, of) => setOpen({ kind: 'outliers', title, rows: of, wo: null })} onOpen={(wo) => setOpen({ title: '', rows: null, wo })} />
+        <OutliersPart every={rows} shown={now} filtered={active} onList={(title, of) => setOpen({ kind: 'outliers', title, rows: of, wo: null })} onOpen={(wo) => setOpen({ title: '', rows: null, wo })} />
       </>
     ),
 
     invoicing: (
       <>
         <div className="crp-kpis">
-          <Kpi label="Average time to invoice" value={days(timing.average)} note={`over ${num(timing.n)} invoice${timing.n === 1 ? '' : 's'}`}
+          <Kpi label="Average time to invoice" value={days(timing.average)} note={`over ${num(timing.n)} invoice${timing.n === 1 ? '' : 's'}`} whole={wholeTime('invoice_days', 'average')}
             onClick={() => setOpen({ kind: 'invoicing', title: 'Invoiced', rows: now.filter((r) => r.invoice_days !== null), wo: null })} />
-          <Kpi label="Median time to invoice" value={days(timing.median)} note="half are faster, half slower" />
-          <Kpi label="Invoiced within 1 day" value={pct(quick, timing.n)} active={reportPicked(filters.invoicing, 'Within 1 day')} note={`${num(quick)} of ${num(timing.n)}`} {...invoiceMarks.on({ invoicing: 'Within 1 day' })} />
+          <Kpi label="Median time to invoice" value={days(timing.median)} note="half are faster, half slower" whole={wholeTime('invoice_days', 'median')} />
+          <Kpi label="Invoiced within 1 day" value={pct(quick, timing.n)} active={reportPicked(filters.invoicing, 'Within 1 day')} note={`${num(quick)} of ${num(timing.n)}`} whole={whole((all) => pct(all.filter(isQuick).length, reportStats(all, 'invoice_days').n))} {...invoiceMarks.on({ invoicing: 'Within 1 day' })} />
           {slowest('Slowest', timing.high, 'invoice_days')}
-          <Kpi label="Not invoiced yet" value={num(unbilled.length)} note={unbilled.length ? `completed, the longest ${days(longest)} ago` : 'every completed job is invoiced'}
+          <Kpi label="Not invoiced yet" value={num(unbilled.length)} note={unbilled.length ? `completed, the longest ${days(longest)} ago` : 'every completed job is invoiced'} whole={whole((all) => num(all.filter((r) => r.waiting_days !== null).length))}
             onClick={() => setOpen({ kind: 'invoicing', title: 'Completed, not invoiced yet', rows: unbilled, wo: null })} />
         </div>
         <div className="crp-pair">
