@@ -52,6 +52,9 @@ button.crp-kpi:hover { border-color: var(--border-strong); }
 .crp-kpi-label { color: var(--ink-2); }
 .crp-kpi-value { font-size: 34px; line-height: 1.2; font-weight: 600; }
 .crp-kpi-note { color: var(--ink-3); font-size: 12px; }
+.crp-kpi-note.is-whole { color: var(--ink-2); }
+.crp-whole { margin-top: 2px !important; }
+.crp-stats dd small { display: block; color: var(--ink-3); font-size: 12px; font-weight: 400; }
 
 .crp-card { min-width: 0; padding: 16px 20px 18px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
 .crp-card > header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 16px; margin-bottom: 14px; }

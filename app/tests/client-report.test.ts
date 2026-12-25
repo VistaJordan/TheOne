@@ -308,6 +308,15 @@ describe('outliers in the time to accept', () => {
   });
 });
 
+it('every card follows the filters and says its figure without them', () => {
+  const page = read('apps', 'web', 'src', 'pages', 'ClientReportPage.tsx');
+  const cards = page.split('<Kpi ').slice(1).map((c) => c.slice(0, c.search(/\/>|\n {10}<Kpi/) + 2));
+  // The first says "of N in total"; the outlier limit never follows the filters.
+  const without = cards.filter((c) => !c.includes('whole=')).map((c) => /label="([^"]+)"/.exec(c)?.[1]);
+  expect(without).toEqual(['Limit', 'Work orders received so far']);
+  expect(page).toContain('value={num(now.length)} note={active ? `of ${num(rows.length)} in total`');
+});
+
 it('a filter box shows its name, and its first choice reads All', () => {
   const page = read('apps', 'web', 'src', 'pages', 'ClientReportPage.tsx');
   expect(page).toContain('emptyLabel={DIM_LABEL[d]}');
