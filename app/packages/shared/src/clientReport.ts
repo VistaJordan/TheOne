@@ -269,6 +269,75 @@ export function reportClickUpBfi(fields: readonly { name?: string; value?: unkno
   return box ? String(box.value ?? '').toLowerCase() === 'true' : null;
 }
 
+// ── Repeat issues ────────────────────────────────────────────────────────────
+
+export const REPORT_REPEATS = ['Reopened', 'New work order', 'Not a repeat', 'Cancelled'] as const;
+export type ReportRepeat = (typeof REPORT_REPEATS)[number];
+/** A new work order this soon after the last one, for the same asset at the same store, is a repeat. */
+export const REPORT_REPEAT_DAYS = 30;
+/** This many times makes it a recurring issue. */
+export const REPORT_RECURRING = 3;
+/** Ecotrak's asset for any odd job: two of them say nothing about one problem. */
+export const reportOneAsset = (asset: string): boolean => !!asset && !/^(handyman|misc|miscellaneous|other)$/i.test(asset);
+
+/** Times we had to check in again after completing the job. */
+export function reportReopened(history: EcotrakHistoryEntry[], assignedAt: string | null): number {
+  const from = assignedAt ? Date.parse(assignedAt) - 60_000 : -Infinity;
+  let n = 0;
+  let done: string | null = null;
+  for (const s of reportSteps(history)) {
+    if (Date.parse(s.at) < from) continue;
+    if (s.status === 'Completed') done ??= s.at;
+    // The same moment is Ecotrak's own order of one change, not a visit.
+    else if (s.status === 'Arrived' && done && s.at > done) { n += 1; done = null; }
+  }
+  return n;
+}
+type RepeatRow = Pick<ClientReportRow, 'wo' | 'place' | 'asset' | 'stage' | 'assigned_at' | 'reopened'>;
+/** For every job, whether it is a repeat and of which work order. Needs all of
+    the client's jobs; one that is both counts once, as reopened. */
+export function reportRepeats(rows: readonly RepeatRow[]): Map<string, { repeat: ReportRepeat; repeat_of: string | null }> {
+  const last = new Map<string, RepeatRow>();
+  const out = new Map<string, { repeat: ReportRepeat; repeat_of: string | null }>();
+  for (const r of [...rows].sort((a, b) => Date.parse(a.assigned_at) - Date.parse(b.assigned_at))) {
+    if (r.stage === 'Cancelled') { out.set(r.wo, { repeat: 'Cancelled', repeat_of: null }); continue; }
+    const key = `${r.place}\n${r.asset}`;
+    const before = reportOneAsset(r.asset) ? last.get(key) : undefined;
+    const of = before && Date.parse(r.assigned_at) - Date.parse(before.assigned_at) <= REPORT_REPEAT_DAYS * DAY_MS ? before.wo : null;
+    out.set(r.wo, { repeat: r.reopened ? 'Reopened' : of ? 'New work order' : 'Not a repeat', repeat_of: of });
+    last.set(key, r);
+  }
+  return out;
+}
+export interface ReportRecurring {
+  key: string;
+  place: string;
+  state: string;
+  asset: string;
+  rows: ClientReportRow[];
+  reopened: number;
+  /** Work orders plus the times one was reopened. */
+  times: number;
+  last: string;
+  invoiced: number;
+}
+/** The same asset at the same store, three times or more: most often first. */
+export function reportRecurring(rows: ClientReportRow[]): ReportRecurring[] {
+  const g = new Map<string, ClientReportRow[]>();
+  for (const r of rows) {
+    if (r.stage === 'Cancelled' || !reportOneAsset(r.asset)) continue;
+    const key = `${r.place}\n${r.asset}`;
+    g.set(key, [...(g.get(key) ?? []), r]);
+  }
+  return [...g]
+    .map(([key, of]) => {
+      const reopened = of.reduce((n, r) => n + r.reopened, 0);
+      return { key, place: of[0].place, state: of[0].state, asset: of[0].asset, rows: of, reopened, times: of.length + reopened, last: of.reduce((d, r) => (r.day > d ? r.day : d), ''), invoiced: Math.round(of.reduce((n, r) => n + (r.invoiced ?? 0), 0) * 100) / 100 };
+    })
+    .filter((x) => x.times >= REPORT_RECURRING)
+    .sort((a, b) => b.times - a.times || b.invoiced - a.invoiced || (a.key < b.key ? -1 : 1));
+}
+
 // ── Time to invoice ──────────────────────────────────────────────────────────
 
 const DAY_MS = 86_400_000;
@@ -377,6 +446,14 @@ export interface ClientReportRow extends ReportChecks, ReportQuote {
   fix: ReportFix;
   fix_why: ReportFixWhy;
   visits: number;
+  /** What was repaired, the problem and the request, as Ecotrak has them. */
+  asset: string;
+  problem_type: string;
+  description: string;
+  /** Times it was reopened after completion, and the recent work order for the same asset it follows. */
+  reopened: number;
+  repeat: ReportRepeat;
+  repeat_of: string | null;
 }
 
 export interface ClientReportResponse {
@@ -415,6 +492,8 @@ export interface ClientReportWoDetail extends ReportChecks, ReportQuote {
   cost: number | null;
   invoiced: number | null;
   quote: number | null;
+  asset: string;
+  reopened: number;
   steps: ReportStep[];
   /** From OBI; null when OBI has no such work order. */
   obi_details: {
@@ -454,7 +533,7 @@ export function reportAcceptance(status: string, acceptedAt: string | null): Rep
 
 // ── Filters: one selection for the whole page ────────────────────────────────
 
-export const REPORT_DIMS = ['period', 'acceptance', 'stage', 'eco', 'obi', 'state', 'trade', 'priority', 'place', 'city', 'proposal', 'invoicing', 'invoice_status', 'ivr', 'ivr_due', 'sched_due', 'fix', 'fix_why'] as const;
+export const REPORT_DIMS = ['period', 'acceptance', 'stage', 'eco', 'obi', 'state', 'trade', 'priority', 'place', 'city', 'proposal', 'invoicing', 'invoice_status', 'ivr', 'ivr_due', 'sched_due', 'fix', 'fix_why', 'repeat', 'asset'] as const;
 export type ReportDim = (typeof REPORT_DIMS)[number];
 /** Filters on a number, "100..500"; either end may be missing. */
 export const REPORT_RANGES = ['invoiced', 'cost', 'quote', 'profit', 'accept_hours', 'complete_days', 'invoice_days'] as const;
@@ -596,7 +675,7 @@ export function reportPace(rows: ClientReportRow[], months: string[], today: str
 // ── Money ────────────────────────────────────────────────────────────────────
 
 export type ReportMoney = 'cost' | 'quote' | 'profit';
-export type ReportMeasure = ReportMoney | 'invoiced' | 'accept_days' | 'accept_hours' | 'invoice_days' | 'complete_days' | 'cycle_days' | 'quote_days' | 'approval_days' | 'over_nte' | 'first_fix' | 'respond_days' | 'p1_window' | `${ReportCheck}.${ReportShare}`;
+export type ReportMeasure = ReportMoney | 'invoiced' | 'accept_days' | 'accept_hours' | 'invoice_days' | 'complete_days' | 'cycle_days' | 'quote_days' | 'approval_days' | 'over_nte' | 'repeat_rate' | 'first_fix' | 'respond_days' | 'p1_window' | `${ReportCheck}.${ReportShare}`;
 /** An emergency is answered in time when we check in this many hours after it was assigned to us. */
 export const REPORT_P1_HOURS = 4;
 export const isReportP1 = (r: Pick<ClientReportRow, 'priority'>): boolean => reportLevel(r.priority) === REPORT_LEVELS[0];
@@ -605,6 +684,7 @@ export function reportAmount(r: ClientReportRow, m: ReportMeasure): number | nul
   if (m === 'accept_hours') return r.accept_days === null ? null : r.accept_days * 24;
   // 100 or 0: was the quote above the NTE of the moment we sent it?
   if (m === 'over_nte') return r.quote === null || r.nte_sent === null ? null : r.quote > r.nte_sent ? 100 : 0;
+  if (m === 'repeat_rate') return r.repeat === 'Cancelled' ? null : r.repeat === 'Not a repeat' ? 0 : 100;
   if (m === 'respond_days') return r.checked_in_at ? (Date.parse(r.checked_in_at) - Date.parse(r.assigned_at)) / 86_400_000 : null;
   if (m === 'p1_window') return !isReportP1(r) || !r.checked_in_at ? null : reportAmount(r, 'respond_days')! * 24 <= REPORT_P1_HOURS ? 100 : 0;
   if (m === 'first_fix') return !REPORT_FIX_JUDGED.includes(r.fix) ? null : r.fix === 'Fixed first time' ? 100 : 0;

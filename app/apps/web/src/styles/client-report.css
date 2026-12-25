@@ -194,6 +194,9 @@ button.crp-kpi:hover { border-color: var(--border-strong); }
 .crp-dots-key i.is-off { height: 12px; border: 1px solid var(--border); background: var(--chip); }
 .crp-link { padding: 0; border: 0; background: none; color: var(--accent-text) !important; font-weight: 600 !important; }
 .crp-more { margin-top: 12px; }
+.crp-text { display: block; min-width: 170px; max-width: 420px; white-space: normal; }
+.crp-table th.is-plain { padding: 7px 10px; color: var(--ink-2); font-size: 12px; font-weight: 600; }
+.crp-pair .crp-bars.is-two { columns: 1; }
 
 .crp-scrim { position: fixed; inset: 0; z-index: 20; background: var(--tour-scrim); }
 .crp-drawer { position: absolute; inset: 0 0 0 auto; width: min(760px, 100%); display: flex; flex-direction: column; background: var(--surface); border-left: 1px solid var(--border); outline: none !important; }

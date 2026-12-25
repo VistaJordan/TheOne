@@ -24,6 +24,9 @@ import {
   reportOutliers,
   reportProposal,
   reportQuote,
+  reportRecurring,
+  reportReopened,
+  reportRepeats,
   reportRevisions,
   reportStats,
   reportAcceptance,
@@ -49,7 +52,7 @@ const status = (at: string, from: string, to: string, companyName = 'Seamlessfm 
 const row = (r: Partial<ClientReportRow>): ClientReportRow => ({
   wo: '1', obi_wo: null, assigned_at: '', accepted_at: null, month: '2026-11', day: '2026-11-10', acceptance: 'Accepted', stage: 'Completed',
   eco: 'Completed', obi: 'Invoiced', place: 'A', city: '', state: 'PA', trade: 'Electric', priority: 'P1',
-  proposal: 'Not needed', rejections: 0, revisions: 0, cost: null, invoiced: null, quote: null, finished: true, ready_at: null, submitted_at: null, invoice_status: null, invoice_days: null, waiting_days: null, invoicing: 'Not completed', accept_days: null, completed_at: null, complete_days: null, cycle_days: null, scheduled_at: null, due_at: null, checked_in_at: null, zone: 'America/New_York', ivr: 'No visit', ivr_due: 'No visit', sched_due: 'No visit', fix: 'Fixed first time', fix_why: 'No second visit', visits: 1, quote_sent_at: null, quote_days: null, approval_days: null, nte_first: null, nte_sent: null, nte: null, ...r,
+  proposal: 'Not needed', rejections: 0, revisions: 0, cost: null, invoiced: null, quote: null, finished: true, ready_at: null, submitted_at: null, invoice_status: null, invoice_days: null, waiting_days: null, invoicing: 'Not completed', accept_days: null, completed_at: null, complete_days: null, cycle_days: null, scheduled_at: null, due_at: null, checked_in_at: null, zone: 'America/New_York', ivr: 'No visit', ivr_due: 'No visit', sched_due: 'No visit', fix: 'Fixed first time', fix_why: 'No second visit', visits: 1, quote_sent_at: null, quote_days: null, approval_days: null, nte_first: null, nte_sent: null, nte: null, asset: 'Doors', problem_type: '', description: '', reopened: 0, repeat: 'Not a repeat', repeat_of: null, ...r,
 });
 
 describe('reading Ecotrak', () => {
@@ -330,7 +333,7 @@ it('a filter box shows its name, and its first choice reads All', () => {
 it('every chart has its own labels button, and one button turns them all', () => {
   const page = read('apps', 'web', 'src', 'pages', 'ClientReportPage.tsx');
   // Every card draws a chart but the two lists: all work orders, and the outliers.
-  expect(page.match(/<(Time|Rate)?Card\b/g)!.length - 2).toBe(page.match(/\bchart=["{]/g)!.length);
+  expect(page.match(/<(Time|Rate)?Card\b/g)!.length - 3).toBe(page.match(/\bchart=["{]/g)!.length);
   expect(page).toContain('saveLabels({ all: !labels.all, except: [] })');
 });
 
@@ -421,5 +424,30 @@ describe('quote turnaround and the NTE', () => {
   });
   it('starts the NTE where it stood when the job came to us', () => {
     expect(reportQuote([nte(1, '$1000.00', '$500.00'), nte(3, '$500.00', '$702.12')], d(2), null, null)).toMatchObject({ nte_first: 500, nte_sent: null, nte: null });
+  });
+});
+
+describe('repeat issues', () => {
+  const day = (n: number, h = 15) => new Date(Date.UTC(2026, 9, n, h)).toISOString();
+  it('counts a check-in after the completion, not the same moment', () => {
+    const h = (...s: [number, string][]) => s.map(([n, to]) => status(day(n), 'x', to));
+    expect(reportReopened(h([2, 'Arrived'], [2, 'Completed']), day(1))).toBe(0);
+    expect(reportReopened(h([2, 'Arrived'], [3, 'Completed'], [3, 'En Route']), day(1))).toBe(0);
+    expect(reportReopened(h([2, 'Arrived'], [3, 'Completed'], [4, 'Not Fixed'], [5, 'Arrived'], [6, 'Completed'], [9, 'Arrived']), day(1))).toBe(2);
+    expect(reportReopened(h([2, 'Completed'], [6, 'Arrived']), day(5))).toBe(0);
+  });
+  it('calls a new work order a repeat within 30 days, same store and same asset', () => {
+    const r = (wo: string, n: number, over: Partial<ClientReportRow> = {}) => row({ wo, assigned_at: day(n), ...over });
+    const all = [r('4', 45), r('3', 32), r('2', 20, { place: 'B' }), r('1', 1), r('x', 31, { stage: 'Cancelled' }), r('5', 70, { reopened: 1 }), r('h1', 1, { asset: 'Handyman' }), r('h2', 2, { asset: 'Handyman' })];
+    const got = reportRepeats(all);
+    expect(got.get('3')).toEqual({ repeat: 'Not a repeat', repeat_of: null });
+    expect(got.get('4')).toEqual({ repeat: 'New work order', repeat_of: '3' });
+    expect(got.get('5')).toEqual({ repeat: 'Reopened', repeat_of: '4' });
+    expect([got.get('2')!.repeat, got.get('x')!.repeat, got.get('h2')!.repeat]).toEqual(['Not a repeat', 'Cancelled', 'Not a repeat']);
+    expect(['Reopened', 'New work order', 'Not a repeat', 'Cancelled'].map((repeat) => reportAmount(row({ repeat: repeat as ClientReportRow['repeat'] }), 'repeat_rate'))).toEqual([100, 100, 0, null]);
+  });
+  it('lists what came back three times, a reopening counting as one', () => {
+    const all = [row({ wo: '1', day: '2026-10-01', invoiced: 100.1 }), row({ wo: '2', day: '2026-11-01', reopened: 1, invoiced: 200.2 }), row({ wo: '3', asset: 'Ceiling' }), row({ wo: '4', stage: 'Cancelled' }), ...['5', '6', '7'].map((wo) => row({ wo, asset: 'Handyman' }))];
+    expect(reportRecurring(all)).toMatchObject([{ asset: 'Doors', times: 3, reopened: 1, last: '2026-11-01', invoiced: 300.3 }]);
   });
 });

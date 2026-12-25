@@ -21,6 +21,11 @@ import {
   REPORT_LEVELS,
   REPORT_P1_HOURS,
   isReportP1,
+  REPORT_RECURRING,
+  REPORT_REPEAT_DAYS,
+  reportOneAsset,
+  reportRecurring,
+  type ReportRecurring,
   reportLevel,
   REPORT_FIX_WHY,
   reportJudged,
@@ -126,6 +131,8 @@ const DIM_LABEL: Record<ReportDim, string> = {
   sched_due: 'Scheduled day vs due date',
   fix: 'First time fix',
   fix_why: 'Why we went back',
+  repeat: 'Repeat call',
+  asset: 'What was repaired',
 };
 const RANGE_LABEL: Record<ReportRange, string> = {
   invoiced: 'Total invoiced', cost: 'Cost', quote: 'Quote total', profit: 'Profit', accept_hours: 'Time to accept', complete_days: 'Completion time', invoice_days: 'Time to invoice',
@@ -349,7 +356,7 @@ function MonthColumns({ rows, months, today, dim, order, color, filters, marks, 
 /** Totals per status. The swatches are the key of the columns beside it. */
 function StatusBars({ rows, dim, order, color, plain, limit, filters, marks }: {
   rows: ClientReportRow[];
-  dim: 'eco' | 'obi' | 'state' | 'trade' | 'place' | 'proposal' | 'invoicing' | 'fix' | 'fix_why' | ReportCheck;
+  dim: 'eco' | 'obi' | 'state' | 'trade' | 'place' | 'proposal' | 'invoicing' | 'fix' | 'fix_why' | 'asset' | ReportCheck;
   order: readonly string[];
   color: (name: string) => string;
   /** One color for every bar: no swatches. */
@@ -391,7 +398,7 @@ function StatusBars({ rows, dim, order, color, plain, limit, filters, marks }: {
   );
 }
 
-type Col = 'nte_first' | 'nte_sent' | 'nte' | 'quote_sent_at' | 'quote_days' | 'approval_days' | 'respond_days' | 'visits' | 'fix' | 'fix_why' | 'hours' | 'scheduled_at' | 'due_at' | 'checked_in_at' | ReportCheck | 'revisions' | 'accepted_at' | 'accept_days' | 'completed_at' | 'complete_days' | 'cycle_days' | 'ready_at' | 'submitted_at' | 'invoice_days' | 'invoice_status' | 'cost' | 'quote' | 'invoiced' | 'profit' | 'proposal' | 'wo' | 'obi_wo' | 'assigned_at' | 'place' | 'state' | 'trade' | 'priority' | 'acceptance' | 'eco' | 'obi';
+type Col = 'asset' | 'problem_type' | 'description' | 'reopened' | 'repeat' | 'repeat_of' | 'nte_first' | 'nte_sent' | 'nte' | 'quote_sent_at' | 'quote_days' | 'approval_days' | 'respond_days' | 'visits' | 'fix' | 'fix_why' | 'hours' | 'scheduled_at' | 'due_at' | 'checked_in_at' | ReportCheck | 'revisions' | 'accepted_at' | 'accept_days' | 'completed_at' | 'complete_days' | 'cycle_days' | 'ready_at' | 'submitted_at' | 'invoice_days' | 'invoice_status' | 'cost' | 'quote' | 'invoiced' | 'profit' | 'proposal' | 'wo' | 'obi_wo' | 'assigned_at' | 'place' | 'state' | 'trade' | 'priority' | 'acceptance' | 'eco' | 'obi';
 const COLS: [Col, string][] = [
   ['wo', 'Ecotrak WO #'], ['obi_wo', 'OBI WO #'], ['assigned_at', 'Received'], ['place', 'Location'], ['state', 'State'], ['trade', 'Trade'],
   ['priority', 'Priority'], ['acceptance', 'Accepted'], ['eco', 'Status on Ecotrak'], ['obi', 'Status in OBI'],
@@ -399,17 +406,20 @@ const COLS: [Col, string][] = [
   ['accepted_at', 'Accepted on'], ['accept_days', 'Time to accept'], ['hours', 'Assigned during'], ['completed_at', 'Completed'], ['complete_days', 'Completion time'], ['ready_at', 'Completed'], ['submitted_at', 'Invoice submitted'], ['invoice_days', 'Time to invoice'], ['cycle_days', 'Received to invoiced'], ['invoice_status', 'Invoice on Ecotrak'],
   ['due_at', 'Due date'], ['scheduled_at', 'Scheduled'], ['checked_in_at', 'First check-in'], ['respond_days', 'Assigned to check-in'],
   ['visits', 'Visits'], ['fix', DIM_LABEL.fix], ['fix_why', DIM_LABEL.fix_why],
+  ['asset', DIM_LABEL.asset], ['problem_type', 'Problem'], ['description', 'Request'], ['reopened', 'Times reopened'], ['repeat', DIM_LABEL.repeat], ['repeat_of', 'Repeat of'],
   ['ivr', DIM_LABEL.ivr], ['ivr_due', DIM_LABEL.ivr_due], ['sched_due', DIM_LABEL.sched_due],
 ];
 const MONEY_COLS: readonly Col[] = ['nte_first', 'nte_sent', 'nte', 'quote', 'cost', 'invoiced', 'profit'];
 /** Figures to the right, and what a list is worth sorting by from the top. */
-const NUM_COLS: readonly Col[] = ['quote_days', 'approval_days', 'respond_days', 'visits', 'revisions', ...MONEY_COLS, 'accept_days', 'invoice_days', 'complete_days', 'cycle_days'];
+const NUM_COLS: readonly Col[] = ['reopened', 'quote_days', 'approval_days', 'respond_days', 'visits', 'revisions', ...MONEY_COLS, 'accept_days', 'invoice_days', 'complete_days', 'cycle_days'];
 const DATE_COLS: readonly Col[] = ['quote_sent_at', 'assigned_at', 'accepted_at', 'ready_at', 'completed_at', 'submitted_at', 'due_at', 'scheduled_at', 'checked_in_at'];
-type ListKind = ReportCheck | 'turnaround' | 'approval' | 'nte' | 'raised' | 'unsent' | 'fix' | 'p1' | 'unvisited' | 'outliers' | 'revised' | 'accept' | 'completion' | 'cycle' | 'volume' | 'money' | 'proposals' | 'invoicing';
+type ListKind = ReportCheck | 'repeat' | 'recurring' | 'turnaround' | 'approval' | 'nte' | 'raised' | 'unsent' | 'fix' | 'p1' | 'unvisited' | 'outliers' | 'revised' | 'accept' | 'completion' | 'cycle' | 'volume' | 'money' | 'proposals' | 'invoicing';
 const DRAWER_COLS: Record<ListKind, Col[]> = {
   ivr: ['wo', 'place', 'scheduled_at', 'checked_in_at', 'ivr'],
   ivr_due: ['wo', 'place', 'due_at', 'checked_in_at', 'ivr_due'],
   sched_due: ['wo', 'place', 'due_at', 'scheduled_at', 'sched_due'],
+  repeat: ['wo', 'assigned_at', 'place', 'asset', 'description', 'repeat', 'repeat_of'],
+  recurring: ['wo', 'assigned_at', 'problem_type', 'description', 'reopened', 'invoiced'],
   turnaround: ['wo', 'place', 'trade', 'checked_in_at', 'quote_sent_at', 'quote_days'],
   approval: ['wo', 'place', 'trade', 'quote_sent_at', 'proposal', 'approval_days'],
   nte: ['wo', 'place', 'quote_sent_at', 'nte_sent', 'quote', 'proposal'],
@@ -440,6 +450,8 @@ const cellText = (r: ClientReportRow, c: Col, timed?: boolean): ReactNode => {
   if (c === 'checked_in_at' && timed) return r.checked_in_at ? stamp(r.checked_in_at) : 'None';
   if (c === 'scheduled_at' || c === 'due_at' || c === 'checked_in_at') return stampThere(r[c], r.zone) ?? (c === 'scheduled_at' ? 'Not set by us' : c === 'due_at' ? 'Not recorded' : 'None');
   if (c === 'accept_days' || c === 'complete_days' || c === 'cycle_days' || c === 'quote_days' || c === 'approval_days') return days(r[c]);
+  if (c === 'description') return <span className="crp-text">{r.description || '–'}</span>;
+  if (c === 'reopened') return r.reopened || '–';
   if (c === 'revisions') return r.rejections ? r.revisions : '–';
   if (c === 'submitted_at') return r.submitted_at ? stamp(r.submitted_at) : 'Not yet';
   if (c === 'invoice_days') return r.waiting_days !== null ? `${days(r.waiting_days)} so far` : days(r.invoice_days);
@@ -450,7 +462,7 @@ const PAGE = 25;
 function RowsTable({ rows, kind, first, onOpen }: { rows: ClientReportRow[]; kind?: ListKind; /** Rows shown until View more, which brings them all. */ first?: number; onOpen: (wo: string) => void }) {
   const [sort, setSort] = useState<{ col: Col; up: boolean }>({ col: kind === 'invoicing' ? 'invoice_days' : kind === 'revised' ? 'revisions' : kind === 'accept' || kind === 'outliers' ? 'accept_days' : kind === 'completion' ? 'complete_days' : kind === 'cycle' ? 'cycle_days' : kind === 'p1' ? 'respond_days' : kind === 'turnaround' ? 'quote_days' : kind === 'approval' ? 'approval_days' : 'assigned_at', up: false });
   const [limit, setLimit] = useState(first ?? PAGE);
-  const cols = kind ? COLS.filter(([c]) => DRAWER_COLS[kind].includes(c)) : COLS.filter(([c]) => c !== 'ready_at' && c !== 'hours');
+  const cols = kind ? COLS.filter(([c]) => DRAWER_COLS[kind].includes(c)) : COLS.filter(([c]) => c !== 'ready_at' && c !== 'hours' && c !== 'description');
   const sorted = useMemo(
     () =>
       [...rows].sort((a, b) => {
@@ -534,7 +546,9 @@ function Detail({ code, wo }: { code: string; wo: string }) {
         {fact('First check-in', stampThere(d.checked_in_at, d.zone) ?? 'None')}
         {d.assigned_at && d.checked_in_at && fact('Assigned to check-in', took((Date.parse(d.checked_in_at) - Date.parse(d.assigned_at)) / 86_400_000))}
         {(Object.keys(REPORT_CHECKS) as ReportCheck[]).map((c) => fact(DIM_LABEL[c], d[c]))}
+        {fact(DIM_LABEL.asset, d.asset)}
         {fact('Visits', num(d.visits))}
+        {d.reopened > 0 && fact('Reopened after completion', `${num(d.reopened)} time${d.reopened === 1 ? '' : 's'}`)}
         {fact(DIM_LABEL.fix, d.fix)}
         {d.visits > 1 && fact(DIM_LABEL.fix_why, d.fix_why)}
         {(d.submitted_at || d.eco === 'Completed') && fact('Invoice submitted', d.submitted_at ? stamp(d.submitted_at) : 'Not yet')}
@@ -963,10 +977,11 @@ function TimingCard({ check, rowsFor, onList, columns }: { check: ReportCheck; o
 }
 
 /** A share of the jobs, per month, state, trade or priority. */
-function RateCard({ chart, title, measure, what, groupBy = GROUP_BY, rowsFor, columns }: {
+function RateCard({ chart, title, measure, what, color = TIMING_COLOR.on, groupBy = GROUP_BY, rowsFor, columns }: {
   chart: string;
   title: string;
-  measure: 'first_fix' | 'p1_window';
+  measure: 'first_fix' | 'p1_window' | 'repeat_rate';
+  color?: string;
   /** After "72% of 25 work orders". */
   what: string;
   groupBy?: typeof GROUP_BY;
@@ -981,7 +996,7 @@ function RateCard({ chart, title, measure, what, groupBy = GROUP_BY, rowsFor, co
     <Card chart={chart} title={title} note={<Switch label="Group by" value={by} onChange={setBy} options={groupBy} />}>
       {all.average !== null ? (
         <GroupBars
-          groups={reportGroups(rows, measure, by, columns.months)} value={(g) => g.average ?? 0} by={by} per="over all of them" color={TIMING_COLOR.on}
+          groups={reportGroups(rows, measure, by, columns.months)} value={(g) => g.average ?? 0} by={by} per="over all of them" color={color}
           lines={[['Average', all.average]]} text={percent} short={percent} tip={(g) => `${percent(g.average ?? 0)} of ${jobs(g.n)} ${what}`} columns={columns}
         />
       ) : (
@@ -991,7 +1006,44 @@ function RateCard({ chart, title, measure, what, groupBy = GROUP_BY, rowsFor, co
   );
 }
 
-const SECTIONS = [['work-orders', 'Work orders'], ['cost', 'Cost and profit'], ['proposals', 'Proposals'], ['speed', 'Speed'], ['fix', 'First time fix'], ['ivr', 'IVR compliance'], ['invoicing', 'Invoicing'], ['list', 'All work orders'], ['help', 'User help']] as const;
+const ISSUES_SHOWN = 10;
+/** The same asset at the same store again and again: a line opens its jobs. */
+function RecurringTable({ issues, onOpen }: { issues: ReportRecurring[]; onOpen: (x: ReportRecurring) => void }) {
+  const [all, setAll] = useState(false);
+  if (!issues.length) return <p className="crp-empty">No recurring issues here.</p>;
+  return (
+    <>
+      <div className="crp-tablewrap">
+        <table className="crp-table">
+          <thead>
+            <tr>
+              <th className="is-plain">Location</th><th className="is-plain">State</th><th className="is-plain">What was repaired</th><th className="is-plain is-num">Times</th><th className="is-plain is-num">Work orders</th><th className="is-plain is-num">Times reopened</th><th className="is-plain">Last received</th><th className="is-plain is-num">Total invoiced</th>
+            </tr>
+          </thead>
+          <tbody>
+            {issues.slice(0, all ? undefined : ISSUES_SHOWN).map((x) => (
+              <tr key={x.key} onClick={() => onOpen(x)}>
+                <td><button type="button" className="crp-link" onClick={(e) => { e.stopPropagation(); onOpen(x); }}>{x.place}</button></td>
+                <td>{x.state}</td>
+                <td>{x.asset}</td>
+                <td className="is-num"><b>{num(x.times)}</b></td>
+                <td className="is-num">{num(x.rows.length)}</td>
+                <td className="is-num">{x.reopened || '–'}</td>
+                <td>{dayText(x.last)}</td>
+                <td className="is-num">{usd(x.invoiced)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {issues.length > ISSUES_SHOWN && (
+        <button type="button" className="crp-btn crp-more" onClick={() => setAll(!all)}>{all ? 'View less' : `View more (${num(issues.length - ISSUES_SHOWN)})`}</button>
+      )}
+    </>
+  );
+}
+
+const SECTIONS = [['work-orders', 'Work orders'], ['cost', 'Cost and profit'], ['proposals', 'Proposals'], ['speed', 'Speed'], ['fix', 'First time fix'], ['repeat', 'Repeat issues'], ['ivr', 'IVR compliance'], ['invoicing', 'Invoicing'], ['list', 'All work orders'], ['help', 'User help']] as const;
 type SectionKey = (typeof SECTIONS)[number][0];
 
 /** What the page can do, in the order people meet it. A new feature adds its line. */
@@ -1028,6 +1080,7 @@ const HELP: [string, [string, string][]][] = [
     ['Outliers, in Speed', 'The jobs that took far longer to accept than we usually take. The buttons pick all jobs, the ones assigned to us in normal hours, or the ones after hours; each has its own limit. Click a dot to open the work order.'],
     ['Quote turnaround, in Proposals', 'How long we take to send a quote after our first check-in, and how long the client takes to approve it. It also shows the quotes we still have to send, and how many were above the NTE.'],
     ['First time fix', 'The completed jobs that took one visit. Jobs billed for incurred are left out. Click a bar to see which jobs needed more visits, and why.'],
+    ['Repeat issues', 'The jobs that came back after we finished them, and the stores where the same thing keeps needing repair. Click a line in the list to see its jobs and what the store asked for.'],
     ['IVR compliance', 'Compares three dates from Ecotrak: the day we scheduled, the due date and our first check-in. The buttons at the top of that part pick the scheduled date or the due date, and all its charts follow.'],
     ['Lines across a chart', 'The dashed line is the average, the dotted one the median: half are below it, half above.'],
   ]],
@@ -1219,7 +1272,7 @@ function Report({ data }: { data: ClientReportResponse }) {
       const slot = new Map(names.map((n, i) => [n, i]));
       return { order: names, color: (name) => ((slot.get(name) ?? 8) < 8 ? `var(--chart-${slot.get(name)! + 1})` : 'var(--chart-other)') };
     };
-    return { place: countReport(rows, 'place').map((c) => c.name), eco: make('eco'), obi: make('obi'), state: make('state'), trade: make('trade') };
+    return { place: countReport(rows, 'place').map((c) => c.name), asset: countReport(rows, 'asset').map((c) => c.name), eco: make('eco'), obi: make('obi'), state: make('state'), trade: make('trade') };
   }, [rows]);
 
   const now = filterReport(rows, filters, today);
@@ -1271,6 +1324,10 @@ function Report({ data }: { data: ClientReportResponse }) {
   const fixMarks = useMarks(toggle, opener('fix', isFix));
   const backMarks = useMarks(toggle, opener('fix', wentBack));
   const incurredMarks = useMarks(toggle, opener('fix', () => true));
+  const isRepeat = (r: ClientReportRow) => r.repeat === 'Reopened' || r.repeat === 'New work order';
+  const live = (r: ClientReportRow) => r.stage !== 'Cancelled';
+  const repeatMarks = useMarks(toggle, opener('repeat', isRepeat));
+  const busyMarks = useMarks(toggle, opener('repeat', live));
   const answered = (r: ClientReportRow) => isReportP1(r) && r.checked_in_at !== null;
   const p1Marks = useMarks(toggle, opener('p1', answered));
   const undatedMarks = useMarks(toggle, opener('ivr', () => true));
@@ -1351,6 +1408,14 @@ function Report({ data }: { data: ClientReportResponse }) {
     <Kpi label={label} value={fixJudged.length ? share(isFirst)(now) : '–'} active={reportPicked(filters.fix, 'Fixed first time')} note={`${num(now.filter(isFirst).length)} of ${num(fixJudged.length)} completed`} whole={whole(share(isFirst))} {...fixMarks.on({ fix: 'Fixed first time' })} />
   );
 
+  const repeatPct = (all: ClientReportRow[]) => pct(all.filter(isRepeat).length, all.filter(live).length);
+  const repeated = now.filter(isRepeat);
+  const nRepeat = (kind: 'Reopened' | 'New work order') => (all: ClientReportRow[]) => num(all.filter((r) => r.repeat === kind).length);
+  const issues = reportRecurring(now);
+  const issueTotal = (of: ReportRecurring[]) => usd(of.reduce((n, x) => n + x.invoiced, 0));
+  const places = palettes.place;
+  const catchAll = now.filter((r) => live(r) && !reportOneAsset(r.asset));
+  const both = now.filter((r) => r.repeat === 'Reopened' && r.repeat_of).length;
   const emergencies = now.filter(isReportP1);
   const respond = reportStats(now.filter(answered), 'respond_days');
   const inWindow = (r: ClientReportRow) => reportAmount(r, 'p1_window') === 100;
@@ -1405,6 +1470,34 @@ function Report({ data }: { data: ClientReportResponse }) {
         <p className="crp-note">
           Fixed first time = completed with one check-in, and nothing showing that we went back. A second visit is a second check-in on Ecotrak or in OBI, or a
           job marked Not Fixed, Return Visit Required, Return Trip Needed or Waiting for Parts after the first visit. Billed for incurred comes from the box on ClickUp.
+        </p>
+      </>
+    ),
+    repeat: (
+      <>
+        <div className="crp-kpis">
+          <Kpi label="Repeat calls" value={repeatPct(now)} note={`${num(repeated.length)} of ${num(now.filter(live).length)} jobs`} whole={whole(repeatPct)} onClick={list('repeat', 'Repeat calls', repeated)} />
+          <Kpi label="Reopened after completion" value={nRepeat('Reopened')(now)} active={reportPicked(filters.repeat, 'Reopened')} note="same work order, we checked in again" whole={whole(nRepeat('Reopened'))} {...repeatMarks.on({ repeat: 'Reopened' })} />
+          <Kpi label="New work order" value={nRepeat('New work order')(now)} active={reportPicked(filters.repeat, 'New work order')} note={`same store and asset, within ${REPORT_REPEAT_DAYS} days`} whole={whole(nRepeat('New work order'))} {...repeatMarks.on({ repeat: 'New work order' })} />
+          <Kpi label="Recurring issues" value={num(issues.length)} note={`at ${num(new Set(issues.map((x) => x.place)).size)} location${new Set(issues.map((x) => x.place)).size === 1 ? '' : 's'}, ${REPORT_RECURRING} times or more`} whole={whole((all) => num(reportRecurring(all).length))} />
+          <Kpi label="Invoiced on recurring issues" value={issueTotal(issues)} note="from ClickUp" whole={whole((all) => issueTotal(reportRecurring(all)))} />
+        </div>
+        <Card title="Permanent repair opportunities" note={`same store, same asset, ${REPORT_RECURRING} times or more`}>
+          <RecurringTable issues={issues} onOpen={(x) => setOpen({ kind: 'recurring', title: `${x.place} · ${x.asset}`, rows: x.rows, wo: null })} />
+        </Card>
+        <div className="crp-pair is-even">
+          <Card chart="repeat-place" title="Busiest locations" note="work orders, cancelled left out">
+            <StatusBars rows={filterReport(rows, filters, today, ['place']).filter(live)} dim="place" order={places} color={() => 'var(--chart-1)'} plain limit={10} filters={filters} marks={busyMarks} />
+          </Card>
+          <Card chart="repeat-asset" title="Repeat calls, by what was repaired">
+            <StatusBars rows={filterReport(rows, filters, today, ['asset']).filter(isRepeat)} dim="asset" order={palettes.asset} color={() => 'var(--chart-4)'} plain limit={10} filters={filters} marks={repeatMarks} />
+          </Card>
+        </div>
+        <RateCard chart="repeat-pct" title="Repeat call rate" measure="repeat_rate" what="were repeat calls" color="var(--chart-4)" rowsFor={groupRows} columns={{ ...columns, marks: repeatMarks }} />
+        <p className="crp-note">
+          A repeat call is a job we had to check in to again after completing it, or a new work order for the same asset at the same store within {REPORT_REPEAT_DAYS} days of the one before.
+          {both > 0 && ` ${num(both)} job${both === 1 ? ' is' : 's are'} both and counted once, as reopened.`} Each reopening counts as one more time in the list. Cancelled jobs are left out.
+          {catchAll.length > 0 && <> <button type="button" className="crp-link" onClick={list('repeat', 'General handyman jobs', catchAll)}>{jobs(catchAll.length)}</button> are under Handyman on Ecotrak, which covers all kinds of work, so they count as repeats only when reopened.</>}
         </p>
       </>
     ),
