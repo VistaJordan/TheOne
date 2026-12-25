@@ -19,7 +19,7 @@
 .crp-tabs a.is-before { box-shadow: inset 3px 0 0 var(--accent); }
 .crp-tabs a.is-after { box-shadow: inset -3px 0 0 var(--accent); }
 .crp-tabs a[aria-current] { border-color: var(--accent); color: var(--accent-text); font-weight: 600; }
-.crp-updated { margin-left: auto; color: var(--ink-3); font-size: 12px; }
+.crp-updated { margin-left: auto; white-space: nowrap; color: var(--ink-3); font-size: 12px; }
 .crp-icon { display: grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: var(--radius); background: none; flex: none; }
 .crp-icon:hover { background: var(--chip); }
 .crp-filters { display: flex; flex-wrap: wrap; gap: 8px; padding-block: 0 12px; }

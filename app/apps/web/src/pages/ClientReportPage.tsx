@@ -90,7 +90,6 @@ import { Icon, IconSprite } from '../components/Icon';
 import { SearchSelect } from '../components/ui/SearchSelect';
 import { MEASURED } from '../lib/clientReportMeasures';
 import { applyNavOrder, moveNavTab, useNavOrder } from '../lib/navOrder';
-import { OBI_HEADER_LOGO, OBI_HEADER_LOGO_SRCSET } from '../lib/brand';
 import { useTheme } from '../theme/ThemeProvider';
 import '../styles/client-report.css';
 
@@ -2107,7 +2106,6 @@ function Report({ data }: { data: ClientReportResponse }) {
       <IconSprite />
       <div className="crp-top">
         <div className="crp-head">
-          <img src={OBI_HEADER_LOGO} srcSet={OBI_HEADER_LOGO_SRCSET} width={121} height={26} alt="OBI" />
           <h1>{data.title}</h1>
           {saved.ready && (
             <SectionTabs order={order} current={current && order.includes(current) ? current : order[0]} onGo={goTo} onMove={(from, to) => saved.setOrder(moveNavTab(order, from, to))} />
