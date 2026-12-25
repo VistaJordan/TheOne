@@ -338,6 +338,14 @@ export function reportRecurring(rows: ClientReportRow[]): ReportRecurring[] {
     .sort((a, b) => b.times - a.times || b.invoiced - a.invoiced || (a.key < b.key ? -1 : 1));
 }
 
+export type ReportRepeatKind = 'all' | 'Reopened' | 'New work order';
+/** One way of coming back: the issues with a reopened job (most reopened
+    first), or those that make the list on their work orders alone. */
+export const reportRecurringOf = (issues: readonly ReportRecurring[], kind: ReportRepeatKind): ReportRecurring[] =>
+  kind === 'all' ? [...issues]
+  : kind === 'Reopened' ? issues.filter((x) => x.reopened > 0).sort((a, b) => b.reopened - a.reopened)
+  : issues.filter((x) => x.rows.length >= REPORT_RECURRING).sort((a, b) => b.rows.length - a.rows.length);
+
 // ── Time to invoice ──────────────────────────────────────────────────────────
 
 const DAY_MS = 86_400_000;

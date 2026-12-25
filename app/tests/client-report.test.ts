@@ -26,6 +26,7 @@ import {
   reportProposal,
   reportQuote,
   reportRecurring,
+  reportRecurringOf,
   reportReopened,
   reportRepeats,
   reportStore,
@@ -487,5 +488,10 @@ describe('repeat issues', () => {
   it('lists what came back three times, a reopening counting as one', () => {
     const all = [row({ wo: '1', day: '2026-10-01', invoiced: 100.1 }), row({ wo: '2', day: '2026-11-01', reopened: 1, invoiced: 200.2 }), row({ wo: '3', asset: 'Ceiling' }), row({ wo: '4', stage: 'Cancelled' }), ...['5', '6', '7'].map((wo) => row({ wo, asset: 'Handyman' }))];
     expect(reportRecurring(all)).toMatchObject([{ asset: 'Doors', times: 3, reopened: 1, last: '2026-11-01', invoiced: 300.3 }]);
+    // Two work orders and one reopening: on the list for the reopening only.
+    const issues = reportRecurring(all);
+    expect(reportRecurringOf(issues, 'all')).toEqual(issues);
+    expect(reportRecurringOf(issues, 'Reopened')).toEqual(issues);
+    expect(reportRecurringOf(issues, 'New work order')).toEqual([]);
   });
 });

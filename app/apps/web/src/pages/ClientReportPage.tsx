@@ -29,7 +29,9 @@ import {
   reportToCall,
   reportOneAsset,
   reportRecurring,
+  reportRecurringOf,
   type ReportRecurring,
+  type ReportRepeatKind,
   reportLevel,
   REPORT_FIX_WHY,
   reportJudged,
@@ -1022,7 +1024,7 @@ function RateCard({ chart, title, measure, what, color = TIMING_COLOR.on, groupB
   );
 }
 
-const ISSUES_SHOWN = 10;
+const ISSUES_SHOWN = 3;
 /** The same asset at the same store again and again: a line opens its jobs. */
 function RecurringTable({ issues, onOpen }: { issues: ReportRecurring[]; onOpen: (x: ReportRecurring) => void }) {
   const [all, setAll] = useState(false);
@@ -1384,6 +1386,10 @@ function Report({ data }: { data: ClientReportResponse }) {
   const isRepeat = (r: ClientReportRow) => r.repeat === 'Reopened' || r.repeat === 'New work order';
   const live = (r: ClientReportRow) => r.stage !== 'Cancelled';
   const repeatMarks = useMarks(toggle, opener('repeat', isRepeat));
+  /** What the list and the charts under the switch on Repeat issues count. */
+  const [repeatKind, setRepeatKind] = useState<ReportRepeatKind>('all');
+  const inKind = (r: ClientReportRow) => isRepeat(r) && (repeatKind === 'all' || r.repeat === repeatKind);
+  const kindMarks = useMarks(toggle, opener('repeat', inKind));
   const busyMarks = useMarks(toggle, opener('repeat', live));
   const storeMarks = useMarks(toggle, opener('store', reportAnswered));
   const answered = (r: ClientReportRow) => isReportP1(r) && r.checked_in_at !== null;
@@ -1469,6 +1475,8 @@ function Report({ data }: { data: ClientReportResponse }) {
   const repeatPct = (all: ClientReportRow[]) => pct(all.filter(isRepeat).length, all.filter(live).length);
   const repeated = now.filter(isRepeat);
   const nRepeat = (kind: 'Reopened' | 'New work order') => (all: ClientReportRow[]) => num(all.filter((r) => r.repeat === kind).length);
+  /** Of the jobs not cancelled, the total Repeat calls is cut from too. */
+  const ofLive = (n: number) => `${pct(n, now.filter(live).length)} of ${num(now.filter(live).length)} jobs`;
   const issues = reportRecurring(now);
   const issueTotal = (of: ReportRecurring[]) => usd(of.reduce((n, x) => n + x.invoiced, 0));
   const places = palettes.place;
@@ -1544,23 +1552,27 @@ function Report({ data }: { data: ClientReportResponse }) {
       <>
         <div className="crp-kpis">
           <Kpi label="Repeat calls" value={repeatPct(now)} note={`${num(repeated.length)} of ${num(now.filter(live).length)} jobs`} whole={whole(repeatPct)} onClick={list('repeat', 'Repeat calls', repeated)} />
-          <Kpi label="Reopened after completion" value={nRepeat('Reopened')(now)} active={reportPicked(filters.repeat, 'Reopened')} note="same work order, we checked in again" whole={whole(nRepeat('Reopened'))} {...repeatMarks.on({ repeat: 'Reopened' })} />
-          <Kpi label="New work order" value={nRepeat('New work order')(now)} active={reportPicked(filters.repeat, 'New work order')} note={`same store and asset, within ${REPORT_REPEAT_DAYS} days`} whole={whole(nRepeat('New work order'))} {...repeatMarks.on({ repeat: 'New work order' })} />
-          <Kpi label="Recurring issues" value={num(issues.length)} note={`at ${num(new Set(issues.map((x) => x.place)).size)} location${new Set(issues.map((x) => x.place)).size === 1 ? '' : 's'}, ${REPORT_RECURRING} times or more`} whole={whole((all) => num(reportRecurring(all).length))} />
-          <Kpi label="Invoiced on recurring issues" value={issueTotal(issues)} note="from ClickUp" whole={whole((all) => issueTotal(reportRecurring(all)))} />
+          <Kpi label="Reopened after completion" value={nRepeat('Reopened')(now)} active={reportPicked(filters.repeat, 'Reopened')} note={`${ofLive(now.filter((r) => r.repeat === 'Reopened').length)} · same work order, we checked in again`} whole={whole(nRepeat('Reopened'))} {...repeatMarks.on({ repeat: 'Reopened' })} />
+          <Kpi label="New work order" value={nRepeat('New work order')(now)} active={reportPicked(filters.repeat, 'New work order')} note={`${ofLive(now.filter((r) => r.repeat === 'New work order').length)} · same store and asset, within ${REPORT_REPEAT_DAYS} days`} whole={whole(nRepeat('New work order'))} {...repeatMarks.on({ repeat: 'New work order' })} />
+          <Kpi label="Recurring issues" value={num(issues.length)} note={`${ofLive(issues.reduce((n, x) => n + x.rows.length, 0))} · at ${num(new Set(issues.map((x) => x.place)).size)} location${new Set(issues.map((x) => x.place)).size === 1 ? '' : 's'}, ${REPORT_RECURRING} times or more`} whole={whole((all) => num(reportRecurring(all).length))} />
+          <Kpi label="Invoiced on recurring issues" value={issueTotal(issues)} note={`${pct(issues.reduce((n, x) => n + x.invoiced, 0), now.reduce((n, r) => n + (r.invoiced ?? 0), 0))} of the total invoiced, from ClickUp`} whole={whole((all) => issueTotal(reportRecurring(all)))} />
         </div>
-        <Card title="Permanent repair opportunities" note={`same store, same asset, ${REPORT_RECURRING} times or more`}>
-          <RecurringTable issues={issues} onOpen={(x) => setOpen({ kind: 'recurring', title: `${x.place} · ${x.asset}`, rows: x.rows, wo: null })} />
+        <div className="crp-switches">
+          <Switch label="Came back as" value={repeatKind} onChange={setRepeatKind} options={[['all', 'All repeats'], ['Reopened', 'Same work order'], ['New work order', 'New work order, same store and asset']]} />
+        </div>
+        <Card title="Permanent repair opportunities" note={repeatKind === 'New work order' ? `same store, same asset, ${REPORT_RECURRING} work orders or more` : `same store, same asset, ${REPORT_RECURRING} times or more${repeatKind === 'Reopened' ? ', with a reopened job' : ''}`}>
+          <RecurringTable key={repeatKind} issues={reportRecurringOf(issues, repeatKind)} onOpen={(x) => setOpen({ kind: 'recurring', title: `${x.place} · ${x.asset}`, rows: x.rows, wo: null })} />
         </Card>
         <div className="crp-pair is-even">
-          <Card chart="repeat-place" title="Busiest locations" note="work orders, cancelled left out">
+          <Card chart="repeat-place" title="Busiest locations" note="all work orders, cancelled left out">
             <StatusBars rows={filterReport(rows, filters, today, ['place']).filter(live)} dim="place" order={places} color={() => 'var(--chart-1)'} plain limit={10} filters={filters} marks={busyMarks} />
           </Card>
           <Card chart="repeat-asset" title="Repeat calls, by what was repaired">
-            <StatusBars rows={filterReport(rows, filters, today, ['asset']).filter(isRepeat)} dim="asset" order={palettes.asset} color={() => 'var(--chart-4)'} plain limit={10} filters={filters} marks={repeatMarks} />
+            <StatusBars rows={filterReport(rows, filters, today, ['asset']).filter(inKind)} dim="asset" order={palettes.asset} color={() => 'var(--chart-4)'} plain limit={10} filters={filters} marks={kindMarks} />
           </Card>
         </div>
-        <RateCard chart="repeat-pct" title="Repeat call rate" measure="repeat_rate" what="were repeat calls" color="var(--chart-4)" rowsFor={groupRows} columns={{ ...columns, marks: repeatMarks }} />
+        <RateCard chart="repeat-pct" title="Repeat call rate" measure="repeat_rate" what={repeatKind === 'all' ? 'were repeat calls' : repeatKind === 'Reopened' ? 'were reopened' : 'were a new work order for the same asset'} color="var(--chart-4)"
+          rowsFor={(g) => groupRows(g).map((r) => (isRepeat(r) && !inKind(r) ? { ...r, repeat: 'Not a repeat' } : r))} columns={{ ...columns, marks: kindMarks }} />
         <p className="crp-note">
           A repeat call is a job we had to check in to again after completing it, or a new work order for the same asset at the same store within {REPORT_REPEAT_DAYS} days of the one before.
           {both > 0 && ` ${num(both)} job${both === 1 ? ' is' : 's are'} both and counted once, as reopened.`} Each reopening counts as one more time in the list. Cancelled jobs are left out.
