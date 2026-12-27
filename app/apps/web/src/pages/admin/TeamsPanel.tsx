@@ -5,7 +5,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { TEAMS_EVENTS, TEAMS_EVENT_LABEL, hourLabel, type TeamsGroup, type TeamsOverview } from '@theone/shared';
+import { TEAMS_EVENTS, TEAMS_EVENT_LABEL, hourLabel, type IntegrationStatus, type TeamsGroup, type TeamsOverview } from '@theone/shared';
 import { addTeamsGroup, getTeamsOverview, removeTeamsGroup, updateTeamsGroup } from '../../api/client';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { Icon } from '../../components/Icon';
@@ -62,7 +62,13 @@ function HoursPick({ value, disabled, onChange }: { value: Hours; disabled: bool
   );
 }
 
-export function TeamsPanel({ canEdit, enabled }: { canEdit: boolean; enabled: boolean }) {
+export function TeamsPanel({ canEdit, enabled, answers, onFlipAnswer }: {
+  canEdit: boolean;
+  enabled: boolean;
+  /** Managers' reaction and Managers' reply, each with its own switch. */
+  answers: IntegrationStatus[];
+  onFlipAnswer: (key: string, enabled: boolean) => void;
+}) {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: KEY, queryFn: getTeamsOverview, retry: false });
   const [name, setName] = useState('');
@@ -216,6 +222,42 @@ export function TeamsPanel({ canEdit, enabled }: { canEdit: boolean; enabled: bo
         </form>
       )}
       {canEdit && <p className="intg-note">For the link: in the Teams group, click … on any message, then Copy link. Hours are Lebanon time. A group that names a TL or ATL takes those work orders alone: the groups that name nobody do not get them in the same hours. A new group starts off.</p>}
+
+      {answers.length > 0 && (
+        <div className="cu-scroll">
+          <table className="ct cu-problems">
+            <thead>
+              <tr>
+                <th>Answers to NTE increase requests</th>
+                <th>What it does</th>
+                <th>Posting</th>
+              </tr>
+            </thead>
+            <tbody>
+              {answers.map((a) => (
+                <tr key={a.key}>
+                  <td>{a.name}</td>
+                  <td>{a.summary}</td>
+                  <td>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={a.enabled}
+                      aria-label={`${a.name}: ${a.enabled ? 'on' : 'off'}`}
+                      className={`intg-switch${a.enabled ? ' is-on' : ''}`}
+                      disabled={!canEdit}
+                      onClick={() => onFlipAnswer(a.key, !a.enabled)}
+                    >
+                      <span className="intg-track"><span className="intg-knob" /></span>
+                      <span className="intg-switch-label">{a.enabled ? 'On' : 'Off'}</span>
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
 
       {d.recent.length > 0 && (
         <div className="cu-scroll">

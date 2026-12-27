@@ -5952,7 +5952,7 @@ Send back to dispatcher an X on the very message, from the deciding manager's ow
 draft above the NTE, its last unanswered ask. A request typed by hand in Teams gets nothing, on purpose. **Mark as correct
 takes an optional note on an NTE increase** (`ios` only: builder, Quotes list, Approvals): the dispatcher's notice, an
 internal comment "Quote marked as correct — …", the Teams reply. The reaction and the reply
-each have their own switch, a section of Admin › Integrations (`teams_nte_reaction`, `teams_nte_reply`, group `nte_answers`,
+each have their own switch, drawn inside the Microsoft Teams panel (`teams_nte_reaction`, `teams_nte_reply`, `part_of: 'teams'`,
 `default_on: false`, no migration), on top of the Teams one; message ids are kept whatever they say. A Teams refusal never
 undoes the decision; it rides on `teams_note` and is kept in `teams_message.decision_error`.
 

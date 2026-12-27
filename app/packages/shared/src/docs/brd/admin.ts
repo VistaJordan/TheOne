@@ -198,7 +198,7 @@ export const ADMIN_PART: DocPart = {
         },
         {
           name: 'Managers’ reaction · Managers’ reply',
-          what: 'Two switches in their own section, NTE increase answers on Teams, both off until turned on. When a manager decides an NTE increase that was sent from OBI, their own Teams account answers the request in the group: the reaction is a thumbs up for Mark as correct and an X for Send back to dispatcher, the reply is the note they wrote. A request typed by hand in Teams gets nothing. Microsoft Teams has to be on, and the manager in the group and signed in to OBI with Microsoft; otherwise the decision is saved and the manager is told why Teams did not get it.',
+          what: 'Two switches inside the Microsoft Teams panel, under Answers to NTE increase requests, both off until turned on. When a manager decides an NTE increase that was sent from OBI, their own Teams account answers the request in the group: the reaction is a thumbs up for Mark as correct and an X for Send back to dispatcher, the reply is the note they wrote. A request typed by hand in Teams gets nothing. Microsoft Teams has to be on, and the manager in the group and signed in to OBI with Microsoft; otherwise the decision is saved and the manager is told why Teams did not get it.',
           value: 'The team sees in the group what was decided, by whom and why.',
           permissions: ['admin/integrations view / edit'],
           audit: ['integration_turned_on / integration_turned_off'],

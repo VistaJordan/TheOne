@@ -182,7 +182,7 @@ describe("the manager's answer on Teams (2026-12-27)", () => {
   });
   it('the reaction and the reply each wait for their own switch, off at first', () => {
     for (const k of ['teams_nte_reaction', 'teams_nte_reply'] as const) {
-      expect(INTEGRATION_BY_KEY[k]).toMatchObject({ default_on: false, group: 'nte_answers' });
+      expect(INTEGRATION_BY_KEY[k]).toMatchObject({ default_on: false, part_of: 'teams' });
       expect(teams).toContain(`integrationOnNow('${k}')`);
     }
     expect(teams).toContain('if (!react && !text) return null;');

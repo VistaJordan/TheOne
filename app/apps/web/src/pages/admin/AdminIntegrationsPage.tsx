@@ -64,7 +64,9 @@ export function AdminIntegrationsPage() {
     },
   });
 
-  const items = q.data?.items ?? [];
+  // A switch that belongs to another connector is drawn in that one's panel.
+  const all = q.data?.items ?? [];
+  const items = all.filter((i) => !i.part_of);
   const on = items.filter((i) => i.enabled).length;
 
   return (
@@ -110,7 +112,8 @@ export function AdminIntegrationsPage() {
             </div>
             <ul className="intg-list">
               {rows.map((it) => (
-                <IntegrationRow key={it.key} it={it} canEdit={canEdit} busy={flip.isPending && flip.variables?.key === it.key} onFlip={(enabled) => flip.mutate({ key: it.key, enabled })} />
+                <IntegrationRow key={it.key} it={it} canEdit={canEdit} busy={flip.isPending && flip.variables?.key === it.key} onFlip={(enabled) => flip.mutate({ key: it.key, enabled })}
+                  parts={all.filter((i) => i.part_of === it.key)} onFlipPart={(key, enabled) => flip.mutate({ key, enabled })} />
               ))}
             </ul>
           </section>
@@ -129,7 +132,14 @@ function stateOf(it: IntegrationStatus): { label: string; tone: 'ok' | 'warn' | 
 const changedText = (iso: string) =>
   easternDate(iso).toLocaleString('en-US', { timeZone: OBI_TIME_ZONE, month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
 
-function IntegrationRow({ it, canEdit, busy, onFlip }: { it: IntegrationStatus; canEdit: boolean; busy: boolean; onFlip: (enabled: boolean) => void }) {
+function IntegrationRow({ it, canEdit, busy, onFlip, parts, onFlipPart }: {
+  it: IntegrationStatus;
+  canEdit: boolean;
+  busy: boolean;
+  onFlip: (enabled: boolean) => void;
+  parts: IntegrationStatus[];
+  onFlipPart: (key: string, enabled: boolean) => void;
+}) {
   const [imgOk, setImgOk] = useState(true);
   // Folded to one line until See more: the texts and the connector's own panel.
   const [open, setOpen] = useState(false);
@@ -214,7 +224,7 @@ function IntegrationRow({ it, canEdit, busy, onFlip }: { it: IntegrationStatus; 
           )}
           {it.key === 'teams' && (
             <div className="intg-extra">
-              <TeamsPanel canEdit={canEdit} enabled={it.enabled} />
+              <TeamsPanel canEdit={canEdit} enabled={it.enabled} answers={parts} onFlipAnswer={onFlipPart} />
             </div>
           )}
           {it.key === 'mcp' && (

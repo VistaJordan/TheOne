@@ -40,14 +40,13 @@ export const INTEGRATION_KEYS = [
 ] as const;
 export type IntegrationKey = (typeof INTEGRATION_KEYS)[number];
 
-export type IntegrationGroup = 'clients' | 'email_intake' | 'team' | 'communications' | 'nte_answers' | 'ai' | 'files' | 'platform';
-export const INTEGRATION_GROUPS: readonly IntegrationGroup[] = ['clients', 'email_intake', 'team', 'communications', 'nte_answers', 'ai', 'files', 'platform'];
+export type IntegrationGroup = 'clients' | 'email_intake' | 'team' | 'communications' | 'ai' | 'files' | 'platform';
+export const INTEGRATION_GROUPS: readonly IntegrationGroup[] = ['clients', 'email_intake', 'team', 'communications', 'ai', 'files', 'platform'];
 export const INTEGRATION_GROUP_LABELS: Record<IntegrationGroup, string> = {
   clients: 'Client systems',
   email_intake: 'Work orders by email',
   team: 'Team tools',
   communications: 'Calls, texts and email',
-  nte_answers: 'NTE increase answers on Teams',
   ai: 'AI',
   files: 'Files',
   platform: 'Platform',
@@ -76,6 +75,9 @@ export interface IntegrationDef {
       cannot be read. Omitted = on (the 0074 rule). False for anything that
       talks to a client's system: if in doubt it stays off. */
   default_on?: boolean;
+  /** A switch of another connector, drawn inside that one's panel and not as
+      a row of its own (Elise, 2026-12-27). */
+  part_of?: IntegrationKey;
 }
 
 // 0171 · Email intake: one switch per source, each OFF until turned on (a
@@ -205,14 +207,15 @@ export const INTEGRATIONS: IntegrationDef[] = [
     built: true,
   },
   // Elise, 2026-12-27 · the manager's answer on the NTE increase message: two
-  // switches of their own, off until turned on; both need Microsoft Teams on.
+  // switches inside the Microsoft Teams panel, off until turned on.
   {
     key: 'teams_nte_reaction',
     name: 'Managers’ reaction',
     vendor: 'Microsoft Teams',
-    group: 'nte_answers',
+    group: 'communications',
+    part_of: 'teams',
     summary:
-      'When a manager decides an NTE increase in OBI, the request in the Teams group gets their reaction, from their own account: a thumbs up for Mark as correct, an X for Send back to dispatcher. Only requests sent from OBI get one. Microsoft Teams has to be on too, and the manager has to be in the group.',
+      'When a manager decides an NTE increase in OBI, the request in the Teams group gets their reaction, from their own account: a thumbs up for Mark as correct, an X for Send back to dispatcher. Only requests sent from OBI get one. The manager has to be in the group.',
     off_means: 'No reaction is added on Teams. The decision is saved in OBI and the dispatcher is told as usual.',
     logo: 'microsoft.png',
     built: true,
@@ -222,9 +225,10 @@ export const INTEGRATIONS: IntegrationDef[] = [
     key: 'teams_nte_reply',
     name: 'Managers’ reply',
     vendor: 'Microsoft Teams',
-    group: 'nte_answers',
+    group: 'communications',
+    part_of: 'teams',
     summary:
-      'The note a manager writes when deciding an NTE increase in OBI is posted as a reply to the request in the Teams group, from their own account. With no note, nothing is posted. Only requests sent from OBI get one. Microsoft Teams has to be on too, and the manager has to be in the group.',
+      'The note a manager writes when deciding an NTE increase in OBI is posted as a reply to the request in the Teams group, from their own account. With no note, nothing is posted. Only requests sent from OBI get one. The manager has to be in the group.',
     off_means: 'No reply is posted on Teams. The dispatcher still gets the note in OBI.',
     logo: 'microsoft.png',
     built: true,
