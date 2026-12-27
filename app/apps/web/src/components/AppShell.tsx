@@ -27,7 +27,7 @@ import { HoloHost, HoloTopButton } from './holo/HoloHost';
 import { useHoloState } from '../hooks/useHoloState';
 import { startTour } from '../lib/tourStore';
 import { autoTurnPopupsOn, listenToPopupWorker, syncPopupsForUser } from '../lib/popups';
-import { applyNavOrder, moveNavTab, useNavOrder } from '../lib/navOrder';
+import { applyNavOrder, fitTabs, moveNavTab, useNavOrder } from '../lib/navOrder';
 
 /** The pages of the top bar, in the order the sidebar had them (kept on
     purpose, Elise 2026-11-30). */
@@ -160,6 +160,10 @@ interface AppShellProps {
 
 /** The pages that always sit under More: parked until the next version. */
 const MORE_ONLY: string[] = ['Pulse'];
+
+/** Never under More (Elise, 2026-12-27): past the tabs that fit, it is the
+    last tab of the row. */
+const ALWAYS_IN_ROW = 'Dashboard';
 
 /** For super admins, these lead the row in this order (Elise, 2026-11-30). */
 const SUPER_ADMIN_FIRST: string[] = [
@@ -360,6 +364,7 @@ export function AppShell({ children, breadcrumb, active = 'Work Orders', record 
   const measureRef = useRef<HTMLDivElement>(null);
   const recordRef = useRef<HTMLDivElement>(null);
   const [fit, setFit] = useState(rowItems.length);
+  const pinned = rowItems.findIndex((i) => i.label === ALWAYS_IN_ROW);
   const rowKey = rowItems.map((i) => `${i.label}:${countFor(i) ?? ''}`).join('|');
 
   useLayoutEffect(() => {
@@ -374,17 +379,11 @@ export function AppShell({ children, breadcrumb, active = 'Work Orders', record 
       const limit = Math.min(searchRight, rowBox.right - recordW - 8) - rowBox.left;
       const reserve = (adminItem ? ADMIN_TAB_W : 0);
       const all = widths.reduce((a, w) => a + w, 0);
-      let next = widths.length;
       // Everything fits beside Admin (and More, when Version 2 pages need it).
-      if (all + reserve + (moreOnly.length ? MORE_TAB_W : 0) > limit) {
-        let x = 0;
-        next = 0;
-        for (const w of widths) {
-          if (x + w + reserve + MORE_TAB_W > limit) break;
-          x += w;
-          next += 1;
-        }
-      }
+      const next =
+        all + reserve + (moreOnly.length ? MORE_TAB_W : 0) <= limit
+          ? widths.length
+          : fitTabs(widths, pinned, limit - reserve - MORE_TAB_W, rowBox.right - recordW - 8 - rowBox.left - reserve - MORE_TAB_W);
       setFit((f) => (f === next ? f : next));
     };
     measure();
@@ -395,8 +394,9 @@ export function AppShell({ children, breadcrumb, active = 'Work Orders', record 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rowKey, Boolean(adminItem), moreOnly.length, record?.label]);
 
-  const shown = rowItems.slice(0, fit);
-  const spilled = rowItems.slice(fit);
+  const inRow = (n: number) => n < fit || n === pinned;
+  const shown = rowItems.filter((_, n) => inRow(n));
+  const spilled = rowItems.filter((_, n) => !inRow(n));
   const moreItems = [...spilled, ...moreOnly];
   const moreActive = moreItems.some((i) => i.label === active);
 
@@ -599,7 +599,7 @@ export function AppShell({ children, breadcrumb, active = 'Work Orders', record 
 
         <div className="tnav" ref={rowRef}>
           <nav className="tnav-row" id="primary-nav" aria-label="Primary">
-            {shown.map((i, n) => tab(i, n))}
+            {shown.map((i) => tab(i, rowItems.indexOf(i)))}
             {moreItems.length > 0 && (
               <div className="tnav-menu-wrap" data-tnav-menu="">
                 <button

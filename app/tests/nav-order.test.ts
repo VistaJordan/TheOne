@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { applyNavOrder, cleanNavOrder, moveNavTab, NAV_ORDER_PREF_KEY } from '../apps/web/src/lib/navOrder';
+import { applyNavOrder, cleanNavOrder, fitTabs, moveNavTab, NAV_ORDER_PREF_KEY } from '../apps/web/src/lib/navOrder';
 
 const id = (s: string) => s;
 const DEFAULT = ['Work Orders', 'Clients', 'Prices', 'Payments', 'Approvals'];
@@ -12,6 +12,16 @@ describe('tab order per person', () => {
     expect(cleanNavOrder(null)).toEqual([]);
     expect(cleanNavOrder('Clients')).toEqual([]);
     expect(cleanNavOrder(['Prices', 3, ' Clients ', 'Prices', ''])).toEqual(['Prices', 'Clients']);
+  });
+
+  it('Dashboard is always in the row (Elise, 2026-12-27)', () => {
+    const w = [100, 100, 100, 100, 100];
+    expect(fitTabs(w, -1, 250, 900)).toBe(2);
+    expect(fitTabs(w, 1, 250, 900)).toBe(2); // already in the row
+    expect(fitTabs(w, 4, 250, 900)).toBe(2); // added after the two, nobody pushed out
+    expect(fitTabs(w, 4, 250, 260)).toBe(1); // no room past the limit: takes one place
+    expect(fitTabs(w, 4, 50, 50)).toBe(0);
+    expect(readFileSync(resolve('apps/web/src/components/AppShell.tsx'), 'utf8')).toContain("const ALWAYS_IN_ROW = 'Dashboard';");
   });
 
   it('no saved order = the usual order', () => {

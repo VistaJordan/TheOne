@@ -57,6 +57,19 @@ export function moveNavTab(labels: string[], from: number, to: number): string[]
   return next;
 }
 
+/** How many leading tabs the row shows. `limit` is the room the tabs keep to;
+    `pinned` (-1 = none) is a tab the row always shows: past the ones that fit
+    it goes last, using the room up to `wide`, and only when even that is too
+    narrow does it take the place of the tabs before it. Pure. */
+export function fitTabs(widths: number[], pinned: number, limit: number, wide: number): number {
+  let x = 0;
+  let n = 0;
+  while (n < widths.length && x + widths[n] <= limit) x += widths[n++];
+  if (pinned < n) return n;
+  while (n > 0 && x + widths[pinned] > wide) x -= widths[--n];
+  return n;
+}
+
 /** `prefKey`: another strip of tabs keeps its own order (the client dashboard's sections, 0256). */
 export function useNavOrder(enabled: boolean, prefKey: string = NAV_ORDER_PREF_KEY) {
   const QUERY_KEY = ['pref', prefKey] as const;

@@ -6312,8 +6312,9 @@ curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:5174/api/work-orders   #
   count) and the initials button (name, role, Sign out). Row two: the pages as
   tabs in the old sidebar order (`NAV`, gated by `NAV_PERM` exactly as
   before); a hidden measuring strip sizes each tab and the row takes as many
-  as fit before the search box's right edge, the rest (and Dashboard / Pulse,
-  `MORE_ONLY`) under **More**; **Admin** is its own tab after More. A work
+  as fit before the search box's right edge, the rest (and Pulse,
+  `MORE_ONLY`) under **More**, except **Dashboard** (`ALWAYS_IN_ROW`, Elise
+  2026-12-27): it is always in the row, last when it does not fit (`fitTabs`); **Admin** is its own tab after More. A work
   order adds a tab with its number (`record` prop, × back to the list); other
   detail routes draw their `breadcrumb` at the top of the page
   (`.canvas-crumbs`). Every page has the full width. Gone with it: the
