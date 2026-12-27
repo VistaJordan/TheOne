@@ -4,6 +4,7 @@ import {
   MESSAGE_DELETED_TEXT,
   MESSAGE_REACTIONS,
   WO_MESSAGE_MAX,
+  isConvertedVideoType,
   isPlayableVideoType,
   mayMessageClient,
   mentionsInBody,
@@ -19,6 +20,7 @@ import {
 } from '../../../api/client';
 import { ConfirmDialog } from '../../ConfirmDialog';
 import { useAuth } from '../../../auth/AuthProvider';
+import { ConvertedVideo } from '../ConvertedVideo';
 import { Icon } from '../../Icon';
 import { feedTime, initials } from '../../../lib/fields';
 import { MentionTextarea, useMentionCandidates } from './MentionTextarea';
@@ -271,6 +273,9 @@ export function WoMessageBubble({ message: m, woId, queryKey, clientSystem, high
               }
               if (isPlayableVideoType(f.content_type)) {
                 return <video key={f.id} className="msg-media" src={url} controls preload="metadata" aria-label={f.file_name} />;
+              }
+              if (isConvertedVideoType(f.content_type)) {
+                return <ConvertedVideo key={f.id} className="msg-media" url={url} name={f.file_name} onDemand />;
               }
               return (
                 <a key={f.id} className="msg-file" href={url} target="_blank" rel="noreferrer">

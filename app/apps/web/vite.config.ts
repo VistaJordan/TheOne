@@ -5,6 +5,9 @@ import react from '@vitejs/plugin-react';
 // only ever calls same-origin /api/* and no CORS is needed (SPRINT1-SPEC §5).
 export default defineConfig({
   plugins: [react()],
+  // The video converter starts its own worker by a path beside its file, which
+  // the dev server's pre-bundling would move (lib/videoConvert.ts).
+  optimizeDeps: { exclude: ['@ffmpeg/ffmpeg'] },
   server: {
     // host:true binds 0.0.0.0 so other devices on the LAN can open the app,
     // and it answers v4 and v6 alike (so http://127.0.0.1:5173 always works).

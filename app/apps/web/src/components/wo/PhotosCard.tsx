@@ -40,6 +40,7 @@ import {
   ATTACHMENT_KIND_LABEL,
   formatBytes,
   isImageType,
+  isViewableType,
   type Attachment,
   type AttachmentKind,
   type AttachmentReview,
@@ -117,8 +118,8 @@ export function PhotosCard({ wo }: PhotosCardProps) {
 
   const onRemove = canRemove ? (id: string) => remove.mutate(id) : undefined;
 
-  // Every approved picture in the order the columns draw them.
-  const browseList = [...before, ...after, ...signoff, ...fromClient, ...files].filter((a) => isImageType(a.content_type));
+  // Every approved picture and playable video in the order the columns draw them.
+  const browseList = [...before, ...after, ...signoff, ...fromClient, ...files].filter((a) => isViewableType(a.content_type));
   const onOpenPhoto = (id: string) => setBrowse(id);
 
   /** Elise, 2026-12-11 · Download all (OP Admin and up): every approved file
@@ -464,7 +465,7 @@ export function PhotosCard({ wo }: PhotosCardProps) {
             Other files<span className="sep-dot">·</span>
             <span className="n">{files.length}</span>
           </div>
-          <FileList woId={woId} items={files} onRemove={onRemove} />
+          <FileList woId={woId} items={files} onRemove={onRemove} onOpen={onOpenPhoto} />
         </div>
       )}
 
@@ -641,19 +642,39 @@ function PhotoColumn({
         <>
           {images.length > 0 && <PhotoGrid woId={woId} items={images} badge={label} onRemove={onRemove} onOpen={onOpen} />}
           {pdfs.length > 0 && <PdfGrid woId={woId} items={pdfs} badge={label} onRemove={onRemove} />}
-          {others.length > 0 && <FileList woId={woId} items={others} onRemove={onRemove} />}
+          {others.length > 0 && <FileList woId={woId} items={others} onRemove={onRemove} onOpen={onOpen} />}
         </>
       )}
     </div>
   );
 }
 
-function FileList({ woId, items, onRemove }: { woId: string; items: Attachment[]; onRemove?: (id: string) => void }) {
+function FileList({
+  woId,
+  items,
+  onRemove,
+  onOpen,
+}: {
+  woId: string;
+  items: Attachment[];
+  onRemove?: (id: string) => void;
+  /** 2026-12-27 · a video opens in the viewer, where it plays. */
+  onOpen?: (id: string) => void;
+}) {
   return (
     <ul className="file-list">
       {items.map((a) => (
         <li key={a.id}>
-          <a href={attachmentUrl(woId, a.id)} target="_blank" rel="noreferrer">
+          <a
+            href={attachmentUrl(woId, a.id)}
+            target="_blank"
+            rel="noreferrer"
+            onClick={(e) => {
+              if (!onOpen || !isViewableType(a.content_type) || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+              e.preventDefault();
+              onOpen(a.id);
+            }}
+          >
             <Icon name="clip" size={12} />
             {a.file_name}
           </a>

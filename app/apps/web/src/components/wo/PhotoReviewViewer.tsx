@@ -15,6 +15,7 @@ import {
   ATTACHMENT_KIND_LABEL,
   ATTACHMENT_KIND_PREFIX,
   formatBytes,
+  isConvertedVideoType,
   isImageType,
   isPlayableVideoType,
   mayAddFromClient,
@@ -26,6 +27,7 @@ import { attachmentUrl } from '../../api/client';
 import { useAuth } from '../../auth/AuthProvider';
 import { numericDate } from '../../lib/fields';
 import { Icon } from '../Icon';
+import { ConvertedVideo } from './ConvertedVideo';
 import { ZoomImage } from './ZoomImage';
 
 export function PhotoReviewViewer({
@@ -104,6 +106,8 @@ export function PhotoReviewViewer({
           ) : isPlayableVideoType(item.content_type) ? (
             // 2026-12-02 · a video plays here, so it is reviewed like a photo.
             <video key={item.id} className="prv-img" src={url} controls preload="metadata" />
+          ) : isConvertedVideoType(item.content_type) ? (
+            <ConvertedVideo key={item.id} className="prv-img" url={url} name={item.file_name} />
           ) : (
             <a className="prv-file" href={url} target="_blank" rel="noreferrer">
               <Icon name="clip" size={18} /> Open {item.file_name}
@@ -259,6 +263,8 @@ export function PhotoBrowseViewer({
             <ZoomImage key={item.id} src={url} alt={item.file_name} />
           ) : isPlayableVideoType(item.content_type) ? (
             <video key={item.id} className="prv-img" src={url} controls preload="metadata" />
+          ) : isConvertedVideoType(item.content_type) ? (
+            <ConvertedVideo key={item.id} className="prv-img" url={url} name={item.file_name} />
           ) : (
             <a className="prv-file" href={url} target="_blank" rel="noreferrer">
               <Icon name="clip" size={18} /> Open {item.file_name}

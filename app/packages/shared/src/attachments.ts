@@ -121,6 +121,18 @@ export function isPlayableVideoType(contentType: string | null | undefined): boo
   return ['video/mp4', 'video/webm', 'video/quicktime', 'video/x-m4v'].includes((contentType ?? '').toLowerCase());
 }
 
+/** A phone clip sent by text (.3gp): no browser plays it with its sound, so the
+    page converts it to MP4 when it is opened (Elise, 2026-12-27). The stored
+    file stays as it was sent. */
+export function isConvertedVideoType(contentType: string | null | undefined): boolean {
+  return (contentType ?? '').toLowerCase() === 'video/3gpp';
+}
+
+/** Whether the full-size viewer shows it: a picture, or a video that plays. */
+export function isViewableType(contentType: string | null | undefined): boolean {
+  return isImageType(contentType) || isPlayableVideoType(contentType) || isConvertedVideoType(contentType);
+}
+
 // ── Review (0061, rules 1.3.1–1.3.4) ─────────────────────────────────────────
 //
 // Every upload lands `pending` and is quarantined: only the people who may
