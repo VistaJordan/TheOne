@@ -13,6 +13,9 @@ import { errText, stampText } from '../../components/ui/Sheet';
 
 const KEY = ['admin', 'integrations', 'teams'];
 
+/** Posted messages shown before View more. */
+const RECENT_SHOWN = 3;
+
 interface Hours {
   from_hour: number | null;
   to_hour: number | null;
@@ -77,6 +80,7 @@ export function TeamsPanel({ canEdit, enabled, answers, onFlipAnswer }: {
   const [hours, setHours] = useState<Hours>({ from_hour: null, to_hour: null });
   const [tl, setTl] = useState<string | null>(null);
   const [atl, setAtl] = useState<string | null>(null);
+  const [allRecent, setAllRecent] = useState(false);
   const [removing, setRemoving] = useState<TeamsGroup | null>(null);
 
   const m = useMutation({
@@ -272,7 +276,7 @@ export function TeamsPanel({ canEdit, enabled, answers, onFlipAnswer }: {
               </tr>
             </thead>
             <tbody>
-              {d.recent.map((r) => (
+              {(allRecent ? d.recent : d.recent.slice(0, RECENT_SHOWN)).map((r) => (
                 <tr key={r.id}>
                   <td className="col-date">{stampText(r.at)}</td>
                   <td>{r.who ?? '—'}</td>
@@ -283,6 +287,13 @@ export function TeamsPanel({ canEdit, enabled, answers, onFlipAnswer }: {
               ))}
             </tbody>
           </table>
+        </div>
+      )}
+      {d.recent.length > RECENT_SHOWN && (
+        <div className="cu-line">
+          <button type="button" className="btn btn-sm is-ghost" aria-expanded={allRecent} onClick={() => setAllRecent(!allRecent)}>
+            {allRecent ? 'View less' : 'View more'}
+          </button>
         </div>
       )}
 
