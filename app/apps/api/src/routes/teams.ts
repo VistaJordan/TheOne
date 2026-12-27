@@ -3,6 +3,7 @@
 //   POST   /admin/integrations/teams/groups           add a group
 //   PATCH  /admin/integrations/teams/groups/:id       rename, tick, switch on / off
 //   DELETE /admin/integrations/teams/groups/:id
+//   GET    /admin/integrations/teams-payments         0275 · what was read from the payment group
 // Signing in with Microsoft is what connects a person (routes/auth.ts).
 
 import type { FastifyInstance, FastifyRequest } from 'fastify';
@@ -10,6 +11,7 @@ import { z } from 'zod';
 import { TEAMS_EVENTS } from '@theone/shared';
 import { ApiError, parse } from '../errors.js';
 import { removeTeamsGroup, saveTeamsGroup, teamsOverview } from '../services/teams.js';
+import { teamsPaymentsOverview } from '../services/teamsPayments.js';
 
 const hour = z.number().int().min(0).max(23).nullable().optional();
 const idParams = z.object({ id: z.string().uuid() });
@@ -36,6 +38,7 @@ export default async function teamsRoutes(app: FastifyInstance): Promise<void> {
   const overview = (req: FastifyRequest) => teamsOverview(auth(req).actingAs);
 
   app.get('/admin/integrations/teams', async (req) => overview(req));
+  app.get('/admin/integrations/teams-payments', async (req) => teamsPaymentsOverview(auth(req).actingAs));
   app.post('/admin/integrations/teams/groups', async (req) => {
     await saveTeamsGroup(auth(req).actingAs, null, parse(groupBody, req.body));
     return overview(req);

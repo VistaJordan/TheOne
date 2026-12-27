@@ -28,6 +28,7 @@ import { GoogleMapsPanel } from './GoogleMapsPanel';
 import { EcotrakPanel } from './EcotrakPanel';
 import { EmailIntakePanel } from './EmailIntakePanel';
 import { TeamsPanel } from './TeamsPanel';
+import { TeamsPaymentsPanel } from './TeamsPaymentsPanel';
 
 const KEY = ['admin', 'integrations'];
 
@@ -225,6 +226,11 @@ function IntegrationRow({ it, canEdit, busy, onFlip, parts, onFlipPart }: {
           {it.key === 'teams' && (
             <div className="intg-extra">
               <TeamsPanel canEdit={canEdit} enabled={it.enabled} answers={parts} onFlipAnswer={onFlipPart} />
+            </div>
+          )}
+          {it.key === 'teams_payments' && (
+            <div className="intg-extra">
+              <TeamsPaymentsPanel enabled={it.enabled} />
             </div>
           )}
           {it.key === 'mcp' && (

@@ -3110,10 +3110,10 @@ rule, IMPERSONATION_READ_ONLY and its allow / deny lists, was replaced on
 2026-10-20 by migration 0088: viewing as can write and the audit row names
 the real person — see "Viewing as writes" below.) **DEMO_MODE guards**
 (`config.ts`, `services/auth.ts`, `routes/auth.ts`, migration 0082): the API
-refuses to boot while `DEMO_MODE=true` if any of the 18 credentials in
+refuses to boot while `DEMO_MODE=true` if any of the 19 credentials in
 `DEMO_MODE_SECRET_VARS` is set (`demoModeConflict`, pure; `SALES_TAX_API_KEY`
 is the fourteenth, `GOOGLE_MAPS_API_KEY` (0132) the fifteenth, `GOOGLE_AUTH_CLIENT_SECRET` (Sign in with Google) the sixteenth,
-`GMAIL_OAUTH_CLIENT_SECRET` (0171) the seventeenth, `FOLLOW_UPS_EXPORT_SECRET` (0267) the eighteenth). `CRON_SECRET` is left out on purpose: it authenticates
+`GMAIL_OAUTH_CLIENT_SECRET` (0171) the seventeenth, `FOLLOW_UPS_EXPORT_SECRET` (0267) the eighteenth, `TEAMS_CHECK_CLIENT_SECRET` (0275) the nineteenth). `CRON_SECRET` is left out on purpose: it authenticates
 Vercel's cron to us, reaches nothing outside, and is inert in the demo, where
 every cron route answers 403 before it reads it. The list is not exhaustive
 by construction: `DATABASE_URL` (`user:pass@host`, no credential suffix) is
@@ -5957,6 +5957,30 @@ internal comment "Quote marked as correct — …", the Teams reply. The reactio
 each have their own switch, drawn inside the Microsoft Teams panel (`teams_nte_reaction`, `teams_nte_reply`, `part_of: 'teams'`,
 `default_on: false`, no migration), on top of the Teams one; message ids are kept whatever they say. A Teams refusal never
 undoes the decision; it rides on `teams_note` and is kept in `teams_message.decision_error`.
+
+**Payment requests from Teams** (migration 0275, Elise 2026-12-27; `packages/shared/src/teamsPayments.ts`
+pure, `lib/teamsRead.ts`, `services/teamsPayments.ts`, `pages/admin/TeamsPaymentsPanel.tsx`,
+`tests/teams-payments.test.ts`). Payments are requested through the PPR link (Yoda), which posts
+"PPR: name / phone / method / details / <client WO#>-<client>-<purpose> / $amount // note" in the
+Seamless Teams group. Switch `teams_payments` (own row, `default_on: false`). The minute cron
+`email-intake-run` runs `runTeamsPayments` (lease; `teams_payment_setting`: the ONE chat, `started_at` =
+the switch's `on_since` at the first run, `read_up_to`): one Graph read of the messages whose
+lastModifiedDateTime moved (a reaction moves it) with 2 minutes of overlap. Polling, not Graph change
+notifications, on purpose: those expire every 3 days and Microsoft does not say reactions raise one.
+Credentials `TEAMS_CHECK_TENANT_ID / CLIENT_ID / CLIENT_SECRET` (the "VR payments" app, application
+permission Chat.Read.All, which reaches EVERY chat: `teamsRead.ts` builds one address only and never
+writes). One `teams_payment` row per message, never the text, the phone or the bank numbers
+(`maskNumbers` on the note). Status = the LAST meaningful reaction, the sender's own ignored
+(`teamsPaymentStatus`): thumbs up approved · stop sign / X refused · clocks pending · none requested; a
+note "Paid by… / Ordered by…" = `paid_outside`. Work order: `referenceNumbers` (longest cut first, never
+one that leaves digits behind) against `ext_name` / `wo_number`; none or several = `problem`, listed in the
+panel and looked for again for 14 days. `linkPaid` (each run, and right after `fileClickUpPayment`) ties
+the payment ClickUp filed to its request (`requestForPayment`: same reference, or same amount and
+kind), so the work order draws one line. Drawn by `PaymentsTable` and `PayablesCard` from
+`PaymentRequestsResponse.teams` (empty while the switch is off), with **Not in the cost yet**
+(`notInCostYet`) and AP's **Already in the cost** (`PATCH /teams-payments/:id`, `payments/process` edit).
+For information: it never writes `payment_request`, the Cost or the queue. Audit `teams_payment`,
+`teams_payment_in_cost`, signed "Teams payments".
 
 **BFI and Dispatcher Completed** (migration 0213, Elise 2026-12-07;
 `BFI_STATUS_NAME` / `DISPATCHER_COMPLETED_STATUS_NAME` / `isPreOpsStatus` /

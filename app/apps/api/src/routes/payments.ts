@@ -2,6 +2,7 @@
 //   GET    /work-orders/:id/payment-requests        (list + totals — payments:view)
 //   POST   /work-orders/:id/payment-requests        (201 requested — payments:create; WO status gated)
 //   GET    /work-orders/:id/payment-history         (every step of every request, deleted ones too — payments:view)
+//   PATCH  /teams-payments/:pid                     (0275: a request read from Teams is / is not in the Cost — payments/process:edit)
 //   GET    /payments                                (the Payments tab / AP queue — payments:view, 0026 scoped)
 //   GET    /payment-requests/:pid                   (one row; full payout address for a processor)
 //   PATCH  /payment-requests/:pid                   (edit while requested — requester | processor)
@@ -44,6 +45,7 @@ import { searchPaymentVendors, getPaymentVendor } from '../services/paymentVendo
 import { requirePerm } from '../services/permissions.js';
 import { assertRawMoney, zMoney } from '../validation.js';
 import { assertRecordInScope } from '../services/recordScope.js';
+import { setTeamsPaymentInCost } from '../services/teamsPayments.js';
 import { withAssignedOnly } from '../services/afterHours.js';
 
 /** 0108 (Elise, 2026-10-29): payments read outside a work order's page — the
@@ -168,6 +170,13 @@ export default async function paymentRoutes(app: FastifyInstance): Promise<void>
     requirePerm(actingPrincipalFromRequest(req), 'payments', 'view', 'You cannot view payment requests');
     const taskId = await taskIdOf(req);
     return listPaymentRequests(taskId, actingPrincipalFromRequest(req));
+  });
+
+  /** 0275 · AP: the Cost already counts this request (or not). */
+  app.patch('/teams-payments/:pid', async (req) => {
+    const { pid } = parse(pidParamsSchema, req.params);
+    const { in_cost } = parse(z.object({ in_cost: z.boolean() }).strict(), req.body);
+    return { item: await setTeamsPaymentInCost(pid, in_cost, actingPrincipalFromRequest(req)) };
   });
 
   app.get('/work-orders/:id/payment-history', async (req) => {

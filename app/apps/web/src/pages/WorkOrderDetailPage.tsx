@@ -552,6 +552,7 @@ export function WorkOrderDetailPage() {
                         woNumber={wo.wo_number}
                         items={paymentsQuery.data?.items ?? []}
                         totalPaid={paymentsQuery.data?.total_paid ?? null}
+                        teams={paymentsQuery.data?.teams}
                         loading={paymentsQuery.isLoading}
                         requestAction={wo.actions?.['payment.request'] ?? null}
                       />
