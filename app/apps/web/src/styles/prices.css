@@ -1,5 +1,9 @@
 /* /prices — the price list (0101). Every colour is a token. */
 
+/* The company tabs, and New price card on the same line. */
+.price-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin: 0 0 6px; }
+.price-top .mt-tabs { margin: 0; }
+
 .price-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 520px), 1fr)); gap: 14px; align-items: start; }
 /* The grid's gap is the only spacing: the app-wide `.card + .card` margin
    pushed every card after the first 14px below the Standard one. */

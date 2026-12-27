@@ -61,13 +61,6 @@ export function PricesPage() {
     <AppShell active="Prices">
       <div className="canvas-inner">
         {/* The top bar already names the page, so no heading here (Elise, 2026-11-04). */}
-        {d?.can.create && (
-          <div className="vend-head" style={{ justifyContent: 'flex-end' }}>
-            <button type="button" className="btn btn-primary btn-sm" onClick={() => setEditing('new')}>
-              <Icon name="plus" size={12} /> New price card
-            </button>
-          </div>
-        )}
         {q.isError ? (
           <section className="card"><div className="empty-flat">{errText(q.error, 'Could not load the price list.')}</div></section>
         ) : !d ? (
@@ -76,11 +69,18 @@ export function PricesPage() {
           <section className="card"><div className="empty-flat">The price list is empty.</div></section>
         ) : (
           <>
-            <PageTabs
-              tabs={entities.map((e) => ({ id: e, label: e, count: d.cards.filter((c) => priceKey(c.billing_entity) === priceKey(e)).length }))}
-              value={entity}
-              onChange={(id) => setSp({ entity: id }, { replace: true })}
-            />
+            <div className="price-top">
+              <PageTabs
+                tabs={entities.map((e) => ({ id: e, label: e, count: d.cards.filter((c) => priceKey(c.billing_entity) === priceKey(e)).length }))}
+                value={entity}
+                onChange={(id) => setSp({ entity: id }, { replace: true })}
+              />
+              {d.can.create && (
+                <button type="button" className="btn btn-primary btn-sm" onClick={() => setEditing('new')}>
+                  <Icon name="plus" size={12} /> New price card
+                </button>
+              )}
+            </div>
             <div className="vend-filters">
               <input className="fld vend-search" type="search" placeholder="Search client" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search client" />
               <SearchSelect className="fld" value={trade} onChange={(e) => setTrade(e.target.value)} aria-label="Trade">
