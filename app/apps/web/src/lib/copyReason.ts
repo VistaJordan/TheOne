@@ -146,7 +146,8 @@ export function initCopyReason(): void {
     ask.hidden = help === null || current.el.closest('.holo') !== null;
     chip.hidden = false;
     const w = chip.offsetWidth || 48;
-    const top = Math.max(4, r.top - 10);
+    // Above the message, never over its words (Elise, 2026-12-27).
+    const top = Math.max(4, r.top - (chip.offsetHeight || 24) - 3);
     const left = Math.min(window.innerWidth - w - 4, Math.max(4, r.right - w + 6));
     chip.style.top = `${top}px`;
     chip.style.left = `${left}px`;
