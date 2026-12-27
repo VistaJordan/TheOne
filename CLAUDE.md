@@ -5798,7 +5798,7 @@ changes** (0202): its own Approvals section (`approvals/rates`), first under All
 and a `rate_change_requested` notice to the TL, ATL and AM. **Move to Trash** on
 the Incoming rows for `INCOMING_TRASH_ROLES` without the delete grant
 (`assertAllIncoming`). **Drive tab:** with no SharePoint link, the line says why
-and offers to make the folder; an import from ClickUp with no link makes it at once.
+and offers to make the folder; an import from ClickUp with no link makes it at once. **Hidden, not greyed** (Jack, 2026-12-27, no migration): on a checked-out visit a dispatcher sees no type or status list, pencil or trash can (`mayChange` in `CicoCard.tsx`), and on a completed job no **New visit** (`newVisitHidden` in shared `completedLock.ts`), only the sentence why. Managers see them all.
 
 **An NTE request keeps its requester** (migration 0204, Elise 2026-12-03;
 `refreshPaymentHold` in `services/approvals.ts`, `tests/nte-hold-keeps-requester.test.ts`).

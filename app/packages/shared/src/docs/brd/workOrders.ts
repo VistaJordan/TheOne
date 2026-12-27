@@ -155,7 +155,7 @@ export const WORK_ORDERS_PART: DocPart = {
             'Since 2026-12-25, when the Client Portal Type is Service Channel, whoever requests a check-in or a check-out (or schedules one) first gets a popup: it must be processed through IVR, with the number from the client\'s check-in method (none on file: ask an admin or a manager); a check-out adds that the CO note will be sent by the Admin. Send request sends it, Cancel sends nothing.',
             'A technician picked from the records joins the dispatcher\'s own technician list.',
             'Since 2026-12-03 a visit holds several technicians (Add technician), each with a name and a phone; the Tech Name field keeps the first.',
-            'Since 2026-12-03 a dispatcher cannot check out a visit never checked in, change the type of an approved visit, edit, delete or re-request a visit whose check-out is approved, nor check in on a completed job until a manager reopens it.',
+            'Since 2026-12-03 a dispatcher cannot check out a visit never checked in, change the type of an approved visit, edit, delete or re-request a visit whose check-out is approved, nor check in on a completed job until a manager reopens it. Since 2026-12-27 those controls are not shown to them at all.',
           ],
           permissions: ['work_orders/fields/cico view / edit + work_orders edit'],
           audit: ['visit_created', 'visit_updated', 'visit_deleted', 'field_updated via visit', 'status_changed via visit'],

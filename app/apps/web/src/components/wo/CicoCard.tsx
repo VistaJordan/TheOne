@@ -45,6 +45,7 @@ import {
   scheduledCheckOutProblem,
   checkInLockedText,
   jobCompletedText,
+  newVisitHidden,
   visitLockedText,
   visitTechMissingText,
   visitTechs,
@@ -612,16 +613,18 @@ function VisitLog({
           />
         ) : (
           <div className="cv-foot">
-            <button
-              type="button"
-              className="btn btn-sm"
-              onClick={() => setComposing(true)}
-              disabled={busy || checkInBlockedText !== null || (requestMode && pendingVisit !== null)}
-              title={checkInBlockedText ?? (requestMode && pendingVisit ? PENDING_HINT : undefined)}
-            >
-              <Icon name="plus" size={14} />
-              New visit
-            </button>
+            {!newVisitHidden(person, wo.status?.name, visits) && (
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => setComposing(true)}
+                disabled={busy || checkInBlockedText !== null || (requestMode && pendingVisit !== null)}
+                title={checkInBlockedText ?? (requestMode && pendingVisit ? PENDING_HINT : undefined)}
+              >
+                <Icon name="plus" size={14} />
+                New visit
+              </button>
+            )}
             {checkInBlockedText && <span className="cv-hint">{checkInBlockedText}.</span>}
             {!checkInBlockedText && requestMode && pendingVisit && <span className="cv-hint">{PENDING_HINT}.</span>}
             {(client || fm) && !defaultMethod && (
@@ -673,12 +676,15 @@ function VisitRow({
   onSchedule, onUnschedule,
 }: VisitRowProps) {
   const locked = visitLockedText(person, v);
+  // 2026-12-27 (Jack) · what a dispatcher may no longer change on an approved
+  // check-out is not drawn at all, instead of greyed out.
+  const mayChange = canEdit && locked === null;
   const typeLocked = visitTypeLockedText(person, v);
   const outBlocked = checkOutBlockedText(person, v.status);
   const pending = v.pending_request;
   // A pending request holds the status select: the visit moves when a
   // manager decides (Withdraw is on the header chip).
-  const statusLocked = locked !== null || Boolean(pending) || (requestMode && otherPending);
+  const statusLocked = Boolean(pending) || (requestMode && otherPending);
   // 0064 · where the check-in happened, against the site's boundary — drawn
   // once the visit has a check-in to place.
   const locatable = v.status !== 'planned';
@@ -827,7 +833,7 @@ function VisitRow({
       <div className="cv-act">
         {/* The type can change mid-visit: an assessment that ends up doing
             the work is a Job. Same PATCH as the pencil's form. */}
-        {canEdit && !editing && (
+        {mayChange && !editing && (
           <select
             className="fld cv-status"
             value={v.visit_type}
@@ -841,12 +847,12 @@ function VisitRow({
             ))}
           </select>
         )}
-        {canEdit && (
+        {mayChange && (
           <select
             className="fld cv-status"
             value={statusValueOf(v)}
             disabled={busy || statusLocked}
-            title={locked ?? (pending ? 'Waiting for a manager to decide the request' : statusLocked ? PENDING_HINT : outBlocked ?? undefined)}
+            title={pending ? 'Waiting for a manager to decide the request' : statusLocked ? PENDING_HINT : outBlocked ?? undefined}
             aria-label={`Status of visit ${v.seq}`}
             onChange={(e) => {
               const patch = patchForStatus(e.target.value);
@@ -889,25 +895,24 @@ function VisitRow({
               <Icon name="history" size={12} />
             </button>
           )}
-          {canEdit && !editing && (
+          {mayChange && !editing && (
             <button
               type="button"
               className="afp-act"
-              title={locked ?? 'Edit this visit'}
+              title="Edit this visit"
               aria-label={`Edit visit ${v.seq}`}
-              disabled={locked !== null}
               onClick={() => setEditing(true)}
             >
               <Icon name="pencil" size={12} />
             </button>
           )}
-          {canEdit && (
+          {mayChange && (
             <button
               type="button"
               className="afp-act cv-del"
-              title={locked ?? 'Delete this visit'}
+              title="Delete this visit"
               aria-label={`Delete visit ${v.seq}`}
-              disabled={busy || locked !== null}
+              disabled={busy}
               onClick={() => setConfirming(true)}
             >
               <Icon name="trash" size={12} />

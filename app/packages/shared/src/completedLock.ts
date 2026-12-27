@@ -27,6 +27,8 @@ import {
   isDispatcherCompletedStatus,
   isOpsCompletedStatus,
 } from './statusGates';
+import { isDispatcherRole } from './access';
+import { jobCompletedText, type VisitPerson } from './visitStatus';
 import { isCancelStatusName } from './workflow';
 
 /** Read at this exact path, never inherited from `work_orders/status`: a role
@@ -94,4 +96,14 @@ export function checkInLockedText(statusName: string | null | undefined): string
   return isCompletedLockStatus(statusName)
     ? `This work order is ${(statusName ?? '').trim()}, so nobody can check in on it`
     : null;
+}
+
+/** 2026-12-27 (Jack) · a dispatcher is not shown New visit on a completed job;
+    the sentence beside it still says why. Managers keep the button. */
+export function newVisitHidden(
+  p: VisitPerson,
+  woStatusName: string | null | undefined,
+  visits: Parameters<typeof jobCompletedText>[2],
+): boolean {
+  return !p.isSuperAdmin && isDispatcherRole(p.role) && (checkInLockedText(woStatusName) ?? jobCompletedText(p, woStatusName, visits)) !== null;
 }
