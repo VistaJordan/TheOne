@@ -231,3 +231,35 @@ button.rec-pdf-item:disabled { opacity: 0.5; cursor: default; }
 /* The Timelog cards merged onto CICO keep the same width. */
 .cico-timelog { margin-top: 14px; }
 
+
+/* ── Site history (2026-12-27) ────────────────────────────────────────────── */
+.sh-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 40px; padding: 14px 18px; border-bottom: 1px solid var(--row-border); }
+.sh-head .card-title { margin: 0; }
+.sh-place { color: var(--ink-2); font-size: 13px; }
+.sh-figs { display: flex; flex-wrap: wrap; gap: 6px 30px; margin: 0 0 0 auto; }
+.sh-figs > div { display: grid; line-height: 1.2; }
+.sh-figs dd { margin: 0; font-size: 19px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.sh-figs dt { font-size: 12.5px; color: var(--ink-2); }
+.sh-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 18px; border-bottom: 1px solid var(--row-border); }
+.sh-bar input.fld { width: min(100%, 250px); }
+.sh-bar button.fld { width: auto; min-width: 150px; }
+.sh-toggle[aria-pressed='true'] { background: var(--tab-on-bg); border-color: var(--accent); color: var(--tab-on-ink); }
+.sh-scroll { overflow-x: auto; }
+.sh-table { width: 100%; min-width: 1040px; border-collapse: collapse; font-size: 13px; }
+.sh-table th { padding: 8px 12px; background: var(--thead-bg); color: var(--ink-2); font-size: 12px; font-weight: 600; text-align: left; white-space: nowrap; }
+.sh-table td { padding: 10px 12px; border-top: 1px solid var(--row-border); vertical-align: top; }
+.sh-table th:first-child, .sh-table td:first-child { padding-left: 18px; }
+.sh-table th:last-child, .sh-table td:last-child { padding-right: 18px; }
+.sh-table .r { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.sh-table .nw { white-space: nowrap; }
+.sh-table tbody tr { position: relative; }
+.sh-table tbody tr:hover { background: var(--side-active-bg); }
+/* The whole row opens the job. */
+.sh-link { color: var(--accent-text); font-weight: 600; white-space: nowrap; }
+.sh-link::after { content: ''; position: absolute; inset: 0; }
+.sh-problem { display: -webkit-box; max-width: 340px; overflow: hidden; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+/* The pinned header paints 26px of canvas above itself (.wo-pin::before). */
+.sh-notes { display: grid; gap: 10px; margin-bottom: 14px; position: relative; z-index: 6; }
+.sh-back { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; color: var(--ink-2); font-size: 13px; }
+.sh-viewonly { display: flex; align-items: center; gap: 8px; margin: 0; padding: 10px 16px; background: var(--warn-bg); border: 1px solid var(--warn-border); border-radius: var(--radius); color: var(--warn); font-weight: 600; }
+.sh-viewonly svg { flex: none; }

@@ -6061,6 +6061,23 @@ notifications are unchanged.
 
 **Visit requests in Approvals** (Elise, 2026-12-22, no migration; `visitOf` / `permSection` / `VisitBadge` / `VisitStamps` / `VisitSummary` in `ApprovalsPage.tsx`, `.apq-vr-*` in `styles/approvals.css`). The check-in / check-out requests (0157: `status_change` tasks carrying `detail.visit`) have their own section, **Visit requests**, after Status changes, which no longer lists them; it answers to the Status change grant (`approvals/status` view / approve — `permSection` maps it), so nobody gained or lost a request. Each row draws the request as a badge (Check in · accent; Check out · Completed ok, Quote accent outline, Return / Parts warn), Visit N · type and how long it has waited, the technician (name, phone as a `tel:` link, check-in method), Time on site (In → Out; a stamp the request ASKS for is dashed, an existing one solid; duration on site), the status effect, and the check-out note; a strip above counts check-ins, check-outs, on hold and the oldest wait. The rows carry `ApprovalListItem.visit_now` (`listApprovalTasks` LEFT JOINs `wo_visit` by `detail.visit.visit_id`: tech, phone, method, status, stamps). Approve / Hold / Reject and My requests are unchanged; the dialogs name the visit.
 
+**Site history** (Elise, 2026-12-27, no migration; shared `siteHistory.ts`
+pure, `services/siteHistory.ts`, `GET /work-orders/:id/site-history`,
+`components/wo/SiteHistoryTab.tsx`, `tests/site-history.test.ts`). A tab right
+after Overview (`work_orders/tabs/site-history`): every other work order at the
+same site, any dispatcher's, with NTE / quote / cost by the viewer's field
+rights. Same site = same client, street number + street name (normalized) and
+5-digit ZIP; two different suites differ, a missing one matches; never the
+Store. **View only:** `resolveTaskId` lets a GET through for a work order
+outside "Only theirs" when one of the person's own jobs is at its site
+(`mayReadSameSite`; never for By entity, Only their clients or a site list) and
+makes that request's actor view only (`perms.view_only`, `role` null,
+`viewOnlyTaskId` ORed into `woScopeSql`); the actor is one object per request
+(`actingPrincipalFromRequest`), so a GET must resolve the work order before it
+reads. Writes keep the 403. `WorkOrderDetail.view_only` wraps the page in
+`<ViewOnly>` (AuthProvider), which turns every right but view off below it; a
+new button on the work order that asks no permission must ask `useViewOnly()`.
+
 **The open status request beside the Status pill** (Elise, 2026-12-08, no migration; shared `listStatusRequest.ts` pure, `openStatusRequestsByTask` in `services/workOrders.ts`, `tests/list-status-request.test.ts`). Every Work Orders list row (and every list on the same table: Due Today, Escalation Tracker, Incoming › Unassigned) carries `status_request` — the OPEN `status_change` approval task, one query per page like the Clock column; a decided one waiting for its acknowledgement stays on the header only. The Status cell draws a dashed chip after the pill (`.wo-req`, amber = waiting, grey `.is-hold` = on hold since 0123): "→ Assessment Sched", "→ On Site (Job) · check-in", "→ Waiting for Quote · on hold"; its title says who asked and when, and a click opens the work order (its header decides). Grouped, each heading adds "N requests waiting" / "N on hold" for its rows on the page (`groupRequestCounts`). No new permission: whoever sees the row sees the chip.
 
 **Each finished status under one tab** (Elise, 2026-12-18, no migration; `STATUS_FILTER_GROUP` in shared `statusGates.ts`, the `compileRule` wrapper in `woFields.ts`, `tests/closed-tab-statuses.test.ts`). A `status_group` rule `eq` / `in` (the Work Orders tabs, saved views, dashboard cards) files Ops Completed, Ready to Invoice and Invoiced under Closed and Invoiced Not Paid under Done, by status name, and never under their stored group (so Done no longer lists the first three, Active no longer lists Invoiced Not Paid, and the dashboards' open-work cards leave it out). The stored group is unchanged (gates and money rules read it); `not_in` reads the stored group (the Sales board's `not_in closed` still means not cancelled).

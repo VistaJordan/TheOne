@@ -428,6 +428,9 @@ export interface WorkOrderDetail {
       decides the dispatchers' requests here (OBI → Ecotrak off, named in
       the OP Admin field). Set per viewer by GET /work-orders/:id. */
   oa_interim?: boolean;
+  /** 2026-12-27 · opened from Site history, not one of the viewer's own: they
+      read it and change nothing. Set per viewer by GET /work-orders/:id. */
+  view_only?: import('./siteHistory').WoViewOnly | null;
   id: string;
   wo_number: string;
   ext_name: string | null;
@@ -2200,6 +2203,7 @@ export * from './addressParts';
 export * from './addressSuggest';
 export * from './numericInput';
 export * from './woCopy';
+export * from './siteHistory';
 export * from './approvalReminders';
 export * from './lateQuote';
 export * from './mentions';

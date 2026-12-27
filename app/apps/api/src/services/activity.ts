@@ -20,6 +20,7 @@ import { ACTOR_NAME_SQL, AFTER_WITH_REQUESTER_SQL } from '../lib/actorName.js';
 import { unauthorized, type Capabilities, type SessionPrincipal } from './auth.js';
 import { Params } from './woFields.js';
 import { outOfScope, woScopeSql } from './woScope.js';
+import { mayReadSameSite } from './siteHistory.js';
 import type { ActivityEntry, FeedActor, PermissionSet } from '@theone/shared';
 import { HISTORY_START_SQL } from '../lib/historyStart.js';
 
@@ -82,15 +83,37 @@ export interface ActingPrincipal {
       work-order scope opens — `woScopeSql` drops "Only theirs" and
       `assignedOnly`, the inboxes drop their "on the job" filter. */
   afterHoursWide?: boolean;
+  /** 2026-12-27 · this request only reads (GET): `resolveTaskId` may open a job
+      at the site of one of theirs (services/siteHistory.ts). */
+  reading?: boolean;
+  /** …and the one it opened: inside their scope for this request, view only. */
+  viewOnlyTaskId?: string;
   /** The permission tree (0015) — what every gate resolves against. */
   perms: PermissionSet;
   /** Resolved from the `role` table, not from a hardcoded list (0005). */
   can: Capabilities;
 }
 
+// One actor per request: a route that asks twice gets the same object, so what
+// `resolveTaskId` learnt (view only) holds for the rest of the request.
+const actorOf = new WeakMap<object, ActingPrincipal>();
+
 export function actingPrincipalFromRequest(req: FastifyRequest): ActingPrincipal {
   if (!req.auth) throw unauthorized();
-  return actingFromPrincipal(req.auth.actingAs);
+  const known = actorOf.get(req);
+  if (known) return known;
+  const actor = { ...actingFromPrincipal(req.auth.actingAs), reading: req.method === 'GET' || req.method === 'HEAD' };
+  actorOf.set(req, actor);
+  return actor;
+}
+
+/** The actor reads this one work order and does nothing else: every right but
+    view is off, and so is what a role code alone would allow. */
+function makeViewOnly(actor: ActingPrincipal, taskId: string): void {
+  actor.viewOnlyTaskId = taskId;
+  actor.role = null;
+  actor.perms = { ...actor.perms, view_only: true };
+  actor.can = { ...actor.can, quoteEdit: false, quoteApprove: false, manageUsers: false, editWoFields: false };
 }
 
 /** The same shape from a loaded principal (services/auth.ts loadPrincipalById). */
@@ -171,6 +194,8 @@ function mapActivity(r: ActivityRow): ActivityEntry {
  * With an actor, the row scope (0026) is checked too: a work order that exists
  * but is outside what they may see throws the scope 403 — every per-work-order
  * route resolves through here, so none of them can leak a row the list hides.
+ * 2026-12-27 · a READ of a job at the same site as one of theirs is let through,
+ * view only (Site history); any other method still gets the 403.
  */
 export async function resolveTaskId(idOrWo: string, actor?: ActingPrincipal): Promise<string | null> {
   const col = UUID_RE.test(idOrWo) ? 't.id' : 't.wo_number';
@@ -183,7 +208,10 @@ export async function resolveTaskId(idOrWo: string, actor?: ActingPrincipal): Pr
     p.values,
   );
   if (res.rows.length === 0) return null;
-  if (!res.rows[0].in_scope) throw outOfScope();
+  if (!res.rows[0].in_scope) {
+    if (!actor?.reading || !(await mayReadSameSite(res.rows[0].id, actor))) throw outOfScope();
+    makeViewOnly(actor, res.rows[0].id);
+  }
   return res.rows[0].id;
 }
 

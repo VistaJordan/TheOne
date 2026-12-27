@@ -6,6 +6,7 @@
 
 import type { MessagesResponse } from '../../../api/client';
 import { feedTime } from '../../../lib/fields';
+import { useViewOnly } from '../../../auth/AuthProvider';
 import { Icon } from '../../Icon';
 import { ChannelHeader } from '../messages/ChannelHeader';
 import { MessageThread } from '../messages/MessageThread';
@@ -21,6 +22,7 @@ interface TechTextsCardProps {
 }
 
 export function TechTextsCard({ woId, data, queryKey, waitingOn }: TechTextsCardProps) {
+  const viewOnly = useViewOnly();
   const conversation = data?.conversation ?? null;
   if (!data || !conversation) return null;
   return (
@@ -43,7 +45,7 @@ export function TechTextsCard({ woId, data, queryKey, waitingOn }: TechTextsCard
           waitingOn={waitingOn}
         />
 
-        <TextComposer woId={woId} conversation={conversation} queryKey={queryKey} />
+        {!viewOnly && <TextComposer woId={woId} conversation={conversation} queryKey={queryKey} />}
       </section>
     </>
   );

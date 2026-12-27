@@ -49,6 +49,9 @@ export type PermMap = Record<string, PermGrant>;
 export interface PermissionSet {
   role: PermMap;
   overrides: PermMap;
+  /** 2026-12-27 · every answer but `view` is no: a work order read through
+      Site history. Never stored; set for one request, or one page. */
+  view_only?: boolean;
 }
 
 export const EMPTY_PERMISSION_SET: PermissionSet = { role: {}, overrides: {} };
@@ -83,6 +86,7 @@ export function permAllows(
 ): boolean {
   if (superAdmin) return true;
   if (!set) return false;
+  if (set.view_only && action !== 'view') return false;
   return resolvePerm(set.overrides, key, action) ?? resolvePerm(set.role, key, action) ?? false;
 }
 
@@ -349,6 +353,8 @@ export const WO_TABS: { id: string; label: string }[] = [
   // work order's photos and files, which used to sit on Overview.
   // Elise, 2026-11-04 · the order of the work-order tab strip.
   { id: 'overview', label: 'Overview' },
+  // 2026-12-27 · every other job at the same address.
+  { id: 'site-history', label: 'Site history' },
   { id: 'cico', label: 'CICO' },
   // 2026-10-27 · the client quote, moved off Finances onto a tab of its own.
   { id: 'quotes', label: 'Quote' },

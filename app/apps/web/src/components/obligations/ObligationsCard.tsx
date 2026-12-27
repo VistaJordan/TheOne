@@ -11,6 +11,7 @@ import {
   tierClass,
   tierOf,
 } from '../../lib/obligations';
+import { useViewOnly } from '../../auth/AuthProvider';
 import { Icon } from '../Icon';
 import { SnoozeDialog } from './SnoozeDialog';
 
@@ -26,6 +27,7 @@ interface ObligationsCardProps {
 /** The WO rail's "what this job owes" card — every open clock on one work
     order, worst first, each with the one action that is allowed (snooze). */
 export function ObligationsCard({ items, loading, error }: ObligationsCardProps) {
+  const viewOnly = useViewOnly();
   const now = useNow();
   const [snoozing, setSnoozing] = useState<Obligation | null>(null);
   const open = sortByBreach(items.filter((ob) => ob.state !== 'resolved'), now);
@@ -70,16 +72,18 @@ export function ObligationsCard({ items, loading, error }: ObligationsCardProps)
                     <span className="obl-avatar" aria-hidden="true">{owner.initials}</span>
                     {owner.name}
                   </span>
-                  <button
-                    type="button"
-                    className="obl-snooze"
-                    disabled={!!ob.snooze_request}
-                    title={ob.snooze_request ? 'A snooze request is waiting for a manager in Approvals' : undefined}
-                    onClick={() => setSnoozing(ob)}
-                  >
-                    <Icon name="clock" size={12} />
-                    {ob.snooze_request ? 'Snooze requested' : 'Snooze'}
-                  </button>
+                  {!viewOnly && (
+                    <button
+                      type="button"
+                      className="obl-snooze"
+                      disabled={!!ob.snooze_request}
+                      title={ob.snooze_request ? 'A snooze request is waiting for a manager in Approvals' : undefined}
+                      onClick={() => setSnoozing(ob)}
+                    >
+                      <Icon name="clock" size={12} />
+                      {ob.snooze_request ? 'Snooze requested' : 'Snooze'}
+                    </button>
+                  )}
                 </div>
                 {ob.state === 'snoozed' && ob.snooze_reason && (
                   <p className="obl-why">Snoozed — {ob.snooze_reason}</p>

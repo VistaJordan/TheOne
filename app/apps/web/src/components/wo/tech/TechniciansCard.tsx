@@ -9,11 +9,13 @@ import type { WoTechnician } from '@theone/shared';
 import type { WorkOrderDetailV2 } from '../../../api/client';
 import { ApiRequestError, getWoTechnicians, releaseWoTechnician } from '../../../api/client';
 import { feedTime, initials } from '../../../lib/fields';
+import { useViewOnly } from '../../../auth/AuthProvider';
 import { Icon } from '../../Icon';
 import { CallDialog } from '../calls/CallButton';
 import { TechMapSheet } from './TechMapSheet';
 
 export function TechniciansCard({ wo }: { wo: WorkOrderDetailV2 }) {
+  const viewOnly = useViewOnly();
   const qc = useQueryClient();
   const [mapOpen, setMapOpen] = useState(false);
   const [calling, setCalling] = useState<WoTechnician | null>(null);
@@ -35,7 +37,7 @@ export function TechniciansCard({ wo }: { wo: WorkOrderDetailV2 }) {
       <div className="card-head">
         <h2 className="card-title grow">Technicians</h2>
         <span className="card-meta">{current.length === 0 ? 'Nobody hired yet' : `${current.length} hired`}</span>
-        {can?.open_map && (
+        {can?.open_map && !viewOnly && (
           <button type="button" className="btn btn-sm btn-primary" onClick={() => setMapOpen(true)}>
             <Icon name="pin" size={14} />
             Find a technician

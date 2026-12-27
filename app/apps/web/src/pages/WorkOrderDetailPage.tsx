@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
   getActivity,
@@ -54,8 +54,9 @@ import { useWoLiveUpdates } from '../hooks/useWoLiveUpdates';
 import { daysSince } from '../lib/fields';
 import { plainStatus } from '../lib/quo';
 import { phaseForStatus } from '../lib/phases';
-import { useAuth } from '../auth/AuthProvider';
-import { NO_CHARGE_KEY, TECH_HUB_TAB, noChargeTicked, quoteSectionsHaveData, tabPermKey } from '@theone/shared';
+import { ViewOnly, useAuth } from '../auth/AuthProvider';
+import { SiteHistoryNotes, SiteHistoryTab, useSiteHistory } from '../components/wo/SiteHistoryTab';
+import { NO_CHARGE_KEY, SITE_HISTORY_TAB, TECH_HUB_TAB, noChargeTicked, quoteSectionsHaveData, tabPermKey } from '@theone/shared';
 
 const TAB_IDS = [
   'overview', 'fields', 'money', 'quotes', 'payables', 'technicians', 'site', 'cico', 'parts',
@@ -66,6 +67,8 @@ const TAB_IDS = [
   // on the strip since 2026-10-20; a link to them (Maintenance › Work permits,
   // a vendor's consumables) still opens them.
   'tasks', 'costs', 'timelog', 'related',
+  // 2026-12-27 · every other job at the same address.
+  'site-history',
 ] as const;
 
 /** 0064 · the tabs that carry the right rail (Responsibility · Location ·
@@ -95,6 +98,7 @@ export function WorkOrderDetailPage() {
   // Overview is the landing tab since 2026-10-22 (All fields was) and keeps a
   // bare URL. `replace` keeps tab hops out of the back button.
   const [searchParams, setSearchParams] = useSearchParams();
+  const location = useLocation();
   // 0015 · each tab is its own permission; a tab the acting principal may not
   // view is not drawn, and a link to it lands on the first one they may.
   const { can, user, actingAs } = useAuth();
@@ -127,7 +131,8 @@ export function WorkOrderDetailPage() {
   // (?tab=costs still opens Finances, though the Cost breakdown left it 2026-11-05.)
   const financeFocus = tab === 'money' && asked === 'payables' && show(asked) ? asked : null;
   const setTab = (t: Tab) =>
-    setSearchParams(t === 'overview' ? {} : { tab: t }, { replace: true });
+    // The state says which job's site history this one was opened from.
+    setSearchParams(t === 'overview' ? {} : { tab: t }, { replace: true, state: location.state });
   // 2026-11-19 (Elise) · a tab, once opened, stays mounted and is only hidden
   // when another is picked, so nothing typed in it is lost on a switch. The
   // set starts again for another work order (its panels remount by key).
@@ -205,6 +210,10 @@ export function WorkOrderDetailPage() {
   // read; decoration-grade like the cards above (a failure hides the bar and
   // the rail, never the page).
   const recordQuery = useWoRecord(wo?.id);
+
+  // 2026-12-27 · read with the page: the tab carries the number of jobs.
+  const siteHistory = useSiteHistory(wo?.id, show(SITE_HISTORY_TAB));
+  const viewOnly = Boolean(wo?.view_only);
 
   // Live updates (2026-11-02): somebody else's change on this work order
   // reloads what is on screen within a few seconds, and says who made it.
@@ -333,7 +342,8 @@ export function WorkOrderDetailPage() {
   // 0228 · No Charge waives the quote (the only waiver since 2026-12-10).
   const quoteWaived = noChargeTicked(wo.fields?.[NO_CHARGE_KEY]);
   return shell(
-    <>
+    <ViewOnly on={viewOnly}>
+      <SiteHistoryNotes woNumber={wo.wo_number} viewOnly={wo.view_only} />
       {liveNote && (
         <div className="wo-live-note" role="status" key={liveNote.at}>
           <Icon name="refresh" size={14} />
@@ -361,11 +371,17 @@ export function WorkOrderDetailPage() {
 
         <div className="wo-tabs-row">
         <div className="seg tabs" role="tablist" aria-label="Work order sections">
-          {/* Elise, 2026-11-09 · Overview, CICO, Quote, Finances, Drive,
+          {/* Elise, 2026-11-09 · Overview, Site history (2026-12-27), CICO, Quote, Finances, Drive,
               Messages, Penalties, Parts, Tech Hub, Logs, All fields. Site and
               Notifications have no button (since 2026-11-03); ?tab=site /
               ?tab=notifications still open them. */}
           {show('overview') && <TabButton id="overview" tab={tab} onSelect={setTab}>Overview</TabButton>}
+          {show(SITE_HISTORY_TAB) && (
+            <TabButton id={SITE_HISTORY_TAB} tab={tab} onSelect={setTab}>
+              Site history
+              {siteHistory.data && <span className="seg-count">{siteHistory.data.items.length}</span>}
+            </TabButton>
+          )}
           {show('cico') && <TabButton id="cico" tab={tab} onSelect={setTab}>CICO</TabButton>}
           {show('quotes') && <TabButton id="quotes" tab={tab} onSelect={setTab}>Quote</TabButton>}
           {canOpen('money') && <TabButton id="money" tab={tab} onSelect={setTab}>Finances</TabButton>}
@@ -446,7 +462,7 @@ export function WorkOrderDetailPage() {
                   <div className="feed-to-messages">
                     <button type="button" className="btn btn-sm" onClick={() => setTab('messages')}>
                       <Icon name="msg" size={12} />
-                      Write a message
+                      {viewOnly ? 'Open Messages' : 'Write a message'}
                     </button>
                   </div>
                 )}
@@ -519,7 +535,7 @@ export function WorkOrderDetailPage() {
               who may see payments but not request one gets the list alone. */}
           {keep('money', (
             <div role="tabpanel" aria-label="Finances" className="fin-stack">
-              {show('payables') && can('payments', 'create') ? (
+              {show('payables') && can('payments', 'create') && !viewOnly ? (
                 <section id="fin-payables" aria-label="Payables">
                   <RequestPayment
                     woNumber={wo.wo_number}
@@ -578,6 +594,10 @@ export function WorkOrderDetailPage() {
               {/* 0066 · offering the job to the preferred vendors in turn (hidden while switched off). */}
               <DispatchCard woId={wo.id} />
             </div>
+          ))}
+
+          {keep(SITE_HISTORY_TAB, (
+            <div role="tabpanel" aria-label="Site history"><SiteHistoryTab wo={wo} /></div>
           ))}
 
           {keep('site', (
@@ -658,7 +678,7 @@ export function WorkOrderDetailPage() {
           </aside>
         )}
       </div>
-    </>,
+    </ViewOnly>,
   );
 }
 

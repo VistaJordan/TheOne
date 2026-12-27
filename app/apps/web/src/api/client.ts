@@ -767,6 +767,11 @@ export function getWorkOrder(idOrNumber: string): Promise<WorkOrderDetailV2> {
   return request<WorkOrderDetailV2>(`/work-orders/${encodeURIComponent(idOrNumber)}`);
 }
 
+/** 2026-12-27 · every other job at the same address. */
+export function getWoSiteHistory(idOrNumber: string): Promise<import('@theone/shared').SiteHistoryResponse> {
+  return request<import('@theone/shared').SiteHistoryResponse>(`/work-orders/${encodeURIComponent(idOrNumber)}/site-history`);
+}
+
 /** GET /api/work-orders/:id/feed — comments + status changes + creation, newest-first. */
 export function getWorkOrderFeed(idOrNumber: string): Promise<FeedResponse> {
   return request<FeedResponse>(`/work-orders/${encodeURIComponent(idOrNumber)}/feed`);

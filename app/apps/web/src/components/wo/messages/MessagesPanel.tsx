@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
 import { markMessageNoticesSeen, type WoMessagesResponse } from '../../../api/client';
 import { mayMessageClient, mayViewClientMessages } from '@theone/shared';
-import { useAuth } from '../../../auth/AuthProvider';
+import { useAuth, useViewOnly } from '../../../auth/AuthProvider';
 import { Icon } from '../../Icon';
 import { feedTime } from '../../../lib/fields';
 import { WoThread } from './WoThread';
@@ -28,6 +28,7 @@ type Lane = 'internal' | 'client';
     comments — with our replies in between). The tab also decides how the
     composer posts. A ?msg= link opens the tab that holds the message. */
 export function MessagesPanel({ woId, woNumber, data, loading, error, queryKey }: MessagesPanelProps) {
+  const viewOnly = useViewOnly();
   const [params] = useSearchParams();
   const { can } = useAuth();
   // 0142 · OM / OM Under Probation do not read the client conversation (the
@@ -120,7 +121,7 @@ export function MessagesPanel({ woId, woNumber, data, loading, error, queryKey }
         <MarkNoticesSeen woNumber={woNumber} ids={items.map((m) => m.id)} />
         <WoThread items={items} woId={woId} queryKey={queryKey} clientSystem={clientSystem} lane={lane} />
 
-        {lane === 'client' && !canMessageClient ? (
+        {viewOnly ? null : lane === 'client' && !canMessageClient ? (
           <p className="composer-locked">
             <Icon name="lock" size={12} /> Your role cannot message the client. Post on the Internal tab instead.
           </p>

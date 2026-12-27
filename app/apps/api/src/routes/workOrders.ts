@@ -46,6 +46,7 @@ import {
   SCHEDULED_DATE_KEY,
   mayMoveToApprovedDirectly,
   tabPermKey,
+  SITE_HISTORY_TAB,
 } from '@theone/shared';
 import { ApiError, parse, notFound, badRequest } from '../errors.js';
 import {
@@ -85,6 +86,7 @@ import { assertHandMove } from '../services/completedLock.js';
 import { scheduledDateForMove, writeScheduledDate } from '../services/scheduledDate.js';
 import { assertAllIncoming, bulkDelete, bulkUpdate, exportCsv, importWorkOrders, IMPORT_CAP } from '../services/woBulk.js';
 import { assertIdsInScope } from '../services/woScope.js';
+import { getSiteHistory } from '../services/siteHistory.js';
 import { boardViewer, requireBoardView } from '../services/dashboards.js';
 import { boardQuery } from './kpis.js';
 import {
@@ -827,7 +829,22 @@ export default async function workOrdersRoutes(app: FastifyInstance): Promise<vo
     // 2026-11-19 · an OP Admin's interim rights on this work order.
     const { oaInterimFor } = await import('../services/oaInterim.js');
     detail.oa_interim = await oaInterimFor(p, detail.id);
+    // 2026-12-27 · someone else's job, read through Site history.
+    if (p.viewOnlyTaskId) {
+      const assignee = detail.fields['Assignee'];
+      detail.view_only = { dispatcher: typeof assignee === 'string' && assignee.trim() && allow(fieldPermKey('fields.Assignee'), 'view') ? assignee.trim() : null };
+    }
     return redactWorkOrder(allow, detail);
+  });
+
+  // 2026-12-27 · every other job at the same address (services/siteHistory.ts).
+  app.get('/work-orders/:id/site-history', async (req) => {
+    const { p } = requireView(req);
+    requirePerm(p, tabPermKey(SITE_HISTORY_TAB), 'view', 'You cannot view the Site history tab');
+    const { id } = parse(idParamsSchema, req.params);
+    const taskId = await resolveTaskId(id, p);
+    if (!taskId) throw notFound('Work order not found');
+    return getSiteHistory(taskId, p);
   });
 
   app.patch('/work-orders/:id/status', async (req) => {
