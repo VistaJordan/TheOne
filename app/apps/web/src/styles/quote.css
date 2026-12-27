@@ -308,11 +308,35 @@
 .qb .qhead.is-embedded .pipe { margin: 0; padding: 0; align-self: center; }
 .qb .qhead.is-embedded .ctas { margin: 0 0 0 auto; align-items: center; }
 .qb .qhead.is-embedded .ctas > * { margin-top: 0; margin-bottom: 0; }
-/* Side by side, never stacked, on any screen wide enough to hold the line. */
-@media (min-width: 1100px) {
-  .qb .qhead.is-embedded .qpipe-row,
-  .qb .qhead.is-embedded .ctas { flex-wrap: nowrap; }
-  .qb .qhead.is-embedded .ctas > * { flex: none; white-space: nowrap; }
+/* Side by side while the line holds both. 2026-12-27 (Elise): it used to be
+   forced onto one line, and the last button was cut off. When the bar is
+   narrow the finished steps shrink to their tick and Save as template to its
+   icon; if that is still too long, the buttons go under the pipeline. */
+.qb .qhead.is-embedded .ctas > * { flex: none; white-space: nowrap; }
+.qb .qhead.is-embedded .qpipe-row { container: qbar / inline-size; }
+@container qbar (max-width: 1400px) {
+  .qb .qhead.is-embedded .pstep { position: relative; }
+  .qb .qhead.is-embedded .pstep.is-past { padding: 2px 4px; }
+  .qb .qhead.is-embedded .pstep.is-past .pstep-label,
+  .qb .qhead.is-embedded .qtool-word {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .qb .qhead.is-embedded .qtool-btn { position: relative; width: 28px; padding: 0; }
+}
+/* Pending quote correction holds the most buttons: its tools shrink sooner. */
+@container qbar (max-width: 1600px) {
+  .qb .qhead.is-embedded .is-correcting .qtool-word {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .qb .qhead.is-embedded .is-correcting .qtool-btn { position: relative; width: 28px; padding: 0; }
 }
 .qb .qhead.is-embedded .pipe { flex-wrap: nowrap; flex: none; }
 .qb .qhead.is-embedded .pstep {
@@ -329,6 +353,20 @@
 /* 2026-11-19: History and Reset quote are icon-only squares; the icon keeps
    the button's own colour (the generic .btn-icon greys it). */
 .qb .qhead .ctas .btn-icon { width: 28px; min-width: 28px; padding: 0; justify-content: center; color: inherit; }
+.qb .qhead:not(.is-embedded) .ctas .btn-lg.btn-icon { width: 36px; }
+/* 2026-12-27 (Elise) · the tools are white: only the next step is solid blue
+   (.btn-sm is the Work Orders list's blue button by default). */
+.qb .qhead .btn-sm:not(.btn-primary):not(.btn-locked) {
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  color: var(--ink);
+}
+.qb .qhead .btn-sm:not(.btn-primary):not(.btn-locked):hover:not(:disabled) { background: var(--chip); filter: none; }
+/* "Client’s answer", then Declined and Approved. */
+.qb .qanswer { display: inline-flex; align-items: center; gap: 6px; }
+.qb .qanswer-label { font-size: 12px; font-weight: 600; color: var(--ink-2); white-space: nowrap; }
+.qb .ctas .qanswer { margin-left: 4px; padding-left: 10px; border-left: 1px solid var(--border-strong); }
+.qb .qanswer.is-card { align-self: flex-end; margin-bottom: 4px; }
 .qb .qactor { margin: 10px 0 0; }
 
 /* action bar */

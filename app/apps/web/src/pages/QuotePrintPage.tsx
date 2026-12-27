@@ -125,6 +125,7 @@ export function QuotePdfButton({
   autoStart = false,
   primary = false,
   small = false,
+  iconOnly = false,
   fileSuffix,
   picturesUntil,
   beforeStart,
@@ -135,6 +136,8 @@ export function QuotePdfButton({
   autoStart?: boolean;
   primary?: boolean;
   small?: boolean;
+  /** The quote bar (Elise, 2026-12-27): the download icon alone. */
+  iconOnly?: boolean;
   /** Added to the file name (a history version's date). */
   fileSuffix?: string;
   /** A history version carries the pictures approved by then. */
@@ -217,13 +220,23 @@ export function QuotePdfButton({
     <>
       <button
         type="button"
-        className={`btn${primary ? ' btn-primary' : ''}${small ? ' btn-sm' : ''}`}
+        className={`btn${primary ? ' btn-primary' : ''}${small ? ' btn-sm' : ''}${iconOnly ? ' btn-icon' : ''}${iconOnly && (busy || preparing) ? ' is-busy' : ''}`}
         onClick={() => void start()}
         disabled={busy || preparing}
-        title={error ?? 'Save the client’s document as a PDF file'}
+        aria-label={iconOnly ? (busy || preparing ? 'Making the PDF…' : 'Download PDF') : undefined}
+        title={error ?? (iconOnly ? 'Download PDF — the client’s document' : 'Save the client’s document as a PDF file')}
       >
-        <Icon name="download" size={small ? 12 : 14} />
-        {busy || preparing ? 'Making the PDF…' : small ? 'PDF' : 'Download PDF'}
+        {iconOnly ? (
+          <>
+            <span className="spin" aria-hidden="true" />
+            <Icon name="download" size={14} className="btn-ic" />
+          </>
+        ) : (
+          <>
+            <Icon name="download" size={small ? 12 : 14} />
+            {busy || preparing ? 'Making the PDF…' : small ? 'PDF' : 'Download PDF'}
+          </>
+        )}
       </button>
       {(error ?? note) && <span className="hint" role="alert">{error ?? note}</span>}
       {busy && pictures &&

@@ -60,8 +60,9 @@ export function QuoteTemplatesButton({
     <>
       <button
         type="button"
-        className="btn btn-ghost btn-sm"
+        className="btn btn-ghost btn-sm qtool-btn"
         onClick={() => setOpen(true)}
+        aria-label={saveOnly ? 'Save as template' : 'Templates'}
         title={
           saveOnly
             ? 'Save this quote as a template to start other quotes from'
@@ -69,7 +70,7 @@ export function QuoteTemplatesButton({
         }
       >
         <Icon name="copy" size={12} />
-        {saveOnly ? 'Save as template' : 'Templates'}
+        <span className="qtool-word">{saveOnly ? 'Save as template' : 'Templates'}</span>
       </button>
       {open &&
         createPortal(

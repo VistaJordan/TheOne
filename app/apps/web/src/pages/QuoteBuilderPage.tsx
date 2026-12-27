@@ -141,8 +141,10 @@ type DecisionSheet =
 // L6 (UAT Wave D): one label set for the three quote acts — Approve (the
 // internal yes), Send to client, Record client decision (approved / declined).
 const CLIENT_DECISION_LABEL = 'Record client decision';
-const CLIENT_DECISION_APPROVED = 'Record client decision — approved';
-const CLIENT_DECISION_DECLINED = 'Record client decision — declined';
+// 2026-12-27 (Elise) · on the bar: "Client’s answer", then the two answers.
+const CLIENT_ANSWER_LABEL = 'Client’s answer';
+const CLIENT_DECISION_APPROVED = 'Approved';
+const CLIENT_DECISION_DECLINED = 'Declined';
 // 0109: brings back the options a bill-for-incurred decline took off.
 const RESTORE_OPTIONS_LABEL = 'Restore removed options';
 
@@ -867,16 +869,18 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
     permissions?.can_unlock && allows('quote.edit') ? (
       <button
         type="button"
-        className="btn btn-lg"
+        className="btn btn-lg btn-icon"
         disabled={busy}
+        aria-label={QUOTE_UNLOCK_LABEL}
         onClick={async () => {
           const message = quoteUnlockConfirmText(status, bfiJob).replace(/^Unlock this quote\? /, '');
           if (await askConfirm({ title: 'Unlock this quote?', message, confirmLabel: QUOTE_UNLOCK_LABEL })) unlockMutation.mutate();
         }}
-        title="Take the quote back to draft so it can be edited"
+        title={`${QUOTE_UNLOCK_LABEL} — take it back to draft so it can be edited`}
       >
-        <Icon name="pencil" size={14} />
-        {QUOTE_UNLOCK_LABEL}
+        {/* 2026-12-27 (Elise): icon only. There is no lock button: a quote
+            locks by itself when it is submitted or marked as correct. */}
+        <Icon name="unlock" size={14} />
       </button>
     ) : null;
 
@@ -1020,7 +1024,6 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
           <button
             type="button"
             className={`btn ${compact ? 'btn-sm' : 'btn-lg'} btn-primary`}
-            style={compact ? { alignSelf: 'flex-end', marginBottom: 4 } : undefined}
             onClick={() => {
               setDecision({ kind: 'approve', sectionKey });
               setApproveKeys(sectionKey ? [sectionKey] : []);
@@ -1094,7 +1097,7 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
       {/* 2026-12-03 (Elise) · the client's document as a PDF for everyone who
           sees the quote, whatever its status. The builder's own page has the
           same button on its Quote card. */}
-      {embedded && <QuotePdfButton quote={quote} wo={woQuery.data} tpl={printTpl} small beforeStart={saveBeforePdf} />}
+      {embedded && <QuotePdfButton quote={quote} wo={woQuery.data} tpl={printTpl} small iconOnly beforeStart={saveBeforePdf} />}
       {/* 2026-11-19 · every saved version of the quote, with its date. */}
       <QuoteHistoryButton quote={quote} wo={woQuery.data} tpl={printTpl} />
 
@@ -1247,7 +1250,7 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
         {/* The pipeline and the buttons that move the quote along it share
             one row (Elise, 2026-11-03); on the work order the tools join it,
             so the whole band is one centred line. */}
-        <div className="qpipe-row">
+        <div className={`qpipe-row${status === 'pending_correction' ? ' is-correcting' : ''}`}>
           <QuotePipeline status={status} path={path} round={currentRound} bfi={bfiJob} />
 
           <div className="ctas">
@@ -1309,6 +1312,8 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
                     Withdraw
                   </button>
                 )}
+                <span className="qanswer" role="group" aria-label={CLIENT_ANSWER_LABEL}>
+                <span className="qanswer-label">{CLIENT_ANSWER_LABEL}</span>
                 {allows('quote.client_decide') && canClientDecide ? (
                   <button
                     type="button"
@@ -1328,9 +1333,10 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
                 {options.length > 1 && (
                   <span className="chip chip-accent">
                     <Icon name="info" size={12} />
-                    Pick the approved option on its card
+                    Approve on its card
                   </span>
                 )}
+                </span>
               </>
             )}
 
@@ -1477,7 +1483,7 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
           <div className="callout" style={{ marginTop: 12, flexDirection: 'column', alignItems: 'stretch' }}>
             <div className="field">
               <span className="lbl">
-                {decision.kind === 'approve' ? CLIENT_DECISION_APPROVED : CLIENT_DECISION_DECLINED}
+                {`${CLIENT_ANSWER_LABEL}: ${decision.kind === 'approve' ? CLIENT_DECISION_APPROVED : CLIENT_DECISION_DECLINED}`}
               </span>
               {decision.kind === 'decline' && (
                 <div className="radio-list" role="radiogroup" aria-label="Kind of decline">
@@ -1880,7 +1886,14 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
                 grandTotal={totals.totalRule === 'incurred_plus_option' ? (totals.options.find((o) => o.key === s.key)?.grandTotal ?? null) : null}
                 rate={quote.labor_rate}
                 lockCardRates={quote.permissions.card_rates_locked === true}
-                decisionActions={status === 'sent' && options.length > 1 ? decisionButton(s.key, true) : undefined}
+                decisionActions={
+                  status === 'sent' && options.length > 1 ? (
+                    <span className="qanswer is-card" role="group" aria-label={CLIENT_ANSWER_LABEL}>
+                      <span className="qanswer-label">{CLIENT_ANSWER_LABEL}</span>
+                      {decisionButton(s.key, true)}
+                    </span>
+                  ) : undefined
+                }
                 rateChange={rateChangeFor({ kind: 'option', index: idx })}
                 otMultiplier={otMult}
                 taxApplies={taxApplies}

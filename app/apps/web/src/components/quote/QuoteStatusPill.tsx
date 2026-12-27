@@ -37,7 +37,7 @@ export function QuotePipeline({
       {steps.map((step, i) => {
         const done = i < current || (i === current && (status === 'client_approved' || (status === 'approved' && path === 'unte')));
         const isCurrent = i === current && !done;
-        const cls = `pstep${done ? ' is-done' : ''}${isCurrent ? ' is-current' : ''}${declined && i === current ? ' is-declined' : ''}`;
+        const cls = `pstep${done ? ' is-done' : ''}${i < current ? ' is-past' : ''}${isCurrent ? ' is-current' : ''}${declined && i === current ? ' is-declined' : ''}`;
         const label =
           step === 'client_approved'
             ? declined ? 'Client declined' : 'Client decision'
@@ -46,11 +46,12 @@ export function QuotePipeline({
         // row and .pipe-link is one of its items, not part of a step.
         return (
           <Fragment key={step}>
-            <li className={cls} aria-current={isCurrent ? 'step' : undefined}>
+            <li className={cls} aria-current={isCurrent ? 'step' : undefined} title={i < current ? label : undefined}>
               <span className="pstep-mark">
                 {done ? <Icon name="check" size={12} /> : declined && i === current ? <Icon name="x" size={12} /> : isCurrent ? <span className="pstep-pulse" /> : i + 1}
               </span>
-              {label}
+              {/* On a narrow bar a finished step shows its tick alone. */}
+              <span className="pstep-label">{label}</span>
             </li>
             {i < steps.length - 1 && <li className="pipe-link" aria-hidden="true" />}
           </Fragment>

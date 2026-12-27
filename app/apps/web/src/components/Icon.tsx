@@ -7,7 +7,7 @@ export type IconName =
   | 'grid' | 'clipboard' | 'truck' | 'file' | 'dollar' | 'sliders'
   | 'search' | 'bell' | 'sun' | 'moon' | 'chev-r' | 'chev-l' | 'arrow-l' | 'arrow-r'
   | 'copy' | 'expand' | 'check' | 'check-circle' | 'circle' | 'alert' | 'package'
-  | 'phone' | 'pin' | 'lock' | 'globe' | 'send' | 'clip' | 'image'
+  | 'phone' | 'pin' | 'lock' | 'unlock' | 'globe' | 'send' | 'clip' | 'image'
   | 'camera' | 'dots' | 'swap' | 'snow' | 'flag' | 'list' | 'inbox'
   | 'store' | 'ext' | 'plus' | 'minus'
   // S3 — Messages tab (ported verbatim from the approved messages comp)
@@ -81,6 +81,7 @@ export function IconSprite() {
         <symbol id="i-pin" viewBox="0 0 24 24"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z" /><circle cx="12" cy="10" r="3" /></symbol>
         <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3" /></symbol>
         <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><line x1="3" y1="12" x2="21" y2="12" /><path d="M12 3a14 14 0 0 1 0 18 14 14 0 0 1 0-18Z" /></symbol>
+        <symbol id="i-unlock" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2" /><path d="M8 10V7a4 4 0 0 1 7.6-1.7" /></symbol>
         <symbol id="i-send" viewBox="0 0 24 24"><path d="M22 2 11 13" /><path d="M22 2 15 22l-4-9-9-4Z" /></symbol>
         <symbol id="i-clip" viewBox="0 0 24 24"><path d="M21.4 11.05 12.25 20.2a6 6 0 0 1-8.49-8.49l9.2-9.19a4 4 0 0 1 5.65 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48" /></symbol>
         <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2" /><circle cx="8.6" cy="8.6" r="1.6" /><path d="m21 15-5-5L5 21" /></symbol>

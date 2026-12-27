@@ -62,12 +62,13 @@ export function ImportTranscriptButton({
     <>
       <button
         type="button"
-        className={cls}
+        className={`${cls} qtool-btn`}
+        aria-label="Import transcript"
         onClick={() => setOpen(true)}
         title="Draft this quote with AI from a meeting or call transcript (Teams, Zoom, a text file, pasted, or a call on your Quo line)"
       >
         <Icon name="upload" size={size === 'lg' ? 14 : 12} />
-        Import transcript
+        <span className="qtool-word">Import transcript</span>
       </button>
       {open && createPortal(<ImportTranscriptDialog woNumber={woNumber} shownWo={shownWo} onClose={() => setOpen(false)} />, document.body)}
     </>
