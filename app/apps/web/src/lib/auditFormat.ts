@@ -39,6 +39,7 @@ export function viaLabel(after: unknown): string | null {
   if (via === 'email') return 'the email intake';
   if (via === 'payment') return 'an accepted payment request';
   if (via === 'quote') return 'the quote, on invoicing';
+  if (via === 'quote_clock') return 'the quote being submitted';
   if (via === 'reopen') return 'Reopen';
   if (via === 'ops_auto') return 'everything being filled';
   if (via === 'no_charge') return 'the No charge tick';

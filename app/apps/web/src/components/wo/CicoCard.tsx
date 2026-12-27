@@ -504,8 +504,8 @@ function VisitLog({
       .pop() ?? null;
     return { count: visits.length, techs: techs.size, ms, lastOut: stampParts(lastOut) };
   }, [visits, now]);
-  // The quote clock (0024): the API stamps Quote Due Date from the latest
-  // Assessment check-out; the strip shows it, red once it has run out while
+  // The quote clock (0024): the API stamps Quote Due Date when the latest
+  // check-out is marked Quote; the strip shows it, red once it has run out while
   // the quote is still owed.
   const quoteDueRaw = str((wo.fields ?? {})[QUOTE_DUE_KEY]);
   const quoteDue = stampParts(quoteDueRaw);

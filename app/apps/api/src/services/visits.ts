@@ -52,7 +52,6 @@ import {
   fieldSectionPermKey,
   CICO_SECTION_SLUG,
   COMPUTED_KEYS,
-  QUOTE_CLOCK_VISIT_TYPE,
   QUOTE_DUE_HOURS,
   QUOTE_DUE_KEY,
   VISIT_METHODS,
@@ -108,6 +107,7 @@ import { ACTOR_NAME_SQL } from '../lib/actorName.js';
 import { requirePerm } from './permissions.js';
 import { cicoForClient } from './clientCico.js';
 import { postVisitToTeams } from './teams.js';
+import { quoteDueFor } from './quoteClock.js';
 import { changed, logTaskChanges, type TaskChange } from './woAudit.js';
 import { dispatchAutomations } from './automations.js';
 import { addWorkingHours } from '../lib/businessDays.js';
@@ -149,7 +149,7 @@ export function assertNotVisitOwned(jsonKeys: string[], labelOf?: (k: string) =>
     if (COMPUTED.has(k)) {
       throw new ApiError(
         'BAD_REQUEST',
-        `"${label}" is computed from the assessment visit's check-out (+${QUOTE_DUE_HOURS} working hours) — correct the visit's check-out time instead`,
+        `"${label}" is computed from the visit checked out as Quote (+${QUOTE_DUE_HOURS} working hours) — correct the visit's check-out time instead`,
         { visit_owned_field: k },
       );
     }
@@ -536,38 +536,7 @@ export function legacyStatusOf(v: Pick<WoVisit, 'status' | 'return_trip_needed'>
   return null;
 }
 
-/**
- * The quote clock (rules 2.3.1–2.3.2, 0024): the LATEST visit checked out
- * as "Quote" (since 2026-12-10; before 0157's outcomes, an Assessment
- * check-out), plus QUOTE_DUE_HOURS working hours (weekends and
- * holidays skipped whole). Null when no assessment has checked out — a job or
- * a return trip owes no quote. Re-derived on every visit write, so correcting
- * a check-out time, or deleting the visit, moves or clears the due date.
- */
-async function quoteDueFor(q: Q, taskId: string): Promise<string | null> {
-  const res = await q.query<{ out: string | null }>(
-    `SELECT ${ISO('v.checked_out_at')} AS out
-       FROM wo_visit v
-      WHERE v.task_id = $1
-        AND v.status = 'checked_out'
-        AND v.checked_out_at IS NOT NULL
-        AND (
-          -- 2026-12-10 (Elise): only a check-out "Quote" starts the clock; a
-          -- check-out as Completed, Return or Parts never does. A visit
-          -- checked out before 0157 has no outcome: its Assessment rule stands.
-          v.checkout_outcome = 'quote'
-          OR (v.checkout_outcome IS NULL AND lower(btrim(v.visit_type)) = lower($2))
-        )
-      ORDER BY v.seq DESC
-      LIMIT 1`,
-    [taskId, QUOTE_CLOCK_VISIT_TYPE],
-  );
-  const out = res.rows[0]?.out ?? null;
-  if (!out) return null;
-  const due = addWorkingHours(new Date(out), QUOTE_DUE_HOURS, await holidayDays(q));
-  // Same shape as the check-out stamps: ISO to the second, UTC.
-  return due.toISOString().replace(/\.\d{3}Z$/, 'Z');
-}
+// The quote clock itself: services/quoteClock.ts.
 
 /**
  * Rewrite the seven mirrored bag keys from the LATEST visit (highest seq), or

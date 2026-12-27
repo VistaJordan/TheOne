@@ -22,6 +22,7 @@ import { bfiJobSql } from '../lib/bfiJobSql.js';
 import { QUOTE_WAITING_SQL } from '../lib/quoteWaitingSql.js';
 import { query, withTransaction } from '../db.js';
 import { assertQuoteHeld } from './statusGates.js';
+import { refreshQuoteDue } from './quoteClock.js';
 import {
   CLIENT_APPROVAL_EVIDENCE_CODE,
   isDispatcherRole,
@@ -2644,6 +2645,12 @@ async function transition(
     // decided (the option still an option), in the same transaction.
     if (afterLog) await afterLog(tx, cur.id);
   });
+
+  // 2026-12-27 (Elise) · a quote submitted, corrected or sent stops the quote
+  // clock: the Quote Due Date goes. Never undoes the quote's own move.
+  if (to !== 'draft') {
+    await refreshQuoteDue(taskId, actor.id).catch((err) => console.error('[quotes] quote clock not refreshed', taskId, err));
+  }
 
   // S5 · every quote transition moves a clock: submit STARTS quote_review_owed
   // (its `quote_submitted` activity row is the clock's start), while approve,

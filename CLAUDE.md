@@ -388,7 +388,9 @@ still as 0028 wrote them; seed.ts in step). `tests/cico-portal.test.ts`. The sam
 section of All-fields. Gate: `work_orders/fields/cico` view / edit.
 
 **Quote clock and the Due Today view** (migration 0030, rules 2.3.1–2.3.3,
-4.1 and 4.3). `Quote Due Date` is a **computed** bag field: the latest *Assessment*
+4.1 and 4.3). (**When the clock starts and stops was
+replaced on 2026-12-27: "The quote clock starts only at Check out - Quote", below.**)
+`Quote Due Date` is a **computed** bag field: the latest *Assessment*
 visit's check-out + 48 wall-clock hours, skipping Saturdays, Sundays and the
 `holiday` table as whole days, in America/Chicago (`apps/api/src/lib/
 businessDays.ts`, pure, self-checks via `tsx`). `syncMirrors` in
@@ -6094,9 +6096,7 @@ new button on the work order that asks no permission must ask `useViewOnly()`.
 **Invoiced Not Paid asks nothing** (Elise, 2026-12-27; from 2026-12-10 it asked for a reason, which
 Logs still prints as `after.reason`): the reason belongs to the Not Fully Paid tick, whose required
 Invoices Not Paid Comment goes to ClickUp with it.
-**The quote clock** (`quoteDueFor` in `visits.ts`) starts only from a check-out marked **Quote**
-(`checkout_outcome = 'quote'`, any visit type); Completed / Return / Parts never start it; a
-visit checked out before 0157 (no outcome) keeps the Assessment rule. **OT in the summary:**
+**The quote clock** starts only from a check-out marked **Quote** (next section but one: rewritten 2026-12-27). **OT in the summary:**
 `summaryLineLabel` ends an overtime Labor line with " OT". **Quote Ready is Pending** (0231,
 seed's `PENDING_STATUSES` in step; `task.status_group` follows). **No From client for
 dispatchers:** `mayAddFromClient` (shared `attachments.ts`) — 403 on an upload of kind client /
@@ -6117,6 +6117,8 @@ route schemas end in `.transform(round2)` (sent with more decimals = rounded, no
 percentages (line Tax %, sales tax %, Admin tax rates) keep more on purpose: 8.875% is a real rate.
 **Back to the list where it was left:** `lib/listPosition.ts` keeps the Work Orders page,
 page size and scroll per view + query string (sessionStorage) and restores them on mount.
+
+**The quote clock starts only at Check out - Quote** (Elise, 2026-12-27, no migration; `services/quoteClock.ts`, `QUOTE_CLOCK_STOP_ACTIONS` in shared `lateQuote.ts`, `tests/quote-clock.test.ts`). One clock (`quoteClockStartSql`) for the Quote Due Date, the "Quote due" notices, the automatic Late Quote and the Pulse's `quote_owed`; the older paragraphs that count from entering Waiting for Quote (0144, 0153), or from Done (2026-12-03), no longer hold. It runs while the LATEST check-out on the work order (any visit type) is marked Quote; a later Return / Completed / Parts check-out ends it, a status change never starts it, and a visit with no outcome (before 0157) starts nothing. It stops for good once the quote is submitted, corrected or sent since that visit's check-in — a quote sent back, taken back or declined gets no new 48 hours until the next Check out - Quote. `transition` in `quotes.ts` then clears the Quote Due Date (`refreshQuoteDue`, `via: 'quote_clock'`). Notices and Late Quote are raised only in a status that still owes a quote (`isQuoteOwed`), never with No charge ticked. Dates stamped before: `scripts/quote-due-refresh-once.mts` (lists; `--yes` writes, `via: 'migration'`).
 
 **OP Admin sends quotes; managers unlock them** (Elise, 2026-12-10, no migration; `QUOTE_SEND_ROLES` / `maySendQuoteByRole` / `mayUnlockQuote` / `QUOTE_UNLOCKABLE_STATUSES` in shared `quoteSubmit.ts`, `canSendQuote` / `unlockQuote` in `services/quotes.ts`, `tests/quote-oa-send-unlock.test.ts`). **Send to client** asks `canSendQuote` = `maySendQuote`: roles `oa`, `atl`, `tl`, `am`, `admin` or a super admin (code, not a Roles row; Elise 2026-12-11: OA, TL, ATL and above; anyone else 403 `QUOTE_SEND_ONLY_OA`, the builder, Quotes list and Approvals draw it locked or not at all for them); a manager still marks the quote as correct first (409 `QUOTE_NOT_CORRECTED`), and the sending limit applies as before. `QuotePermissions.can_send` drives the builder. **Unlock quote** (`POST /work-orders/:id/quote/unlock`, `QUOTE_UNLOCK_ROLES` = atl, tl, am, admin, a super admin always; 403 `QUOTE_UNLOCK_FORBIDDEN`): a quote in pending approval, approved (corrected) or sent goes back to draft as a new revision, like Send back to dispatcher with no note — Quote Check unticked, the work order to Waiting for Quote (`manager_rejected`); a sent one is withdrawn on the way (client-visible "withdrawn" message, `quote.cancelled` outbox). Logged `quote_unlocked`. `QuotePermissions.can_unlock` draws the button. **Always available** (Elise, 2026-12-16, no migration): `QUOTE_UNLOCKABLE_STATUSES` is every status but draft, the client-approved one included (its decision columns are cleared, the client is not told, the NTE stays; `openWholeQuote` folds every approved option into Incurred, takes an earlier round's undecided or declined options off and puts what is left in round 1, unlocked); a draft whose Incurred part a later round locked is unlocked too (`sectionHeld`; statuses and Quote Check untouched). The work order's status does not hold these roles on an existing quote: `quoteActionsFor` / `QUOTE_UNLOCKER_ACTIONS` (shared `index.ts`) open edit, submit, approve, send and client decision for them in `Quote.wo_actions`, and `assertQuoteAllows` in `quotes.ts` replaces `assertWoAllows` there (Ops Completed, Invoiced, Cancelled); creating a quote and Add proposed work still follow the status, and so does everyone else.
 

@@ -29,9 +29,9 @@ describe('a move into Invoiced Not Paid asks for nothing', () => {
 
 describe('only a check-out marked Quote starts the quote clock', () => {
   it('the clock reads the outcome', () => {
-    const v = src('apps/api/src/services/visits.ts');
-    expect(v).toContain("v.checkout_outcome = 'quote'");
-    expect(v).toContain('v.checkout_outcome IS NULL AND lower(btrim(v.visit_type)) = lower($2)');
+    // 2026-12-27: the whole rule is in quoteClock.ts (tests/quote-clock.test.ts).
+    expect(src('apps/api/src/services/visits.ts')).toContain('[QUOTE_DUE_KEY]: await quoteDueFor(q, taskId)');
+    expect(src('apps/api/src/services/quoteClock.ts')).toContain("qc.checkout_outcome = 'quote'");
   });
 });
 

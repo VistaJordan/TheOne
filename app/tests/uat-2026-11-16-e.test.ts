@@ -13,40 +13,37 @@ import { QUOTE_ON_ITS_WAY_STATUSES, lateQuoteDescription, shouldMarkLateQuote } 
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 
-describe('Late Quote ticks itself (clock: Waiting for Quote + 48 working hours, 2026-11-19)', () => {
+describe('Late Quote ticks itself (clock: Check out - Quote + 48 working hours, 2026-12-27)', () => {
   const now = new Date('2026-11-19T18:00:00Z');
-  const base = { dueAt: '2026-11-19T10:31:00Z', waitingForQuote: true, quoteStatus: null, ticked: false, touchedSinceEntered: false };
+  const base = { dueAt: '2026-11-19T10:31:00Z', quoteOwed: true, quoteStatus: null, ticked: false, touchedSinceStart: false };
   it('ticks once the due time has passed with no quote, a draft or a declined one', () => {
     expect(shouldMarkLateQuote(base, now)).toBe(true);
     expect(shouldMarkLateQuote({ ...base, quoteStatus: 'draft' }, now)).toBe(true);
     expect(shouldMarkLateQuote({ ...base, quoteStatus: 'client_declined' }, now)).toBe(true);
   });
-  it('leaves a submitted quote, a future due time, a work order out of Waiting for Quote alone', () => {
+  it('leaves a submitted quote, a future due time, a status that owes no quote alone', () => {
     for (const s of QUOTE_ON_ITS_WAY_STATUSES) {
       expect(shouldMarkLateQuote({ ...base, quoteStatus: s }, now)).toBe(false);
     }
     expect(shouldMarkLateQuote({ ...base, dueAt: '2026-11-20T10:31:00Z' }, now)).toBe(false);
     expect(shouldMarkLateQuote({ ...base, dueAt: null }, now)).toBe(false);
-    expect(shouldMarkLateQuote({ ...base, waitingForQuote: false }, now)).toBe(false);
+    expect(shouldMarkLateQuote({ ...base, quoteOwed: false }, now)).toBe(false);
   });
-  it('never re-ticks one a manager took off in the same stay in Waiting for Quote', () => {
-    expect(shouldMarkLateQuote({ ...base, touchedSinceEntered: true }, now)).toBe(false);
+  it('never re-ticks one a manager took off while the same clock runs', () => {
+    expect(shouldMarkLateQuote({ ...base, touchedSinceStart: true }, now)).toBe(false);
     expect(shouldMarkLateQuote({ ...base, ticked: true }, now)).toBe(false);
   });
   it('the description names the due time in Eastern time', () => {
     expect(lateQuoteDescription('2026-11-19T10:31:00Z')).toContain('Nov 19, 2026');
     expect(lateQuoteDescription('2026-11-19T10:31:00Z')).toContain('ET');
-    expect(lateQuoteDescription('2026-11-19T10:31:00Z')).toContain('48 working hours of Waiting for Quote');
+    expect(lateQuoteDescription('2026-11-19T10:31:00Z')).toContain('48 working hours of Check out - Quote');
   });
   it('the sweep uses the Quote due notices\' clock and test, and runs on the hourly cron', () => {
     const svc = read('apps/api/src/services/lateQuote.ts');
-    expect(svc).toContain('${STATUS_SINCE_SQL} AS entered_at');
-    expect(svc).toContain('addWorkingHours(new Date(r.entered_at), QUOTE_DUE_AFTER_HOURS, holidays)');
-    expect(svc).toContain('AND s.name = $1');
-    expect(svc).toContain("AND a.created_at >= x.entered_at");
+    expect(svc).toContain("${quoteClockStartSql('t.id')} AS started_at");
+    expect(svc).toContain('addWorkingHours(new Date(r.started_at), QUOTE_DUE_HOURS, holidays)');
+    expect(svc).toContain("AND a.created_at >= x.started_at");
     expect(svc).toContain('updateWorkOrderFields(r.id, values, actorId, undefined, { system: true })');
-    expect(svc).not.toContain('QUOTE_DUE_KEY');
-    expect(read('apps/api/src/services/notices.ts')).toContain('[...QUOTE_ON_ITS_WAY_STATUSES]');
     expect(read('apps/api/src/routes/webhooks.ts')).toContain('await sweepLateQuotes()');
   });
 });

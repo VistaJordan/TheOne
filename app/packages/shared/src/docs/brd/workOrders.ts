@@ -99,7 +99,7 @@ export const WORK_ORDERS_PART: DocPart = {
         },
         {
           name: 'Penalties',
-          what: 'A tab of its own since 2026-10-27 (after Messages since 2026-11-04): the Bad quote, Penalty, Late quote, Missed ETA and Recall checkboxes and the Manager description box (the 0094 Penalties section, also on All fields). Managers edit; the dispatcher tiers, VR Officer and OP Admin read. Late quote is also ticked automatically (signed Late quotes, the reason in the Manager description) once a work order has sat in Waiting for Quote for 48 working hours with no quote submitted, the same clock as the Quote due notifications; a manager unticks it and it stays off until the work order next enters Waiting for Quote. Under them, since 2026-12-03, the Profitability exception (Accepted, Manager notes), which sat on the Finances card.',
+          what: 'A tab of its own since 2026-10-27 (after Messages since 2026-11-04): the Bad quote, Penalty, Late quote, Missed ETA and Recall checkboxes and the Manager description box (the 0094 Penalties section, also on All fields). Managers edit; the dispatcher tiers, VR Officer and OP Admin read. Late quote is also ticked automatically (signed Late quotes, the reason in the Manager description) 48 working hours after a check-out marked Quote with no quote submitted, the same clock as the Quote due notifications; a manager unticks it and it stays off until the next check-out marked Quote. Under them, since 2026-12-03, the Profitability exception (Accepted, Manager notes), which sat on the Finances card.',
           value: 'What went wrong on a job is recorded in one place, apart from the money.',
           permissions: ['work_orders/tabs/penalties view', 'work_orders/fields/penalties view'],
         },
@@ -170,7 +170,7 @@ export const WORK_ORDERS_PART: DocPart = {
         },
         {
           name: 'The quote clock',
-          what: 'Quote Due Date = the latest Assessment check-out + 48 wall-clock hours skipping Saturdays, Sundays and the holiday table, in America/New_York. Re-derived on every visit write; a Job or Return-trip check-out never sets it; cleared when the assessment visit is deleted.',
+          what: 'Quote Due Date = the latest check-out, only when it is marked Quote, + 48 wall-clock hours skipping Saturdays, Sundays and the holiday table, in America/New_York. Re-derived on every visit write; a check-out as Completed, Return or Parts never sets it and clears an earlier one, a status change never starts it, and submitting the quote clears it for good. The Quote due notifications and the automatic Late quote follow the same clock.',
           value: 'The promise to the client is computed, visible and red when missed, with no hand arithmetic.',
           brd: ['2.3.1', '2.3.2', '2.3.3'],
           since: '0030',

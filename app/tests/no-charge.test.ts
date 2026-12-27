@@ -105,7 +105,7 @@ describe('the Client Quote follows the tick, and nothing writes over it', () => 
 
   it('owes no quote: no quote-due notice and no Late Quote', () => {
     expect(r('apps/api/src/services/notices.ts')).toMatch(/raiseQuoteDueNotifications[\s\S]*?NO_CHARGE_KEY\]/);
-    expect(r('apps/api/src/services/lateQuote.ts')).toMatch(/\[\.\.\.QUOTE_ON_ITS_WAY_STATUSES\], NO_CHARGE_KEY\]/);
+    expect(r('apps/api/src/services/lateQuote.ts')).toMatch(/PENALTY_DESCRIPTION_KEY, NO_CHARGE_KEY\]/);
   });
 });
 
