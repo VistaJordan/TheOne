@@ -297,6 +297,7 @@ export const MONEY_PART: DocPart = {
             'A client added with a billing entity, or given a team or a check-in method under a Comp, gets an empty card there automatically (price_card_created with via: client), to be filled by whoever holds prices edit.',
             'A client card states only what differs: a trade it does not list, and a trip or markup it leaves blank, come from the entity’s Standard card.',
             'The quote builder’s rate card reads the list first (the work order’s Comp, Client and Trade), so a new quote’s Trip line opens at the card’s trip; the Yoda labor rate fills what the list leaves blank and still decides "sales tax required".',
+            'Changing the work order’s Trade while its quote is a draft moves the Labor and Trip lines to the list’s rates for the new trade; a rate a manager set stays, and so does the line when the list has no rate for it. The dispatcher is told in Notifications and by a pop-up (2026-12-27).',
           ],
           permissions: ['prices view / create / edit / delete (0101: admin all four; every role that views quotes may view; 0110: oa / atl / tl / am view, create and edit)'],
           audit: ['price_card_created', 'price_card_updated', 'price_card_deleted'],

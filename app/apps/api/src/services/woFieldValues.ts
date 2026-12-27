@@ -20,6 +20,7 @@ import { assertNotVisitOwned } from './visits.js';
 import { assertMoneyNotLocked } from './moneySync.js';
 import { assertNteNotSynced } from './nteSync.js';
 import { assertGateHoldsFields } from './statusGates.js';
+import { assertMayEditTrade, followTradeChange, notifyTradeRates, tradeBefore, type TradeRatesMoved } from './tradeChange.js';
 import { getWorkOrderDetail } from './workOrders.js';
 import { CREATED_AT_SQL } from './activity.js';
 import { ACTOR_NAME_SQL } from '../lib/actorName.js';
@@ -28,7 +29,7 @@ import { COMPLETION_ASSIGNEE_KEY, SUPPORT_TRAINEE_KEY, OA_SEAT_KEY, EMERGENCY_KE
   twoDecimals, withinMoneyBound } from '@theone/shared';
 import { assertCompletionAssignees, assertSupportTrainees, assertOaSeat, assertDateOrder, assertNotFullyPaidComment, assertDispatchers, assertMayClearEmergency, assertMayClearEscalation, assertMayClearRecall, assertNoDisabledAssignees, assertPenaltyDescription, assertNotHistoryField, checkFieldValue, checkSubcategory } from './dataRules.js';
 import { addressWritten, fillFromAddress } from './addressFill.js';
-import { ADDRESS_KEY, CLIENT_QUOTE_KEY, NO_CHARGE_KEY, noChargeClientQuote, WO_SUBCATEGORY_KEY } from '@theone/shared';
+import { ADDRESS_KEY, CLIENT_QUOTE_KEY, NO_CHARGE_KEY, noChargeClientQuote, WO_SUBCATEGORY_KEY, WO_TRADE_KEY } from '@theone/shared';
 import {
   PARTS_REQUIRED_KEY,
   POP_REQUEST_LINES,
@@ -293,6 +294,8 @@ export async function updateWorkOrderFields(
   const teamLog: TaskChange[] = [];
   // 0228: the Client Quote a No Charge tick writes, logged `via: 'no_charge'`.
   const chargeLog: TaskChange[] = [];
+  // 2026-12-27: the quote lines a new Trade re-priced (services/tradeChange.ts).
+  let tradeRates: TradeRatesMoved | null = null;
   await withTransaction(async (tx) => {
     // THE lock strength for a bag write — here and in every other writer of
     // task.fields (woBulk, visits, signoff, assigneeHistory, moneySync), which
@@ -442,6 +445,11 @@ export async function updateWorkOrderFields(
     if (rec && flagTicked(rec.before) && !flagTicked(rec.after) && !auto && !opts.system) {
       await assertMayClearRecall(actorId, tx);
     }
+    // 2026-12-27 (Elise): the Trade is changed by OP Admin and above. A rule's
+    // or the system's own write is not asked; the quote's lock is, below.
+    const tradeChanged = log.some((c) => c.field === `fields.${WO_TRADE_KEY}`);
+    if (tradeChanged && !auto && !opts.system) await assertMayEditTrade(actorId, tx);
+    const tradeWas = tradeChanged ? await tradeBefore(tx, task.id) : null;
     // M2 (Wave D): Received on ≤ Due date, against the bag as this save leaves it.
     assertDateOrder(merged, log.map((c) => c.field.slice('fields.'.length)));
     // 2026-12-21 (Elise): a Sub Category this save writes is one of its
@@ -520,11 +528,14 @@ export async function updateWorkOrderFields(
       `UPDATE task SET ${sets.join(', ')}, updated_at = now() WHERE id = $${params.length}`,
       params,
     );
+    // Refused under a submitted quote (the whole save); a draft is re-priced.
+    if (tradeWas) tradeRates = await followTradeChange(tx, tradeWas, actorId);
     await logTaskChanges(tx, actorId, task.id, log, auto?.by);
     if (addressLog.length > 0) await logTaskChanges(tx, actorId, task.id, addressLog, 'address');
     if (teamLog.length > 0) await logTaskChanges(tx, actorId, task.id, teamLog, 'client_team');
     if (chargeLog.length > 0) await logTaskChanges(tx, actorId, task.id, chargeLog, 'no_charge');
   });
+  await notifyTradeRates(tradeRates);
   if (log.length > 0) {
     // Automations react after the commit, before the fresh detail is read.
     await dispatchAutomations(

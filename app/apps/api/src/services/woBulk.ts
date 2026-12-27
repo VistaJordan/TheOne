@@ -18,7 +18,7 @@ import { Params, listCustomFields, resolveField } from './woFields.js';
 import { woScopeSql } from './woScope.js';
 import { changed, logTaskChanges, type TaskChange } from './woAudit.js';
 import { addressWritten, fillFromAddress } from './addressFill.js';
-import { pickClientPortalType, type ClientPortalTypeForForm, handMoveProblem, mayMoveCompleted, WO_NAME_FORBIDDEN_CODE, WO_NAME_FORBIDDEN_SENTENCE, mayEditWoName, CHECK_IN_REQUIRED_CODE, CHECK_OUT_REQUIRED_CODE, describeOnSiteMoveProblem, onSiteMoveProblem, ADDRESS_KEY, CLIENT_QUOTE_KEY, NO_CHARGE_KEY, noChargeClientQuote, CLIENT_PORTAL_TYPE_KEY, EMERGENCY_KEY, ESCALATED_KEY, RECALL_KEY, STATUS_ORDER_CODE, checkStatusOrder, flagTicked, statusOrderRefused, WO_SUBCATEGORY_KEY, WO_TRADE_KEY, subcategoriesOfTrade, subcategoryCheck } from '@theone/shared';
+import { pickClientPortalType, type ClientPortalTypeForForm, handMoveProblem, mayMoveCompleted, WO_NAME_FORBIDDEN_CODE, WO_NAME_FORBIDDEN_SENTENCE, mayEditWoName, CHECK_IN_REQUIRED_CODE, CHECK_OUT_REQUIRED_CODE, describeOnSiteMoveProblem, onSiteMoveProblem, ADDRESS_KEY, CLIENT_QUOTE_KEY, NO_CHARGE_KEY, noChargeClientQuote, CLIENT_PORTAL_TYPE_KEY, EMERGENCY_KEY, ESCALATED_KEY, RECALL_KEY, STATUS_ORDER_CODE, checkStatusOrder, flagTicked, statusOrderRefused, WO_SUBCATEGORY_KEY, WO_TRADE_KEY, subcategoriesOfTrade, subcategoryCheck, TRADE_FORBIDDEN_SENTENCE, TRADE_LOCKED_SENTENCE, mayEditTrade, sameTrade, tradeLockedByQuote } from '@theone/shared';
 import { statusOrderError } from './statusOrder.js';
 import { dispatchAutomations } from './automations.js';
 import { raiseAcceptanceTasks } from './approvals.js';
@@ -27,6 +27,7 @@ import { applyProfitFormula } from './money.js';
 import { stampDateCreated } from './dateCreated.js';
 import { assertNotVisitOwned } from './visits.js';
 import { assertCompletionAssignees, assertSupportTrainees, assertOaSeat, assertDateOrder, assertNotFullyPaidComment, assertPenaltyDescription, assertDispatchers, assertMayClearEmergency, assertMayClearEscalation, assertMayClearRecall, assertNotHistoryField, canonicalClient, clientRecordNames, checkSubcategory, activeSubcategoryMap } from './dataRules.js';
+import { assertMayEditTrade, followTradeChange, notifyTradeRates, tradeBefore, type TradeRatesMoved } from './tradeChange.js';
 import { checkWriteValue } from './woFieldValues.js';
 import { assertMoneyNotLocked } from './moneySync.js';
 import { clickUpClientAlias } from '../lib/clickupValues.js';
@@ -160,6 +161,11 @@ export async function bulkUpdate(
     if (!f.custom) throw new ApiError('BAD_REQUEST', `"${f.label}" is not a custom field`);
     customPatch.push({ key: f.jsonKey as string, value });
   }
+  // 2026-12-27: the Trade is one value in two places (the field and its list
+  // column, which the quote prices from): an edit of either sets both.
+  if (patch.trade !== undefined && !customPatch.some((c) => c.key === WO_TRADE_KEY)) {
+    customPatch.push({ key: WO_TRADE_KEY, value: patch.trade });
+  }
   // The check-in/out fields mirror the visit log (0021): not bulk-editable.
   assertNotVisitOwned(customPatch.map((c) => c.key));
   // L3 (Wave D): nor a history the system keeps.
@@ -170,6 +176,12 @@ export async function bulkUpdate(
     if (c.value === null || c.value === '') continue;
     const f = await resolveField(`fields.${c.key}`);
     c.value = String(await checkWriteValue(f, c.value));
+  }
+  const tradePatch = customPatch.find((c) => c.key === WO_TRADE_KEY);
+  if (tradePatch) {
+    // OP Admin and above; a submitted quote refuses the selection below.
+    await assertMayEditTrade(actorId);
+    patch = { ...patch, trade: tradePatch.value === '' ? null : tradePatch.value };
   }
   // Received on (the core column): a real day, refused before anything is
   // locked — Postgres would refuse 2026-02-30 at the UPDATE as a 500.
@@ -375,6 +387,8 @@ export async function bulkUpdate(
   let updated = 0;
   // What each row's write logged, for the automations engine (post-commit).
   const firedRows: { id: string; log: TaskChange[] }[] = [];
+  // 2026-12-27: quotes a new Trade re-priced, told after the commit.
+  const tradeRates: TradeRatesMoved[] = [];
 
   await withTransaction(async (tx) => {
     // The rows came ORDER BY id and are locked in that order — the import's
@@ -446,6 +460,8 @@ export async function bulkUpdate(
         const cast = BULK_COLUMNS[col];
         params.push(next);
         sets.push(`${col} = $${params.length}::${cast}`);
+        // The Trade's own row is the field's, unless only the column moves.
+        if (col === 'trade' && String(rowFields[WO_TRADE_KEY] ?? '') !== String(next ?? '')) continue;
         log.push({ field: col, before, after: next });
       }
 
@@ -547,11 +563,21 @@ export async function bulkUpdate(
       // Not an error and not a skip: the requested end state holds.
       if (sets.length === 0) continue;
 
+      const tradeWas = tradePatch ? await tradeBefore(tx, row.id) : null;
       params.push(row.id);
       await tx.query(
         `UPDATE task SET ${sets.join(', ')}, updated_at = now() WHERE id = $${params.length}`,
         params,
       );
+      if (tradeWas) {
+        try {
+          const moved = await followTradeChange(tx, tradeWas, actorId);
+          if (moved) tradeRates.push(moved);
+        } catch (err) {
+          if (err instanceof ApiError) err.message = `${row.wo_number}: ${err.message}`;
+          throw err;
+        }
+      }
 
       await logTaskChanges(tx, actorId, row.id, log, 'bulk');
       if (addressLog.length > 0) await logTaskChanges(tx, actorId, row.id, addressLog, 'address');
@@ -561,6 +587,7 @@ export async function bulkUpdate(
     }
   });
 
+  for (const m of tradeRates) await notifyTradeRates(m);
   // Automations react per row, after the whole batch has committed.
   for (const r of firedRows) {
     // Elise, 2026-12-14 · a bulk move into BFI ticks Bill For Incurred too.
@@ -756,6 +783,8 @@ interface ExistingRow {
   trashed: boolean;
   /** The trade column, for the Sub Category check when the file names no Trade. */
   trade: string | null;
+  /** Its quote's status, null without one: a submitted quote holds the Trade. */
+  quote_status: string | null;
 }
 
 /** What an update reads FOR NO KEY UPDATE: the bag, the status and every
@@ -1055,6 +1084,7 @@ export async function importWorkOrders(
         // refuses it the same way), but the plan skips it rather than write it.
         `SELECT t.id, t.wo_number, t.ext_name, t.fields, t.status_id, s.name AS status_name, s.status_group, t.trade,
                 ${scope ?? 'TRUE'} AS in_scope,
+                (SELECT q.status FROM quote q WHERE q.task_id = t.id LIMIT 1) AS quote_status,
                 (t.deleted_at IS NOT NULL) AS trashed
            FROM task t JOIN status s ON s.id = t.status_id
           WHERE t.wo_number IN (${holes})`,
@@ -1305,6 +1335,20 @@ export async function importWorkOrders(
       }
     }
 
+    // 2026-12-27 (Elise): a file that changes the Trade of a work order on
+    // file is asked what the field editor asks; the row is left out otherwise.
+    if (match && cols.trade !== undefined && !sameTrade(String(cols.trade), match.trade)) {
+      const refused = !mayEditTrade(actor.role, actor.isSuperAdmin)
+        ? TRADE_FORBIDDEN_SENTENCE
+        : tradeLockedByQuote(match.quote_status)
+          ? TRADE_LOCKED_SENTENCE
+          : null;
+      if (refused) {
+        results.push({ row: rowNo, wo_number: woNumber, action: 'error', message: refused });
+        return;
+      }
+    }
+
     // A create needs something to call the work order. An update does not —
     // the row it is updating already has a title.
     if (!match && !cols.title) {
@@ -1393,6 +1437,8 @@ export async function importWorkOrders(
   // its client's, as Add work order does (0113).
   const { portalTypesForForm } = await import('./clientCico.js');
   const portalTypes = ordered.some((pl) => pl.action === 'create') ? await portalTypesForForm() : [];
+  // 2026-12-27: quotes a new Trade re-priced, told after the commit.
+  const tradeRates: TradeRatesMoved[] = [];
   await withTransaction(async (tx) => {
     for (const plan of ordered) {
       if (plan.action === 'create') {
@@ -1529,11 +1575,18 @@ export async function importWorkOrders(
         // The row already holds every value in the file: nothing to write.
         if (changes.length === 0) continue;
         params.push(plan.id);
+        const tradeWas = changes.some((c) => c.field === 'trade' || c.field === `fields.${WO_TRADE_KEY}`)
+          ? await tradeBefore(tx, plan.id as string)
+          : null;
 
         await tx.query(
           `UPDATE task SET ${sets.join(', ')}, updated_at = now() WHERE id = $${params.length}`,
           params,
         );
+        if (tradeWas) {
+          const moved = await followTradeChange(tx, tradeWas, actorId);
+          if (moved) tradeRates.push(moved);
+        }
         await logTaskChanges(tx, actorId, plan.id as string, changes, 'import');
         if (addressLog.length > 0) await logTaskChanges(tx, actorId, plan.id as string, addressLog, 'address');
         updatedRows.push({ id: plan.id as string, changes: [...changes, ...addressLog] });
@@ -1541,6 +1594,7 @@ export async function importWorkOrders(
     }
   });
 
+  for (const m of tradeRates) await notifyTradeRates(m);
   for (const id of createdIds) {
     await dispatchAutomations({ taskId: id, kind: 'created' });
   }

@@ -301,7 +301,7 @@ function describe(e: ActivityEntry, byKey: Map<string, WoFieldDescriptor>): Reac
       return <>unlocked the quote and put it back to draft</>;
     case 'quote_rate_changed': {
       // 2026-11-19 · a dispatcher's Request rate change, approved.
-      const a = (e.after ?? {}) as { lines?: Array<{ description?: string; from?: number; to?: number }>; requested_by?: string | null };
+      const a = (e.after ?? {}) as { lines?: Array<{ description?: string; from?: number; to?: number }>; requested_by?: string | null; via?: string; trade_from?: string | null; trade_to?: string | null };
       const ls = Array.isArray(a.lines) ? a.lines : [];
       const usdOf = (n: unknown) => (typeof n === 'number' ? n.toLocaleString('en-US', { style: 'currency', currency: 'USD' }) : '—');
       return (
@@ -314,6 +314,7 @@ function describe(e: ActivityEntry, byKey: Map<string, WoFieldDescriptor>): Reac
             </span>
           ))}
           {a.requested_by ? <> · requested by {a.requested_by}</> : null}
+          {a.via === 'trade' ? <> · the trade changed from {a.trade_from || 'empty'} to {a.trade_to || 'empty'}</> : null}
         </>
       );
     }

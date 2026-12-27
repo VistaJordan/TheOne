@@ -36,7 +36,9 @@ import {
   RECALL_KEY,
   createdByText,
   createdSourceLabel,
+  TRADE_LOCKED_SENTENCE,
   mayClearRecall,
+  mayEditTrade,
   fieldPermKey,
   isViewLevelField,
   type ActivityEntry,
@@ -68,7 +70,7 @@ import { Icon } from '../Icon';
 
 import { CicoCard } from './CicoCard';
 import { SignoffPanel } from './SignoffPanel';
-import { CopyValue, FieldEditor, copyTextOf, displayValue as display, draftOf, woCompForPicker, woTradeForPicker } from './fieldEdit';
+import { TRADE_FIELD_KEY, CopyValue, FieldEditor, copyTextOf, displayValue as display, draftOf, woCompForPicker, woTradeForPicker } from './fieldEdit';
 import { FieldHistory } from './FieldHistory';
 
 const ORDER_PREF_KEY = 'wo.fields.order';
@@ -235,6 +237,8 @@ export function AllFieldsPanel({ wo, detailKey }: AllFieldsPanelProps) {
       void qc.invalidateQueries({ queryKey: ['wo-activity'] });
       void qc.invalidateQueries({ queryKey: ['wo-feed'] });
       void qc.invalidateQueries({ queryKey: ['wo-field-history', wo.id] });
+      // A new Trade re-prices the quote.
+      void qc.invalidateQueries({ queryKey: ['wo-quote'] });
       setEditing(null);
       setSaveError(null);
     },
@@ -247,7 +251,10 @@ export function AllFieldsPanel({ wo, detailKey }: AllFieldsPanelProps) {
   // field's grant, as the API does, so a view-only field cannot be clicked at
   // all; and only the one being saved locks, so the rest of the tab holds still.
   // 0133: the header flags and QC Date need only `work_orders` view, as on the API.
-  const baseFor = (key: string) => canEdit || (isViewLevelField(key) && can('work_orders', 'view'));
+  // 2026-12-27: the Trade is OP Admin's and above, and not while the quote is submitted.
+  const baseFor = (key: string) =>
+    (key !== TRADE_FIELD_KEY || mayEditTrade(actingAs?.role, !!actingAs?.is_super_admin)) &&
+    (canEdit || (isViewLevelField(key) && can('work_orders', 'view')));
   const mayWrite = (f: WoFieldDescriptor) => baseFor(f.key) && can(fieldPermKey(f.key), 'edit');
   // 2026-12-04 · a dispatcher may set the recall tick, not take it off.
   const tickLocked = (f: WoFieldDescriptor, raw: unknown) =>
@@ -277,7 +284,8 @@ export function AllFieldsPanel({ wo, detailKey }: AllFieldsPanelProps) {
     // computed from the assessment check-out (0024): shown, never typed.
     // 2026-11-16: an NTE that follows Ecotrak is the sync's alone.
     const mirrored = VISIT_OWNED.has(f.key) || (wo.nte_synced === true && f.key === `fields.${FIELD.nte}`);
-    const readOnly = f.subtype === 'formula' || f.subtype === 'attachment' || mirrored;
+    const tradeHeld = wo.trade_locked === true && f.key === TRADE_FIELD_KEY;
+    const readOnly = f.subtype === 'formula' || f.subtype === 'attachment' || mirrored || tradeHeld;
     const isEditing = editing === f.key;
     const rowProps = dragEnabled ? reorder.rowProps(i) : {};
     // Click-to-edit: the value itself opens the editor (links inside a value
@@ -323,7 +331,7 @@ export function AllFieldsPanel({ wo, detailKey }: AllFieldsPanelProps) {
           </dt>
           <dd
             className={overNte ? 'is-over-nte' : undefined}
-            title={overNte ? 'Cost is above the client NTE' : undefined}
+            title={overNte ? 'Cost is above the client NTE' : tradeHeld && baseFor(f.key) ? TRADE_LOCKED_SENTENCE : undefined}
           >
             {f.type === 'boolean' && !readOnly ? (
               <label className="afp-check">

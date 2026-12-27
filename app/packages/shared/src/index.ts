@@ -458,6 +458,8 @@ export interface WorkOrderDetail {
   /** 2026-11-16: the Client NTE follows Ecotrak (linked, "Ecotrak → OBI" on) —
       drawn read-only, and Request NTE increase is not offered. */
   nte_synced?: boolean;
+  /** 2026-12-27: the quote is submitted, so the Trade is held (tradeRules.ts). */
+  trade_locked?: boolean;
   /** UAT Wave C (M9): every phase the work order has been in (its status
       history plus now). Absent = unknown. */
   phases_visited?: Phase[];
@@ -2590,6 +2592,7 @@ export * from './clickupInbound';
 export * from './clickupChanges';
 export * from './clickupImport';
 export * from './woName';
+export * from './tradeRules';
 export * from './listStatusRequest';
 export * from './teams';
 export * from './groupOrder';

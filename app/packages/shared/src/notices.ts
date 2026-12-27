@@ -59,6 +59,8 @@ export const NOTICE_TYPES: Record<string, { label: string; group: NoticeGroupId 
   signoff_low_rating: { label: 'Low sign-off ratings', group: 'work_orders' },
   quote_edited: { label: 'Changes to your quotes', group: 'work_orders' },
   quote_decided: { label: 'Decisions on your quotes', group: 'approvals' },
+  // 2026-12-27 · the trade changed, so the quote's rates followed (tradeRules.ts).
+  quote_rate_by_trade: { label: 'Rate changed with the trade', group: 'approvals' },
   // 0261 · Komobi: to the Innovation Team, and to whoever sent the request.
   holo_ticket: { label: 'Innovation inbox', group: 'other' },
   holo_update: { label: 'Your requests to the Innovation Team', group: 'other' },
@@ -262,7 +264,7 @@ export const ASSIGNED_SEAT_KEYS = ['Assignee', 'Support Trainee', 'TL', 'ATL', '
 
 /** Kinds shown whoever holds the work order: someone asked for this person by
     name (a mention), or it answers their own request. */
-export const NOTICE_KINDS_ALWAYS_SHOWN: readonly string[] = ['wo_mention', 'request_decided', 'scheduled_checkout_failed', 'payment_rejected', 'approval_reminder', 'quote_edited', 'quote_decided'];
+export const NOTICE_KINDS_ALWAYS_SHOWN: readonly string[] = ['wo_mention', 'request_decided', 'scheduled_checkout_failed', 'payment_rejected', 'approval_reminder', 'quote_edited', 'quote_decided', 'quote_rate_by_trade'];
 
 /** Elise, 2026-12-03 · these roles are notified about their own jobs only (an
     assigned seat), whatever their work-order scope: By entity widens their

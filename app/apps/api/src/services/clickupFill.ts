@@ -32,7 +32,9 @@ import {
   HISTORY_FIELD_KEYS,
   PARTS_REQUIRED_KEY,
   SYSTEM_MONEY_KEYS,
+  TRADE_LOCKED_SENTENCE,
   VISIT_OWNED_KEYS,
+  WO_TRADE_KEY,
 } from '@theone/shared';
 import { query, withTransaction } from '../db.js';
 import { clickUpClientAlias, fromCuDate, fromCuFieldValue, isBlank, type CuTaskField } from '../lib/clickupValues.js';
@@ -43,6 +45,7 @@ import { applyProfitFormula } from './money.js';
 import { assertNteNotSynced } from './nteSync.js';
 import { logTaskChanges, type TaskChange } from './woAudit.js';
 import { normalizeFieldValue } from './woFieldValues.js';
+import { followTradeChange, isTradeLocked, notifyTradeRates, tradeBefore, type TradeRatesMoved } from './tradeChange.js';
 import { resolveField } from './woFields.js';
 import { MIRROR_BY_JSON_KEY } from './woMirrors.js';
 
@@ -256,6 +259,7 @@ export async function fillEmptyFromClickUp(
     }
 
     const actor = actorId;
+    let tradeRates: TradeRatesMoved | null = null;
     const written = await withTransaction(async (tx) => {
       const locked = await tx.query<MirrorRow>(
         `SELECT fields, ${MIRROR_COLS.join(', ')} FROM task WHERE id = $1 AND deleted_at IS NULL FOR NO KEY UPDATE`,
@@ -277,6 +281,12 @@ export async function fillEmptyFromClickUp(
         for (const c of take) if (dates.has(c.jsonKey)) outcome.skipped.push(`${c.label}: ${(e as Error).message}`.slice(0, 200));
         take = take.filter((c) => !dates.has(c.jsonKey));
       }
+      // 2026-12-27: a submitted quote holds the Trade, ClickUp's included.
+      if (take.some((c) => c.jsonKey === WO_TRADE_KEY) && (await isTradeLocked(taskId, tx))) {
+        outcome.skipped.push(`Trade: ${TRADE_LOCKED_SENTENCE}`.slice(0, 200));
+        take = take.filter((c) => c.jsonKey !== WO_TRADE_KEY);
+      }
+      const tradeWas = take.some((c) => c.jsonKey === WO_TRADE_KEY) ? await tradeBefore(tx, taskId) : null;
       for (const c of take) {
         merged[c.jsonKey] = c.value;
         log.push({ field: `fields.${c.jsonKey}`, before: fields[c.jsonKey] ?? null, after: c.value });
@@ -303,10 +313,12 @@ export async function fillEmptyFromClickUp(
       }
       params.push(taskId);
       await tx.query(`UPDATE task SET ${sets.join(', ')}, updated_at = now() WHERE id = $${params.length}`, params);
+      if (tradeWas) tradeRates = await followTradeChange(tx, tradeWas, actor);
       await logTaskChanges(tx, actor, taskId, log, 'clickup');
       if (addressLog.length) await logTaskChanges(tx, actor, taskId, addressLog, 'address');
       return log;
     });
+    await notifyTradeRates(tradeRates);
     outcome.filled = written.map((c) => c.field.slice('fields.'.length));
     outcome.changes = written;
     outcome.labels = outcome.filled.map((k) => checked.find((c) => c.jsonKey === k)?.label ?? k);

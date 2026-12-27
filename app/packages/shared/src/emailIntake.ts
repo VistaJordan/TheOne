@@ -466,7 +466,13 @@ const TRADE_KEYWORDS_711: Array<[string[], string]> = [
   [['paint', 'drywall', 'plaster', 'wallpaper', 'caulk', 'patch'], 'Handyman'],
 ];
 
+/** Elise, 2026-12-27 · 7-Eleven's food and drink equipment is Appliance, asked
+    before every other keyword ("Slurpee machine compressor" used to read as
+    HVAC, "Fountain … ice" as Landscaping). The emails write "Schaerer". */
+const APPLIANCE_EQUIPMENT_711 = /franke|sch(?:ae|a)rer|slurpee|slush|fountain|\bbunn\b|merry\s*-?chef|turbo\s*-?chef/i;
+
 export function classifyTrade711(text: string): string {
+  if (APPLIANCE_EQUIPMENT_711.test(text || '')) return 'Appliance';
   const lower = (text || '').toLowerCase();
   for (const [kws, trade] of TRADE_KEYWORDS_711) {
     for (const kw of kws) if (lower.includes(kw)) return trade;
@@ -624,7 +630,9 @@ export function parseSevenEleven(email: IntakeEmail): ParsedIntake {
 
   // The trade reads the single-line values, as v2 did.
   const detail = f('description') || f('order description') || f('short description');
-  const trade = classifyTrade711([lineOfService, businessService, category, subCategory, detail].join(' '));
+  const words = [lineOfService, businessService, category, subCategory, detail].join(' ');
+  // The equipment names are looked for in the whole text, not its first line.
+  const trade = APPLIANCE_EQUIPMENT_711.test([words, shortMain, descMain].join(' ')) ? 'Appliance' : classifyTrade711(words);
 
   const isRecognized = !!woNumber && /service-now|7-?eleven|work order/i.test(subject + ' ' + body);
   const isNew = /has been (dispatched|submitted)/i.test(subject + ' ' + body);

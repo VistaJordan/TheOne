@@ -4,7 +4,7 @@
 // and get the same typed editors, the same permission gate
 // (can.edit_wo_fields — enforced again server-side) and the same save path.
 
-import { OA_SEAT_KEY, SUBCATEGORY_ADMIN_HINT, WO_SUBCATEGORY_KEY, WO_TRADE_KEY, assigneeNames, easternInput, subcategoriesOfTrade, twoDecimals } from '@theone/shared';
+import { OA_SEAT_KEY, SUBCATEGORY_ADMIN_HINT, WO_SUBCATEGORY_KEY, WO_TRADE_KEY, assigneeNames, easternInput, subcategoriesOfTrade, twoDecimals, TRADE_LOCKED_SENTENCE, mayEditTrade } from '@theone/shared';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AddressInput } from '../AddressInput';
@@ -43,6 +43,9 @@ export interface FieldEditContext {
       only that trade's sub-categories (`subcategoriesOfTrade`). */
   trade?: string | null;
 }
+
+/** The Trade: OP Admin and above, and not while the quote is submitted. */
+export const TRADE_FIELD_KEY = `fields.${WO_TRADE_KEY}`;
 
 /** The Sub Category field: a dropdown of its Trade's sub-categories. */
 const SUBCATEGORY_FIELD_KEY = `fields.${WO_SUBCATEGORY_KEY}`;
@@ -191,9 +194,11 @@ export function useCanEditFields(): boolean {
 /** True when the ACTING principal may edit THIS field (0015: the section
     grant, then the field's own entry in the tree). */
 export function useCanEditField(fieldKey: string): boolean {
-  const { can } = useAuth();
+  const { can, actingAs } = useAuth();
   const key = fieldPermKey(fieldKey);
   // 0133: the header flags and QC Date need only `work_orders` view (same rule as the server).
+  // 2026-12-27: the Trade is OP Admin's and above.
+  if (fieldKey === TRADE_FIELD_KEY && !mayEditTrade(actingAs?.role, !!actingAs?.is_super_admin)) return false;
   const base = can('work_orders', 'edit') || (isViewLevelField(fieldKey) && can('work_orders', 'view'));
   return base && can(key, 'view') && can(key, 'edit');
 }
@@ -211,6 +216,8 @@ export function useWoFieldSave(woId: string, onSaved?: () => void) {
       void qc.invalidateQueries({ queryKey: ['wo-activity'] });
       void qc.invalidateQueries({ queryKey: ['wo-feed'] });
       void qc.invalidateQueries({ queryKey: ['wo-field-history', woId] });
+      // A new Trade re-prices the quote.
+      void qc.invalidateQueries({ queryKey: ['wo-quote'] });
       setError(null);
       onSaved?.();
     },
@@ -270,8 +277,10 @@ export function InlineField({ wo, fieldKey, children, label, className, copyText
     !f || f.subtype === 'formula' || f.subtype === 'attachment' || API_OWNED.has(fieldKey) ||
     // 2026-11-16: an NTE that follows Ecotrak is the sync's alone.
     (wo.nte_synced === true && fieldKey === `fields.${FIELD.nte}`);
-  if (!canEdit || readOnly) {
-    const shown = children ?? (f ? displayValue(f, raw) : DASH);
+  const tradeHeld = canEdit && fieldKey === TRADE_FIELD_KEY && wo.trade_locked === true;
+  if (!canEdit || readOnly || tradeHeld) {
+    const value = children ?? (f ? displayValue(f, raw) : DASH);
+    const shown = tradeHeld ? <span title={TRADE_LOCKED_SENTENCE}>{value}</span> : value;
     if (copy === '') return <span className={className}>{shown}</span>;
     return (
       <span className={['ife', className].filter(Boolean).join(' ')}>

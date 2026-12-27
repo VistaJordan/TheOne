@@ -5,6 +5,7 @@
 
 import { tickBfiOnEntry } from './bfiTick.js';
 import { isNteSynced } from './nteSync.js';
+import { isTradeLocked } from './tradeChange.js';
 import { query, withTransaction } from '../db.js';
 import type {
   WoCreatedBy,
@@ -825,6 +826,7 @@ export async function getWorkOrderDetail(idOrWo: string): Promise<WorkOrderDetai
     money,
     actions: allowedWoActions(r.status_name, phaseFor(r.status_name)),
     nte_synced: await isNteSynced(r.id),
+    trade_locked: await isTradeLocked(r.id),
     phases_visited: [...visited],
     steps_visited: [...steps],
     memberships: memRes.rows.map((m) => ({
