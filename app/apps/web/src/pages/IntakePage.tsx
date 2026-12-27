@@ -212,8 +212,8 @@ function DraftsList() {
     <AppShell active="Incoming Work Orders">
       {/* 2026-12-15 (Elise) · only the list scrolls, under its pinned headers. */}
       <div className="apq-page">
-      <IncomingTabs tab="drafts" />
       <div className="page-head intake-page-head">
+        <IncomingTabs tab="drafts" />
         <p className="page-sub">
           {drafts.isLoading
             ? 'Loading…'

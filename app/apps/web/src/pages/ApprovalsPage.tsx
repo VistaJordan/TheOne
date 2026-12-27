@@ -1158,9 +1158,9 @@ function ApprovalsInbox({ mode, linked }: { mode: ApprovalsMode; linked: boolean
           scrolls (`.apq-list`), so each type's title and column headers pin
           until the next type's arrive. */}
       <div className="apq-page">
-      {intake && <IncomingTabs tab="accept" />}
       <div className={intake ? 'apq-top' : 'apq-top is-pinned'}>
       <div className={`page-head${intake ? ' intake-page-head' : ''}`}>
+        {intake && <IncomingTabs tab="accept" />}
         <p className="page-sub">
           {loading
             ? 'Loading…'

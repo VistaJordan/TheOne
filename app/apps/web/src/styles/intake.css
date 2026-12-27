@@ -5,7 +5,6 @@
    "missing" ring and the footer are new. Every colour is a token. */
 
 /* The To accept / Drafts strip at the top of Incoming Work Orders. */
-.incoming-tabs { margin-bottom: 14px; align-self: flex-start; }
 .incoming-tabs .seg-btn { gap: 6px; }
 
 .intake-page-head {
@@ -16,9 +15,12 @@
 }
 
 .intake-page-head .page-sub { margin: 0; }
+/* The buttons share the strip's line; the sentence goes under them (Elise, 2026-12-27). */
+.intake-page-head .incoming-tabs ~ .page-sub { order: 1; flex-basis: 100%; }
 
 .intake-head-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   margin-left: auto;
 }
