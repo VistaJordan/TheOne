@@ -259,6 +259,15 @@ export const DISPATCHER_PROBLEM_LOCKED_FIELD_KEYS = [
   'fields.Original WO',
 ] as const;
 
+/** Elise, 2026-12-27 (migration 0273): the link fields. The Sign-Off Link
+    (0205) and the IVR Link (0129) were locked before; the PDF Link joins them.
+    The SharePoint Link is typed by nobody (CLICKUP_OWNED_FIELD_KEYS). */
+export const DISPATCHER_LINK_LOCKED_FIELD_KEYS = [
+  'fields.24. Sign-Off Link',
+  'fields.25. IVR Link',
+  'fields.29. PDF Link',
+] as const;
+
 /** Elise, 2026-11-09 (migration 0127): the All-fields sections each group may
     only read. OP Admin: AR, QC, Payments, Invoicing, plus Not fully paid on
     its own (the rest of Finances stays), and it no longer requests payments.
