@@ -1165,7 +1165,10 @@ export interface Quote {
   wo_number: string;
   /** 0048 · Q-SFM-2026-0001: per billing entity per year, never reused. */
   number: string | null;
+  /** Legacy: the printed document is named by `document` since 2026-12-27. */
   document_type: QuoteDocumentType;
+  /** 0268 · what the client's document is called (quoteDocument.ts). */
+  document: import('./quoteDocument').QuoteDocumentRef;
   currency: string;
   bill_to: string | null;
   ship_to: string | null;
@@ -2558,6 +2561,7 @@ export * from './completedLock';
 export * from './statusOrder';
 export * from './quoteSubmit';
 export * from './quotePath';
+export * from './quoteDocument';
 // 2026-11-16 · how much a person may send to a client on their own (ATL $5,000).
 export * from './quoteSendLimit';
 export * from './unassigned';

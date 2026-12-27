@@ -24,14 +24,14 @@ describe('PDF on the Quote tab', () => {
 
   it("shows the client's WO #, never our id or the quote number; the file is named by it", () => {
     const pdf = read('apps/web/src/pages/QuotePrintPage.tsx');
-    expect(pdf).toContain("join(' ')} - Rev ${quote.rev}`");
-    expect(pdf).toContain('clientWo(wo) ?? quote.number');
+    expect(pdf).toContain('quoteDocumentName(quote.document, clientWo(wo), quote.number)');
+    expect(pdf).not.toContain('Revision</');
     expect(pdf).toContain('<dt>Work order name</dt>');
     expect(pdf).toContain('<th>Work order name</th>');
     expect(pdf).not.toContain("{quote.number ?? '—'}");
     expect(pdf).not.toContain('<th>Work order</th>');
     expect(pdf).not.toContain('<dt>Work order</dt>');
-    expect(pdfFileName('Quote 041100984 - Rev 3', undefined)).toBe('Quote 041100984 - Rev 3.pdf');
+    expect(pdfFileName('Proposal 1 - WOT1969609', undefined)).toBe('Proposal 1 - WOT1969609.pdf');
     expect(pdf).toContain("pdfFileName(docName, fileSuffix)");
     expect(pdf).not.toContain('Client ref');
     expect(pdf).not.toContain('{quote.wo_number}<');

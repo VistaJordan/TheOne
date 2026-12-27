@@ -1030,7 +1030,7 @@
 .qdoc-b-bkr .qdoc-b-band { padding: 28px 44px 0 36px; }
 .qdoc-b-bkr .qdoc-b-logo { height: 92px; width: auto; display: block; }
 .qdoc-b-title { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; text-align: right; }
-.qdoc-b-kind { font-family: var(--qb-h); font-weight: 700; text-transform: uppercase; }
+.qdoc-b-kind { font-family: var(--qb-h); font-weight: 700; text-transform: uppercase; white-space: nowrap; }
 .qdoc-b-sfm .qdoc-b-kind { font-size: 13px; letter-spacing: 0.3em; color: var(--qb-accent-2); }
 .qdoc-b-bkr .qdoc-b-kind { font-size: 44px; line-height: 0.95; letter-spacing: 0.02em; color: var(--qb-slate); }
 
@@ -1079,26 +1079,12 @@
   background: linear-gradient(90deg, var(--qb-accent-2), var(--qb-accent)) top / 100% 3px no-repeat, #000000;
 }
 .qdoc-b-sfm .qdoc-grand th { padding-right: 24px; }
+.qdoc-b-sfm .qdoc-totals table { border-spacing: 0; }
 .qdoc-b-bkr .qdoc-totals table { background: var(--qb-tint); border-left: 5px solid var(--qb-accent); border-collapse: separate; padding: 10px 16px; }
 .qdoc-b-bkr .qdoc-grand th, .qdoc-b-bkr .qdoc-grand td { border-top: 1.5px solid var(--qb-slate); font-family: var(--qb-h); font-size: 20px; color: var(--qb-slate); }
 .qdoc-b-bkr .qdoc-grand td { color: var(--qb-accent); }
 .qdoc-b .qdoc-summary, .qdoc-b .qdoc-note { border-top-color: var(--qb-rule); }
 .qdoc-b .qdoc-summary pre { color: var(--qb-soft); }
-
-/* Client acceptance: lines to sign on (SFM); a tear-off stub (BKR). */
-.qdoc-b-accept { margin-top: 14px; padding: 18px 0 6px; border-top: 1px solid var(--qb-rule); break-inside: avoid; }
-.qdoc-b-accept p { margin: 0 0 26px; color: var(--qb-soft); }
-.qdoc-b-accept-row { display: grid; grid-template-columns: 1.4fr 1.6fr 1fr; gap: 24px; }
-.qdoc-b-accept-row div { display: flex; flex-direction: column; gap: 6px; }
-.qdoc-b-accept-row span { height: 1px; background: var(--qb-line); margin-top: 22px; }
-.qdoc-b-accept-row small { font-family: var(--qb-h); text-transform: uppercase; letter-spacing: 0.14em; font-size: 10.5px; color: var(--qb-soft); }
-.qdoc-b-bkr .qdoc-b-accept { position: relative; margin: 18px -44px 0; padding: 22px 44px 16px; background: var(--qb-tint); border-top: 2px dashed #b9c2cc; }
-.qdoc-b-bkr .qdoc-b-accept::before, .qdoc-b-bkr .qdoc-b-accept::after {
-  content: ''; position: absolute; top: -14px; width: 26px; height: 26px; border-radius: 50%; background: #ffffff;
-}
-.qdoc-b-bkr .qdoc-b-accept::before { left: -13px; }
-.qdoc-b-bkr .qdoc-b-accept::after { right: -13px; }
-.qdoc-b-bkr .qdoc-b-accept h3 { color: var(--qb-slate); font-size: 16px; }
 
 .qdoc-b .qdoc-foot { border-top-color: var(--qb-rule); color: var(--qb-soft); }
 .qdoc-b-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 18px; margin: 18px -44px 0; padding: 14px 44px; font-size: 11.5px; }
@@ -1109,14 +1095,13 @@
 
 @media screen and (max-width: 700px) {
   .qdoc-b, .qpreview-body .qdoc-b { padding: 0 16px; }
-  .qdoc-b-band, .qdoc-b-sfm .qdoc-b-rule, .qdoc-b-foot, .qdoc-b-bkr .qdoc-b-accept { margin-left: -16px; margin-right: -16px; padding-left: 16px; padding-right: 16px; }
+  .qdoc-b-band, .qdoc-b-sfm .qdoc-b-rule, .qdoc-b-foot { margin-left: -16px; margin-right: -16px; padding-left: 16px; padding-right: 16px; }
   .qdoc-b-parties, .qdoc-b-bkr .qdoc-b-parties { grid-template-columns: 1fr; }
-  .qdoc-b-accept-row { grid-template-columns: 1fr; }
   .qdoc-b-bkr .qdoc-b-kind { font-size: 30px; }
 }
 @media print {
   .qdoc.qdoc-b { padding: 0; color: var(--qb-ink); }
-  .qdoc-b-band, .qdoc-b-sfm .qdoc-b-rule, .qdoc-b-foot, .qdoc-b-bkr .qdoc-b-accept { margin-left: 0; margin-right: 0; }
+  .qdoc-b-band, .qdoc-b-sfm .qdoc-b-rule, .qdoc-b-foot { margin-left: 0; margin-right: 0; }
   .qdoc-b h3, .qdoc-b .qdoc-table th, .qdoc-b .qdoc-foot { color: var(--qb-soft); }
 }
 
@@ -1137,7 +1122,49 @@
 }
 .qdoc-export .qdoc { max-width: none; margin: 0; border: 0; border-radius: 0; box-shadow: none; padding: 0; }
 .qdoc-export .qdoc.qdoc-b { padding: 0 28px; }
-.qdoc-export .qdoc-b-band, .qdoc-export .qdoc-b-sfm .qdoc-b-rule, .qdoc-export .qdoc-b-foot, .qdoc-export .qdoc-b-bkr .qdoc-b-accept { margin-left: -28px; margin-right: -28px; padding-left: 28px; padding-right: 28px; }
+.qdoc-export .qdoc-b-band, .qdoc-export .qdoc-b-foot { margin-left: -28px; margin-right: -28px; padding-left: 28px; padding-right: 28px; }
+.qdoc-export .qdoc-b-sfm .qdoc-b-rule { margin-left: -28px; margin-right: -28px; }
+
+/* 2026-12-27 · several options: one total each, all alike, and the tax each
+   one holds in small under its name. */
+.qdoc-grand th small { display: block; margin-top: 2px; font-size: 11px; font-weight: 400; letter-spacing: 0; opacity: 0.8; }
+.qdoc-b-sfm .qdoc-grand + .qdoc-grand th, .qdoc-b-sfm .qdoc-grand + .qdoc-grand td { border-top: 4px solid #ffffff; background-clip: padding-box; background-origin: padding-box; }
+
+/* 2026-12-27 · the before pictures: a page of their own (3 : 4, the printable
+   part of a Letter page), two to a row and three rows of equal frames; a
+   picture is fitted inside its frame, never stretched or cut. */
+.qdoc-pics {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 14px;
+  max-width: 820px;
+  aspect-ratio: 3 / 4;
+  margin: 16px auto 0;
+  padding: 28px;
+  background: #ffffff;
+  color: #0e1116;
+  border: 1px solid #d9dee5;
+  border-radius: var(--radius);
+}
+.qdoc-pics h3 {
+  margin: 0;
+  padding-bottom: 10px;
+  font-family: var(--qb-h, inherit);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  border-bottom: 2px solid var(--qb-accent, #0e1116);
+}
+.qdoc-pics.qdoc-b-bkr h3 { font-size: 22px; color: var(--qb-slate); }
+.qdoc-pics-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(3, minmax(0, 1fr)); gap: 14px; min-height: 0; }
+.qdoc-pics figure { margin: 0; min-width: 0; min-height: 0; padding: 6px; background: #f5f7fa; border: 1px solid #e3e8ef; border-radius: 4px; overflow: hidden; }
+.qdoc-pics img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.qdoc-export .qdoc-pics { max-width: none; margin: 0; border: 0; border-radius: 0; padding: 0; }
+@media print {
+  .qdoc-pics { break-before: page; break-inside: avoid; max-width: none; margin: 0; padding: 0; border: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
 
 /* Quote history (2026-11-19): the list of saved versions, then one version
    drawn as the client document inside the dialog. */

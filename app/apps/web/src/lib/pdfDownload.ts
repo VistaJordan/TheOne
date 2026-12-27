@@ -13,10 +13,11 @@ const PAGE_W_PT = 612; // 8.5 in
 const PAGE_H_PT = 792; // 11 in
 const MARGIN_PT = 36; // 0.5 in
 const PIXEL_RATIO = 2;
-/** Where a page may end: the bottom of one of these. */
-const BREAK_SELECTOR = 'section, header, footer, table, tr, li, p, h3, dl, .qdoc-b-accept, .qdoc-b-strip';
-/** Blocks never cut in two: the client acceptance (signature lines) and the totals. */
-const KEEP_TOGETHER = '.qdoc-b-accept, .qdoc-totals';
+/** Where a page may end: the bottom of one of these (never right after a
+    heading or a table's column names). */
+const BREAK_SELECTOR = 'section, header, footer, table, tbody tr, tfoot tr, li, p, dl, .qdoc-b-strip';
+/** Blocks never cut in two: the totals. */
+const KEEP_TOGETHER = '.qdoc-totals';
 
 async function imagesLoaded(el: HTMLElement): Promise<void> {
   await Promise.all(
@@ -48,7 +49,9 @@ function breakPoints(el: HTMLElement): number[] {
   return [...ys].filter((y) => !keep.some(([t, b]) => y > t && y < b)).sort((a, b) => a - b);
 }
 
-export async function downloadElementAsPdf(el: HTMLElement, fileName: string): Promise<void> {
+/** `pages`: elements already one page tall (the before pictures), each put on
+    a page of its own after the document. */
+export async function downloadElementAsPdf(el: HTMLElement, fileName: string, pages: HTMLElement[] = []): Promise<void> {
   const [{ toCanvas }, { jsPDF }] = await Promise.all([import('html-to-image'), import('jspdf')]);
   if (document.fonts?.ready) await document.fonts.ready;
   await imagesLoaded(el);
@@ -85,6 +88,14 @@ export async function downloadElementAsPdf(el: HTMLElement, fileName: string): P
     first = false;
     pdf.addImage(slice.toDataURL('image/jpeg', 0.94), 'JPEG', MARGIN_PT, MARGIN_PT, contentW, (end - start) * ptPerPx);
     start = end;
+  }
+  for (const page of pages) {
+    await imagesLoaded(page);
+    const w = page.offsetWidth;
+    const h = page.offsetHeight;
+    const drawn = await toCanvas(page, { pixelRatio: PIXEL_RATIO, backgroundColor: '#ffffff', width: w, height: h });
+    pdf.addPage('letter', 'portrait');
+    pdf.addImage(drawn.toDataURL('image/jpeg', 0.9), 'JPEG', MARGIN_PT, MARGIN_PT, contentW, Math.min(PAGE_H_PT - 2 * MARGIN_PT, (h * contentW) / w));
   }
   pdf.save(fileName);
 }

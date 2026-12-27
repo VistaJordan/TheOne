@@ -58,7 +58,7 @@ describe('where it prints', () => {
   });
 
   it('beside the day on the printed quote, only for a multi-day option', () => {
-    const quote = { sections, totals, current_round: 1, document_type: 'quote', rev: 1, currency: 'USD', updated_at: '2026-12-17T12:00:00Z', rates: {}, tax_applies: true };
+    const quote = { sections, totals, current_round: 1, document_type: 'quote', document: { kind: 'proposal', number: 1 }, rev: 1, currency: 'USD', updated_at: '2026-12-17T12:00:00Z', rates: {}, tax_applies: true };
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const html = renderToStaticMarkup(createElement(QuoteDocument as any, { quote, wo: undefined, tpl: null } as any));
     expect(html).toContain('<b>Day 1</b></td>');

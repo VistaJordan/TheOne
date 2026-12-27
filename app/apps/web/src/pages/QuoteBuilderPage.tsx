@@ -124,6 +124,7 @@ import { FIELD, field, str } from '../lib/fields';
 import { deriveSite } from '../lib/woDerive';
 import { useInvalidateObligations } from '../hooks/useObligations';
 import { QuoteDocument, QuotePdfButton } from './QuotePrintPage';
+import { QuotePictures } from '../components/quote/QuotePictures';
 import { usePrintTemplate } from './DocPrintPages';
 import { QUIET_MUTATION } from '../lib/queryClient';
 
@@ -1189,7 +1190,10 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
           {previewMode === 'text' ? (
             <pre className="qpreview-text">{quote.summary.pinned ?? quote.summary.auto}</pre>
           ) : (
-            <QuoteDocument quote={quote} wo={wo} tpl={printTpl} />
+            <>
+              <QuoteDocument quote={quote} wo={wo} tpl={printTpl} />
+              <QuotePictures quote={quote} />
+            </>
           )}
         </div>
       </section>
@@ -1953,28 +1957,14 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
             </section>
           )}
 
-          {/* 0048 · the document fields: what the printed quote calls
-              itself, who it is billed to, where the work ships. */}
+          {/* 0048 · the document fields: who it is billed to, where the work
+              ships. Its name is worked out (quoteDocument.ts, 2026-12-27). */}
           <section className="card">
             <div className="card-head">
               <h2 className="card-title grow">Document</h2>
               {quote.number && <span className="card-meta mono">{quote.number}</span>}
             </div>
             <div className="card-pad">
-              <div className="field">
-                <label className="lbl" htmlFor="doc-type">Document type</label>
-                <select
-                  className="fld"
-                  id="doc-type"
-                  value={draft.document_type}
-                  disabled={!editable}
-                  onChange={(e) => update({ ...draft, document_type: e.target.value as DraftQuote['document_type'] })}
-                >
-                  <option value="quote">Quote</option>
-                  <option value="proposal">Proposal</option>
-                  <option value="estimate">Estimate</option>
-                </select>
-              </div>
               <div className="field">
                 <label className="lbl" htmlFor="bill-to">Bill to</label>
                 <textarea

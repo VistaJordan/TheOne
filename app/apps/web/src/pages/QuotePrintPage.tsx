@@ -1,7 +1,7 @@
 /* /work-orders/:woNumber/quote/print — the quote as a DOCUMENT (0048).
  *
- * What the client is sent: the entity's name and the document type at the
- * top, the number, the date, bill-to and ship-to, the incurred work and the
+ * What the client is sent: the entity's name and what the document is called
+ * at the top ("Proposal 1", "Onsite Increase 1": shared quoteDocument.ts), the date, bill-to and ship-to, the incurred work and the
  * included options as line tables with UOM / unit price (marked up — the
  * Markup column is not printed for the client, M27) / tax, the
  * totals and the note to customer (the summary text is not printed —
@@ -23,16 +23,19 @@
  * its company's design, the same two the sign-off sheet is drawn in: Seamless
  * "the seam" (black band, the cyan-to-blue line, a black Total bar) and BKR's
  * field service ticket (slate strip, numbered sections, a red-ruled totals
- * box, a tear-off client approval stub). Both end with a client acceptance
- * block (name, signature, date). Any other Comp prints as before. */
+ * box). Any other Comp prints as before.
+ *
+ * 2026-12-27 (Elise) · no signature block and no revision; every option's total
+ * reads the same ("Total with Option A"); the work order's approved before
+ * pictures follow the document on pages of their own (QuotePictures.tsx). */
 
 import { easternDay } from '@theone/shared';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { lineBillsOt, optionDisplayLabel, quoteDayGroups, reportedSentence, salesTaxLabel, scopeToPrint, signoffLayoutFor, taxableAmount, type QuoteTaxBasis } from '@theone/shared';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { QUOTE_DOCUMENT_TYPE_LABELS, type QuoteSection } from '@theone/shared';
+import { quoteDocumentName, quoteDocumentTitle, type QuoteSection } from '@theone/shared';
 import { getWorkOrder, getWorkOrderQuote, type Quote } from '../api/client';
 import type { PrintTemplate } from '@theone/shared';
 import { Icon } from '../components/Icon';
@@ -40,6 +43,8 @@ import { deriveSite } from '../lib/woDerive';
 import { usd } from '../lib/quoteTotals';
 import { DocLetterhead, DocTerms, usePrintTemplate } from './DocPrintPages';
 import { downloadElementAsPdf, pdfFileName } from '../lib/pdfDownload';
+import { loadBeforePictures, picturesMissingText, type BeforePictures } from '../lib/quotePictures';
+import { QuotePicturePages, QuotePictures } from '../components/quote/QuotePictures';
 
 export function QuotePrintPage() {
   const { woNumber = '' } = useParams<{ woNumber: string }>();
@@ -63,7 +68,7 @@ export function QuotePrintPage() {
   const wantsPdf = params.get('pdf') === '1';
 
   useEffect(() => {
-    if (quote) document.title = quoteDocName(quote, woQuery.data);
+    if (quote) document.title = quoteDocumentName(quote.document, woQuery.data?.ext_name, quote.number);
     return () => {
       document.title = 'OBI';
     };
@@ -97,6 +102,7 @@ export function QuotePrintPage() {
         <QuotePdfButton quote={quote} wo={wo} tpl={tpl} autoStart={wantsPdf} primary />
       </div>
       <QuoteDocument quote={quote} wo={wo} tpl={tpl} />
+      <QuotePictures quote={quote} />
     </div>
   );
 }
@@ -107,13 +113,6 @@ export type WoDetail = Awaited<ReturnType<typeof getWorkOrder>>;
     the document carries; null when they gave none (never our WO-… id). */
 function clientWo(wo: WoDetail | undefined): string | null {
   return wo?.ext_name?.trim() || null;
-}
-
-/** What the document is called (Elise, 2026-12-15): "Quote 041100984 - Rev 3",
-    by the client's WO #; by the quote number when there is none. */
-function quoteDocName(quote: Quote, wo: WoDetail | undefined): string {
-  const kind = QUOTE_DOCUMENT_TYPE_LABELS[quote.document_type] ?? 'Quote';
-  return `${[kind, clientWo(wo) ?? quote.number].filter(Boolean).join(' ')} - Rev ${quote.rev}`;
 }
 
 /** Download PDF (Elise, 2026-11-19): the client's document saved straight
@@ -127,6 +126,7 @@ export function QuotePdfButton({
   primary = false,
   small = false,
   fileSuffix,
+  picturesUntil,
   beforeStart,
 }: {
   quote: Quote;
@@ -137,6 +137,8 @@ export function QuotePdfButton({
   small?: boolean;
   /** Added to the file name (a history version's date). */
   fileSuffix?: string;
+  /** A history version carries the pictures approved by then. */
+  picturesUntil?: string;
   /** Runs before the document is drawn (the builder saves what was just
       typed); a thrown error stops the download and is shown. */
   beforeStart?: () => Promise<void>;
@@ -144,10 +146,32 @@ export function QuotePdfButton({
   const [preparing, setPreparing] = useState(false);
   const [busy, setBusy] = useState(autoStart);
   const [error, setError] = useState<string | null>(null);
-  const docName = quoteDocName(quote, wo);
+  const [note, setNote] = useState<string | null>(null);
+  const [pictures, setPictures] = useState<BeforePictures | null>(null);
+  const qc = useQueryClient();
+  const woId = quote.task_id;
+  const docName = quoteDocumentName(quote.document, clientWo(wo), quote.number);
   const holder = useRef<HTMLDivElement>(null);
+  // The pictures are read first (made small enough for a page), then drawn.
   useEffect(() => {
-    if (!busy) return;
+    if (!busy || pictures) return;
+    let cancelled = false;
+    loadBeforePictures(qc, woId, picturesUntil).then(
+      (p) => {
+        if (!cancelled) setPictures(p);
+      },
+      () => {
+        if (cancelled) return;
+        setError('The before pictures could not be read, so the PDF was not made. Try again.');
+        setBusy(false);
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [busy, pictures, qc, woId, picturesUntil]);
+  useEffect(() => {
+    if (!busy || !pictures) return;
     let cancelled = false;
     // Two frames: the portal is in the page and laid out before it is read.
     const raf = requestAnimationFrame(() =>
@@ -155,12 +179,16 @@ export function QuotePdfButton({
         const el = holder.current?.firstElementChild as HTMLElement | null;
         try {
           if (!el) throw new Error('The document did not draw');
-          await downloadElementAsPdf(el, pdfFileName(docName, fileSuffix));
-          if (!cancelled) setError(null);
+          const pages = Array.from(holder.current?.querySelectorAll<HTMLElement>('.qdoc-pics') ?? []);
+          await downloadElementAsPdf(el, pdfFileName(docName, fileSuffix), pages);
+          if (!cancelled) setNote(picturesMissingText(pictures.failed));
         } catch (e) {
           if (!cancelled) setError(e instanceof Error ? e.message : 'The PDF could not be made');
         } finally {
-          if (!cancelled) setBusy(false);
+          if (!cancelled) {
+            setBusy(false);
+            setPictures(null);
+          }
         }
       }),
     );
@@ -168,9 +196,10 @@ export function QuotePdfButton({
       cancelled = true;
       cancelAnimationFrame(raf);
     };
-  }, [busy, docName, fileSuffix]);
+  }, [busy, pictures, docName, fileSuffix]);
   const start = async () => {
     setError(null);
+    setNote(null);
     if (beforeStart) {
       setPreparing(true);
       try {
@@ -196,11 +225,12 @@ export function QuotePdfButton({
         <Icon name="download" size={small ? 12 : 14} />
         {busy || preparing ? 'Making the PDF…' : small ? 'PDF' : 'Download PDF'}
       </button>
-      {error && <span className="hint" role="alert">{error}</span>}
-      {busy &&
+      {(error ?? note) && <span className="hint" role="alert">{error ?? note}</span>}
+      {busy && pictures &&
         createPortal(
           <div className="qdoc-export" ref={holder} aria-hidden="true">
             <QuoteDocument quote={quote} wo={wo} tpl={tpl} />
+            <QuotePicturePages pictures={pictures.items} brand={quoteBrandFor(wo?.billing_entity)} />
           </div>,
           document.body,
         )}
@@ -219,7 +249,7 @@ function quoteBrandFor(entity: string | null | undefined): QuoteBrand | null {
     the top of the builder. Internal figures never appear here. */
 export function QuoteDocument({ quote, wo, tpl }: { quote: Quote; wo: WoDetail | undefined; tpl: PrintTemplate | null }) {
   const site = wo ? deriveSite(wo) : null;
-  const title = QUOTE_DOCUMENT_TYPE_LABELS[quote.document_type] ?? 'Quote';
+  const title = quoteDocumentTitle(quote.document);
   const entity = wo?.billing_entity ?? '';
   const issued = easternDay(quote.sent_at ?? quote.updated_at);
   const incurred = quote.sections.find((s) => s.kind === 'incurred') ?? null;
@@ -247,6 +277,8 @@ export function QuoteDocument({ quote, wo, tpl }: { quote: Quote; wo: WoDetail |
   const taxBasis = quote.tax_basis ?? 'all';
   const priced = quote.totals.option_totals.find((o) => o.section_id === quote.totals.priced_section_id) ?? null;
   const offered = quote.totals.option_totals.filter((o) => o.include_in_summary && options.some((s) => s.id === o.section_id));
+  // Elise, 2026-12-27 · several options on offer: one total each, all alike.
+  const choosing = yoda && offered.length > 1 && offered.some((o) => o.section_id === priced?.section_id);
   const brand = quoteBrandFor(entity);
   const billTo = quote.bill_to?.trim() || wo?.client || '—';
   const shipTo = quote.ship_to?.trim() || [site?.name, ...(site?.addressLines ?? [])].filter(Boolean).join('\n') || '—';
@@ -257,7 +289,7 @@ export function QuoteDocument({ quote, wo, tpl }: { quote: Quote; wo: WoDetail |
   return (
     <article className={`qdoc${brand ? ` qdoc-b qdoc-b-${brand}` : ''}`}>
       {brand ? (
-        <BrandHead brand={brand} title={title} quote={quote} issued={issued} clientWoNumber={clientWo(wo)} billTo={billTo} shipTo={shipTo} subject={wo?.title ?? null} tpl={tpl} />
+        <BrandHead brand={brand} title={title} issued={issued} clientWoNumber={clientWo(wo)} billTo={billTo} shipTo={shipTo} subject={wo?.title ?? null} tpl={tpl} />
       ) : (<>
       <header className="qdoc-head">
         <div>
@@ -269,7 +301,6 @@ export function QuoteDocument({ quote, wo, tpl }: { quote: Quote; wo: WoDetail |
           <tbody>
             <tr><th>Date</th><td>{issued}</td></tr>
             {clientWo(wo) && <tr><th>Work order name</th><td className="mono">{clientWo(wo)}</td></tr>}
-            <tr><th>Revision</th><td>{quote.rev}</td></tr>
             <tr><th>Currency</th><td>{quote.currency}</td></tr>
           </tbody>
         </table>
@@ -361,26 +392,36 @@ export function QuoteDocument({ quote, wo, tpl }: { quote: Quote; wo: WoDetail |
                 <td>{usd(o.total)}</td>
               </tr>
             ))}
-            {quote.totals.line_tax > 0 && (
+            {!choosing && quote.totals.line_tax > 0 && (
               <tr><th>Tax</th><td>{usd(quote.totals.line_tax)}</td></tr>
             )}
-            {quote.totals.sales_tax > 0 && (
+            {!choosing && quote.totals.sales_tax > 0 && (
               <tr><th>{salesTaxLabel(quote.totals.sales_tax_pct, taxBasis)}</th><td>{usd(quote.totals.sales_tax)}</td></tr>
             )}
-            <tr className="qdoc-grand">
-              <th>Total{yoda && priced && offered.length > 1 ? ` — ${priced.label}` : ''}</th>
-              <td>{usd(quote.totals.grand_total)}</td>
-            </tr>
-            {yoda &&
-              offered.length > 1 &&
-              offered
-                .filter((o) => o.section_id !== priced?.section_id)
-                .map((o) => (
-                  <tr key={`alt-${o.section_id}`}>
-                    <th>Total with {o.label} instead</th>
+            {choosing ? (
+              offered.map((o) => {
+                // Each total holds its own tax, so the tax is said beside it.
+                const tax = Math.round((o.grand_total - performedTotal - o.total) * 100) / 100;
+                return (
+                  <tr className="qdoc-grand" key={`total-${o.section_id}`}>
+                    <th>
+                      Total with {o.label}
+                      {tax > 0 && (
+                        <small>
+                          includes {quote.totals.line_tax > 0 ? 'tax' : salesTaxLabel(quote.totals.sales_tax_pct, taxBasis).replace(/^S/, 's')} {usd(tax)}
+                        </small>
+                      )}
+                    </th>
                     <td>{usd(o.grand_total)}</td>
                   </tr>
-                ))}
+                );
+              })
+            ) : (
+              <tr className="qdoc-grand">
+                <th>Total</th>
+                <td>{usd(quote.totals.grand_total)}</td>
+              </tr>
+            )}
           </tbody>
         </table>
       </section>
@@ -393,8 +434,6 @@ export function QuoteDocument({ quote, wo, tpl }: { quote: Quote; wo: WoDetail |
         </section>
       )}
 
-      {brand && <Acceptance brand={brand} title={title} />}
-
       {/* Elise, 2026-11-19: no validity / currency sentence. */}
       {quote.rates.contract && <footer className="qdoc-foot">Priced under {quote.rates.contract.name}.</footer>}
       <DocTerms template={tpl} />
@@ -405,15 +444,14 @@ export function QuoteDocument({ quote, wo, tpl }: { quote: Quote; wo: WoDetail |
 
 /** The company's header: the logo and the document's name, then
     who it is for, where, and the details (BKR: in a slate strip). */
-function BrandHead({ brand, title, quote, issued, clientWoNumber, billTo, shipTo, subject, tpl }: {
-  brand: QuoteBrand; title: string; quote: Quote; issued: string; clientWoNumber: string | null;
+function BrandHead({ brand, title, issued, clientWoNumber, billTo, shipTo, subject, tpl }: {
+  brand: QuoteBrand; title: string; issued: string; clientWoNumber: string | null;
   billTo: string; shipTo: string; subject: string | null; tpl: PrintTemplate | null;
 }) {
   const details = (
     <dl className="qdoc-b-details">
       <div><dt>Date</dt><dd>{issued}</dd></div>
       {clientWoNumber && <div><dt>Work order name</dt><dd className="mono">{clientWoNumber}</dd></div>}
-      <div><dt>Revision</dt><dd>{quote.rev}</dd></div>
     </dl>
   );
   return (
@@ -447,21 +485,6 @@ function BrandHead({ brand, title, quote, issued, clientWoNumber, billTo, shipTo
         )}
       </section>
     </>
-  );
-}
-
-/** Where the client says yes on paper: name, signature, date. */
-function Acceptance({ brand, title }: { brand: QuoteBrand; title: string }) {
-  return (
-    <section className="qdoc-b-accept">
-      <h3>{brand === 'sfm' ? 'Client acceptance' : 'Client approval'}</h3>
-      <p>By signing, the client accepts this {title.toLowerCase()} and authorizes the work.</p>
-      <div className="qdoc-b-accept-row">
-        <div><span /><small>Name</small></div>
-        <div><span /><small>Signature</small></div>
-        <div><span /><small>Date</small></div>
-      </div>
-    </section>
   );
 }
 

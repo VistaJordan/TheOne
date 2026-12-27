@@ -6123,6 +6123,25 @@ page size and scroll per view + query string (sessionStorage) and restores them 
 
 **The technician's phone number comes first** (Elise, 2026-12-25, no migration; `TechFields` / `TechPhonePicker` in `components/wo/tech/`, `components/payments/PayeeFields.tsx`, `wholePhoneDigits` / `sameTechName` in shared `vendors.ts`, `tests/technician-number-first.test.ts`). In check-in (New visit, the edit form, each added technician) and on Request payment, Phone is the first box and a WHOLE number on file fills in the name, whoever's technician it is (`phoneIsSql` in `searchTechs` / `searchPaymentVendors`, reversing 2026-12-03); a name or part of a number still finds a dispatcher's own only. Check-in: after the visit is saved, `visitTechnicianId` links a technician typed by hand to the record with that number AND name, saves a number nobody has as a new `kind 'tech'` vendor (on the person's list), and leaves the visit unlinked when the number is on file under another name (nobody is renamed); it never undoes a check-in, and a check-out or a note on an older visit saves nobody. Request payment: a number on file IS its payee (the API pays that record), so the typed-name form is only for a new number. `usPhoneInputValue` drops a leading 1 at once. Later, by Elise's call: suppliers told apart in payments, then companies with several technicians and the one-number rule in the database.
 
+**What the client's quote is called, and its before pictures** (migration 0268,
+Elise 2026-12-27; shared `quoteDocument.ts` pure, `lib/quotePictures.ts`,
+`components/quote/QuotePictures.tsx`, `tests/quote-document.test.ts`). These
+replace the document type, revision, "Total with Option B instead" and client
+acceptance block described above. The printed quote is **Onsite Increase N**
+(path `ios`: above the NTE, technician on site) or **Proposal N**, in its title
+and its file name ("Proposal 1 - WOT1969609.pdf": the client's WO #, never
+ours). `quote.doc_kind` is kept at each submit, correction and send, so the
+check-out that turns the path into `off_site` does not rename an increase; N is
+taken by the send itself, in `transition`'s UPDATE (`proposals_sent` /
+`increases_sent`, `doc_number`), and any move back clears `doc_number`, so an
+unsent quote shows the number its next send takes. Every kept version carries
+its own (`snapshot.document`); older ones are named by `quoteDocRefs`. The
+Document type select is gone (the column stays, unread). Several options on
+offer each print one equal total, with the tax it includes. The approved
+**before** pictures follow as page elements of their own (`.qdoc-pics`, 3 : 4,
+six equal frames, `object-fit: contain`), captured one by one and never part of
+the long canvas; one the browser cannot draw is named beside the button.
+
 ## Verify
 
 **The Support Trainee hears what the Assignee hears** (Elise, 2026-12-20, no

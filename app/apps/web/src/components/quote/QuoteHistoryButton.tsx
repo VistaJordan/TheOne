@@ -14,6 +14,7 @@ import { useQuery } from '@tanstack/react-query';
 import { QUOTE_HISTORY_EVENT_LABELS, type PrintTemplate, type QuoteHistoryEntry } from '@theone/shared';
 import { getQuoteHistory, type Quote } from '../../api/client';
 import { Icon } from '../Icon';
+import { QuotePictures } from './QuotePictures';
 import { QuoteDocument, QuotePdfButton, type WoDetail } from '../../pages/QuotePrintPage';
 import { usd } from '../../lib/quoteTotals';
 
@@ -71,7 +72,7 @@ export function QuoteHistoryButton({ quote, wo, tpl }: { quote: Quote; wo: WoDet
                     <h2 className="qhist-doc-title">
                       {QUOTE_HISTORY_EVENT_LABELS[picked.event]} · {WHEN.format(new Date(picked.at))}
                     </h2>
-                    <QuotePdfButton quote={picked.quote} wo={wo} tpl={tpl} small fileSuffix={easternDay(picked.at)} />
+                    <QuotePdfButton quote={picked.quote} wo={wo} tpl={tpl} small fileSuffix={easternDay(picked.at)} picturesUntil={picked.at} />
                   </>
                 ) : (
                   <h2>Quote history</h2>
@@ -84,6 +85,7 @@ export function QuoteHistoryButton({ quote, wo, tpl }: { quote: Quote; wo: WoDet
                 {picked ? (
                   <div className="qhist-doc">
                     <QuoteDocument quote={picked.quote} wo={wo} tpl={tpl} />
+                    <QuotePictures quote={picked.quote} until={picked.at} />
                   </div>
                 ) : history.isLoading ? (
                   <p className="hint">Loading the versions…</p>

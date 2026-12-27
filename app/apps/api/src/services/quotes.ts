@@ -133,6 +133,7 @@ import {
 } from '@theone/shared';
 import { ApiError, badRequest, conflict, forbidden } from '../errors.js';
 import type { QuoteTaxBasis } from '@theone/shared';
+import { quoteDocKind, quoteDocRefs, type QuoteDocKind, type QuoteDocStep, type QuoteDocumentRef } from '@theone/shared';
 import type { WoAction } from '@theone/shared';
 import { isCompletedLockStatus } from '@theone/shared';
 import { QUOTE_TOTAL_MAX, QUOTE_TOTAL_MAX_CODE, quoteTotalMaxSentence } from '@theone/shared';
@@ -787,6 +788,11 @@ interface QuoteRow {
   client_decline_kind: QuoteDeclineKind | null;
   /** 0197 · as stored; the payload carries the effective one. */
   correction_path: QuotePath | null;
+  /** 0268 · what the client's document is called (quoteDocument.ts). */
+  doc_kind: QuoteDocKind | null;
+  doc_number: number | null;
+  proposals_sent: number;
+  increases_sent: number;
   /** A technician is on site now. */
   wo_on_site: boolean;
   /** Elise, 2026-12-14 · a BFI job (isBfiJob, read in SQL): Bill For Incurred
@@ -837,6 +843,7 @@ export const QUOTE_BASE_SQL = `
          q.approved_section_id::text      AS approved_section_id,
          q.client_decision_note, q.client_approved_on_site,
          q.client_decline_kind, q.correction_path,
+         q.doc_kind, q.doc_number, q.proposals_sent, q.increases_sent,
          (os.id IS NOT NULL
            OR EXISTS (SELECT 1 FROM (VALUES (t.id)) k(task_id)
                         JOIN wo_visit v ON v.task_id = k.task_id
@@ -1122,6 +1129,14 @@ function shownPath(q: QuoteRow, totals: QuoteTotals): QuotePath {
   return effectiveQuotePath(q.status, q.correction_path, livePath(q, totals));
 }
 
+/** 0268 · the client document's name: the send the quote stands on, else the
+    one its next send will take. */
+function documentOf(q: QuoteRow, totals: QuoteTotals): QuoteDocumentRef {
+  if (q.doc_number !== null && q.doc_kind !== null) return { kind: q.doc_kind, number: Number(q.doc_number) };
+  const kind = quoteDocKind(q.status === 'draft', q.doc_kind, livePath(q, totals));
+  return { kind, number: Number(kind === 'increase' ? q.increases_sent : q.proposals_sent) + 1 };
+}
+
 function totalsFor(q: QuoteRow, sections: QuoteSection[]): QuoteTotals {
   return computeQuoteTotals({
     sections: totalsSections(sections, currentRoundOf(sections)),
@@ -1281,6 +1296,7 @@ export async function getQuote(taskId: string, actor: ActingPrincipal): Promise<
     wo_number: q.wo_number,
     number: q.number,
     document_type: (q.document_type || 'quote') as QuoteDocumentType,
+    document: documentOf(q, totals),
     currency: q.currency || 'USD',
     ship_to: q.ship_to,
     rates,
@@ -1344,6 +1360,15 @@ const REVISION_EVENTS: Record<string, QuoteHistoryEvent> = {
   sent: 'sent',
   client_approved: 'client_approved',
   client_declined: 'client_declined',
+};
+/** 0268 · what each version was, for its document's name. */
+const DOC_STEP: Record<QuoteHistoryEvent, QuoteDocStep['event']> = {
+  submitted_for_correction: 'submitted',
+  submitted: 'submitted',
+  approved: 'approved',
+  sent: 'sent',
+  client_approved: 'decided',
+  client_declined: 'decided',
 };
 
 type SnapLine = { line_type?: QuoteLineType; description?: string; qty?: number; rate?: number; day?: number | null; ot?: boolean; uom?: string | null; tax_pct?: number; markup_pct?: number };
@@ -1415,11 +1440,20 @@ function sectionsFromSnapshot(entryId: string, snap: Record<string, unknown>, ta
   });
 }
 
+function documentRefOf(v: unknown): QuoteDocumentRef | null {
+  const d = v as Partial<QuoteDocumentRef> | null | undefined;
+  return d && (d.kind === 'proposal' || d.kind === 'increase') && Number.isInteger(d.number) ? { kind: d.kind, number: d.number! } : null;
+}
+
 export async function getQuoteHistory(taskId: string, actor: ActingPrincipal): Promise<QuoteHistoryEntry[]> {
   const current = await getQuote(taskId, actor);
   if (!current) return [];
-  const acts = await query<{ id: string; action: string; at: string; after: Record<string, unknown>; by: string | null }>(
-    `SELECT a.id::text AS id, a.action, ${ISO('a.created_at')} AS at, a.after, p.display_name AS by
+  const acts = await query<{ id: string; action: string; at: string; after: Record<string, unknown>; by: string | null; on_site: boolean }>(
+    `SELECT a.id::text AS id, a.action, ${ISO('a.created_at')} AS at, a.after, p.display_name AS by,
+            (a.created_at >= '2026-12-03'
+             AND EXISTS (SELECT 1 FROM wo_visit v
+                          WHERE v.task_id::text = a.entity_id AND v.checked_in_at <= a.created_at
+                            AND (v.checked_out_at IS NULL OR v.checked_out_at > a.created_at))) AS on_site
        FROM activity_log a
        LEFT JOIN principal p ON p.id = a.actor_principal_id
       WHERE a.entity_type = 'task' AND a.entity_id = $1
@@ -1439,10 +1473,15 @@ export async function getQuoteHistory(taskId: string, actor: ActingPrincipal): P
   );
 
   const out: QuoteHistoryEntry[] = [];
+  // 0268 · versions kept before the document's name was: named by their order.
+  const onSiteAt = new Map(acts.rows.map((a) => [`a:${a.id}`, a.on_site]));
+  const named = new Set<string>();
   for (const a of acts.rows) {
     const snap = (a.after?.quote ?? null) as Record<string, unknown> | null;
     if (!snap) continue;
     const entryId = `a:${a.id}`;
+    const doc = documentRefOf(snap.document);
+    if (doc) named.add(entryId);
     // A version from before 2026-12-16 was taxed on every line.
     const basis: QuoteTaxBasis = snap.tax_basis === 'material' || snap.tax_basis === 'none' ? snap.tax_basis : 'all';
     const sections = sectionsFromSnapshot(entryId, snap, current.tax_applies && basis !== 'none', basis);
@@ -1470,6 +1509,7 @@ export async function getQuoteHistory(taskId: string, actor: ActingPrincipal): P
         ...current,
         number: (snap.number as string | null | undefined) ?? current.number,
         document_type: (snap.document_type as QuoteDocumentType | undefined) ?? current.document_type,
+        document: doc ?? current.document,
         bill_to: (snap.bill_to as string | null | undefined) ?? null,
         ship_to: (snap.ship_to as string | null | undefined) ?? null,
         specs: (snap.specs as string | null | undefined) ?? null,
@@ -1506,6 +1546,8 @@ export async function getQuoteHistory(taskId: string, actor: ActingPrincipal): P
       lines: (s.lines ?? []).map((l) => (current.tax_applies ? l : { ...l, tax: 0 })),
     }));
     const totals = (snap.totals as QuoteTotals | undefined) ?? current.totals;
+    const doc = documentRefOf(snap.document);
+    if (doc) named.add(`r:${r.id}`);
     out.push({
       id: `r:${r.id}`,
       at: r.at,
@@ -1514,6 +1556,7 @@ export async function getQuoteHistory(taskId: string, actor: ActingPrincipal): P
       grand_total: Number(totals.grand_total ?? 0),
       quote: {
         ...current,
+        document: doc ?? current.document,
         rev: Number(r.rev),
         status: r.status as QuoteStatus,
         tax_basis: totals.tax_basis ?? 'all',
@@ -1525,6 +1568,14 @@ export async function getQuoteHistory(taskId: string, actor: ActingPrincipal): P
       },
     });
   }
+  if (named.size < out.length) {
+    const inOrder = out.map((e, i) => ({ e, i })).sort((x, y) => Date.parse(x.e.at) - Date.parse(y.e.at) || x.i - y.i).map(({ e }) => e);
+    const refs = quoteDocRefs(inOrder.map((e) => ({ event: DOC_STEP[e.event], on_site: onSiteAt.get(e.id) === true })));
+    inOrder.forEach((e, i) => {
+      if (!named.has(e.id)) e.quote = { ...e.quote, document: refs[i] };
+    });
+  }
+
   // Newest first; within one second, the later act first (rows were read oldest first).
   return out
     .map((e, i) => ({ e, i }))
@@ -2219,6 +2270,8 @@ interface QuoteSnapshot extends Record<string, unknown> {
   summary_pinned: string | null;
   number: string | null;
   document_type: string;
+  /** 0268 · the client document's name at this moment. */
+  document: QuoteDocumentRef;
   ship_to: string | null;
   ot_multiplier: number;
   grand_total: number;
@@ -2237,6 +2290,8 @@ async function snapshotQuote(tx: Queryable, quoteId: string): Promise<QuoteSnaps
               bill_to, is_cost_tbd, no_incurred_charges, specs, note_to_customer, summary_pinned,
               approved_section_id::text AS approved_section_id,
               number, document_type, currency, ship_to, ot_multiplier::float8 AS ot_multiplier,
+              COALESCE(doc_kind, 'proposal') AS doc_kind,
+              COALESCE(doc_number, 1 + CASE WHEN doc_kind = 'increase' THEN increases_sent ELSE proposals_sent END) AS doc_number,
               (SELECT t.billing_entity FROM task t WHERE t.id = quote.task_id) AS billing_entity,
               (SELECT ${quoteTaxBasisSql('quote', 't')} FROM task t WHERE t.id = quote.task_id) AS tax_basis
          FROM quote WHERE id = $1`,
@@ -2256,6 +2311,8 @@ async function snapshotQuote(tx: Queryable, quoteId: string): Promise<QuoteSnaps
     approved_section_id: string | null;
     number: string | null;
     document_type: string | null;
+    doc_kind: QuoteDocKind;
+    doc_number: number;
     currency: string | null;
     ship_to: string | null;
     ot_multiplier: number | null;
@@ -2386,6 +2443,7 @@ async function snapshotQuote(tx: Queryable, quoteId: string): Promise<QuoteSnaps
     quote_id: quoteId,
     number: head?.number ?? null,
     document_type: head?.document_type ?? 'quote',
+    document: { kind: head?.doc_kind ?? 'proposal', number: Number(head?.doc_number ?? 1) },
     ship_to: head?.ship_to ?? null,
     ot_multiplier: mult,
     sales_tax_pct,
@@ -2449,9 +2507,13 @@ async function snapshot(tx: Queryable, quote: Quote, status: QuoteStatus, actorI
   await tx.query(
     `INSERT INTO quote_revision_snapshot (quote_id, rev, status, snapshot, created_by)
      VALUES ($1, $2, $3, $4::jsonb, $5)`,
-    [quote.id, quote.rev, status, JSON.stringify({ sections: quote.sections, totals: quote.totals, summary: quote.summary }), actorId],
+    [quote.id, quote.rev, status, JSON.stringify({ document: quote.document, sections: quote.sections, totals: quote.totals, summary: quote.summary }), actorId],
   );
 }
+
+/** quoteDocKind (shared) in SQL, on the row as it was before the UPDATE; $4 is
+    the quote's path in every transition that uses it. */
+const DOC_KIND_SQL = `(CASE WHEN $4::text = 'ios' THEN 'increase' WHEN status = 'draft' THEN 'proposal' ELSE COALESCE(doc_kind, 'proposal') END)`;
 
 function assertTransition(from: QuoteStatus, expected: QuoteStatus[], to: QuoteStatus): void {
   if (!expected.includes(from)) {
@@ -2491,8 +2553,11 @@ async function transition(
     // 0083 (#25): ONE conditional statement on the status the quote was read
     // in — a double click or two approvers at once leave one transition; the
     // second matches no row and is refused before its comment or outbox row.
+    // 0268: the document's number is the send's own; it stands while the quote
+    // is with the client or decided by them, and goes when the quote comes back.
+    const docSet = to === 'sent' || to === 'client_approved' || to === 'client_declined' ? '' : ', doc_number = NULL';
     const moved = await tx.query(
-      `UPDATE quote SET status = $1${extraSet ? `, ${extraSet}` : ''}
+      `UPDATE quote SET status = $1${docSet}${extraSet ? `, ${extraSet}` : ''}
         WHERE id = $2 AND status = $${3 + extraParams.length} RETURNING id`,
       [to, cur.id, ...extraParams, cur.status],
     );
@@ -2726,7 +2791,7 @@ export async function submitQuote(taskId: string, actor: ActingPrincipal): Promi
   await assertSalesTaxSet(taskId, cur.status);
   const path = await currentPath(taskId);
   const quote = await transition(taskId, [cur.status], target, QUOTE_SUBMIT_ACTION[target], actor, undefined,
-    'submitted_by = $3, submitted_at = now(), correction_path = $4', [actor.id, path]);
+    `submitted_by = $3, submitted_at = now(), correction_path = $4, doc_kind = ${DOC_KIND_SQL}`, [actor.id, path]);
   // 2026-11-16 (Elise): Submit for correction moves the work order to Quote
   // Ready without a status request (a refusal rides on status_move).
   // 2026-12-03: only a quote above the NTE with nobody on site moves it.
@@ -2785,8 +2850,8 @@ export async function approveQuote(
     actor,
     undefined,
     bfi
-      ? 'approved_by = $3, submitted_by = COALESCE(submitted_by, $3), submitted_at = COALESCE(submitted_at, now()), correction_path = $4, sent_by = NULL, sent_at = NULL'
-      : 'approved_by = $3, submitted_by = COALESCE(submitted_by, $3), submitted_at = COALESCE(submitted_at, now()), correction_path = $4',
+      ? `approved_by = $3, submitted_by = COALESCE(submitted_by, $3), submitted_at = COALESCE(submitted_at, now()), correction_path = $4, doc_kind = ${DOC_KIND_SQL}, sent_by = NULL, sent_at = NULL`
+      : `approved_by = $3, submitted_by = COALESCE(submitted_by, $3), submitted_at = COALESCE(submitted_at, now()), correction_path = $4, doc_kind = ${DOC_KIND_SQL}`,
     [actor.id, path],
     false,
     bfi
@@ -2889,7 +2954,12 @@ export async function sendQuote(taskId: string, actor: ActingPrincipal): Promise
     },
     // 0213: a quote declined and re-quoted goes out as a new answer.
     // 0245: the first send fixes what the tax is charged on, for good.
-    'sent_by = $3, sent_at = now(), correction_path = $4, client_decline_kind = NULL, tax_basis = COALESCE(tax_basis, $5)',
+    // 0268: each send takes the next number of its kind.
+    `sent_by = $3, sent_at = now(), correction_path = $4, client_decline_kind = NULL, tax_basis = COALESCE(tax_basis, $5),
+     doc_kind = ${DOC_KIND_SQL},
+     doc_number = 1 + CASE WHEN ${DOC_KIND_SQL} = 'increase' THEN increases_sent ELSE proposals_sent END,
+     proposals_sent = proposals_sent + CASE WHEN ${DOC_KIND_SQL} = 'proposal' THEN 1 ELSE 0 END,
+     increases_sent = increases_sent + CASE WHEN ${DOC_KIND_SQL} = 'increase' THEN 1 ELSE 0 END`,
     [actor.id, path, pre.tax_basis],
   );
   await setClientQuoteFromSend(taskId, clientQuoteFieldText(pre.summary.pinned, pre.summary.auto), actor);
