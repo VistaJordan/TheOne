@@ -579,6 +579,11 @@ async function takePayments(taskId: string, cuTaskId: string): Promise<{ outcome
       actor,
     );
     if (r.created) filed++;
+    // 0275: the request read from Teams becomes this payment's line at once.
+    if (r.created) {
+      const { linkPaid } = await import('./teamsPayments.js');
+      await linkPaid(taskId).catch((e: unknown) => console.warn('[teams payments] link:', e));
+    }
     // 0179: the technician the comment names is on the vendor list (added
     // when we did not have them), with this method as their last one and the
     // work order's dispatchers as theirs. Never stops the payment being filed.

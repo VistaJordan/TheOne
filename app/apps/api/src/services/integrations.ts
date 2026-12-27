@@ -270,6 +270,10 @@ async function configuredOf(key: IntegrationKey): Promise<Configured> {
       return config.entra
         ? { configured: true, note: 'Uses the Microsoft sign-in app and its ChatMessage.Send permission.' }
         : { configured: false, note: 'Microsoft sign-in is not set up on this server.' };
+    case 'teams_payments':
+      return config.teamsRead
+        ? { configured: true, note: 'Reads the one payment group with the app that may read Teams chats.' }
+        : { configured: false, note: 'Missing TEAMS_CHECK_TENANT_ID, TEAMS_CHECK_CLIENT_ID or TEAMS_CHECK_CLIENT_SECRET on the server.' };
     case 'entra':
       return config.entra
         ? { configured: true, note: 'Tenant and app registration set · sign-in through Microsoft.' }

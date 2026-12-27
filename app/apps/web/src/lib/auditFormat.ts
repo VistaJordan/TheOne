@@ -440,6 +440,8 @@ export const ACTION_LABELS: Record<string, string> = {
   payment_sent_to_yoda: 'Payment sent to Yoda',   // retired verb (0016) — old rows only
   payment_paid: 'Payment paid',
   payment_from_clickup: 'Payment from ClickUp (Yoda)',
+  teams_payment: 'Payment request from Teams',
+  teams_payment_in_cost: 'Payment counted in the cost',
   payment_method_changed: 'Payment method changed',
   payment_delete_requested: 'Payment delete requested',
   payment_delete_rejected: 'Payment delete kept',

@@ -1462,6 +1462,9 @@ export interface PaymentRequestsResponse {
   total_paid: number;
   /** Sum of every non-rejected row — the comp's "Payables total". */
   total_requested: number;
+  /** 0275 · the requests read from the Teams group (none while its switch is
+      off), and what they add up to that the Cost does not hold yet. */
+  teams: { items: import('./teamsPayments').TeamsPaymentRequest[]; not_in_cost: number };
 }
 
 /** POST /api/work-orders/:id/payment-requests — 201 response. */
@@ -2595,6 +2598,7 @@ export * from './woName';
 export * from './tradeRules';
 export * from './listStatusRequest';
 export * from './teams';
+export * from './teamsPayments';
 export * from './groupOrder';
 export * from './groupedList';
 export * from './rowOrder';

@@ -18,7 +18,7 @@ import type { ClickUpImportCandidate, ClickUpImportResult, ClickUpSyncResult } f
 import type { AddressPlaceResponse, AddressSuggestResponse, GoogleUsageOverview } from '@theone/shared';
 import type { QuoteTemplateInput, QuoteTemplatePatch, QuoteTemplatesResponse } from '@theone/shared';
 // 0074: Admin › Integrations.
-import type { TeamsEvent, TeamsOverview } from '@theone/shared';
+import type { TeamsEvent, TeamsOverview, TeamsPaymentRequest, TeamsPaymentsOverview } from '@theone/shared';
 import type { ClickUpChangesResponse, ClickUpMonitorOverview, ClickUpOverview, EcotrakOverview, EmailIntakeMailbox, EmailIntakeOverview, EmailIntakeSource, IntegrationsResponse } from '@theone/shared';
 // 0138: AI usage — models, limits, cost; Improve message.
 import type {
@@ -1093,6 +1093,16 @@ export function getPaymentRequests(idOrNumber: string): Promise<SharedPaymentReq
   return request<SharedPaymentRequestsResponse>(
     `/work-orders/${encodeURIComponent(idOrNumber)}/payment-requests`,
   );
+}
+
+/** 0275 · AP: the Cost already counts this request read from Teams, or not. */
+export function setTeamsPaymentInCost(id: string, in_cost: boolean): Promise<{ item: TeamsPaymentRequest }> {
+  return request(`/teams-payments/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ in_cost }) });
+}
+
+/** 0275 · Admin › Integrations › Payment requests from Teams. */
+export function getTeamsPaymentsOverview(): Promise<TeamsPaymentsOverview> {
+  return request('/admin/integrations/teams-payments');
 }
 
 /** GET /api/work-orders/:id/payment-history — every step of every request

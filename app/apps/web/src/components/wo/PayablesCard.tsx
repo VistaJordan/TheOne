@@ -10,9 +10,9 @@
 
 import { Link } from 'react-router-dom';
 import type { PaymentRequest, WoActionState } from '../../api/client';
-import { payeeLabel, PAYMENT_STATUS_LABEL } from '../payments/PaymentsTable';
+import { payeeLabel, PAYMENT_STATUS_LABEL, teamsPurposeLabel } from '../payments/PaymentsTable';
 import { methodLabel } from '../../api/client';
-import type { PaymentRequestStatus } from '@theone/shared';
+import { TEAMS_PAYMENT_STATUS_HINT, TEAMS_PAYMENT_STATUS_LABEL, type PaymentRequestStatus, type TeamsPaymentRequest, type TeamsPaymentStatus } from '@theone/shared';
 import { shortDate } from '../../lib/fields';
 import { usd } from '../../lib/quoteTotals';
 import { Icon } from '../Icon';
@@ -27,16 +27,29 @@ const STATUS_CHIP: Record<PaymentRequestStatus, string> = {
   rejected: 'chip-danger',
 };
 
+const TEAMS_CHIP: Record<TeamsPaymentStatus, string> = {
+  requested: 'chip-outline',
+  pending: 'chip-warn',
+  approved: '',
+  refused: 'chip-danger',
+  paid_outside: 'chip-accent',
+};
+
 interface PaymentHistoryCardProps {
   woNumber: string;
   items: PaymentRequest[];
   totalPaid: number | null;
+  /** 0275 · the requests read from the Teams group. */
+  teams?: { items: TeamsPaymentRequest[]; not_in_cost: number };
   loading: boolean;
   /** The WO-status gate for requesting a payment (G-W01). */
   requestAction?: WoActionState | null;
 }
 
-export function PaymentHistoryCard({ woNumber, items, totalPaid, loading, requestAction }: PaymentHistoryCardProps) {
+export function PaymentHistoryCard({ woNumber, items, totalPaid, teams, loading, requestAction }: PaymentHistoryCardProps) {
+  // One Yoda has paid is the payment's own row below.
+  const asked = (teams?.items ?? []).filter((r) => !r.payment_request_id);
+  const count = items.length + asked.length;
   // 0015 · the entry point needs payments:create; the ledger needs only view.
   const canRequest = useAuth().can('payments', 'create');
   // WO-status gate (allowedWoActions): a blocked request renders LOCKED with
@@ -48,19 +61,35 @@ export function PaymentHistoryCard({ woNumber, items, totalPaid, loading, reques
     <section className="card">
       <div className="card-head">
         <h2 className="card-title">Payment requests</h2>
-        {!loading && items.length > 0 && (
+        {!loading && count > 0 && (
           <span className="card-meta">
-            {`${usd(totalPaid ?? 0)} paid · ${items.length} request${items.length === 1 ? '' : 's'}${flagged ? ` · ${flagged} flagged` : ''}`}
+            {`${usd(totalPaid ?? 0)} paid${teams?.not_in_cost ? ` · ${usd(teams.not_in_cost)} not in the cost yet` : ''} · ${count} request${count === 1 ? '' : 's'}${flagged ? ` · ${flagged} flagged` : ''}`}
           </span>
         )}
       </div>
 
       {loading ? (
         <div className="empty-flat">Loading payables…</div>
-      ) : items.length === 0 ? (
+      ) : count === 0 ? (
         <div className="empty-flat">No technician payments have been requested on this WO.</div>
       ) : (
         <ul className="payh">
+          {asked.map((r) => (
+            <li className="payh-row" key={r.id}>
+              <span className="payh-when">{shortDate(r.requested_at) ?? '—'}</span>
+              <span className="payh-who">
+                <span className="payh-name">
+                  {r.recipient}
+                  {r.requested_by && <span className="payh-sub"> · asked by {r.requested_by}</span>}
+                </span>
+                <span className="payh-sub">{[teamsPurposeLabel(r), methodLabel(r.method), r.note, 'from Teams'].filter(Boolean).join(' · ')}</span>
+              </span>
+              <span className={`chip chip-sm ${TEAMS_CHIP[r.status]}`.trim()} title={TEAMS_PAYMENT_STATUS_HINT[r.status]}>
+                {TEAMS_PAYMENT_STATUS_LABEL[r.status]}
+              </span>
+              <span className="payh-amt">{usd(r.amount)}</span>
+            </li>
+          ))}
           {items.map((p) => (
             <li className={`payh-row${p.pending_delete ? ' is-pending-delete' : ''}`} key={p.id}>
               <span className="payh-when">{shortDate(p.created_at) ?? '—'}</span>

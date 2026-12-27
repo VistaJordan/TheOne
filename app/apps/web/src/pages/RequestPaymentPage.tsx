@@ -928,6 +928,7 @@ export function RequestPayment({
             error={paymentsQuery.isError}
             woNumber={woNumber}
             totalPaid={totalPaid}
+            teams={paymentsQuery.data?.teams}
           />
         </aside>
       </div>

@@ -45,7 +45,7 @@ describe('the connector list', () => {
 describe('integrationOn', () => {
   it('answers on for anything never read (before 0074, or with the database away)…', () => {
     for (const k of INTEGRATION_KEYS) {
-      if (k === 'ecotrak' || k === 'ecotrak_outbound' || k === 'clickup_inbound' || k === 'mcp' || k.startsWith('email_intake_') || k.startsWith('teams_nte_')) continue;
+      if (k === 'ecotrak' || k === 'ecotrak_outbound' || k === 'clickup_inbound' || k === 'mcp' || k.startsWith('email_intake_') || k.startsWith('teams_nte_') || k === 'teams_payments') continue;
       expect(integrationOn(k)).toBe(true);
     }
   });
@@ -65,6 +65,7 @@ describe('integrationOn', () => {
       'mcp',
       'teams_nte_reaction',
       'teams_nte_reply',
+      'teams_payments',
     ]);
   });
 });

@@ -74,6 +74,8 @@ export const DEMO_MODE_SECRET_VARS = [
   'GMAIL_OAUTH_CLIENT_SECRET',
   // 0267 · reads the escalation bot's follow-ups (services/reportFollowUps.ts).
   'FOLLOW_UPS_EXPORT_SECRET',
+  // 0275 · the app that reads the Teams payment group (lib/teamsRead.ts).
+  'TEAMS_CHECK_CLIENT_SECRET',
 ] as const;
 
 /** The first real credential set while DEMO_MODE is on, or null. Pure — it
@@ -215,6 +217,9 @@ export interface Config {
       Sites.Selected (or Files.ReadWrite.All) application permission. Null =
       no credentials; the Settings card says so. */
   sharepoint: { tenantId: string; clientId: string; clientSecret: string } | null;
+  /** 0275: the app registration holding Chat.Read.All, which reads the one
+      Teams payment group. Null = not set; the Integrations row says so. */
+  teamsRead: { tenantId: string; clientId: string; clientSecret: string } | null;
   /** UAT T1: the test sign-in accounts, or null when switched off (the
       endpoint 404s and the sign-in page draws no form). Never logged. */
   testAccounts: TestAccountsConfig | null;
@@ -404,6 +409,7 @@ function build(): Config {
     assistant: buildAssistant(),
     mail: buildMail(entra, demoMode),
     sharepoint: buildSharePoint(entra),
+    teamsRead: buildTeamsRead(),
     testAccounts: testAccountsFromEnv({
       TEST_ACCOUNTS_ENABLED: process.env.TEST_ACCOUNTS_ENABLED,
       TEST_ACCOUNTS_PASSWORD: process.env.TEST_ACCOUNTS_PASSWORD,
@@ -411,6 +417,13 @@ function build(): Config {
     }),
     onVercel: str('VERCEL') !== undefined,
   };
+}
+
+function buildTeamsRead(): Config['teamsRead'] {
+  const tenantId = str('TEAMS_CHECK_TENANT_ID');
+  const clientId = str('TEAMS_CHECK_CLIENT_ID');
+  const clientSecret = str('TEAMS_CHECK_CLIENT_SECRET');
+  return tenantId && clientId && clientSecret ? { tenantId, clientId, clientSecret } : null;
 }
 
 /** 0071: SHAREPOINT_* first, then the mail registration, then sign-in. */

@@ -45,6 +45,12 @@ async function main(): Promise<void> {
     void import('./services/visits.js').then(({ runScheduledCheckOuts }) => runScheduledCheckOuts());
   }, 30_000);
 
+  // 0275 · the Teams payment group: the local stand-in for the minute cron.
+  // Answers at once while its switch is off; never throws.
+  setInterval(() => {
+    void import('./services/teamsPayments.js').then(({ runTeamsPayments }) => runTeamsPayments());
+  }, 60_000);
+
   // Late Quote: the local stand-in for the hourly cron's sweep (every 15 min).
   setInterval(() => {
     void sweepLateQuotes();

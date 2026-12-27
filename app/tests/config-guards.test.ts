@@ -93,10 +93,11 @@ const EXPECTED_VARS = [
   'GOOGLE_AUTH_CLIENT_SECRET',
   'GMAIL_OAUTH_CLIENT_SECRET',
   'FOLLOW_UPS_EXPORT_SECRET',
+  'TEAMS_CHECK_CLIENT_SECRET',
 ];
 
 describe('W4-11 · DEMO_MODE refuses to boot beside a real credential', () => {
-  it('lists the eighteen credentials, in the contract order', () => {
+  it('lists the nineteen credentials, in the contract order', () => {
     expect([...DEMO_MODE_SECRET_VARS]).toEqual(EXPECTED_VARS);
   });
 
