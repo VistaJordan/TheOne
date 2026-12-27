@@ -42,12 +42,8 @@ import {
   mayTrashIncoming,
   statusMoveNeedsNoApproval,
   statusApprovalNeedsNote,
-  statusMoveNeedsReason,
   statusMoveNeedsScheduledDate,
   SCHEDULED_DATE_KEY,
-  statusReasonMessage,
-  STATUS_REASON_CODE,
-  STATUS_REASON_MIN,
   mayMoveToApprovedDirectly,
   tabPermKey,
 } from '@theone/shared';
@@ -890,18 +886,10 @@ export default async function workOrdersRoutes(app: FastifyInstance): Promise<vo
       row && row.cur !== row.target && statusApprovalNeedsNote(row.target)
         ? await planApprovedMove(taskId, { note, section_id, section_ids }, p)
         : null;
-    // 2026-12-10 (Elise): a move into Invoiced Not Paid says why.
-    const askReason = row && row.cur !== row.target && statusMoveNeedsReason(row.target);
-    if (askReason && (note?.trim().length ?? 0) < STATUS_REASON_MIN) {
-      throw new ApiError('BAD_REQUEST', statusReasonMessage(row.target ?? 'this status'), {
-        code: STATUS_REASON_CODE,
-        field: 'note',
-      });
-    }
     // 2026-12-17 (Elise): a move to Assessment Sched / Job Sched says when.
     // Checked before the move, written once the status has moved.
     const scheduled = row && row.cur !== row.target ? await scheduledDateForMove(row.target, scheduled_date) : null;
-    const detail = await changeStatus(id, status_id, actorIdFromRequest(req), undefined, undefined, askReason ? note : null);
+    const detail = await changeStatus(id, status_id, actorIdFromRequest(req));
     if (scheduled) {
       await writeScheduledDate(taskId, scheduled, actorIdFromRequest(req));
       return (await getWorkOrderDetail(id)) ?? detail;

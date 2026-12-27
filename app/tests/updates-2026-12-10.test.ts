@@ -1,9 +1,9 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   mayAddFromClient,
+  notFullyPaidProblem,
   numericInputValue,
-  statusMoveNeedsReason,
   summaryLineLabel,
   twoDecimals,
 } from '@theone/shared';
@@ -11,23 +11,19 @@ import {
 const src = (p: string) => readFileSync(p, 'utf8');
 
 // Elise, 2026-12-10.
-describe('a move into Invoiced Not Paid asks why', () => {
-  it('names the status, case and spaces aside', () => {
-    expect(statusMoveNeedsReason('Invoiced Not Paid')).toBe(true);
-    expect(statusMoveNeedsReason(' invoiced not paid ')).toBe(true);
-    expect(statusMoveNeedsReason('Invoiced')).toBe(false);
+// 2026-12-27 (Elise): the reason belongs to the Not Fully Paid tick alone.
+describe('a move into Invoiced Not Paid asks for nothing', () => {
+  it('neither the API nor the status menu asks for a reason', () => {
+    expect(src('apps/api/src/routes/workOrders.ts')).not.toContain('STATUS_REASON');
+    expect(src('apps/web/src/components/StatusChangeMenu.tsx')).not.toContain('StatusReasonDialog');
+    expect(existsSync('apps/web/src/components/StatusReasonDialog.tsx')).toBe(false);
   });
-  it('the API refuses it without a reason and keeps it on the audit row', () => {
-    const route = src('apps/api/src/routes/workOrders.ts');
-    expect(route).toContain('statusMoveNeedsReason(row.target)');
-    expect(route).toContain('code: STATUS_REASON_CODE');
-    expect(src('apps/api/src/services/workOrders.ts')).toContain('reason: reason.trim()');
-  });
-  it('the status menu opens the reason box; Logs prints it', () => {
-    const menu = src('apps/web/src/components/StatusChangeMenu.tsx');
-    expect(menu).toContain('statusMoveNeedsReason(s.name) && movesDirectly(s.name)');
-    expect(menu).toContain('<StatusReasonDialog');
+  it('Logs still prints the reasons already given', () => {
     expect(src('apps/web/src/components/wo/AuditTrail.tsx')).toContain('reasonNote(e.after)');
+  });
+  it('Not Fully Paid still needs the Invoices Not Paid Comment', () => {
+    expect(notFullyPaidProblem({ '1. Not Fully Paid': true }, ['1. Not Fully Paid'])).toContain('Invoices Not Paid Comment');
+    expect(notFullyPaidProblem({ '1. Not Fully Paid': true, 'Invoices Not Paid Comment': 'waiting for the invoice' }, ['1. Not Fully Paid'])).toBeNull();
   });
 });
 

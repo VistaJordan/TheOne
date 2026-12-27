@@ -489,7 +489,8 @@ function requestNote(e: ActivityEntry): ReactNode {
   );
 }
 
-/** 2026-12-10 · the reason a move into Invoiced Not Paid was given. */
+/** The reason a move into Invoiced Not Paid was given, on rows from 2026-12-10
+    to 2026-12-27; the status no longer asks for one. */
 function reasonNote(after: ActivityEntry['after']): ReactNode {
   const r = after?.reason;
   if (typeof r !== 'string' || !r.trim()) return null;
