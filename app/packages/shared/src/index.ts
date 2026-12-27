@@ -459,8 +459,11 @@ export interface WorkOrderDetail {
       drawn read-only, and Request NTE increase is not offered. */
   nte_synced?: boolean;
   /** UAT Wave C (M9): every phase the work order has been in (its status
-      history plus now). The phase bar ticks only these. Absent = unknown. */
+      history plus now). Absent = unknown. */
   phases_visited?: Phase[];
+  /** 2026-12-27 · the same for the header's progress bar, which splits Approval
+      into Waiting for Approval and Approved. The bar ticks only these. */
+  steps_visited?: import('./progressSteps').ProgressStep[];
   /** 2026-11-30 · who raised it (a person or a system actor) and how, read
       from its `created` activity row. */
   created_by?: import('./createdBy').WoCreatedBy | null;
@@ -2595,3 +2598,4 @@ export * from './rowOrder';
 export * from './clientReport';
 export * from './aiConnector';
 export * from './holo';
+export * from './progressSteps';

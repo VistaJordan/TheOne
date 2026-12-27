@@ -501,7 +501,8 @@ a.chip-folder:hover { border-color: var(--accent); color: var(--accent-text); }
 /* ── Phase bar ────────────────────────────────────────────────────────────── */
 .phasebar {
   display: grid;
-  grid-template-columns: repeat(9, 1fr);
+  /* ten steps; the fourth, Waiting for Approval, has the long name */
+  grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.6fr) repeat(6, minmax(0, 1fr));
   gap: 6px;
   margin: 16px 0 0;
   padding: 0 0 14px;

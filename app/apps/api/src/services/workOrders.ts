@@ -16,6 +16,7 @@ import type {
   Status,
   StatusRef,
   Phase,
+  ProgressStep,
   StatusChangeState,
   AcceptanceState,
   AcceptanceSource,
@@ -28,6 +29,7 @@ import {
   describeEcotrakRefusal,
   isComputedWoColumn,
   allowedWoActions,
+  progressStepFor,
   isDoneStatus,
   isOpsCompletedStatus,
   isBfiStatus,
@@ -777,9 +779,12 @@ export async function getWorkOrderDetail(idOrWo: string): Promise<WorkOrderDetai
     [r.id],
   );
   const visited = new Set<Phase>();
+  const steps = new Set<ProgressStep>();
   for (const name of [r.status_name, ...moves.rows.flatMap((m) => [m.before_name, m.after_name])]) {
     const ph = name ? phaseFor(name) : null;
     if (ph) visited.add(ph);
+    const step = name ? progressStepFor(name, ph) : null;
+    if (step) steps.add(step);
   }
 
   // S4 · a real quote outranks the (absent) ClickUp field. Only an APPROVED or
@@ -821,6 +826,7 @@ export async function getWorkOrderDetail(idOrWo: string): Promise<WorkOrderDetai
     actions: allowedWoActions(r.status_name, phaseFor(r.status_name)),
     nte_synced: await isNteSynced(r.id),
     phases_visited: [...visited],
+    steps_visited: [...steps],
     memberships: memRes.rows.map((m) => ({
       list_id: m.list_id,
       list_name: m.list_name,

@@ -1,22 +1,25 @@
 import type { Phase } from '../../api/client';
-import { CONDITIONAL_PHASE, PHASE_ORDER } from '../../lib/phases';
+import { PROGRESS_STEPS, progressStepFor, type ProgressStep } from '@theone/shared';
+import { CONDITIONAL_PHASE } from '../../lib/phases';
 import { Icon } from '../Icon';
 
 interface PhaseBarProps {
   /** null → the WO sits outside the pipeline (Cancelled / Postponed): inert bar. */
   current: Phase | null;
   statusName: string;
-  /** UAT Wave C (M9): the phases the work order has really been in. A phase
+  /** UAT Wave C (M9): the steps the work order has really been in. A step
       before the current one that is not here was skipped and gets no tick. */
-  visited?: readonly Phase[];
+  visited?: readonly ProgressStep[];
 }
 
-/** The nine-stage pipeline strip from the comp. `Parts` is conditional: it
+/** The pipeline strip: the phases, with Approval drawn as Waiting for Approval
+    then Approved (Elise, 2026-12-27; `progressStepFor` in shared). `Parts` is conditional: it
     renders as a dashed track + dashed "if parts" badge unless it IS the
     current phase, and is never marked complete. */
 export function PhaseBar({ current, statusName, visited }: PhaseBarProps) {
-  const inert = current === null;
-  const currentIndex = current ? PHASE_ORDER.indexOf(current) : -1;
+  const currentStep = progressStepFor(statusName, current);
+  const inert = currentStep === null;
+  const currentIndex = currentStep ? PROGRESS_STEPS.indexOf(currentStep) : -1;
 
   return (
     <>
@@ -24,7 +27,7 @@ export function PhaseBar({ current, statusName, visited }: PhaseBarProps) {
         className={`phasebar${inert ? ' is-inert' : ''}`}
         aria-label="Work order phase"
       >
-        {PHASE_ORDER.map((phase, i) => {
+        {PROGRESS_STEPS.map((phase, i) => {
           const isCurrent = !inert && i === currentIndex;
           const isConditional = phase === CONDITIONAL_PHASE && !isCurrent;
           const before = !inert && !isConditional && i < currentIndex;
@@ -64,7 +67,7 @@ export function PhaseBar({ current, statusName, visited }: PhaseBarProps) {
       {inert && (
         <div className="phase-note">
           <Icon name="alert" size={12} />
-          <span>Pipeline inert — <b>{statusName}</b> sits outside the nine stages.</span>
+          <span>Pipeline inert — <b>{statusName}</b> sits outside the ten stages.</span>
         </div>
       )}
     </>

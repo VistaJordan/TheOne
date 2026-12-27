@@ -329,10 +329,10 @@ describe('M9 · the phase bar and Cancel tell the truth', () => {
 
   it('the phase bar ticks only phases the work order was in', () => {
     const wo = src('apps/api/src/services/workOrders.ts');
-    expect(fn(wo, 'export async function getWorkOrderDetail(')).toContain('phases_visited: [...visited],');
+    expect(fn(wo, 'export async function getWorkOrderDetail(')).toContain('steps_visited: [...steps],');
     const bar = src('apps/web/src/components/wo/PhaseBar.tsx');
     expect(bar).toContain('const isDone = before && (!visited || visited.includes(phase));');
-    expect(src('apps/web/src/components/wo/WoHeader.tsx')).toContain('visited={wo.phases_visited}');
+    expect(src('apps/web/src/components/wo/WoHeader.tsx')).toContain('visited={wo.steps_visited}');
   });
 });
 

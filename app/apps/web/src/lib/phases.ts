@@ -6,19 +6,7 @@
 
 import type { Phase, StatusWithPhase } from '../api/client';
 
-/** Left-to-right pipeline order. `Parts` is the conditional stage. */
-export const PHASE_ORDER: Phase[] = [
-  'Intake',
-  'Assessment',
-  'Quote',
-  'Approval',
-  'Scheduled',
-  'In Progress',
-  'Parts',
-  'Done',
-  'Invoiced',
-];
-
+/** The conditional stage. The bar's order is PROGRESS_STEPS in shared. */
 export const CONDITIONAL_PHASE: Phase = 'Parts';
 
 /** Contract mapping, keyed by lower-cased status name. */
