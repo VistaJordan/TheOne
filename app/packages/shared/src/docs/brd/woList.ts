@@ -46,7 +46,7 @@ export const WO_LIST_MODULE: DocModule = {
     },
     {
       name: 'Due Today',
-      what: 'A built-in tab whose segments are All · Escalations · Scheduled · Quote · Parts arriving, each for a chosen day (Today, Tomorrow or Any day). "Today" is the business day and is re-read every minute, so it rolls over at midnight. Escalations is Due Date on or before the day and status not Job Sched or On Site (Job); Scheduled and Parts arriving are equality on the day; Quote is Quote Due Date on the day, widened to overdue quotes still before Quote Ready when the day is today. Fixed columns: WO #, Client, Trade, Status, Assignee, Due Date, Scheduled Date, Quote Due Date, Parts Arrival Date. Group, Sort by breach and Columns still work; Filter and Save view do not.',
+      what: 'A built-in tab whose segments are All · Escalations · Scheduled · Quote · Parts arriving, each for a chosen day (Today, Tomorrow or Any day). "Today" is the business day and is re-read every minute, so it rolls over at midnight. Escalations is Due Date on or before the day and status not Job Sched, On Site (Job), Waiting for Parts, Waiting for Advice or Waiting for Approval; no segment lists a finished or cancelled job (2026-12-27); Scheduled and Parts arriving are equality on the day; Quote is Quote Due Date on the day, widened to overdue quotes still before Quote Ready when the day is today. Fixed columns: WO #, Client, Trade, Status, Assignee, Due Date, Scheduled Date, Quote Due Date, Parts Arrival Date. Group, Sort by breach and Columns still work; Filter and Save view do not.',
       value: 'The daily to-do list of rule 4.3, with no spreadsheet: what is due, what is on site, which quote is late, what arrives.',
       brd: ['4.1', '4.3'],
       since: '0030',

@@ -9,7 +9,9 @@
 //   Escalations     'Due Date'           is the day OR EARLIER, and the
 //                                        status is not Job Sched / On Site
 //                                        (Job) — a job already on the
-//                                        calendar is not an escalation
+//                                        calendar is not an escalation —
+//                                        nor one that waits on somebody else
+//                                        (parts, advice, approval)
 //   Scheduled       'Scheduled Date'     is the day
 //   Quote           'Quote Due Date'     is the day, and the status is still
 //                                        before Quote Ready. When the day is
@@ -17,6 +19,8 @@
 //                                        quote must not vanish the day after
 //                                        it was due (rule 2.3.3)
 //   Parts arriving  'Parts Arrival Date' is the day (rule 4.3's Parts ETA)
+//
+// No section lists a finished or cancelled job (Elise, 2026-12-27).
 //
 // The union is one filter set in the compiler's join mode (AND binds tighter
 // than OR). The quick-filter chips still work on top: their rules are ANDed
@@ -38,15 +42,30 @@ export const DUE_TODAY_VIEW_ID = 'builtin:due-today';
 export type DueSection = 'all' | 'escalations' | 'scheduled' | 'quote' | 'parts';
 
 /** Rule 4.3: a work order whose job is already scheduled or under way is not
-    escalated for its due date, however late it is. Status names as of 0020. */
-export const ESCALATION_EXEMPT_STATUSES = ['Job Sched', 'On Site (Job)'];
+    escalated for its due date, however late it is. Status names as of 0020.
+    Elise, 2026-12-27: nor is one waiting for parts, advice or approval; it
+    still shows under Scheduled or Parts arriving on that day. */
+export const ESCALATION_EXEMPT_STATUSES = [
+  'Job Sched',
+  'On Site (Job)',
+  'Waiting for Parts',
+  'Waiting for Advice',
+  'Waiting for Approval',
+];
+
+/** Nothing left to do on the day: the Done and Closed groups, and Invoiced Not
+    Paid, which sits in the Active group. ANDed into every section. */
+const STILL_TO_DO: WoFilterRule[] = [
+  { field: 'status_group', op: 'not_in', value: ['done', 'closed'] },
+  { field: 'status', op: 'neq', value: 'Invoiced Not Paid' },
+];
 
 export const DUE_SECTIONS: { key: DueSection; label: string; hint: string }[] = [
   { key: 'all', label: 'All', hint: 'Everything on the four lists' },
   {
     key: 'escalations',
     label: 'Escalations',
-    hint: 'Due Date on or before the day, and not Job Sched or On Site (Job)',
+    hint: 'Due Date on or before the day, and not scheduled, on site, or waiting for parts, advice or approval',
   },
   { key: 'scheduled', label: 'Scheduled', hint: 'Scheduled Date is the day' },
   { key: 'quote', label: 'Quote', hint: 'Quote due on the day (today: or overdue), and still not Quote Ready' },
@@ -124,7 +143,7 @@ export function dueTodayFilters(
   const sections = section === 'all' ? REAL_SECTIONS : [section];
   const rules: WoFilterRule[] = [];
   sections.forEach((s, gi) => {
-    const group = [...groupFor(s, day, includeOverdue, owedStatuses), ...extra];
+    const group = [...groupFor(s, day, includeOverdue, owedStatuses), ...STILL_TO_DO, ...extra];
     group.forEach((r, ri) => {
       const join: WoFilterRule['join'] | undefined = ri === 0 ? (gi === 0 ? undefined : 'or') : 'and';
       rules.push(join ? { ...r, join } : { ...r, join: undefined });

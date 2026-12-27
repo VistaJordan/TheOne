@@ -354,7 +354,7 @@ export const LIFECYCLE: LifecycleModel = {
       brd: ['2.3.1', '4.1', '4.3'],
       summary: 'Quote Due Date = assessment check-out + 48 wall-clock hours skipping Saturdays, Sundays and the holiday table, in America/New_York. Due Today shows what is due on a chosen day.',
       steps: [
-        'Due Today segments: All · Escalations (due on or before the day, not scheduled or on site) · Scheduled · Quote (owed that day, and overdue while still before Quote Ready when the day is today) · Parts arriving, each for Today, Tomorrow or any date.',
+        'Due Today segments: All · Escalations (due on or before the day, not scheduled, on site, or waiting for parts, advice or approval; finished and cancelled jobs are on none of the lists) · Scheduled · Quote (owed that day, and overdue while still before Quote Ready when the day is today) · Parts arriving, each for Today, Tomorrow or any date.',
         'The date turns red in the list, the Dates card and the CICO summary only while the quote is still owed.',
       ],
     },

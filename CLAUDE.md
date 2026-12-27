@@ -403,8 +403,10 @@ under it the status-group segment becomes All · Escalations · Scheduled ·
 Quote · Parts arriving, each a filter on a **target day** — rule 4.3's daily
 to-do engine, grouped by day: a second segment offers Today (`businessDay()`,
 the default, rolls over at midnight) · Tomorrow · any date. Escalations is
-Due Date *on or before* the day AND status not Job Sched / On Site (Job)
-(`ESCALATION_EXEMPT_STATUSES`); Quote is Quote Due Date *on* the day AND
+Due Date *on or before* the day AND status not Job Sched / On Site (Job) /
+Waiting for Parts / Advice / Approval (`ESCALATION_EXEMPT_STATUSES`; Elise,
+2026-12-27, who also took finished and cancelled jobs off every section:
+`STILL_TO_DO`, `tests/due-today.test.ts`); Quote is Quote Due Date *on* the day AND
 status still before Quote Ready (`isQuoteOwed`, phases Intake / Assessment /
 Quote), widened to *on or earlier* when the day is today so a missed quote
 does not vanish the next day; Scheduled and Parts arriving are equality on
