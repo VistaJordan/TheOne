@@ -348,3 +348,28 @@ export function isLabelledLineType(type: string | null | undefined): boolean {
     to…": only the two default lines left = nothing printed, in the client
     text and on the printed quote alike. */
 export const scopeToPrint = incurredScopeToPrint;
+
+/** The quote text with no numbers in front of the "Required is to" steps
+    (Elise, 2026-12-27): each step keeps a line of its own. A text pinned before
+    2026-12-08 broke long steps over several lines; those are joined again. */
+export function summaryWithoutNumbers(text: string): string {
+  const out: string[] = [];
+  let inSteps = false;
+  let stepOpen = false;
+  for (const line of text.split('\n')) {
+    if (/^Required is to:?\s*$/.test(line)) {
+      inSteps = true;
+      stepOpen = false;
+      out.push(line);
+      continue;
+    }
+    if (inSteps && line.trim() === '') inSteps = false;
+    const step = inSteps ? /^\s*\d+\.\s+(.*)$/.exec(line) : null;
+    if (step) {
+      out.push(step[1]);
+      stepOpen = true;
+    } else if (inSteps && stepOpen) out[out.length - 1] += ` ${line.trim()}`;
+    else out.push(line);
+  }
+  return out.join('\n');
+}

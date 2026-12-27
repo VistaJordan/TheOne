@@ -6,7 +6,7 @@
 export type IconName =
   | 'grid' | 'clipboard' | 'truck' | 'file' | 'dollar' | 'sliders'
   | 'search' | 'bell' | 'sun' | 'moon' | 'chev-r' | 'chev-l' | 'arrow-l' | 'arrow-r'
-  | 'copy' | 'check' | 'check-circle' | 'circle' | 'alert' | 'package'
+  | 'copy' | 'expand' | 'check' | 'check-circle' | 'circle' | 'alert' | 'package'
   | 'phone' | 'pin' | 'lock' | 'globe' | 'send' | 'clip' | 'image'
   | 'camera' | 'dots' | 'swap' | 'snow' | 'flag' | 'list' | 'inbox'
   | 'store' | 'ext' | 'plus' | 'minus'
@@ -70,6 +70,7 @@ export function IconSprite() {
         <symbol id="i-chev-l" viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6" /></symbol>
         <symbol id="i-arrow-l" viewBox="0 0 24 24"><line x1="20" y1="12" x2="5" y2="12" /><polyline points="11 5 5 12 11 19" /></symbol>
         <symbol id="i-arrow-r" viewBox="0 0 24 24"><line x1="4" y1="12" x2="19" y2="12" /><polyline points="13 6 19 12 13 18" /></symbol>
+        <symbol id="i-expand" viewBox="0 0 24 24"><path d="M15 3h6v6" /><path d="M9 21H3v-6" /><path d="M21 3l-7 7" /><path d="M3 21l7-7" /></symbol>
         <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" /></symbol>
         <symbol id="i-check" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12" /></symbol>
         <symbol id="i-check-circle" viewBox="0 0 24 24"><path d="M21.5 11.1V12a9.5 9.5 0 1 1-5.6-8.7" /><polyline points="21.5 4.6 12 14.1 9.2 11.3" /></symbol>

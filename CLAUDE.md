@@ -6142,6 +6142,14 @@ offer each print one equal total, with the tax it includes. The approved
 six equal frames, `object-fit: contain`), captured one by one and never part of
 the long canvas; one the browser cannot draw is named beside the button.
 
+**The quote text: Expand, and Copy without numbers** (Elise, 2026-12-27, no
+migration; `summaryWithoutNumbers` in shared `quoteDefaults.ts`,
+`QuoteCopyButtons` in `SummaryCard.tsx`, `tests/quote-copy.test.ts`). The Summary
+card opens in a large window and copies two ways: as it reads, or with each
+"Required is to" step on its own line and no number (steps hard-wrapped in a
+pinned text from before 2026-12-08 are joined). What the client gets, the Client
+Quote field and ClickUp keep the numbered text.
+
 ## Verify
 
 **The Support Trainee hears what the Assignee hears** (Elise, 2026-12-20, no

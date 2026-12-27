@@ -4,11 +4,18 @@
    included lines and the totals on every read — and since 2026-10-22 (Elise)
    it cannot be edited here: what the client reads is always what the quote
    says. A quote pinned under the old "Edit text" still shows its pinned text
-   and keeps one control, the refresh, to go back to the generated version. */
+   and keeps one control, the refresh, to go back to the generated version.
 
+   2026-12-27 (Elise) · it opens in a large window, and copies with or without
+   the numbers of the "Required is to" steps. */
+
+import { useState } from 'react';
+import { createPortal } from 'react-dom';
+import { summaryWithoutNumbers } from '@theone/shared';
 import { usd } from '../../lib/quoteTotals';
 import { Icon } from '../Icon';
 import { CopyButton } from '../CopyButton';
+import { Sheet } from '../ui/Sheet';
 
 interface SummaryCardProps {
   /** The API's generated text. */
@@ -20,15 +27,36 @@ interface SummaryCardProps {
   onPinnedChange: (next: string | null) => void;
 }
 
+/** Copy the quote text as it reads, or with no numbers in front of the steps. */
+export function QuoteCopyButtons({ text }: { text: string }) {
+  return (
+    <span className="qcopy">
+      <CopyButton value={text} label="Copy the quote text" text="Copy" size={12} className="btn btn-sm" />
+      <CopyButton
+        value={summaryWithoutNumbers(text)}
+        label="Copy the quote text with no numbers in front of the steps"
+        text="Copy without numbers"
+        size={12}
+        className="btn btn-sm"
+      />
+    </span>
+  );
+}
+
 export function SummaryCard({ auto, pinned, grandTotal, editable, onPinnedChange }: SummaryCardProps) {
   const text = pinned ?? auto;
+  const empty = text.trim() === '';
+  const [large, setLarge] = useState(false);
 
   return (
     <section className="card">
       <div className="card-head">
         <h2 className="card-title grow">Summary</h2>
-        {/* Elise, 2026-12-08 · copy the quote text in one click. */}
-        {text.trim() !== '' && <CopyButton value={text} label="Copy the quote text" size={14} />}
+        {!empty && (
+          <button type="button" className="btn btn-sm" title="Open the summary in a large window" onClick={() => setLarge(true)}>
+            <Icon name="expand" size={12} /> Expand
+          </button>
+        )}
         {editable && pinned !== null && (
           <button
             type="button"
@@ -43,12 +71,13 @@ export function SummaryCard({ auto, pinned, grandTotal, editable, onPinnedChange
       </div>
 
       <div className="sum-body">
+        {!empty && <QuoteCopyButtons text={text} />}
         <div
-          className={`sum-text${text.trim() === '' ? ' is-none' : ''}`}
+          className={`sum-text${empty ? ' is-none' : ''}`}
           role="document"
           aria-label={pinned === null ? 'Auto-generated client summary' : 'Pinned client summary'}
         >
-          {text.trim() === ''
+          {empty
             ? 'The summary is generated from the narratives and line items — it fills in as you build the quote.'
             : text}
         </div>
@@ -68,6 +97,20 @@ export function SummaryCard({ auto, pinned, grandTotal, editable, onPinnedChange
           </p>
         )}
       </div>
+
+      {large &&
+        createPortal(
+          <Sheet title="Summary" icon="file" onClose={() => setLarge(false)} footer={
+            <>
+              <QuoteCopyButtons text={text} />
+              <button type="button" className="btn btn-primary" onClick={() => setLarge(false)}>Close</button>
+            </>
+          }>
+            <pre className="qsum-large" tabIndex={0}>{text}</pre>
+            <p className="qsum-total"><span>Grand total to client</span><b>{usd(grandTotal)}</b></p>
+          </Sheet>,
+          document.body,
+        )}
     </section>
   );
 }

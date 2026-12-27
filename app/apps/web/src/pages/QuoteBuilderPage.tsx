@@ -89,7 +89,7 @@ import { ScopeList } from '../components/quote/ScopeList';
 import { SectionNotes } from '../components/quote/SectionNotes';
 import { SectionFoldButton } from '../components/quote/SectionFold';
 import { SectionResetButton } from '../components/quote/SectionResetButton';
-import { SummaryCard } from '../components/quote/SummaryCard';
+import { QuoteCopyButtons, SummaryCard } from '../components/quote/SummaryCard';
 import type { DraftLine, DraftQuote, DraftSection } from '../lib/quoteDraft';
 import {
   blankOption,
@@ -1149,7 +1149,7 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
               </button>
             </div>
             {previewMode === 'text' && (
-              <CopyButton value={quote.summary.pinned ?? quote.summary.auto} label="Copy the quote text" size={14} />
+              <QuoteCopyButtons text={quote.summary.pinned ?? quote.summary.auto} />
             )}
             <QuotePdfButton quote={quote} wo={wo} tpl={printTpl} small beforeStart={saveBeforePdf} />
             {/* How a quote reaches the client is still to be decided, so for

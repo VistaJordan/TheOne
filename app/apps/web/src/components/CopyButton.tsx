@@ -7,10 +7,12 @@ interface CopyButtonProps {
   size?: 12 | 14;
   /** In place of the .copybtn chrome. */
   className?: string;
+  /** Words beside the icon. */
+  text?: string;
 }
 
 /** The comp's .copybtn — copies `value`, flashes a check for 1.2s. */
-export function CopyButton({ value, label, size = 14, className = 'copybtn' }: CopyButtonProps) {
+export function CopyButton({ value, label, size = 14, className = 'copybtn', text }: CopyButtonProps) {
   const [copied, setCopied] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -40,6 +42,7 @@ export function CopyButton({ value, label, size = 14, className = 'copybtn' }: C
       onClick={copy}
     >
       <Icon name={copied ? 'check' : 'copy'} size={size} />
+      {text && (copied ? 'Copied' : text)}
     </button>
   );
 }

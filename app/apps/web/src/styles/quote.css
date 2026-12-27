@@ -628,6 +628,27 @@
    .sum-foot below, outside the scroller. */
 .qb .sum-body { padding: 12px 16px 14px; }
 
+/* 2026-12-27 · the two copies, and the summary in a large window. */
+.qcopy { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.qb .sum-body .qcopy { margin-bottom: 10px; }
+.sheet-f .qcopy { margin-right: auto; }
+.vend-sheet.is-wide:has(.qsum-large) { width: min(920px, 100%); }
+.qsum-large {
+  margin: 0;
+  max-height: calc(100vh - 260px);
+  overflow: auto;
+  padding: 16px 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--thead-bg);
+  color: var(--ink);
+  font: 14px/1.65 'Cascadia Code', Consolas, 'SF Mono', Menlo, monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.qsum-total { display: flex; justify-content: space-between; margin: 12px 0 0; color: var(--ink-2); }
+.qsum-total b { color: var(--ink); font-size: 16px; }
+
 .qb .sum-text {
   max-height: 560px;
   overflow-y: auto;
