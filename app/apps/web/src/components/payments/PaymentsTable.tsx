@@ -8,11 +8,26 @@
 
    The footer totals only what has actually been PAID — a requested-but-unpaid
    row is money promised, not money out, and adding the two together is how a WO
-   looks over-spent when it is not. */
+   looks over-spent when it is not.
+
+   0275 (Elise, 2026-12-27) · the requests read from the team's Teams group sit
+   in the same list until Yoda pays them, then become part of the payment's own
+   line. They are for information: no actions but "Already in the cost" (AP),
+   and a footer line says what they add up to that the Cost does not hold. */
 
 import { useMemo, useState } from 'react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { CSSProperties } from 'react';
-import { methodLabel } from '../../api/client';
+import {
+  PAYMENT_PROCESS_PERM_KEY,
+  PAYMENT_PURPOSE_LABEL,
+  TEAMS_PAYMENT_STATUS_HINT,
+  TEAMS_PAYMENT_STATUS_LABEL,
+  type TeamsPaymentRequest,
+  type TeamsPaymentStatus,
+} from '@theone/shared';
+import { methodLabel, setTeamsPaymentInCost } from '../../api/client';
+import { useAuth } from '../../auth/AuthProvider';
 import type { PaymentRequest, PaymentRequestStatus } from '../../api/client';
 import { usd } from '../../lib/quoteTotals';
 import { shortDate } from '../../lib/fields';
@@ -27,6 +42,8 @@ interface PaymentsTableProps {
   error: boolean;
   woNumber: string;
   totalPaid: number;
+  /** 0275 · read from the Teams group, and their total beyond the Cost. */
+  teams?: { items: TeamsPaymentRequest[]; not_in_cost: number };
   /** Show the AP action column (default on). */
   actions?: boolean;
 }
@@ -58,6 +75,74 @@ export function PaymentStatusPill({ status, pendingDelete }: { status: PaymentRe
   );
 }
 
+const TEAMS_COLOR: Record<TeamsPaymentStatus, string> = {
+  requested: '#4466ff',
+  pending: '#e0a22e',
+  approved: '#0f9d9f',
+  refused: '#e05a5a',
+  paid_outside: '#6bed5e',
+};
+
+/** "371974764-DoorDash-J1" → "Job (J1)"; materials read as Parts. */
+export function teamsPurposeLabel(r: Pick<TeamsPaymentRequest, 'purpose' | 'reference'>): string {
+  const code = /-\s*([JMAD]\d*(?:\.\d+)?)\s*$/i.exec(r.reference)?.[1]?.toUpperCase() ?? r.purpose;
+  return `${r.purpose === 'M' ? 'Parts' : code === 'J0.5' ? PAYMENT_PURPOSE_LABEL.D : PAYMENT_PURPOSE_LABEL[r.purpose]} (${code})`;
+}
+
+function TeamsRow({ r, woNumber, actions }: { r: TeamsPaymentRequest; woNumber: string; actions: boolean }) {
+  const { can } = useAuth();
+  const qc = useQueryClient();
+  const m = useMutation({
+    mutationFn: () => setTeamsPaymentInCost(r.id, !r.in_cost),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['wo-payments', woNumber] }),
+  });
+  const mayMark = can(PAYMENT_PROCESS_PERM_KEY, 'edit') && r.status !== 'refused';
+  return (
+    <tr className={r.status === 'refused' ? 'is-rejected' : undefined}>
+      <td className="td-date">{shortDate(r.requested_at) ?? '—'}</td>
+      <td className="td-who">
+        {r.recipient}
+        {r.requested_by && <span className="ctx-sub"> · asked by {r.requested_by}</span>}
+      </td>
+      <td>
+        <span className="chip chip-sm">
+          <Icon name="card" size={12} />
+          {methodLabel(r.method)}
+        </span>
+      </td>
+      <td>
+        {teamsPurposeLabel(r)}
+        {r.note && <span className="ctx-sub"> · {r.note}</span>}
+      </td>
+      <td>
+        <span className="pill pill-sm" style={{ ['--pill' as string]: TEAMS_COLOR[r.status] } as CSSProperties} title={TEAMS_PAYMENT_STATUS_HINT[r.status]}>
+          <span className="pill-dot" aria-hidden="true" />
+          <span className="pill-label">{TEAMS_PAYMENT_STATUS_LABEL[r.status]}</span>
+        </span>
+        <span className="ctx-sub"> · from Teams{r.in_cost ? ' · already in the cost' : ''}</span>
+        {actions && mayMark && (
+          // Under the status, not in the last column: that one is off the edge
+          // of the rail this table sits in.
+          <div>
+            <button
+              type="button"
+              className="linkbtn"
+              disabled={m.isPending}
+              title={r.in_cost ? 'Count it again in Not in the cost yet' : 'The Cost already counts this one: leave it out of Not in the cost yet'}
+              onClick={() => m.mutate()}
+            >
+              {r.in_cost ? 'Not in the cost' : 'Already in the cost'}
+            </button>
+          </div>
+        )}
+        {m.isError && <span className="ctx-sub cu-err" role="alert"> {m.error instanceof Error ? m.error.message : 'That did not work.'}</span>}
+      </td>
+      <td className="td-amt">{usd(r.amount)}</td>
+      {actions && <td className="td-actions" />}
+    </tr>
+  );
+}
+
 export function payeeLabel(item: PaymentRequest): string {
   return item.payee.name ?? (item.payee.vendor_id ? 'Vendor record' : 'Unnamed technician');
 }
@@ -83,11 +168,29 @@ export function ComplianceChips({ item }: { item: PaymentRequest }) {
   );
 }
 
-export function PaymentsTable({ items, loading, error, woNumber, totalPaid, actions = true }: PaymentsTableProps) {
+export function PaymentsTable({ items, loading, error, woNumber, totalPaid, teams, actions = true }: PaymentsTableProps) {
   const [sort, setSort] = useState<SortKey>('date');
   const [desc, setDesc] = useState(true);
 
+  // A request Yoda paid is the payment's own line; the rest are lines of their own.
+  const askedInTeams = useMemo(
+    () => new Map((teams?.items ?? []).filter((r) => r.payment_request_id).map((r) => [r.payment_request_id!, r])),
+    [teams],
+  );
+  const openInTeams = useMemo(() => (teams?.items ?? []).filter((r) => !r.payment_request_id), [teams]);
+  const count = items.length + openInTeams.length;
+
   const rows = useMemo(() => {
+    const teamsValue = (r: TeamsPaymentRequest): string | number => {
+      switch (sort) {
+        case 'who': return r.recipient.toLowerCase();
+        case 'method': return r.method;
+        case 'purpose': return r.purpose.toLowerCase();
+        case 'status': return r.status;
+        case 'amount': return r.amount;
+        default: return r.requested_at;
+      }
+    };
     const value = (p: PaymentRequest): string | number => {
       switch (sort) {
         case 'who': return payeeLabel(p).toLowerCase();
@@ -98,13 +201,17 @@ export function PaymentsTable({ items, loading, error, woNumber, totalPaid, acti
         default: return p.created_at ?? '';
       }
     };
-    return [...items].sort((a, b) => {
-      const av = value(a);
-      const bv = value(b);
+    const all = [
+      ...items.map((p) => ({ p, t: null, v: value(p) })),
+      ...openInTeams.map((t) => ({ p: null, t, v: teamsValue(t) })),
+    ];
+    return all.sort((a, b) => {
+      const av = a.v;
+      const bv = b.v;
       const cmp = av < bv ? -1 : av > bv ? 1 : 0;
       return desc ? -cmp : cmp;
     });
-  }, [items, sort, desc]);
+  }, [items, openInTeams, sort, desc]);
 
   const toggle = (key: SortKey) => {
     if (key === sort) setDesc((d) => !d);
@@ -137,7 +244,7 @@ export function PaymentsTable({ items, loading, error, woNumber, totalPaid, acti
         <span className="card-meta">
           {loading
             ? 'Loading…'
-            : `${items.length} payment${items.length === 1 ? '' : 's'} · ${desc && sort === 'date' ? 'newest first' : 'sorted'}`}
+            : `${count} payment${count === 1 ? '' : 's'} · ${desc && sort === 'date' ? 'newest first' : 'sorted'}`}
         </span>
       </div>
       <div className="tbl-wrap">
@@ -164,7 +271,9 @@ export function PaymentsTable({ items, loading, error, woNumber, totalPaid, acti
             )}
             {!loading &&
               !error &&
-              rows.map((p) => (
+              rows.map(({ p, t }) => t ? (
+                <TeamsRow key={t.id} r={t} woNumber={woNumber} actions={actions} />
+              ) : (
                 <tr key={p.id} className={p.pending_delete ? 'is-pending-delete' : p.status === 'rejected' ? 'is-rejected' : undefined}>
                   <td className="td-date">{shortDate(p.created_at) ?? '—'}</td>
                   <td className="td-who">
@@ -198,6 +307,7 @@ export function PaymentsTable({ items, loading, error, woNumber, totalPaid, acti
                       // 0169 · paid in Yoda, read from the ClickUp task.
                       <span className="ctx-sub" title="Paid in Yoda; filed from the payment comment on the ClickUp task">
                         {' '}· from ClickUp (Yoda)
+                        {askedInTeams.get(p.id)?.requested_by && <> · asked by {askedInTeams.get(p.id)!.requested_by}</>}
                       </span>
                     ) : (
                       p.paid_by && p.status === 'paid' && <span className="ctx-sub"> · {p.paid_by.display_name}</span>
@@ -218,6 +328,15 @@ export function PaymentsTable({ items, loading, error, woNumber, totalPaid, acti
               <td className="td-amt">{usd(totalPaid)}</td>
               {actions && <td />}
             </tr>
+            {(teams?.not_in_cost ?? 0) > 0 && (
+              <tr>
+                <td className="tbl-foot-k" colSpan={cols - (actions ? 2 : 1)} title="Requests and parts from Teams that the Cost field does not count yet. Refused ones are left out.">
+                  Not in the cost yet
+                </td>
+                <td className="td-amt">{usd(teams!.not_in_cost)}</td>
+                {actions && <td />}
+              </tr>
+            )}
           </tfoot>
         </table>
       </div>

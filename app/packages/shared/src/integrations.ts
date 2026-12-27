@@ -31,6 +31,7 @@ export const INTEGRATION_KEYS = [
   'teams',
   'teams_nte_reaction',
   'teams_nte_reply',
+  'teams_payments',
   'email_intake_7eleven',
   'email_intake_servicechannel',
   'email_intake_openwrench',
@@ -230,6 +231,20 @@ export const INTEGRATIONS: IntegrationDef[] = [
     summary:
       'The note a manager writes when deciding an NTE increase in OBI is posted as a reply to the request in the Teams group, from their own account. With no note, nothing is posted. Only requests sent from OBI get one. The manager has to be in the group.',
     off_means: 'No reply is posted on Teams. The dispatcher still gets the note in OBI.',
+    logo: 'microsoft.png',
+    built: true,
+    default_on: false,
+  },
+  // 0275 (Elise, 2026-12-27) · payments are requested in Yoda; the request is
+  // read off the team's Teams group.
+  {
+    key: 'teams_payments',
+    name: 'Payment requests from Teams',
+    vendor: 'Microsoft Teams',
+    group: 'communications',
+    summary:
+      'Each payment request (PPR) posted in the Seamless payment group is shown on its work order, under Finances, within a minute or two: Requested, then Pending (a clock), Approved (a thumbs up) or Refused (a stop sign or an X) as the group reacts, and Paid once the payment comment is on ClickUp. The materials somebody paid for directly are shown too. It is for information: nothing is paid from it and the cost does not change. Starts with the requests posted after it is turned on.',
+    off_means: 'The group is not read and the requests are not shown on work orders. Payments coming from ClickUp are filed as usual. Turning it back on catches up on what was posted meanwhile.',
     logo: 'microsoft.png',
     built: true,
     default_on: false,

@@ -7,6 +7,8 @@ import {
   type ActivityEntry,
   type EcotrakTransitionVerdict,
   type WoFieldDescriptor,
+  TEAMS_PAYMENT_STATUS_LABEL,
+  type TeamsPaymentStatus,
 } from '@theone/shared';
 import { getWoFields, messageFileUrl } from '../../api/client';
 import { DASH, feedTime, initials } from '../../lib/fields';
@@ -338,6 +340,18 @@ function describe(e: ActivityEntry, byKey: Map<string, WoFieldDescriptor>): Reac
       return <>marked a technician payment paid</>;
     case 'payment_from_clickup':
       return <>filed a technician payment Yoda posted on ClickUp</>;
+    // 0275 · a request read from the Teams group.
+    case 'teams_payment': {
+      const a = (e.after ?? {}) as { status?: TeamsPaymentStatus; payee?: string; amount?: number };
+      const from = (e.before as { status?: TeamsPaymentStatus } | null)?.status;
+      const amount = typeof a.amount === 'number' ? a.amount.toLocaleString('en-US', { style: 'currency', currency: 'USD' }) : '';
+      const line = <><Val>{a.payee ?? 'a technician'}</Val> <Val>{amount}</Val></>;
+      if (!from) return <>read a payment request from Teams: {line}{a.status && a.status !== 'requested' ? <> · {TEAMS_PAYMENT_STATUS_LABEL[a.status]}</> : null}</>;
+      if (a.status && from !== a.status) return <>moved the payment request from Teams, {line}, from {TEAMS_PAYMENT_STATUS_LABEL[from]} to <Val>{TEAMS_PAYMENT_STATUS_LABEL[a.status]}</Val></>;
+      return <>updated the payment request edited in Teams: {line}</>;
+    }
+    case 'teams_payment_in_cost':
+      return e.after?.in_cost === true ? <>marked a payment from Teams as already in the cost</> : <>marked a payment from Teams as not in the cost</>;
     // Approval tasks (0026): the title says what was asked, the note why it
     // was decided that way.
     // A status change request (0025) reads as the ask itself — "requested a

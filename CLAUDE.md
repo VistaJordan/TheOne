@@ -3110,10 +3110,10 @@ rule, IMPERSONATION_READ_ONLY and its allow / deny lists, was replaced on
 2026-10-20 by migration 0088: viewing as can write and the audit row names
 the real person — see "Viewing as writes" below.) **DEMO_MODE guards**
 (`config.ts`, `services/auth.ts`, `routes/auth.ts`, migration 0082): the API
-refuses to boot while `DEMO_MODE=true` if any of the 18 credentials in
+refuses to boot while `DEMO_MODE=true` if any of the 19 credentials in
 `DEMO_MODE_SECRET_VARS` is set (`demoModeConflict`, pure; `SALES_TAX_API_KEY`
 is the fourteenth, `GOOGLE_MAPS_API_KEY` (0132) the fifteenth, `GOOGLE_AUTH_CLIENT_SECRET` (Sign in with Google) the sixteenth,
-`GMAIL_OAUTH_CLIENT_SECRET` (0171) the seventeenth, `FOLLOW_UPS_EXPORT_SECRET` (0267) the eighteenth). `CRON_SECRET` is left out on purpose: it authenticates
+`GMAIL_OAUTH_CLIENT_SECRET` (0171) the seventeenth, `FOLLOW_UPS_EXPORT_SECRET` (0267) the eighteenth, `TEAMS_CHECK_CLIENT_SECRET` (0275) the nineteenth). `CRON_SECRET` is left out on purpose: it authenticates
 Vercel's cron to us, reaches nothing outside, and is inert in the demo, where
 every cron route answers 403 before it reads it. The list is not exhaustive
 by construction: `DATABASE_URL` (`user:pass@host`, no credential suffix) is
@@ -5958,6 +5958,30 @@ each have their own switch, drawn inside the Microsoft Teams panel (`teams_nte_r
 `default_on: false`, no migration), on top of the Teams one; message ids are kept whatever they say. A Teams refusal never
 undoes the decision; it rides on `teams_note` and is kept in `teams_message.decision_error`.
 
+**Payment requests from Teams** (migration 0275, Elise 2026-12-27; `packages/shared/src/teamsPayments.ts`
+pure, `lib/teamsRead.ts`, `services/teamsPayments.ts`, `pages/admin/TeamsPaymentsPanel.tsx`,
+`tests/teams-payments.test.ts`). Payments are requested through the PPR link (Yoda), which posts
+"PPR: name / phone / method / details / <client WO#>-<client>-<purpose> / $amount // note" in the
+Seamless Teams group. Switch `teams_payments` (own row, `default_on: false`). The minute cron
+`email-intake-run` runs `runTeamsPayments` (lease; `teams_payment_setting`: the ONE chat, `started_at` =
+the switch's `on_since` at the first run, `read_up_to`): one Graph read of the messages whose
+lastModifiedDateTime moved (a reaction moves it) with 2 minutes of overlap. Polling, not Graph change
+notifications, on purpose: those expire every 3 days and Microsoft does not say reactions raise one.
+Credentials `TEAMS_CHECK_TENANT_ID / CLIENT_ID / CLIENT_SECRET` (the "VR payments" app, application
+permission Chat.Read.All, which reaches EVERY chat: `teamsRead.ts` builds one address only and never
+writes). One `teams_payment` row per message, never the text, the phone or the bank numbers
+(`maskNumbers` on the note). Status = the LAST meaningful reaction, the sender's own ignored
+(`teamsPaymentStatus`): thumbs up approved · stop sign / X refused · clocks pending · none requested; a
+note "Paid by… / Ordered by…" = `paid_outside`. Work order: `referenceNumbers` (longest cut first, never
+one that leaves digits behind) against `ext_name` / `wo_number`; none or several = `problem`, listed in the
+panel and looked for again for 14 days. `linkPaid` (each run, and right after `fileClickUpPayment`) ties
+the payment ClickUp filed to its request (`requestForPayment`: same reference, or same amount and
+kind), so the work order draws one line. Drawn by `PaymentsTable` and `PayablesCard` from
+`PaymentRequestsResponse.teams` (empty while the switch is off), with **Not in the cost yet**
+(`notInCostYet`) and AP's **Already in the cost** (`PATCH /teams-payments/:id`, `payments/process` edit).
+For information: it never writes `payment_request`, the Cost or the queue. Audit `teams_payment`,
+`teams_payment_in_cost`, signed "Teams payments".
+
 **BFI and Dispatcher Completed** (migration 0213, Elise 2026-12-07;
 `BFI_STATUS_NAME` / `DISPATCHER_COMPLETED_STATUS_NAME` / `isPreOpsStatus` /
 `dispatcherCompletedReady` in shared `statusGates.ts`, `services/opsAuto.ts`,
@@ -6124,7 +6148,7 @@ page size and scroll per view + query string (sessionStorage) and restores them 
 
 **OP Admin sends quotes; managers unlock them** (Elise, 2026-12-10, no migration; `QUOTE_SEND_ROLES` / `maySendQuoteByRole` / `mayUnlockQuote` / `QUOTE_UNLOCKABLE_STATUSES` in shared `quoteSubmit.ts`, `canSendQuote` / `unlockQuote` in `services/quotes.ts`, `tests/quote-oa-send-unlock.test.ts`). **Send to client** asks `canSendQuote` = `maySendQuote`: roles `oa`, `atl`, `tl`, `am`, `admin` or a super admin (code, not a Roles row; Elise 2026-12-11: OA, TL, ATL and above; anyone else 403 `QUOTE_SEND_ONLY_OA`, the builder, Quotes list and Approvals draw it locked or not at all for them); a manager still marks the quote as correct first (409 `QUOTE_NOT_CORRECTED`), and the sending limit applies as before. `QuotePermissions.can_send` drives the builder. **Unlock quote** (`POST /work-orders/:id/quote/unlock`, `QUOTE_UNLOCK_ROLES` = atl, tl, am, admin, a super admin always; 403 `QUOTE_UNLOCK_FORBIDDEN`): a quote in pending approval, approved (corrected) or sent goes back to draft as a new revision, like Send back to dispatcher with no note — Quote Check unticked, the work order to Waiting for Quote (`manager_rejected`); a sent one is withdrawn on the way (client-visible "withdrawn" message, `quote.cancelled` outbox). Logged `quote_unlocked`. `QuotePermissions.can_unlock` draws the button. **Always available** (Elise, 2026-12-16, no migration): `QUOTE_UNLOCKABLE_STATUSES` is every status but draft, the client-approved one included (its decision columns are cleared, the client is not told, the NTE stays; `openWholeQuote` folds every approved option into Incurred, takes an earlier round's undecided or declined options off and puts what is left in round 1, unlocked); a draft whose Incurred part a later round locked is unlocked too (`sectionHeld`; statuses and Quote Check untouched). The work order's status does not hold these roles on an existing quote: `quoteActionsFor` / `QUOTE_UNLOCKER_ACTIONS` (shared `index.ts`) open edit, submit, approve, send and client decision for them in `Quote.wo_actions`, and `assertQuoteAllows` in `quotes.ts` replaces `assertWoAllows` there (Ops Completed, Invoiced, Cancelled); creating a quote and Add proposed work still follow the status, and so does everyone else.
 
-**Material quantity in the quote text** (Elise, 2026-12-11, no migration; `summaryLineLabel` in shared `quoteDefaults.ts`): a Material (or older Part) line of more than one unit prints "4 × Fan motor" in the client summary; the Summary card no longer prints the "syncs to the client's CMMS" caption (only the Pinned note stays).
+**Material quantity in the quote text** (Elise, 2026-12-11, no migration; `summaryLineLabel` in shared `quoteDefaults.ts`): a Material (or older Part) line prints "QTY 4 - Fan motor" in the client summary, one unit too ("QTY 1 - …"; Jack, 2026-12-27 — it was "4 × Fan motor", only past one unit; a description already starting with QTY is left as typed); the Summary card no longer prints the "syncs to the client's CMMS" caption (only the Pinned note stays).
 
 **Updates of 2026-12-11** (migrations 0234 + 0235, Elise; `tests/updates-2026-12-11.test.ts`).
 **Drive:** a click on an approved photo opens `PhotoBrowseViewer` (`PhotoReviewViewer.tsx`, portalled): ← / → step through every approved picture (Before, After, Sign-off, From client, Other), Esc closes, Ctrl / ⌘-click still opens a tab. **Download all** (`mayDownloadAllDrive`: oa, atl, tl, am, admin, super admins; shared `attachments.ts`) fetches every approved file and saves one `<WO #> - Drive.zip`, a folder per column (fflate `zipSync`, lazy-loaded, stored not compressed). **OM Under Probation never approves pictures** (`mayReviewPhotosByRole` ANDed into `canReviewAttachments`, 403 `PHOTO_REVIEW_BLOCKED_MESSAGE` in `reviewAttachment`; 0235 sets `approve` false on the role). **Quotes:** Submit refuses a line of the round being written whose type is not Labor / Material / Trip / Fee / Discount (409 `QUOTE_LINE_TYPE_UNLABELLED`, `assertLineTypesLabelled`; the builder's `quoteProblems` flags an older Service / Part type); an option's "Required is to…" holding only the two default lines prints nothing (`scopeToPrint` = `incurredScopeToPrint`, text summary and printed quote); **Request rate change** lists the card-priced lines of Incurred and the proposed work together (typing a rate fills the same line on the other parts), a second ask keeps the open request's lines, and an approval also writes the rate onto the same line (type, description, old rate) on every unlocked section. **A done job stays done:** ClickUp's "!! approved" coming back through the reopen follower no longer moves a work order in the done or closed group (`takeReopenedTask`); the quote events already left it. **One Cancelled status:** 0234 moves work orders in "Cancelled" (0201) to "Cancelled / Postponed" (`status_changed` rows, `via: 'migration'`, "Status cleanup"), repoints `cancelled_from_status_id` and the Ecotrak map, deletes it; ClickUp's "canceled" maps onto Cancelled / Postponed; seed.ts in step. **Notifications name the Client WO #:** `noticeWithClientWo` (shared `notices.ts`) swaps our WO # for `task.ext_name` in a notice's title and body as it is read (inbox, search, the work order's Notifications tab), whole tokens only.

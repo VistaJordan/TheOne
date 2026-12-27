@@ -609,8 +609,11 @@ export async function listPaymentRequests(taskId: string, viewer?: ActingPrincip
   const quotes = await quoteFiguresFor(res.rows);
   const opts = await withTiers({ fullAddress: false, viewer: viewer ?? null });
   const items = res.rows.map((r) => mapPayment(r, opts, quotes));
+  // 0275 · read from the Teams group; nothing while its switch is off.
+  const { teamsPaymentsShown } = await import('./teamsPayments.js');
   return {
     items,
+    teams: await teamsPaymentsShown(taskId),
     total: items.length,
     total_paid: round2(items.filter((i) => i.status === 'paid').reduce((sum, i) => sum + i.amount, 0)),
     total_requested: round2(

@@ -195,8 +195,11 @@ export default async function webhookRoutes(app: FastifyInstance): Promise<void>
     // 0253 . the scheduled check-outs ride this minute cron (never throws).
     const { runScheduledCheckOuts } = await import('../services/visits.js');
     const checkouts = await runScheduledCheckOuts();
+    // 0275 . and so does reading the Teams payment group (never throws).
     const { runEmailIntake } = await import('../services/emailIntake.js');
-    return { ok: true, sources: await runEmailIntake('cron'), scheduled_checkouts: checkouts };
+    const { runTeamsPayments } = await import('../services/teamsPayments.js');
+    const [teamsPayments, sources] = await Promise.all([runTeamsPayments(), runEmailIntake('cron')]);
+    return { ok: true, sources, scheduled_checkouts: checkouts, teams_payments: teamsPayments };
   };
   app.get('/webhooks/email-intake-run', async (req) => emailIntakeRun(req));
   app.post('/webhooks/email-intake-run', async (req) => emailIntakeRun(req));
