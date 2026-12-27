@@ -853,7 +853,7 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
         className="btn btn-lg"
         disabled={busy}
         onClick={() => retractMutation.mutate()}
-        title="Take the quote back to draft to edit it. A work order in Quote Ready goes back to Waiting for Quote; submit again when it is ready"
+        title="Take the quote back to draft to edit it — submit it again when it is ready"
       >
         <Icon name="pencil" size={14} />
         Take back to edit

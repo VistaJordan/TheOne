@@ -130,7 +130,7 @@ describe('Dispatcher Completed', () => {
     const q = read('apps/api/src/services/quotes.ts');
     const fn = (head: string) => q.slice(q.indexOf(head), q.indexOf('\nexport ', q.indexOf(head) + head.length));
     expect(fn('export async function submitQuote(')).toContain('return afterOpsCheck(taskId, quote, actor);');
-    expect(fn('export async function retractQuote(')).toContain('afterOpsCheck(taskId, moved, actor);');
+    expect(fn('export async function retractQuote(')).toContain('return afterOpsCheck(taskId, back, actor);');
     expect(fn('export async function rejectQuote(')).toContain('afterOpsCheck(taskId, moved, actor)');
     expect(q).toContain("const { autoFinishedStatus } = await import('./opsAuto.js');");
     // Automatic moves are not people's: they never block the next one.
