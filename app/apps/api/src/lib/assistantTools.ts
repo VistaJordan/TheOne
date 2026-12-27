@@ -159,7 +159,7 @@ export function lookupTools(only: { parts: readonly string[]; resources: readonl
     input_schema: {
       type: 'object',
       properties: {
-        search: { type: 'string', description: 'Free text matched against WO number, title, client and location. Use filters for anything precise.' },
+        search: { type: 'string', description: 'Free text matched against WO number, title, client, trade, location and the technician (name, or phone of 7 digits or more, on any visit). Use filters for anything precise.' },
         filters: {
           type: 'object',
           description: 'Precise conditions on fields.',

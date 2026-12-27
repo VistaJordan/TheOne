@@ -91,6 +91,11 @@ const approvalsLink = (wo: string) => `/approvals?q=${encodeURIComponent(wo)}`;
 // Cmd/Ctrl+K still opens the search (listener below); the on-screen hint was
 // removed from the bar at Elise's request (2026-09-09).
 
+function techFound(t: { name: string | null; phone: string | null } | null | undefined): string | null {
+  const who = [t?.name?.trim(), t?.phone?.trim()].filter(Boolean).join(' ');
+  return who ? `Tech: ${who}` : null;
+}
+
 function matches(q: string, ...fields: (string | null | undefined)[]): boolean {
   return fields.some((f) => !!f && f.toLowerCase().includes(q));
 }
@@ -191,7 +196,8 @@ export function GlobalSearch() {
       // 2026-12-03 (Elise) · the WO # the lists show (the client's), then who
       // has it, the client and the status; our reference number only without one.
       label: w.ext_name?.trim() || w.wo_number,
-      meta: [w.custom?.[ASSIGNEE_COLUMN], w.client, w.status?.name].filter(Boolean).join(' · ') || undefined,
+      // 2026-12-27 · found by its technician (any visit): the name and phone lead.
+      meta: [techFound(w.tech_match), w.custom?.[ASSIGNEE_COLUMN], w.client, w.status?.name].filter(Boolean).join(' · ') || undefined,
       emergency: w.emergency,
       escalated: w.escalated,
       to: `/work-orders/${encodeURIComponent(w.wo_number)}`,
@@ -366,7 +372,7 @@ export function GlobalSearch() {
           aria-controls="global-search-results"
           aria-autocomplete="list"
           autoComplete="off"
-          placeholder="Search work orders, quotes, pages…"
+          placeholder="Search work orders, technicians, quotes, pages…"
           aria-label="Search everything"
           value={q}
           onChange={(e) => {

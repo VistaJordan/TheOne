@@ -200,7 +200,7 @@ export function buildTourSteps(ctx: TourContext): TourStep[] {
       {
         id: 'search',
         title: 'Search',
-        body: 'Look up any work order by its number, client or store, from any page.',
+        body: 'Look up any work order by its number, client, city, trade or technician (name or phone), from any page.',
         target: ['[data-tour="topbar-search"]'],
       },
     );

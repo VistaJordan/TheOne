@@ -44,6 +44,9 @@ import { logTaskChanges, type ChangeSource, type TaskChange } from './woAudit.js
 import { dispatchAutomations, type AutoCtx } from './automations.js';
 import { UUID_RE, CREATED_AT_SQL, getActivityForTask, type ActingPrincipal } from './activity.js';
 import { woScopeSql } from './woScope.js';
+import { allowFor, canViewField } from './permissions.js';
+import { techMatchesFor, techSearchSql } from './techMatch.js';
+import { VISIT_MIRROR_KEYS } from '@theone/shared';
 import { computeMoney } from './money.js';
 import { getBindableQuoteTotal } from './quotes.js';
 import { assertOnSiteMove, assertStatusGate } from './statusGates.js';
@@ -129,6 +132,8 @@ export interface WorkOrderListItemS5 extends WorkOrderListItem {
   status_request: ListStatusRequest | null;
   /** 2026-12-24 · with `open_groups`: the group the row was read for ('' = the empty one). */
   group_key?: string;
+  /** 2026-12-27 · with `search`: the technician the search found on it. */
+  tech_match?: { name: string | null; phone: string | null } | null;
 }
 
 /**
@@ -275,6 +280,11 @@ const WO_FROM = `
  * Returns the clause plus the parameter accumulator it was built into; the
  * caller keeps appending to that same accumulator for ORDER BY / LIMIT.
  */
+/** The search looks through technicians only for someone who sees Tech Name. */
+function seesTechs(actor?: ActingPrincipal): boolean {
+  return !actor || canViewField(allowFor(actor), `fields.${VISIT_MIRROR_KEYS.techName}`);
+}
+
 async function buildListWhere(
   f: Omit<ListFilters, 'limit' | 'offset'>,
   actor?: ActingPrincipal,
@@ -296,14 +306,16 @@ async function buildListWhere(
     const hole = p.add(`%${f.search}%`);
     // The topbar search is now global, so this is what "find a work order by
     // anything you can see on the row" has to cover — title and trade included.
+    // 2026-12-27: and by its technician, on any visit (techMatch.ts).
+    const techs = seesTechs(actor) ? techSearchSql(f.search, p) : null;
     where.push(
       `(t.wo_number ILIKE ${hole} OR t.ext_name ILIKE ${hole} OR t.title ILIKE ${hole}
         OR t.client ILIKE ${hole} OR t.city ILIKE ${hole} OR t.state ILIKE ${hole}
-        OR t.trade ILIKE ${hole})`,
+        OR t.trade ILIKE ${hole}${techs ? ` OR ${techs}` : ''})`,
     );
   }
 
-  const compiled = await compileFilters(f.filters ?? { match: 'all', rules: [] }, p);
+  const compiled = await compileFilters(f.filters ?? { match: 'all', rules: [] }, p, { everyTech: true });
   if (compiled) where.push(compiled);
 
   if (f.in_group && f.group_by) {
@@ -520,15 +532,17 @@ export async function listWorkOrders(
   // into the projection above: one `IN (…)` over the page's ids is cheaper than
   // a correlated subquery per row, and it keeps the S1 projection untouched.
   const pageIds = rows.rows.map((r) => r.id);
-  const [worst, requests] = await Promise.all([
+  const [worst, requests, techs] = await Promise.all([
     worstObligationsByTask(pageIds),
     openStatusRequestsByTask(pageIds),
+    f.search && seesTechs(actor) ? techMatchesFor(f.search, pageIds) : null,
   ]);
   const items: WorkOrderListItemS5[] = rows.rows.map((r) => {
     const w = worst.get(r.id);
     return {
       ...mapListItem(r, customByAlias),
       status_request: requests.get(r.id) ?? null,
+      ...(techs ? { tech_match: techs.get(r.id) ?? null } : {}),
       ...(opened ? { group_key: groupOf.get(r.id) ?? '' } : {}),
       worst_obligation: w
         ? {
@@ -605,7 +619,13 @@ async function listOrderSql(f: Omit<ListFilters, 'limit' | 'offset'>, p: Params,
     groupOrder = `${[...(await pickedGroupRankSql(f, expr, p)), ...groupRankSql(f.group_by), `${expr} ASC NULLS LAST`].join(', ')}, `;
   }
   const breachOrder = breachSort ? `(ob.tier IS NULL) ASC, ob.tier DESC, ob.due_at ASC, ` : '';
-  return groupOrder + breachOrder + (await defaultableSort(f.sort ?? null, p, !!f.due_date_default));
+  // 2026-12-27 · a search with no sort of its own: the WO # typed in full
+  // first, then the open work before the finished.
+  const term = f.search && !f.sort ? p.add(f.search.toLowerCase()) : null;
+  const searchOrder = term
+    ? `(lower(t.wo_number) = ${term} OR lower(COALESCE(t.ext_name, '')) = ${term}) DESC, (t.status_group IN ('done', 'closed')) ASC, `
+    : '';
+  return groupOrder + breachOrder + searchOrder + (await defaultableSort(f.sort ?? null, p, !!f.due_date_default));
 }
 
 /** Elise, 2026-12-20 · the requested sort, else (on the Work Orders page) Due

@@ -15,6 +15,7 @@
 // `t.fields->>$n` with the key BOUND AS A PARAMETER, so a field key containing
 // a quote is data, not syntax. Filter values are always parameters.
 
+import { escapeLike, techKindOf, techRuleSql } from './techMatch.js';
 import { AGE_BANDS, RELATIVE_DATE_RE, STATUS_FILTER_GROUP, STATUS_GROUPING_ORDER } from '@theone/shared';
 import { query } from '../db.js';
 import { ApiError } from '../errors.js';
@@ -752,11 +753,6 @@ function toList(v: unknown): unknown[] {
   return v == null ? [] : [v];
 }
 
-/** `%`, `_` and `\` are wildcards in ILIKE; a user typing them means them literally. */
-function escapeLike(s: string): string {
-  return s.replace(/[\\%_]/g, (c) => '\\' + c);
-}
-
 /** Today, the Eastern day. */
 const TODAY_SQL = `(now() AT TIME ZONE 'America/New_York')::date`;
 
@@ -911,13 +907,25 @@ function compileRuleBase(f: ResolvedField, rule: FilterRule, p: Params): string 
  * is `(A AND B) OR C`, never `A AND (B OR C)` — and the builder brackets the
  * rows the same way, so what is on screen is what runs.
  */
-export async function compileFilters(set: FilterSet, p: Params): Promise<string | null> {
+export async function compileFilters(
+  set: FilterSet,
+  p: Params,
+  /** 2026-12-27 · the work-order lists: Tech Name and Tech Phone Number ask
+      every technician of the work order (techMatch.ts). A rule's condition and
+      a dashboard card, which groups by the field, still read the latest visit. */
+  opts: { everyTech?: boolean } = {},
+): Promise<string | null> {
   const rules = set.rules ?? [];
   if (rules.length === 0) return null;
   const parts: string[] = [];
   for (const rule of rules) {
     const f = await resolveField(rule.field);
-    parts.push(`(${compileRule(f, rule, p)})`);
+    const kind = opts.everyTech ? techKindOf(f.jsonKey) : null;
+    // The ordinary compile runs first: it refuses a test the field does not
+    // take and a rule with no value. Its parameters go to a scratch list.
+    if (kind) compileRule(f, rule, new Params());
+    const tech = kind ? techRuleSql(kind, rule.op, rule.value, p) : null;
+    parts.push(`(${tech ?? compileRule(f, rule, p)})`);
   }
 
   if (!rules.some((r) => r.join)) {

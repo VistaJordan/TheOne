@@ -765,6 +765,15 @@ function usTenDigits(raw: string | null | undefined): string {
   return d.length === 11 && d.startsWith('1') ? d.slice(1) : d;
 }
 
+/** What was typed as the digits to look a phone up by ('+1 (409) 555' →
+ *  '409555'); null when it is not a phone number, or part of one. */
+export function phoneSearchDigits(raw: string | null | undefined): string | null {
+  const t = (raw ?? '').trim();
+  if (!/\d/.test(t) || /[^\d\s()+.-]/.test(t)) return null;
+  const d = usTenDigits(t);
+  return t.startsWith('+1') && d.length > 1 && d.length < 10 ? d.slice(1) : d;
+}
+
 /** Why this is not a dialable US number, or null when it is (Elise,
  *  2026-11-03: a new vendor's phone on Request payment). Ten digits (a
  *  leading 1 allowed); area code and exchange start 2-9 and are not N11. */

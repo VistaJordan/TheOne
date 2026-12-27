@@ -1195,6 +1195,8 @@ export interface WorkOrderListItemV2 extends WorkOrderListItem {
   status_request?: import('@theone/shared').ListStatusRequest | null;
   /** 2026-12-24 · the group the row was read for, on a grouped list. */
   group_key?: string;
+  /** 2026-12-27 · with `search`: the technician the search found on it. */
+  tech_match?: { name: string | null; phone: string | null } | null;
 }
 
 export interface WorkOrderListResponseV2 extends Omit<WorkOrderListResponse, 'items'> {
