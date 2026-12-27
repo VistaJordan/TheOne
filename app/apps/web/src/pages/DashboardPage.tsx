@@ -12,7 +12,6 @@ import {
   createDashboard,
   listApprovals,
   listDashboards,
-  listWorkOrders,
 } from '../api/client';
 import { useAuth } from '../auth/AuthProvider';
 import { filterUrl } from '../lib/woView';
@@ -59,14 +58,6 @@ export function DashboardPage() {
   const setTab = (t: DashTab) => setPicked(t);
   const current = dashboards.find((d) => d.id === tab);
 
-  // Only for the sidebar's Work Orders badge, so the nav reads the same here as
-  // it does on the list itself. One row is enough — we want `total`, not items.
-  const countQuery = useQuery({
-    queryKey: ['work-orders', { limit: 1 }],
-    queryFn: () => listWorkOrders({ limit: 1 }),
-    // 0072 · a dashboard-only role (sales) has no list to count.
-    enabled: can('work_orders', 'view'),
-  });
   // Each attention card is the same list query its click opens, at limit 1 —
   // only `total` is read.
   const visitTypeQuery = useQuery({
@@ -101,7 +92,7 @@ export function DashboardPage() {
   );
 
   return (
-    <AppShell active="Dashboard" total={countQuery.data?.total}>
+    <AppShell active="Dashboard">
       <div className="seg dash-tabs" role="group" aria-label="Dashboard pages">
         {main.map(tabFor)}
         {canAttention && (

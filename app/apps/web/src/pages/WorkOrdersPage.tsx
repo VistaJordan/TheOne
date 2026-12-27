@@ -507,7 +507,7 @@ export function WorkOrdersPage() {
   useListPosition(positionKey, cardRef, { offset, pageSize }, !woQuery.isLoading && !fieldsQuery.isLoading && (items.length > 0 || (!!groupBy && !!woQuery.data?.groups)));
 
   return (
-    <AppShell total={total} active="Work Orders">
+    <AppShell active="Work Orders">
       {/* The frame fills the canvas cell exactly and hands scrolling to the
           table card (.wo-list in wo-list.css), so the view strip, the toolbar
           and the column headers stay pinned while the rows move. */}

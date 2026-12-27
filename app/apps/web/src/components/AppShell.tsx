@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { ASSISTANT_PERM_KEY, CLIENT_REPORTS, INTAKE_PERM_KEY, adminPermKey, tourEligible } from '@theone/shared';
-import { getApprovalCounts, getNoticeCount, listIntakeDrafts } from '../api/client';
+import { countWorkOrders, getApprovalCounts, getNoticeCount, listIntakeDrafts } from '../api/client';
 import { OBI_HEADER_LOGO, OBI_HEADER_LOGO_SRCSET } from '../lib/brand';
 import { ThemeToggle } from '../theme/ThemeToggle';
 import { Icon, IconSprite } from './Icon';
@@ -64,7 +64,8 @@ interface NavItem {
   icon: IconName;
   /** Route this item navigates to; absent = inert, later-sprint item. */
   to?: string;
-  /** Marks the item whose badge carries the live work-order count — or, for
+  /** Marks the item whose badge carries every work order the viewer
+      may see (unfiltered, on every page since 2026-12-27) — or, for
       Approvals (0025), what waits on the viewer: to decide, or to acknowledge. */
   badge?: 'total' | 'approvals' | 'incoming' | 'notifications' | 'innovation';
   /** A section with enough destinations to deserve its own disclosure. The
@@ -147,7 +148,6 @@ const NAV: NavItem[] = [
 
 interface AppShellProps {
   children: ReactNode;
-  total?: number;
   /** A detail route's trail (Work Orders / WO-123). Drawn at the top of the
       page, above its content, since the bar no longer has room for it. */
   breadcrumb?: ReactNode;
@@ -185,7 +185,7 @@ type MenuKey = 'more' | 'admin' | 'account' | null;
     the right edge of the search box and the rest goes under More. Admin stays
     a tab of its own; Notifications is the bell; name and Sign out are in the
     account menu. "Work Orders" stays the active item on every WO route. */
-export function AppShell({ children, total, breadcrumb, active = 'Work Orders', record }: AppShellProps) {
+export function AppShell({ children, breadcrumb, active = 'Work Orders', record }: AppShellProps) {
   const { pathname } = useLocation();
   // S5 — identity comes from the session, not from a client-side pin. `actingAs`
   // is who the app behaves as; `user` is the human who actually signed in.
@@ -221,6 +221,16 @@ export function AppShell({ children, total, breadcrumb, active = 'Work Orders', 
   const approvalsWaiting = countsQuery.data
     ? countsQuery.data.to_decide + countsQuery.data.to_acknowledge
     : undefined;
+  // Elise, 2026-12-27 · the Work Orders badge is read here, not handed over by
+  // the page: the same number on every page, whatever the list is filtered to.
+  const woCountQuery = useQuery({
+    queryKey: ['work-orders', 'tab-count', actingAs?.id ?? null],
+    queryFn: () => countWorkOrders(),
+    enabled: !!actingAs && can('work_orders', 'view'),
+    staleTime: 30 * 1000,
+    refetchInterval: 60 * 1000,
+    retry: 0,
+  });
   // 0036 · the Incoming badge: new work orders this person may accept, plus
   // (0040) the drafts still to finish if they may type work orders in. Each
   // half is read only when the person holds that door.
@@ -273,7 +283,7 @@ export function AppShell({ children, total, breadcrumb, active = 'Work Orders', 
 
   const countFor = (item: NavItem): number | undefined =>
     item.badge === 'total'
-      ? total
+      ? woCountQuery.data?.total
       : item.badge === 'approvals' && approvalsWaiting
         ? approvalsWaiting
         : item.badge === 'incoming' && incomingWaiting

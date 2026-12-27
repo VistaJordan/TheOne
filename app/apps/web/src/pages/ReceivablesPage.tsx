@@ -103,12 +103,6 @@ export function ReceivablesPage() {
     queryFn: loadAuditList,
   });
   const items = useMemo(() => woQuery.data?.items ?? [], [woQuery.data]);
-  // Sidebar badge parity with the other pages (same cache key family as the
-  // Pulse): the audit list is the Done group only, not the count of everything.
-  const totalQuery = useQuery({
-    queryKey: ['work-orders', { limit: 1 }],
-    queryFn: () => listWorkOrders({ limit: 1 }),
-  });
 
   // The Client Quote check and the Ready lane read the quotes list — the only
   // place a quote's status is. Until it comes back (loading, failed, or the
@@ -196,7 +190,7 @@ export function ReceivablesPage() {
   }
 
   return (
-    <AppShell total={totalQuery.data?.total} active="Receivables">
+    <AppShell active="Receivables">
       <div className="page-head">
         <p className="page-sub">
           Accounts receivable — completion audit and client invoicing, one pipeline.

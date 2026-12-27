@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import type { Obligation } from '../api/client';
-import { listWorkOrders } from '../api/client';
 import { AppShell } from '../components/AppShell';
 import { Icon } from '../components/Icon';
 import { SnoozeDialog } from '../components/obligations/SnoozeDialog';
@@ -33,12 +32,6 @@ export function PulsePage() {
   const [snoozing, setSnoozing] = useState<Obligation | null>(null);
   const pulse = usePulse();
 
-  // Sidebar badge parity with the other pages (same cache key family).
-  const totalQuery = useQuery({
-    queryKey: ['work-orders', { limit: 1 }],
-    queryFn: () => listWorkOrders({ limit: 1 }),
-  });
-
   const board = pulse.data ?? { needs_me_now: [], due_soon: [], watching: [] };
   const needsMe = sortByBreach(board.needs_me_now, now);
   const dueSoon = sortByBreach(board.due_soon, now);
@@ -50,7 +43,7 @@ export function PulsePage() {
   const allClear = !pulse.isLoading && !offline && totalOpen === 0;
 
   return (
-    <AppShell total={totalQuery.data?.total} active="Pulse">
+    <AppShell active="Pulse">
       <div className="page-head">
         <h1 className="page-title">Pulse</h1>
         <p className="page-sub">

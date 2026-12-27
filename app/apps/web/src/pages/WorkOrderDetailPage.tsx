@@ -11,7 +11,6 @@ import {
   getWorkOrderMessages,
   getWorkOrderQuoMessages,
   getWorkOrderQuote,
-  listWorkOrders,
 } from '../api/client';
 import { ApiRequestError } from '../api/client';
 import { AppShell } from '../components/AppShell';
@@ -211,12 +210,6 @@ export function WorkOrderDetailPage() {
   // reloads what is on screen within a few seconds, and says who made it.
   const liveNote = useWoLiveUpdates(wo?.id, woNumber, [user?.id, actingAs?.id]);
 
-  // Sidebar badge parity with the list page (cached under the same key family).
-  const totalQuery = useQuery({
-    queryKey: ['work-orders', { limit: 1 }],
-    queryFn: () => listWorkOrders({ limit: 1 }),
-  });
-
   const statuses = statusesQuery.data ?? [];
   const feedItems = feedQuery.data?.items ?? [];
 
@@ -270,7 +263,6 @@ export function WorkOrderDetailPage() {
 
   const shell = (children: ReactNode) => (
     <AppShell
-      total={totalQuery.data?.total}
       record={{ label: wo?.wo_number ?? woNumber ?? '', closeTo: '/' }}
     >
       <div className="canvas-inner">{children}</div>

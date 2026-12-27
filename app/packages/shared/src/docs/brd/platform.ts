@@ -92,7 +92,7 @@ export const PLATFORM_PART: DocPart = {
           controls: [
             { label: 'Drag a tab', does: 'Moves the page to another place in the row (or from More into the row); the order is kept for this person only.' },
             { label: 'Reset tab order', does: 'In the initials menu, once tabs were moved: back to the usual order.' },
-            { label: 'Work Orders badge', does: 'On the Work Orders page, the count of the CURRENT filtered list (it changes with every tab and filter); empty elsewhere.' },
+            { label: 'Work Orders badge', does: 'Every work order the person may see, on every page and whatever the list is filtered to (2026-12-27; before, only the Work Orders page showed it, with the filtered count).' },
             { label: 'Approvals badge', does: 'What waits on the viewer: decisions to make plus decisions to acknowledge.' },
             { label: 'Incoming Work Orders badge', does: 'Work orders to accept plus open drafts.' },
           ],
