@@ -4887,7 +4887,10 @@ blank lines after the caret filled first, the closing line stays last).
 **Take back to edit** (`POST …/quote/retract`, `retractQuote`): the submitter
 (`submitted_by`; a super admin always) moves a quote in pending correction or
 pending approval back to draft, rev unchanged, internal comment, logged
-`quote_retracted`; `Quote.permissions.can_retract`. **Messages:** Enter sends,
+`quote_retracted`; `Quote.permissions.can_retract`. Since 2026-12-27 (Elise) it
+moves the work order back to Waiting for Quote like a manager's send-back
+(`manager_rejected` event: only from Quote Ready / Waiting for Advice / Waiting
+for Approval, never while a visit is checked in). **Messages:** Enter sends,
 Shift+Enter is a new line (the @ list keeps Enter while open); a client-visible
 post asks "Are you sure you want to send this message to the client?" first.
 **Visits:** the check-in method is never typed on a visit — `createVisit`
@@ -6151,6 +6154,8 @@ pinned text from before 2026-12-08 are joined). What the client gets, the Client
 Quote field and ClickUp keep the numbered text.
 
 **The pinned view opens once per browser tab** (Elise, 2026-12-27, no migration; `pinnedViewOpened` / `markPinnedViewOpened` in `apps/web/src/lib/woView.ts`, `tests/wo-view-restore.test.ts`). It used to open every time the Work Orders list did, so coming back from a work order or a refresh dropped the filters set on any other view. Now only the first opening in a tab lands on it (kept per person in sessionStorage; a `/?filter=` link counts as that opening); after that the list is as it was left. The working view is kept per tab (sessionStorage) as well as in localStorage, which a new tab starts from, so two tabs no longer take each other's filters.
+
+**Every list keeps its filters** (Elise, 2026-12-27, no migration; `lib/tabStore.ts`, `hooks/useTabFilters.ts`, `tests/tab-filters.test.ts`). Per browser tab and per person (sessionStorage). `useTabState` is useState remembered under a name (Approvals, Incoming, Payments, Quotes, Receivables, Purchasing, Maintenance, Prices, Contracts, Planned Maintenance, Notifications search, Admin › Audit / Trash / ClickUp changes / monitor); it writes only on a change, so a default such as today's dates is fresh each time, and `linked` = a link chose what to show, nothing is read or written (Approvals `?q=` / `?view=`, Payments `?lane=bills`). `useTabSearchParams` is useSearchParams that puts the last filters back on a bare address (Vendors, Sites, Assets, Clients, Notifications, Prices, Purchasing, Maintenance); an address with its own filters wins, and the page's own Clear filters is not undone. Ticked rows are never remembered. `ListPagination` moves a page past the end to the last one. A new list page uses these two hooks and has a **Clear filters** button.
 
 ## Verify
 

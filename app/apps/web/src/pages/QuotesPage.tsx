@@ -8,7 +8,8 @@
    second query: the counts on the tabs and the rows under them cannot
    disagree. */
 
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
+import { useTabState } from '../hooks/useTabFilters';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { useLinkNav } from '../lib/linkNav';
@@ -48,7 +49,7 @@ export function QuotesPage() {
   const canApprove = can('quotes', 'approve');
 
   const items = useMemo(() => quotesQuery.data?.items ?? [], [quotesQuery.data]);
-  const [lane, setLane] = useState<Lane>('all');
+  const [lane, setLane] = useTabState<Lane>('quotes.lane', 'all');
   const laneItems = useMemo(
     () => (lane === 'all' ? items : items.filter((q) => q.status === lane)),
     [items, lane],
@@ -58,8 +59,8 @@ export function QuotesPage() {
 
   // The quotes endpoint returns the whole set, so the footer pages a client
   // slice — same bar as the work-orders list, which pages on the server.
-  const [pageSize, setPageSize] = useState(PAGE_SIZES[0]);
-  const [offset, setOffset] = useState(0);
+  const [pageSize, setPageSize] = useTabState('quotes.pageSize', PAGE_SIZES[0]);
+  const [offset, setOffset] = useTabState('quotes.offset', 0);
   const pageItems = laneItems.slice(offset, offset + pageSize);
   // A 404 means the list route is not served yet — that is an empty shelf, not a
   // broken page, and it should read that way.

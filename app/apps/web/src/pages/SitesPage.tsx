@@ -7,7 +7,8 @@
 
 import { useSearchAsYouType } from '../hooks/useSearchAsYouType';
 import { Suspense, lazy, useMemo, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
+import { useTabSearchParams } from '../hooks/useTabFilters';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { SITE_SOURCE_LABELS } from '@theone/shared';
 import type { SiteRow } from '@theone/shared';
@@ -29,7 +30,7 @@ const FILTER_KEYS = ['search', 'client', 'state', 'site_type', 'managed_by', 'sh
 export function SitesPage() {
   const qc = useQueryClient();
   const navigate = useNavigate();
-  const [sp, setSp] = useSearchParams();
+  const [sp, setSp] = useTabSearchParams('sites');
   // 0064 · ?view=events lists what is happening across the sites.
   const view = sp.get('view') === 'map' ? 'map' : sp.get('view') === 'events' ? 'events' : 'list';
   const page = Math.max(1, Number(sp.get('page') ?? 1) || 1);

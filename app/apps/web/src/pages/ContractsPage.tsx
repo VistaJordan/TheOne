@@ -13,6 +13,7 @@
 
 import { easternDay, numericInputValue } from '@theone/shared';
 import { useMemo, useState } from 'react';
+import { useTabState } from '../hooks/useTabFilters';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   CONTRACT_KIND_LABELS,
@@ -49,7 +50,7 @@ export function ContractsPage() {
   const [editing, setEditing] = useState<Contract | 'new' | null>(null);
   const [removing, setRemoving] = useState<Contract | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [lane, setLane] = useState<'force' | 'all'>('force');
+  const [lane, setLane] = useTabState<'force' | 'all'>('contracts.lane', 'force');
 
   const shown = lane === 'force' ? items.filter((c) => c.in_force) : items;
 

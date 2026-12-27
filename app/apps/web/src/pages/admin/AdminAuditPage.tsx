@@ -8,7 +8,8 @@
    carry whole before/after snapshots, and the last column lists only the keys
    that changed. */
 
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
+import { useTabState } from '../../hooks/useTabFilters';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -57,17 +58,17 @@ import { SearchSelect } from '../../components/ui/SearchSelect';
 const PAGE = 100;
 
 export function AdminAuditPage() {
-  const [from, setFrom] = useState('');
-  const [to, setTo] = useState('');
-  const [actorId, setActorId] = useState('');
-  const [action, setAction] = useState('');
-  const [q, setQ] = useState('');
-  const [offset, setOffset] = useState(0);
+  const [from, setFrom] = useTabState('audit.from', '');
+  const [to, setTo] = useTabState('audit.to', '');
+  const [actorId, setActorId] = useTabState('audit.actor', '');
+  const [action, setAction] = useTabState('audit.action', '');
+  const [q, setQ] = useTabState('audit.search', '');
+  const [offset, setOffset] = useTabState('audit.offset', 0);
   // 0173 · the rows before the fresh start stay on file; a super admin may
   // bring them back into the list (the API ignores the tick for anyone else).
   const { actingAs } = useAuth();
   const mayOpenOld = Boolean(actingAs?.is_super_admin);
-  const [allHistory, setAllHistory] = useState(false);
+  const [allHistory, setAllHistory] = useTabState('audit.allHistory', false);
   const debouncedQ = useDebounced(q, 300);
 
   const filters: AuditLogFilters = useMemo(

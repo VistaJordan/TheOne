@@ -4,6 +4,7 @@
    server; quotes slices its loaded rows; vendors will pick one when it lands).
    Wheel/keyboard scrolling is untouched: this pages the DATA, not the view. */
 
+import { useEffect } from 'react';
 import { Icon } from './Icon';
 
 /** The picker's options. The first is the default page size everywhere. */
@@ -42,6 +43,13 @@ export function ListPagination({
   onOffsetChange,
   onLimitChange,
 }: ListPaginationProps) {
+  // A remembered page that no longer exists (the list got shorter) opens the last one.
+  const past = total != null && offset > 0 && offset >= total;
+  useEffect(() => {
+    if (past) onOffsetChange(Math.max(0, Math.ceil(total / limit) - 1) * limit);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the page falls off the end
+  }, [past, total, limit]);
+
   const pages = total == null ? null : Math.max(1, Math.ceil(total / limit));
   const page = Math.floor(offset / limit) + 1;
   const from = offset + 1;

@@ -14,7 +14,7 @@ import {
   easternDay,
   type ClickUpPersonUse,
 } from '@theone/shared';
-import { useState } from 'react';
+import { useTabState } from '../../hooks/useTabFilters';
 import { Link } from 'react-router-dom';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { clickUpChangesExportUrl, getClickUpChanges } from '../../api/client';
@@ -39,10 +39,10 @@ const dayBack = (back: number) => new Date(Date.parse(`${easternDay()}T12:00:00Z
 const USE_TONE: Record<ClickUpPersonUse, string> = { no_account: 'bad', clickup_only: 'bad', both: 'warn' };
 
 export function ClickUpChangesPage() {
-  const [period, setPeriod] = useState('today');
-  const [kind, setKind] = useState('');
-  const [user, setUser] = useState('');
-  const [search, setSearch] = useState('');
+  const [period, setPeriod] = useTabState('clickup-changes.period', 'today');
+  const [kind, setKind] = useTabState('clickup-changes.kind', '');
+  const [user, setUser] = useTabState('clickup-changes.user', '');
+  const [search, setSearch] = useTabState('clickup-changes.search', '');
   const q = useDebounced(search, 300).trim();
   const p = PERIODS.find((x) => x.key === period) ?? PERIODS[0]!;
   const filter = { from: dayBack(p.from), to: dayBack(p.to), user, kind, q };
@@ -156,6 +156,7 @@ export function ClickUpChangesPage() {
                 </button>
               )}
               <input className="fld cum-search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search name, WO # or change" aria-label="Search name, WO # or change" />
+              {(kind || user || search) && <button type="button" className="link-btn" onClick={() => { setKind(''); setUser(''); setSearch(''); }}>Clear filters</button>}
             </div>
             {d.rows.length === 0 ? (
               <p className="intg-note cum-empty">No changes.</p>

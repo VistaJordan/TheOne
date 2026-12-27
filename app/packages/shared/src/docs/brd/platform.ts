@@ -281,7 +281,7 @@ export const PLATFORM_PART: DocPart = {
         },
         {
           name: 'Not logged on purpose',
-          what: 'Per-user preferences (column widths, collapsed cards, pinned view, theme), the working list arrangement kept in the browser, and pure clicks (tabs, filters) change no record and are not logged. An admin save that changes nothing logs nothing.',
+          what: 'Per-user preferences (column widths, collapsed cards, pinned view, theme), the working list arrangement and every list\'s filters (kept per browser tab until Clear filters), and pure clicks (tabs, filters) change no record and are not logged. An admin save that changes nothing logs nothing.',
           value: 'The log stays about records, so it stays readable.',
         },
       ],

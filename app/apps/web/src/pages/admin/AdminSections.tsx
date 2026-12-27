@@ -12,6 +12,7 @@ import { OnCallCard } from './OnCallCard';
 import { GuidedTourCard } from './GuidedTourCard';
 import { AppUpdatesCard } from './AppUpdatesCard';
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useTabState } from '../../hooks/useTabFilters';
 import type { KeyboardEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -3115,7 +3116,7 @@ export function AdminTrashPage() {
   const all = q.data?.items ?? [];
   // 2026-12-03 (Elise): find one by any of its words. `items` is what is shown,
   // so a tick on a row the search hides is dropped: nothing unseen is restored or deleted.
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useTabState('trash.search', '');
   const items = useMemo(() => {
     const words = search.toLowerCase().split(/\s+/).filter(Boolean);
     const rows = q.data?.items ?? [];

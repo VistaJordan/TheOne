@@ -21,7 +21,8 @@ import { OBI_TIME_ZONE, easternDate } from '@theone/shared';
 import { useSearchAsYouType } from '../hooks/useSearchAsYouType';
 import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link } from 'react-router-dom';
+import { useTabSearchParams } from '../hooks/useTabFilters';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   COMPLIANCE_STATUS_LABELS,
@@ -91,7 +92,7 @@ const money = (n: number | null) => (n == null ? '—' : `$${n.toLocaleString('e
 export function VendorsPage() {
   const { can } = useAuth();
   const qc = useQueryClient();
-  const [sp, setSp] = useSearchParams();
+  const [sp, setSp] = useTabSearchParams('vendors');
   const rawView = sp.get('view');
   const view: View = VIEWS.some((v) => v.id === rawView) ? (rawView as View) : 'list';
   /** The list and the board draw the same rows, so they share every filter. */

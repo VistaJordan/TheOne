@@ -14,7 +14,8 @@
    A verb the viewer may not use stays VISIBLE and locked with the reason
    (product/quotes-payments.md discoverability rule) — never hidden. */
 
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
+import { useTabState } from '../hooks/useTabFilters';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
 import { PAYMENT_PROCESS_PERM_KEY } from '@theone/shared';
@@ -59,15 +60,18 @@ export function PaymentsPage() {
   // decision, AP on what needs paying, everyone else on the whole ledger.
   // A dashboard card over the vendor bills drills through to ?lane=bills.
   const [search] = useSearchParams();
-  const [lane, setLane] = useState<Lane>(
-    search.get('lane') === 'bills' ? 'bills' : canApprove ? 'approval' : canProcess ? 'process' : 'all',
+  const billsLink = search.get('lane') === 'bills';
+  const [lane, setLane] = useTabState<Lane>(
+    'payments.lane',
+    billsLink ? 'bills' : canApprove ? 'approval' : canProcess ? 'process' : 'all',
+    billsLink,
   );
-  const [q, setQ] = useState('');
-  const [company, setCompany] = useState('');
-  const [onlyW9, setOnlyW9] = useState(false);
-  const [onlyPendingDelete, setOnlyPendingDelete] = useState(false);
-  const [pageSize, setPageSize] = useState(PAGE_SIZES[0]);
-  const [offset, setOffset] = useState(0);
+  const [q, setQ] = useTabState('payments.search', '');
+  const [company, setCompany] = useTabState('payments.company', '');
+  const [onlyW9, setOnlyW9] = useTabState('payments.w9', false);
+  const [onlyPendingDelete, setOnlyPendingDelete] = useTabState('payments.pendingDelete', false);
+  const [pageSize, setPageSize] = useTabState('payments.pageSize', PAGE_SIZES[0]);
+  const [offset, setOffset] = useTabState('payments.offset', 0);
 
   const params = useMemo(
     () => ({
@@ -209,6 +213,11 @@ export function PaymentsPage() {
                 <input type="checkbox" checked={onlyPendingDelete} onChange={(e) => { setOnlyPendingDelete(e.target.checked); reset(); }} />
                 <span>Pending delete</span>
               </label>
+              {(q || company || onlyW9 || onlyPendingDelete) && (
+                <button type="button" className="link-btn" onClick={() => { setQ(''); setCompany(''); setOnlyW9(false); setOnlyPendingDelete(false); reset(); }}>
+                  Clear filters
+                </button>
+              )}
             </div>
           </div>
           )}

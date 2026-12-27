@@ -8,7 +8,8 @@
 
 import { easternDay, numericInputValue, twoDecimals } from '@theone/shared';
 import { useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link } from 'react-router-dom';
+import { useTabSearchParams, useTabState } from '../hooks/useTabFilters';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { PO_STATUSES, PO_STATUS_LABELS, PR_STATUSES, PR_STATUS_LABELS, RFQ_STATUSES, RFQ_STATUS_LABELS } from '@theone/shared';
 import type { Afe, BudgetRow, BudgetsResponse, CostCenter, PurchaseOrder, PurchaseRequest, PurchasingMeta, Rfq, WoPurchasing } from '@theone/shared';
@@ -32,7 +33,7 @@ import { F, PageTabs, Sheet, dayText, errText, numOrNull, usd } from '../compone
 type Tab = 'requests' | 'rfqs' | 'orders' | 'budgets';
 
 export function PurchasingPage() {
-  const [sp, setSp] = useSearchParams();
+  const [sp, setSp] = useTabSearchParams('purchasing');
   const meta = useQuery({ queryKey: ['purchasing', 'meta'], queryFn: getPurchasingMeta });
   const m = meta.data;
   const tabs: { id: Tab; label: string }[] = m
@@ -63,11 +64,16 @@ export function PurchasingPage() {
   );
 }
 
-function useListState() {
-  const [status, setStatus] = useState('');
-  const [search, setSearch] = useState('');
-  const [applied, setApplied] = useState('');
-  return { status, setStatus, search, setSearch, applied, apply: () => setApplied(search.trim()) };
+function useListState(tab: Tab) {
+  const [status, setStatus] = useTabState(`purchasing.${tab}.status`, '');
+  const [applied, setApplied] = useTabState(`purchasing.${tab}.search`, '');
+  const [search, setSearch] = useState(applied);
+  return {
+    status, setStatus, search, setSearch, applied,
+    apply: () => setApplied(search.trim()),
+    filtered: Boolean(status || applied),
+    clear: () => { setStatus(''); setSearch(''); setApplied(''); },
+  };
 }
 
 function StatusChips({ statuses, labels, value, counts, onChange }: { statuses: readonly string[]; labels: Record<string, string>; value: string; counts: Record<string, number> | undefined; onChange: (s: string) => void }) {
@@ -84,7 +90,7 @@ const woLink = (t: { wo_number: string } | null) => (t ? <Link className="mono" 
 // ═══ Requests ════════════════════════════════════════════════════════════════
 
 function RequestsTab({ meta }: { meta: PurchasingMeta }) {
-  const s = useListState();
+  const s = useListState('requests');
   const q = useQuery({ queryKey: ['purchasing', 'requests', s.status, s.applied], queryFn: () => listPurchaseRequests({ status: s.status || undefined, search: s.applied || undefined }), placeholderData: keepPreviousData });
   const [open, setOpen] = useState<PurchaseRequest | 'new' | null>(null);
   const [order, setOrder] = useState<PurchaseOrder | null>(null);
@@ -95,6 +101,7 @@ function RequestsTab({ meta }: { meta: PurchasingMeta }) {
       <form className="vend-filters" onSubmit={(e) => { e.preventDefault(); s.apply(); }}>
         <input className="fld vend-search" type="search" placeholder="Search PR #, title, WO # or vendor" value={s.search} onChange={(e) => s.setSearch(e.target.value)} onBlur={s.apply} aria-label="Search requests" />
         <StatusChips statuses={PR_STATUSES} labels={PR_STATUS_LABELS} value={s.status} counts={q.data?.counts} onChange={s.setStatus} />
+        {s.filtered && <button type="button" className="link-btn" onClick={s.clear}>Clear filters</button>}
         {meta.can.requests.create && <button type="button" className="btn btn-primary btn-sm" style={{ marginLeft: 'auto' }} onClick={() => setOpen('new')}><Icon name="plus" size={12} /> New request</button>}
       </form>
       {q.isError ? <div className="empty-flat">{errText(q.error, 'Could not load the requests.')}</div> : (
@@ -129,7 +136,7 @@ function RequestsTab({ meta }: { meta: PurchasingMeta }) {
 // ═══ Requests for quotation ══════════════════════════════════════════════════
 
 function RfqsTab({ meta }: { meta: PurchasingMeta }) {
-  const s = useListState();
+  const s = useListState('rfqs');
   const q = useQuery({ queryKey: ['purchasing', 'rfqs', s.status, s.applied], queryFn: () => listRfqs({ status: s.status || undefined, search: s.applied || undefined }), placeholderData: keepPreviousData });
   const [open, setOpen] = useState<Rfq | 'new' | null>(null);
   const [order, setOrder] = useState<PurchaseOrder | null>(null);
@@ -139,6 +146,7 @@ function RfqsTab({ meta }: { meta: PurchasingMeta }) {
       <form className="vend-filters" onSubmit={(e) => { e.preventDefault(); s.apply(); }}>
         <input className="fld vend-search" type="search" placeholder="Search RFQ #, title or WO #" value={s.search} onChange={(e) => s.setSearch(e.target.value)} onBlur={s.apply} aria-label="Search requests for quotation" />
         <StatusChips statuses={RFQ_STATUSES} labels={RFQ_STATUS_LABELS} value={s.status} counts={q.data?.counts} onChange={s.setStatus} />
+        {s.filtered && <button type="button" className="link-btn" onClick={s.clear}>Clear filters</button>}
         {meta.can.rfqs.create && <button type="button" className="btn btn-primary btn-sm" style={{ marginLeft: 'auto' }} onClick={() => setOpen('new')}><Icon name="plus" size={12} /> New request for quotation</button>}
       </form>
       {q.isError ? <div className="empty-flat">{errText(q.error, 'Could not load them.')}</div> : (
@@ -175,7 +183,7 @@ function RfqsTab({ meta }: { meta: PurchasingMeta }) {
 // ═══ Purchase orders ═════════════════════════════════════════════════════════
 
 function OrdersTab({ meta }: { meta: PurchasingMeta }) {
-  const s = useListState();
+  const s = useListState('orders');
   const q = useQuery({ queryKey: ['purchasing', 'orders', s.status, s.applied], queryFn: () => listPurchaseOrders({ status: s.status || undefined, search: s.applied || undefined }), placeholderData: keepPreviousData });
   const [open, setOpen] = useState<PurchaseOrder | 'new' | null>(null);
   const rows = q.data?.items ?? [];
@@ -184,6 +192,7 @@ function OrdersTab({ meta }: { meta: PurchasingMeta }) {
       <form className="vend-filters" onSubmit={(e) => { e.preventDefault(); s.apply(); }}>
         <input className="fld vend-search" type="search" placeholder="Search PO #, vendor or WO #" value={s.search} onChange={(e) => s.setSearch(e.target.value)} onBlur={s.apply} aria-label="Search purchase orders" />
         <StatusChips statuses={PO_STATUSES} labels={PO_STATUS_LABELS} value={s.status} counts={q.data?.counts} onChange={s.setStatus} />
+        {s.filtered && <button type="button" className="link-btn" onClick={s.clear}>Clear filters</button>}
         {meta.can.orders.create && <button type="button" className="btn btn-primary btn-sm" style={{ marginLeft: 'auto' }} onClick={() => setOpen('new')}><Icon name="plus" size={12} /> New purchase order</button>}
       </form>
       {q.isError ? <div className="empty-flat">{errText(q.error, 'Could not load the orders.')}</div> : (
@@ -217,7 +226,7 @@ function OrdersTab({ meta }: { meta: PurchasingMeta }) {
 
 function BudgetsTab() {
   const qc = useQueryClient();
-  const [year, setYear] = useState(() => Number(easternDay().slice(0, 4)));
+  const [year, setYear] = useTabState('purchasing.budgets.year', () => Number(easternDay().slice(0, 4)));
   const key = ['purchasing', 'budgets', year];
   const q = useQuery({ queryKey: key, queryFn: () => getBudgets(year), placeholderData: keepPreviousData });
   const [cc, setCc] = useState<CostCenter | 'new' | null>(null);

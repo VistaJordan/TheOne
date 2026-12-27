@@ -15,7 +15,7 @@
    client added under a Comp gets an empty card there automatically. */
 
 import { useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useTabSearchParams, useTabState } from '../hooks/useTabFilters';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   formatMarkup,
@@ -39,9 +39,9 @@ const PRICES_KEY = ['prices'] as const;
 
 export function PricesPage() {
   const q = useQuery({ queryKey: PRICES_KEY, queryFn: getPrices, retry: 0 });
-  const [sp, setSp] = useSearchParams();
-  const [search, setSearch] = useState('');
-  const [trade, setTrade] = useState('');
+  const [sp, setSp] = useTabSearchParams('prices');
+  const [search, setSearch] = useTabState('prices.search', '');
+  const [trade, setTrade] = useTabState('prices.trade', '');
   const [editing, setEditing] = useState<PriceCard | 'new' | null>(null);
   const d = q.data;
 
@@ -87,6 +87,7 @@ export function PricesPage() {
                 <option value="">Every trade</option>
                 {d.trades.map((t) => <option key={t} value={t}>{t}</option>)}
               </SearchSelect>
+              {(search || trade) && <button type="button" className="link-btn" onClick={() => { setSearch(''); setTrade(''); }}>Clear filters</button>}
             </div>
             {shown.length === 0 && (
               <section className="card"><div className="empty-flat">{needle ? 'No card matches.' : `${entity} has no price card yet.`}</div></section>

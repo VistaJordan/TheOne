@@ -10,6 +10,7 @@
 
 import { OBI_TIME_ZONE, easternDate } from '@theone/shared';
 import { useEffect, useState } from 'react';
+import { useTabState } from '../../hooks/useTabFilters';
 import { Link } from 'react-router-dom';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -66,9 +67,9 @@ const FILTERS: { value: string; label: string }[] = [
 export function ClickUpMonitorPage() {
   const { can } = useAuth();
   const qc = useQueryClient();
-  const [state, setState] = useState('');
-  const [search, setSearch] = useState('');
-  const [q, setQ] = useState('');
+  const [state, setState] = useTabState('clickup-monitor.state', '');
+  const [search, setSearch] = useTabState('clickup-monitor.search', '');
+  const [q, setQ] = useState(search);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     const t = setTimeout(() => setQ(search), 300);
@@ -180,6 +181,7 @@ export function ClickUpMonitorPage() {
                 ))}
               </div>
               <input className="fld cum-search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search WO # or field" aria-label="Search WO # or field" />
+              {(state || search) && <button type="button" className="link-btn" onClick={() => { setState(''); setSearch(''); }}>Clear filters</button>}
             </div>
             {d.rows.length === 0 ? (
               <p className="intg-note cum-empty">{state === '' ? 'Nothing wrong: every mapped value checked is in ClickUp.' : 'No rows.'}</p>

@@ -16,7 +16,8 @@
 
 import { OBI_TIME_ZONE, easternDate } from '@theone/shared';
 import { useMemo, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link } from 'react-router-dom';
+import { useTabSearchParams, useTabState } from '../hooks/useTabFilters';
 import { useInfiniteQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   NOTICE_GROUPS,
@@ -56,13 +57,14 @@ const rowKey = (n: Pick<NoticeInboxItem, 'source' | 'id'>) => `${n.source}:${n.i
 export function NotificationsPage() {
   const qc = useQueryClient();
   const now = useNow(30_000);
-  const [sp, setSp] = useSearchParams();
+  // The bell always opens the notifications, never the OBI updates section.
+  const [sp, setSp] = useTabSearchParams('notifications', ['holo', 'view']);
   const show = (SHOWS.find((s) => s.id === sp.get('show'))?.id ?? 'unread') as NoticeReadFilter;
   const type = sp.get('type');
   // 0209 · what changed in OBI: its own section, not a type of notification.
   const updates = sp.get('view') === 'updates';
   const group = (NOTICE_GROUPS.find((g) => g.id === sp.get('group'))?.id ?? null) as NoticeGroupId | null;
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useTabState('notifications.search', '');
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
 

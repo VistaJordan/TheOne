@@ -12,6 +12,7 @@
 
 import { easternDay, numericInputValue } from '@theone/shared';
 import { useMemo, useState } from 'react';
+import { useTabState } from '../hooks/useTabFilters';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import {
@@ -68,7 +69,7 @@ export function PlannedMaintenancePage() {
   const [removing, setRemoving] = useState<PmSchedule | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
-  const [lane, setLane] = useState<'active' | 'all'>('active');
+  const [lane, setLane] = useTabState<'active' | 'all'>('planned-maintenance.lane', 'active');
 
   const shown = lane === 'active' ? items.filter((s) => s.active && s.next_due_on) : items;
 

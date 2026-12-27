@@ -39,6 +39,7 @@ import {
   type WorkOrderListItemV2,
 } from '../../api/client';
 import { useAuth } from '../../auth/AuthProvider';
+import { useTabState } from '../../hooks/useTabFilters';
 import { Icon } from '../Icon';
 import { StatCard, money } from './bits';
 import { MarkInvoicePaid } from './MarkInvoicePaid';
@@ -86,7 +87,7 @@ export function InvoicingTab({
   error,
 }: InvoicingTabProps) {
   const qc = useQueryClient();
-  const [filter, setFilter] = useState<StageFilter>('all');
+  const [filter, setFilter] = useTabState<StageFilter>('receivables.stage', 'all');
   const [failure, setFailure] = useState<string | null>(null);
   const { can, actingAs } = useAuth();
   const canRaise = can('invoicing', 'create');

@@ -12,7 +12,8 @@
 
 import { easternDay, numericInputValue } from '@theone/shared';
 import { useMemo, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link } from 'react-router-dom';
+import { useTabSearchParams, useTabState } from '../hooks/useTabFilters';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { MAINT_PERM, PERMIT_STATE_LABELS, SERVICE_UNITS, TIME_KIND_LABELS, formatMinutes, suggestAssignees } from '@theone/shared';
 import type { JobPlan, JobPlansResponse, PermitState, ServiceItem, ServicesResponse, WorkPermit } from '@theone/shared';
@@ -47,7 +48,7 @@ const TABS: { id: Tab; label: string; perm: string }[] = [
 
 export function MaintenancePage() {
   const can = useCan();
-  const [sp, setSp] = useSearchParams();
+  const [sp, setSp] = useTabSearchParams('maintenance');
   const tabs = TABS.filter((t) => can(t.perm, 'view'));
   const tab = (tabs.find((t) => t.id === sp.get('tab')) ?? tabs[0])?.id;
   return (
@@ -74,9 +75,9 @@ export function MaintenancePage() {
 
 function AssignmentTab() {
   const qc = useQueryClient();
-  const [who, setWho] = useState('unassigned');
-  const [search, setSearch] = useState('');
-  const [applied, setApplied] = useState('');
+  const [who, setWho] = useTabState('maintenance.assignment.who', 'unassigned');
+  const [applied, setApplied] = useTabState('maintenance.assignment.search', '');
+  const [search, setSearch] = useState(applied);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [target, setTarget] = useState('');
   const [result, setResult] = useState<string | null>(null);
@@ -129,6 +130,7 @@ function AssignmentTab() {
       <section className="card">
         <form className="vend-filters" onSubmit={(e) => { e.preventDefault(); setApplied(search.trim()); }}>
           <input className="fld vend-search" type="search" placeholder="Search WO #, client, store or city" value={search} onChange={(e) => setSearch(e.target.value)} onBlur={() => setApplied(search.trim())} aria-label="Search work orders" />
+          {applied && <button type="button" className="link-btn" onClick={() => { setSearch(''); setApplied(''); }}>Clear filters</button>}
           <span className="card-meta" style={{ marginLeft: 'auto' }}>{who === 'unassigned' ? 'Unassigned' : who === 'all' ? 'Everything open' : who}{d ? ` · ${d.total}` : ''}</span>
         </form>
         {d?.can.edit && (
@@ -315,7 +317,7 @@ function ServicesTab() {
   const [editing, setEditing] = useState<ServiceItem | 'new' | null>(null);
   const [deleting, setDeleting] = useState<ServiceItem | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useTabState('maintenance.services.search', '');
   const remove = useMutation({
     mutationFn: (id: string) => deleteService(id),
     onSuccess: (res) => { qc.setQueryData(['maintenance', 'services'], res); setDeleting(null); setError(null); },
@@ -330,7 +332,7 @@ function ServicesTab() {
         <h2 className="card-title grow">Services catalogue</h2>
         {d?.can.create && <button type="button" className="btn btn-primary btn-sm" onClick={() => setEditing('new')}><Icon name="plus" size={12} /> New service</button>}
       </div>
-      <div className="vend-filters"><input className="fld vend-search" type="search" placeholder="Search name, code or trade" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search services" /></div>
+      <div className="vend-filters"><input className="fld vend-search" type="search" placeholder="Search name, code or trade" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search services" />{search && <button type="button" className="link-btn" onClick={() => setSearch('')}>Clear filters</button>}</div>
       {error && <p className="snooze-err rec-err" role="alert"><Icon name="alert-circle" size={12} />{error}</p>}
       {q.isError ? <div className="empty-flat">{errText(q.error, 'Could not load the services.')}</div> : (
         <div className="vend-wrap">
@@ -425,8 +427,8 @@ function ServiceDialog({ service, meta, onClose }: { service: ServiceItem | null
 const isoDay = (d: Date) => easternDay(d);
 
 function TimeTab() {
-  const [range, setRange] = useState(() => { const to = new Date(); const from = new Date(); from.setDate(from.getDate() - 6); return { from: isoDay(from), to: isoDay(to) }; });
-  const [tech, setTech] = useState('');
+  const [range, setRange] = useTabState('maintenance.time.range', () => { const to = new Date(); const from = new Date(); from.setDate(from.getDate() - 6); return { from: isoDay(from), to: isoDay(to) }; });
+  const [tech, setTech] = useTabState('maintenance.time.tech', '');
   const q = useQuery({ queryKey: ['maintenance', 'time', range, tech], queryFn: () => getTimeTracker({ ...range, tech: tech || undefined }), placeholderData: keepPreviousData, refetchInterval: 60_000 });
   const d = q.data;
   return (
@@ -499,9 +501,9 @@ function TimeTab() {
 const PERMIT_STATES: PermitState[] = ['requested', 'active', 'approved', 'draft', 'expired', 'rejected', 'closed'];
 
 function PermitsTab() {
-  const [state, setState] = useState<PermitState | ''>('');
-  const [search, setSearch] = useState('');
-  const [applied, setApplied] = useState('');
+  const [state, setState] = useTabState<PermitState | ''>('maintenance.permits.state', '');
+  const [applied, setApplied] = useTabState('maintenance.permits.search', '');
+  const [search, setSearch] = useState(applied);
   const [open, setOpen] = useState<WorkPermit | null>(null);
   const q = useQuery({ queryKey: ['maintenance', 'permits', state, applied], queryFn: () => getPermits({ state: state || undefined, search: applied || undefined }), placeholderData: keepPreviousData });
   const d = q.data;
@@ -516,6 +518,7 @@ function PermitsTab() {
             <button key={s} type="button" className={`chip${state === s ? ' chip-accent' : ''}`} onClick={() => setState(s)}>{PERMIT_STATE_LABELS[s]}{d ? ` · ${d.counts[s]}` : ''}</button>
           ))}
         </div>
+        {(state || applied) && <button type="button" className="link-btn" onClick={() => { setState(''); setSearch(''); setApplied(''); }}>Clear filters</button>}
       </form>
       {q.isError ? <div className="empty-flat">{errText(q.error, 'Could not load the permits.')}</div> : (
         <div className="vend-wrap">

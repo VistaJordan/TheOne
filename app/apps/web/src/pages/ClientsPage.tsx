@@ -9,7 +9,8 @@
 import { useSearchAsYouType } from '../hooks/useSearchAsYouType';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useTabSearchParams } from '../hooks/useTabFilters';
 import { useLinkNav } from '../lib/linkNav';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -36,7 +37,7 @@ import { SearchSelect } from '../components/ui/SearchSelect';
 
 export function ClientsPage() {
   const navigate = useNavigate();
-  const [sp, setSp] = useSearchParams();
+  const [sp, setSp] = useTabSearchParams('clients');
   const params: Record<string, string> = {};
   for (const k of ['search', 'show', 'sort', 'dir']) {
     const v = sp.get(k);
@@ -171,8 +172,8 @@ export function ClientsPage() {
               <option value="sharepoint">No SharePoint folder</option>
               <option value="clickup">No ClickUp FM name</option>
             </SearchSelect>
-            {activeFilters.length > 0 && (
-              <button type="button" className="btn btn-sm is-ghost" onClick={() => set(Object.fromEntries(CLIENT_FILTER_KEYS.map((k) => [k, null])))}>
+            {(activeFilters.length > 0 || sp.get('search') || sp.get('show')) && (
+              <button type="button" className="btn btn-sm is-ghost" onClick={() => { setSearchText(''); set(Object.fromEntries([...CLIENT_FILTER_KEYS, 'search', 'show'].map((k) => [k, null]))); }}>
                 Clear filters
               </button>
             )}

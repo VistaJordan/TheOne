@@ -5,7 +5,8 @@
 
 import { useSearchAsYouType } from '../hooks/useSearchAsYouType';
 import { useMemo, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
+import { useTabSearchParams } from '../hooks/useTabFilters';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { ASSET_CONDITIONS, ASSET_CONDITION_LABELS, ASSET_STATUSES, ASSET_STATUS_LABELS } from '@theone/shared';
 import type { AssetRow } from '@theone/shared';
@@ -22,7 +23,7 @@ const FILTER_KEYS = ['search', 'site', 'client', 'category', 'asset_type', 'stat
 
 export function AssetsPage() {
   const navigate = useNavigate();
-  const [sp, setSp] = useSearchParams();
+  const [sp, setSp] = useTabSearchParams('assets');
   const page = Math.max(1, Number(sp.get('page') ?? 1) || 1);
   // 0062 — ?view=requests is the asset management request queue.
   const view = sp.get('view') === 'requests' ? 'requests' : 'list';

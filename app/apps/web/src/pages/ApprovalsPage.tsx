@@ -43,6 +43,7 @@
 import { Fragment, useEffect, useMemo, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
+import { useTabState } from '../hooks/useTabFilters';
 import {
   ACCEPTANCE_REJECT_STATUS_NAME,
   ACCEPTANCE_SOURCE_LABEL,
@@ -761,7 +762,16 @@ function rowMatchesWo(row: Row, text: string): boolean {
 export type ApprovalsMode = 'inbox' | 'intake';
 
 export function ApprovalsPage({ mode = 'inbox' }: { mode?: ApprovalsMode } = {}) {
+  // A link to one work order (?q=, ?view=) shows exactly that and leaves the
+  // person's own filters alone; the plain page opens as it was left.
+  const [sp] = useSearchParams();
+  const linked = sp.has('q') || sp.has('view');
+  return <ApprovalsInbox key={linked ? 'linked' : 'own'} mode={mode} linked={linked} />;
+}
+
+function ApprovalsInbox({ mode, linked }: { mode: ApprovalsMode; linked: boolean }) {
   const intake = mode === 'intake';
+  const memo = intake ? 'incoming' : 'approvals';
   const queryClient = useQueryClient();
   const { can, actingAs } = useAuth();
   // 0025: every section is its own path under `approvals` — view shows it,
@@ -791,7 +801,7 @@ export function ApprovalsPage({ mode = 'inbox' }: { mode?: ApprovalsMode } = {})
   const myName = actingAs?.name ?? null;
   const mySuper = actingAs?.is_super_admin === true;
 
-  const [section, setSection] = useState<Section>('all');
+  const [section, setSection] = useTabState<Section>(`${memo}.section`, 'all', linked);
   // UAT #6: an NTE increase notice links here with ?view=nte-requests&wo=…
   const [searchParams] = useSearchParams();
   const [nteView, setNteView] = useState(() => searchParams.get('view') === 'nte-requests');
@@ -817,8 +827,8 @@ export function ApprovalsPage({ mode = 'inbox' }: { mode?: ApprovalsMode } = {})
   // Work order box is filled and every open row is shown, not only "For me".
   const searchedWo = searchParams.get('q') ?? '';
   const landingLane: Lane = requestMode ? 'requests' : searchedWo ? 'open' : canDecideAnything ? 'mine' : 'open';
-  const [lane, setLane] = useState<Lane>(landingLane);
-  const [filters, setFilters] = useState<Filters>(() => ({ ...NO_FILTERS, wo: searchedWo }));
+  const [lane, setLane] = useTabState<Lane>(`${memo}.lane`, landingLane, linked);
+  const [filters, setFilters] = useTabState<Filters>(`${memo}.filters`, () => ({ ...NO_FILTERS, wo: searchedWo }), linked);
   const [pending, setPending] = useState<Pending | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -931,8 +941,8 @@ export function ApprovalsPage({ mode = 'inbox' }: { mode?: ApprovalsMode } = {})
     return hit.sort((a, b) => late(a) - late(b) || compareInboxRows(lane, a, b));
   }, [sectionRows, filters, lane, section]);
 
-  const [pageSize, setPageSize] = useState(PAGE_SIZES[0]);
-  const [offset, setOffset] = useState(0);
+  const [pageSize, setPageSize] = useTabState(`${memo}.pageSize`, PAGE_SIZES[0], linked);
+  const [offset, setOffset] = useTabState(`${memo}.offset`, 0, linked);
   const pageRows = filtered.slice(offset, offset + pageSize);
 
   const loaded = approvalsQuery.data !== undefined;
@@ -972,6 +982,16 @@ export function ApprovalsPage({ mode = 'inbox' }: { mode?: ApprovalsMode } = {})
     'open',
     'done',
   ];
+
+  // A remembered type or lane this person is no longer offered falls back.
+  const everythingLoaded = loaded && !quotesQuery.isLoading && !paymentsQuery.isLoading && !purchasesQuery.isLoading;
+  const sectionGone = everythingLoaded && !sections.includes(section);
+  const laneGone = everythingLoaded && !lanes.includes(lane);
+  useEffect(() => {
+    if (sectionGone) setSection('all');
+    if (laneGone) setLane(landingLane);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sectionGone, laneGone]);
 
   const anyFilter = Object.values(filters).some(Boolean);
 
@@ -1663,7 +1683,8 @@ function FilterSelect({
         onChange={(e) => onChange(e.target.value)}
       >
         <option value="">Any</option>
-        {options.map((o) => (
+        {/* The picked value stays listed when no row on show has it. */}
+        {(value && !options.includes(value) ? [value, ...options] : options).map((o) => (
           <option key={o} value={o}>{o}</option>
         ))}
       </SearchSelect>
