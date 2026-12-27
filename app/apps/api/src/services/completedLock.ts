@@ -5,6 +5,7 @@ import {
   handMoveProblem,
   isCompletedLockStatus,
   isOpsCompletedStatus,
+  mayCancelFromAnyStatus,
   mayMoveCompleted,
 } from '@theone/shared';
 import type { Queryable } from '../db.js';
@@ -44,11 +45,12 @@ export async function assertHandMove(
   q: Queryable,
   taskIds: readonly string[],
   target: string | null | undefined,
-  actor: Pick<ActingPrincipal, 'perms' | 'isSuperAdmin'>,
+  actor: Pick<ActingPrincipal, 'perms' | 'isSuperAdmin' | 'role'>,
 ): Promise<void> {
   const mayMove = mayMoveCompleted(actor.perms, actor.isSuperAdmin);
+  const mayCancel = mayCancelFromAnyStatus(actor.role, actor.isSuperAdmin);
   const refused = (await statusStanding(q, taskIds))
-    .map((r) => ({ r, problem: handMoveProblem({ from: r.status_name, to: target, mayMove, takenOutOfOps: r.taken_out }) }))
+    .map((r) => ({ r, problem: handMoveProblem({ from: r.status_name, to: target, mayMove, takenOutOfOps: r.taken_out, mayCancel }) }))
     .filter((x) => x.problem !== null);
   if (refused.length === 0) return;
   const { code, message } = refused[0].problem!;

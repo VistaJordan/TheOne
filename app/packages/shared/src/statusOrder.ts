@@ -27,12 +27,14 @@
 //     can open is listed.
 //   · On Site (Assessment) → On Site (Job) is ours too (Elise, 2026-12-15):
 //     allowed on every portal, whatever its map says (`isFreeOnSiteMove`).
+//   · A cancel by OP Admin and up is never held back (`mayCancel`, 2026-12-27).
 //   · Reschedules (Job Sched → Job Sched) are not status changes.
 //   · Per-client modification files (`ecotrack-<client>.md`, …) are not in
 //     yet; when they arrive they become overrides on these defaults.
 
 import { clientMessageTarget, type ClientMessageTarget } from './messaging';
 import { ON_SITE_JOB_STATUS_NAME, isFreeOnSiteMove } from './visitStatus';
+import { isCancelStatusName } from './workflow';
 
 export type StatusOrderPortal = ClientMessageTarget;
 
@@ -155,14 +157,15 @@ export interface StatusOrderVerdict {
 }
 
 /** May a work order on this portal move from `from` to `to`? Same status is
-    always allowed (it is no move). */
-export function checkStatusOrder(portalType: unknown, from: string, to: string): StatusOrderVerdict {
+    always allowed (it is no move), and so is a cancel by someone who may
+    cancel from any status (`mayCancel`, mayCancelFromAnyStatus). */
+export function checkStatusOrder(portalType: unknown, from: string, to: string, mayCancel = false): StatusOrderVerdict {
   const portal = statusOrderPortal(portalType);
   const v = (outcome: StatusOrderOutcome): StatusOrderVerdict => ({ outcome, portal, from, to });
   if (!portal) return v('no_portal');
   const f = norm(from);
   const t = norm(to);
-  if (f === t || isFreeOnSiteMove(f, t)) return v('allowed');
+  if (f === t || isFreeOnSiteMove(f, t) || (mayCancel && isCancelStatusName(to))) return v('allowed');
   const { names, next } = FOLDED[portal];
   if (!names.has(f) || !names.has(t)) return v('unlisted');
   return v(next.get(f)?.has(t) ? 'allowed' : 'blocked');

@@ -90,6 +90,6 @@ describe('the wiring (source pins)', () => {
   it('the menu is closed for whoever may not move it', () => {
     const menu = read('apps/web/src/components/StatusChangeMenu.tsx');
     expect(menu).toContain('const completedLock = isCompletedLockStatus(current.name) && !mayMove;');
-    expect(menu).toContain("completedLock ? 'none'");
+    expect(menu).toContain("completedLock && !cancelOnly ? 'none'");
   });
 });

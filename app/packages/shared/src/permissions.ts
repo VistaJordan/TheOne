@@ -825,7 +825,7 @@ export function buildPermissionTree(
               label: 'Move completed work orders',
               actions: ['edit'],
               exact: true,
-              note: 'Change the status of a work order that is Dispatcher Completed, Ops Completed, Ready to Invoice, Invoiced or Invoiced Not Paid. Not inherited from the row above. Unticked, the status is locked there; it still moves by itself and from ClickUp.',
+              note: 'Change the status of a work order that is Dispatcher Completed, Ops Completed, Ready to Invoice, Invoiced or Invoiced Not Paid. Not inherited from the row above. Unticked, the status is locked there, except that OP Admin, TL and ATL can cancel; it still moves by itself and from ClickUp.',
             },
           ],
         },

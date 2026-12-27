@@ -744,12 +744,12 @@ export async function cancelWo(taskId: string, reason: string | null, actor: Act
     `SELECT name FROM status WHERE name ~* '^cancel' ORDER BY position LIMIT 1`,
   );
   // BRD 2.7: asked before anything is stamped, so a cancel the portal's
-  // steps refuse (On Site, the billing statuses) leaves the work order as it was.
+  // steps refuse this person leaves the work order as it was.
   if (cancelStatus.rows[0]) {
     const { assertHandMove } = await import('./completedLock.js');
     await assertHandMove({ query }, [taskId], cancelStatus.rows[0].name, actor);
     const { assertStatusOrder } = await import('./statusOrder.js');
-    await assertStatusOrder({ query }, taskId, cancelStatus.rows[0].name, t.status_name);
+    await assertStatusOrder({ query }, taskId, cancelStatus.rows[0].name, t.status_name, actor.id);
   }
   await withTransaction(async (tx) => {
     // Conditional on "not cancelled": two clicks at once leave one cancel.

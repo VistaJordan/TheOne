@@ -140,6 +140,15 @@ export function mayReopenWorkOrder(roleCode: string | null | undefined, isSuperA
   return isSuperAdmin || (!!roleCode && (REOPEN_ROLES as readonly string[]).includes(roleCode));
 }
 
+// Elise, 2026-12-27: OP Admin and up cancel a work order from any status: the
+// portal's step order and the completed lock do not hold a cancel back for
+// them. A technician still checked in does (2026-11-30): check them out first.
+export const CANCEL_ANY_STATUS_ROLES = ['oa', 'tl', 'atl', 'am', 'admin'] as const;
+
+export function mayCancelFromAnyStatus(roleCode: string | null | undefined, isSuperAdmin: boolean): boolean {
+  return isSuperAdmin || (!!roleCode && (CANCEL_ANY_STATUS_ROLES as readonly string[]).includes(roleCode));
+}
+
 // Elise, 2026-11-12: the dispatchers (OM, Senior OM, OM Under Probation) may
 // turn Emergency ON but not off; anyone else who may edit the field clears it.
 export const EMERGENCY_CLEAR_CODE = 'EMERGENCY_CLEAR_FORBIDDEN';

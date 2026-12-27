@@ -117,7 +117,7 @@ describe('where it is asked', () => {
   const header = read('apps/web/src/components/wo/WoHeader.tsx');
 
   it('changeStatus, except automations and the quote', () => {
-    expect(wo).toMatch(/if \(!auto && source !== 'quote' && source !== 'reopen' && source !== 'ops_auto'\) \{\s*await assertStatusOrder\(tx, task_id, newStatusName, currentStatusName\);/);
+    expect(wo).toMatch(/if \(!auto && source !== 'quote' && source !== 'reopen' && source !== 'ops_auto'\) \{\s*await assertStatusOrder\(tx, task_id, newStatusName, currentStatusName, actorId\);/);
   });
   it('a status request and its approval', () => {
     // requestStatusChange, decide, and visitRequestPlan (a check-in / check-out
@@ -129,7 +129,7 @@ describe('where it is asked', () => {
     expect(rec).toContain('assertStatusOrder({ query }, taskId, cancelStatus.rows[0].name');
   });
   it('the menu offers only the next steps, from the header portal', () => {
-    expect(menu).toContain('statusOrderRefused(checkStatusOrder(portalType, current.name, s.name))');
+    expect(menu).toContain('statusOrderRefused(checkStatusOrder(portalType, current.name, s.name, mayCancel))');
     expect(header).toContain('portalType={f[CLIENT_PORTAL_TYPE_KEY]}');
   });
 });

@@ -1083,7 +1083,7 @@ export async function changeStatus(
     // client's decision — the portal's acts) and Reopen (a manager's way back
     // to Open, with a reason — 2026-11-17) are not.
     if (!auto && source !== 'quote' && source !== 'reopen' && source !== 'ops_auto') {
-      await assertStatusOrder(tx, task_id, newStatusName, currentStatusName);
+      await assertStatusOrder(tx, task_id, newStatusName, currentStatusName, actorId);
     }
 
     // Rules 2.6.3 / 2.7: would Ecotrak accept the transition this move implies?

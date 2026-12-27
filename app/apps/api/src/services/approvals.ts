@@ -863,7 +863,7 @@ async function decide(
     // Rule 2.6.4: same again for Ecotrak's allowed transitions.
     await assertEcotrakAllowsMove(cur.task_id, hit.rows[0].name);
     // BRD 2.7: the portal's steps, asked again before the decision commits.
-    await assertStatusOrder({ query }, cur.task_id, hit.rows[0].name);
+    await assertStatusOrder({ query }, cur.task_id, hit.rows[0].name, undefined, actor.id);
     moveTo = hit.rows[0].id;
   }
   // Elise, 2026-10-22: a snooze request whose clock already moved — resolved
@@ -1734,7 +1734,7 @@ export async function requestStatusChange(
     // Rule 2.6.4, at request time.
     await assertEcotrakAllowsMove(taskId, to.rows[0].name);
     // BRD 2.7: a move the portal's steps refuse is refused up front.
-    await assertStatusOrder({ query }, taskId, to.rows[0].name);
+    await assertStatusOrder({ query }, taskId, to.rows[0].name, undefined, actor.id);
   }
   const { scheduledDateForMove } = await import('./scheduledDate.js');
   const raised = await createApprovalTask({

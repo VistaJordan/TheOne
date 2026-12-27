@@ -11,6 +11,9 @@
 // automation rules. Only the status is locked: fields, quote, payments,
 // photos and messages are as they were.
 //
+// A cancel is the exception (Elise, 2026-12-27): OP Admin, TL, ATL, AM and
+// Admin move one to Cancelled from here too (mayCancelFromAnyStatus).
+//
 // Dispatcher Completed and Ops Completed are reached automatically only:
 // nobody picks them. One way back is kept: a work order somebody took out of
 // Ops Completed to Done is not moved again by itself, so whoever may move
@@ -24,6 +27,7 @@ import {
   isDispatcherCompletedStatus,
   isOpsCompletedStatus,
 } from './statusGates';
+import { isCancelStatusName } from './workflow';
 
 /** Read at this exact path, never inherited from `work_orders/status`: a role
     that changes statuses directly does not get this one with it. */
@@ -61,11 +65,14 @@ export interface HandMove {
   mayMove: boolean;
   /** Its last status change took it out of Ops Completed. */
   takenOutOfOps?: boolean;
+  /** mayCancelFromAnyStatus of the person moving it. */
+  mayCancel?: boolean;
 }
 
 /** Why a person may not make this move, or null. Pure. */
 export function handMoveProblem(m: HandMove): { code: string; message: string } | null {
   if (norm(m.from) === norm(m.to)) return null;
+  if (m.mayCancel && isCancelStatusName(m.to)) return null;
   if (isCompletedLockStatus(m.from) && !m.mayMove) {
     return { code: STATUS_LOCKED_CODE, message: statusLockedText(m.from) };
   }

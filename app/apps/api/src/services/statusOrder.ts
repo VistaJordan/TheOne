@@ -12,6 +12,8 @@ import {
   CLIENT_PORTAL_TYPE_KEY,
   STATUS_ORDER_CODE,
   checkStatusOrder,
+  isCancelStatusName,
+  mayCancelFromAnyStatus,
   describeStatusOrderRefusal,
   statusOrderRefused,
   type StatusOrderVerdict,
@@ -28,6 +30,16 @@ export function statusOrderError(v: StatusOrderVerdict): ApiError {
   });
 }
 
+/** Elise, 2026-12-27: OP Admin and up cancel from any status. Read off the
+    person's own row, because a status change carries only who made it. */
+export async function actorMayCancelFromAny(q: Queryable, actorId: string): Promise<boolean> {
+  const r = await q.query<{ role: string | null; is_super_admin: boolean }>(
+    `SELECT role, is_super_admin FROM principal WHERE id = $1 LIMIT 1`,
+    [actorId],
+  );
+  return r.rows[0] ? mayCancelFromAnyStatus(r.rows[0].role, r.rows[0].is_super_admin) : false;
+}
+
 /** Throws the 409 when the work order's portal does not allow the move from
     its current status (or `currentName`, when the caller already read it). */
 export async function assertStatusOrder(
@@ -35,6 +47,8 @@ export async function assertStatusOrder(
   taskId: string,
   targetName: string,
   currentName?: string,
+  /** The person moving it: a cancel by OP Admin and up is never held back. */
+  actorId?: string,
 ): Promise<void> {
   const res = await q.query<{ cur: string; portal: string | null }>(
     `SELECT s.name AS cur, t.fields->>'${CLIENT_PORTAL_TYPE_KEY}' AS portal
@@ -45,5 +59,7 @@ export async function assertStatusOrder(
   const row = res.rows[0];
   if (!row) return;
   const v = checkStatusOrder(row.portal, currentName ?? row.cur, targetName);
-  if (statusOrderRefused(v)) throw statusOrderError(v);
+  if (!statusOrderRefused(v)) return;
+  if (actorId && isCancelStatusName(targetName) && (await actorMayCancelFromAny(q, actorId))) return;
+  throw statusOrderError(v);
 }

@@ -19,6 +19,7 @@ import {
   handMoveProblem,
   isCompletedLockStatus,
   mayMoveCompleted,
+  mayCancelFromAnyStatus,
   isCancelStatusName,
   requestableStatuses,
   statusGateFor,
@@ -154,7 +155,12 @@ export function StatusChangeMenu({
   const { actingAs } = useAuth();
   const mayMove = mayMoveCompleted(actingAs?.perms, actingAs?.is_super_admin === true);
   const completedLock = isCompletedLockStatus(current.name) && !mayMove;
-  const mode: StatusMenuMode = completedLock ? 'none' : forceDirect ? 'direct' : roleMode;
+  // 2026-12-27 (Elise): OP Admin and up cancel from any status, so there the
+  // menu opens for them with the cancel alone.
+  const role = useActingRole();
+  const mayCancel = mayCancelFromAnyStatus(role, actingAs?.is_super_admin === true);
+  const cancelOnly = completedLock && mayCancel && (forceDirect || roleMode === 'direct');
+  const mode: StatusMenuMode = completedLock && !cancelOnly ? 'none' : forceDirect ? 'direct' : roleMode;
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
   const [sent, setSent] = useState<string | null>(null);
@@ -162,7 +168,6 @@ export function StatusChangeMenu({
   const popRef = useRef<HTMLDivElement>(null);
   const qc = useQueryClient();
   const invalidateObligations = useInvalidateObligations();
-  const role = useActingRole();
   // 2026-11-04 (Elise): the move to Approved records the client's approval
   // on the quote, so it opens a dialog first (how, which option).
   const [approving, setApproving] = useState<{ id: string; name: string } | null>(null);
@@ -306,10 +311,10 @@ export function StatusChangeMenu({
   const pickable = requestable.filter(
     (s) =>
       s.id === current.id ||
-      handMoveProblem({ from: current.name, to: s.name, mayMove, takenOutOfOps: gateHints?.opsPending?.taken_out }) === null,
+      handMoveProblem({ from: current.name, to: s.name, mayMove, takenOutOfOps: gateHints?.opsPending?.taken_out, mayCancel }) === null,
   );
   const offered = portal
-    ? pickable.filter((s) => s.id === current.id || !statusOrderRefused(checkStatusOrder(portalType, current.name, s.name)))
+    ? pickable.filter((s) => s.id === current.id || !statusOrderRefused(checkStatusOrder(portalType, current.name, s.name, mayCancel)))
     : pickable;
   // 2026-10-29 (Elise): a direct mover cannot pick their way out of a
   // cancelled status — Reopen (More menu) asks why and goes to Open. A
@@ -358,7 +363,8 @@ export function StatusChangeMenu({
           {sent && <div className="status-menu-note ok">Request for {sent} sent for approval</div>}
           {noMatch && <div className="status-menu-note">No status matches “{search.trim()}”</div>}
           {lockedCancelled && <div className="status-menu-note">{REOPEN_REQUIRED_MESSAGE}</div>}
-          {portal && !lockedCancelled && (
+          {cancelOnly && <div className="status-menu-note">{current.name}: the status is locked, it can only be cancelled</div>}
+          {portal && !lockedCancelled && !cancelOnly && (
             <div className="status-menu-note">
               {offered.length > 1
                 ? `${STATUS_ORDER_PORTAL_LABEL[portal]} work order — the next steps from ${current.name}`

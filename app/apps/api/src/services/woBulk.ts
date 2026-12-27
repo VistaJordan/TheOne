@@ -18,8 +18,8 @@ import { Params, listCustomFields, resolveField } from './woFields.js';
 import { woScopeSql } from './woScope.js';
 import { changed, logTaskChanges, type TaskChange } from './woAudit.js';
 import { addressWritten, fillFromAddress } from './addressFill.js';
-import { pickClientPortalType, type ClientPortalTypeForForm, handMoveProblem, mayMoveCompleted, WO_NAME_FORBIDDEN_CODE, WO_NAME_FORBIDDEN_SENTENCE, mayEditWoName, CHECK_IN_REQUIRED_CODE, CHECK_OUT_REQUIRED_CODE, describeOnSiteMoveProblem, onSiteMoveProblem, ADDRESS_KEY, CLIENT_QUOTE_KEY, NO_CHARGE_KEY, noChargeClientQuote, CLIENT_PORTAL_TYPE_KEY, EMERGENCY_KEY, ESCALATED_KEY, RECALL_KEY, STATUS_ORDER_CODE, checkStatusOrder, flagTicked, statusOrderRefused, WO_SUBCATEGORY_KEY, WO_TRADE_KEY, subcategoriesOfTrade, subcategoryCheck, TRADE_FORBIDDEN_SENTENCE, TRADE_LOCKED_SENTENCE, mayEditTrade, sameTrade, tradeLockedByQuote } from '@theone/shared';
-import { statusOrderError } from './statusOrder.js';
+import { pickClientPortalType, type ClientPortalTypeForForm, handMoveProblem, isCancelStatusName, mayCancelFromAnyStatus, mayMoveCompleted, WO_NAME_FORBIDDEN_CODE, WO_NAME_FORBIDDEN_SENTENCE, mayEditWoName, CHECK_IN_REQUIRED_CODE, CHECK_OUT_REQUIRED_CODE, describeOnSiteMoveProblem, onSiteMoveProblem, ADDRESS_KEY, CLIENT_QUOTE_KEY, NO_CHARGE_KEY, noChargeClientQuote, CLIENT_PORTAL_TYPE_KEY, EMERGENCY_KEY, ESCALATED_KEY, RECALL_KEY, STATUS_ORDER_CODE, checkStatusOrder, flagTicked, statusOrderRefused, WO_SUBCATEGORY_KEY, WO_TRADE_KEY, subcategoriesOfTrade, subcategoryCheck, TRADE_FORBIDDEN_SENTENCE, TRADE_LOCKED_SENTENCE, mayEditTrade, sameTrade, tradeLockedByQuote } from '@theone/shared';
+import { actorMayCancelFromAny, statusOrderError } from './statusOrder.js';
 import { dispatchAutomations } from './automations.js';
 import { raiseAcceptanceTasks } from './approvals.js';
 import { assertReadyToAssign, awaitingAcceptance } from './intakeGate.js';
@@ -351,10 +351,11 @@ export async function bulkUpdate(
   // whole selection, like the gate above. A portal set in the same patch counts.
   if (targetStatus) {
     const target = targetStatus;
+    const mayCancel = isCancelStatusName(target.name) && (await actorMayCancelFromAny({ query }, actorId));
     const portalPatch = customPatch.find((c) => c.key === CLIENT_PORTAL_TYPE_KEY);
     const refused = rows.rows
       .filter((r) => r.status_id !== target.id)
-      .map((r) => ({ r, v: checkStatusOrder(portalPatch ? portalPatch.value : r.fields?.[CLIENT_PORTAL_TYPE_KEY], r.status_name, target.name) }))
+      .map((r) => ({ r, v: checkStatusOrder(portalPatch ? portalPatch.value : r.fields?.[CLIENT_PORTAL_TYPE_KEY], r.status_name, target.name, mayCancel) }))
       .filter((x) => statusOrderRefused(x.v));
     if (refused.length > 0) {
       const err = statusOrderError(refused[0].v);
@@ -1235,7 +1236,7 @@ export async function importWorkOrders(
       status = found;
       // 2026-12-24 (Elise): a file does not move a completed work order either.
       const locked = match
-        ? handMoveProblem({ from: match.status_name, to: found.name, mayMove: mayMoveCompleted(actor.perms, actor.isSuperAdmin) })
+        ? handMoveProblem({ from: match.status_name, to: found.name, mayMove: mayMoveCompleted(actor.perms, actor.isSuperAdmin), mayCancel: mayCancelFromAnyStatus(actor.role, actor.isSuperAdmin) })
         : null;
       if (locked) {
         results.push({ row: rowNo, wo_number: woNumber, action: 'error', message: locked.message });
