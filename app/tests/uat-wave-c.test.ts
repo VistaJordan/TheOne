@@ -249,7 +249,7 @@ describe('M5 · the status follows the quote', () => {
     expect(fn(q, 'export async function clientApproveQuote(')).toContain("await withStatusMove(taskId, approved, 'client_approved', actor)");
     // 0109: a challenged decline follows 'client_declined', a BFI one 'client_declined_bfi'.
     // 0213: after the quote is back in draft for the dispatcher.
-    expect(fn(q, 'export async function clientDeclineQuote(')).toContain('return withStatusMove(taskId, back, quoteDeclineEvent(kind), actor);');
+    expect(fn(q, 'export async function clientDeclineQuote(')).toContain('await withStatusMove(taskId, back, quoteDeclineEvent(kind), actor);');
   });
 });
 

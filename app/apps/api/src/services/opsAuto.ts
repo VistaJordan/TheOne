@@ -5,12 +5,14 @@
 //    shows, so nothing pending = it moves; the ClickUp sync then turns the
 //    task's flag grey.
 //  · Done or BFI → Dispatcher Completed once everything is in but the
-//    manager's correction: the quote is submitted and waits for it. Then
-//    Dispatcher Completed → Ops Completed when the manager corrects it. So the
-//    status says who holds the job up: the dispatcher, or the manager.
+//    manager's correction (the quote is submitted and waits for it) or, above
+//    the NTE, the client's approval (Elise, 2026-12-27: the manager gets it; a
+//    job whose quote was corrected first used to sit in Done). Then Dispatcher
+//    Completed → Ops Completed once that is in. So the status says who holds
+//    the job up: the dispatcher, or the manager.
 //  · Dispatcher Completed → back to Done or BFI (whichever it came from) when
-//    the quote is back in draft: the dispatcher took it back, or a manager sent
-//    it back.
+//    the quote is back in draft: the dispatcher took it back, a manager sent it
+//    back, or the client declined it (declined as BFI: to BFI).
 //
 // Asked when a quote is submitted, corrected, taken back or sent back, when a
 // work order lands in one of these statuses, and every minute for the rest
@@ -50,8 +52,10 @@ export interface FinishedMove {
 
 /** Where a work order in Dispatcher Completed goes back to: the status it
     entered Dispatcher Completed from, else BFI for a Bill For Incurred job,
-    else Done. Pure. */
-export function statusBeforeDispatcherCompleted(enteredFrom: string | null | undefined, bfiTicked: boolean): string {
+    else Done. A quote the client declined as BFI makes it a BFI job, wherever
+    it came from. Pure. */
+export function statusBeforeDispatcherCompleted(enteredFrom: string | null | undefined, bfiTicked: boolean, declinedAsBfi = false): string {
+  if (declinedAsBfi) return BFI_STATUS_NAME;
   const from = statusNameToday(enteredFrom ?? '');
   if (isBfiStatus(from)) return BFI_STATUS_NAME;
   if (isDoneStatus(from)) return DONE_STATUS_NAME;
@@ -95,12 +99,14 @@ export async function autoFinishedStatus(taskId?: string): Promise<FinishedMove[
       id: string;
       current: string;
       quote_status: string | null;
+      decline_kind: string | null;
       bfi: unknown;
       person_left: string | null;
       entered_dc_from: string | null;
     }>(
       `SELECT t.id::text AS id, s.name AS current,
               (SELECT q.status FROM quote q WHERE q.task_id = t.id LIMIT 1) AS quote_status,
+              (SELECT q.client_decline_kind FROM quote q WHERE q.task_id = t.id LIMIT 1) AS decline_kind,
               t.fields -> 'Bill For Incurred' AS bfi,
               (SELECT CASE WHEN a.after ->> 'via' IN ('ops_auto', 'quote') THEN NULL
                            ELSE a.before ->> 'status_name' END
@@ -142,7 +148,7 @@ export async function autoFinishedStatus(taskId?: string): Promise<FinishedMove[
           missing: pending.missing,
           quoteStatus: r.quote_status,
           personLeft: r.person_left,
-          backTo: statusBeforeDispatcherCompleted(r.entered_dc_from, bfiTicked),
+          backTo: statusBeforeDispatcherCompleted(r.entered_dc_from, bfiTicked, r.decline_kind === 'bfi'),
           bfi: pending.bfi === true,
           bfiTicked,
         });

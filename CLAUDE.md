@@ -5957,7 +5957,10 @@ BFI proof: before + sign-off). **The automatic mover** (`autoFinishedStatus`,
 source `ops_auto`, signed "Ops completed"; after submit / approve / retract /
 reject, on entering Done or BFI, every minute): Done or BFI → Ops Completed when
 nothing is missing; → **Dispatcher Completed** when only the correction is
-missing and the quote is pending correction / approval; Dispatcher Completed →
+missing and the quote is pending correction / approval, or (Elise, 2026-12-27)
+when only the client's approval of a corrected quote is missing
+(`quote_client_approved`; a client decline puts it back to Done, or to BFI when
+declined as BFI); Dispatcher Completed →
 Ops Completed on the correction, or back to Done / BFI (the status it entered
 from) when the quote is back in draft. A move a PERSON made out of a status is
 never undone by the mover (`personLeft`; automatic and quote moves don't count),

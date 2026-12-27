@@ -102,6 +102,22 @@ describe('Dispatcher Completed', () => {
     expect(finishedStatusTarget({ ...base, current: 'Dispatcher Completed', missing: [], quoteStatus: 'approved' })).toBe('Ops Completed');
     expect(finishedStatusTarget({ ...base, current: 'BFI', missing: [], quoteStatus: 'approved' })).toBe('Ops Completed');
   });
+  it('waits there for the client too, when the quote was corrected first (Elise, 2026-12-27)', () => {
+    const sent = { ...base, quoteStatus: 'sent' };
+    expect(finishedStatusTarget({ ...sent, current: 'Done', missing: ['quote_client_approved'] })).toBe('Dispatcher Completed');
+    expect(finishedStatusTarget({ ...sent, current: 'Done', quoteStatus: 'approved', missing: ['quote_client_approved'] })).toBe('Dispatcher Completed');
+    // The dispatcher still owes something: it stays in Done.
+    expect(finishedStatusTarget({ ...sent, current: 'Done', missing: ['quote_client_approved', 'payment'] })).toBeNull();
+    expect(finishedStatusTarget({ ...sent, current: 'Dispatcher Completed', missing: ['quote_client_approved'] })).toBeNull();
+    expect(finishedStatusTarget({ ...sent, current: 'Dispatcher Completed', quoteStatus: 'client_approved', missing: [] })).toBe('Ops Completed');
+    expect(finishedStatusTarget({ ...sent, current: 'Done', missing: ['quote_client_approved'], personLeft: 'Dispatcher Completed' })).toBeNull();
+    // Declined: back to the dispatcher, and to BFI when it was declined as BFI.
+    expect(finishedStatusTarget({ ...sent, current: 'Dispatcher Completed', quoteStatus: 'draft', missing: ['quote_submitted'] })).toBe('Done');
+    expect(statusBeforeDispatcherCompleted('Done', true, true)).toBe('BFI');
+    const q = read('apps/api/src/services/quotes.ts');
+    const at = q.indexOf('export async function clientDeclineQuote(');
+    expect(q.slice(at, q.indexOf('\nexport ', at + 10))).toContain('afterOpsCheck(taskId, moved, actor)');
+  });
   it('back to where it came from when the quote is back in draft', () => {
     expect(finishedStatusTarget({ ...base, current: 'Dispatcher Completed', missing: ['quote_submitted'], quoteStatus: 'draft', backTo: 'BFI' })).toBe('BFI');
     expect(finishedStatusTarget({ ...base, current: 'Dispatcher Completed', missing: ['quote_corrected'] })).toBeNull();

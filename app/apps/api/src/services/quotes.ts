@@ -3606,7 +3606,9 @@ export async function clientDeclineQuote(
   );
   if (kind === 'bfi') await setBfiFlag(taskId, true, actor);
   const back = (await getQuote(taskId, actor)) ?? declined;
-  return withStatusMove(taskId, back, quoteDeclineEvent(kind), actor);
+  const moved = await withStatusMove(taskId, back, quoteDeclineEvent(kind), actor);
+  // 2026-12-27: declined while in Dispatcher Completed → back to Done or BFI.
+  return moved.status_move?.moved ? moved : afterOpsCheck(taskId, moved, actor);
 }
 
 /** Ticks / unticks Bill For Incurred as the person who recorded the decision

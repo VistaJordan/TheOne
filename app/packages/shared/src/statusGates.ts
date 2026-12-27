@@ -302,7 +302,9 @@ export function opsGateMissing(state: {
 }
 
 /** 0213 · Dispatcher Completed: everything Ops Completed asks for is in but
-    the manager's correction — the quote is submitted and waits for it. */
+    the manager's correction — the quote is submitted and waits for it — or
+    (Elise, 2026-12-27) but the client's approval of a corrected quote, which
+    the manager gets and records. */
 export function dispatcherCompletedReady(
   missing: readonly OpsGateCheck[],
   quoteStatus: string | null | undefined,
@@ -312,7 +314,8 @@ export function dispatcherCompletedReady(
   // Elise, 2026-12-14 · on a BFI job a quote already sent to the client also
   // waits for the manager: it is corrected again as BFI, never decided there.
   const waiting = s === 'pending_correction' || s === 'pending_approval' || (bfi && s === 'sent');
-  return waiting && missing.length === 1 && missing[0] === 'quote_corrected';
+  if (missing.length !== 1) return false;
+  return (waiting && missing[0] === 'quote_corrected') || missing[0] === 'quote_client_approved';
 }
 
 /** "Submitted" for the Quote Ready gate: the quote has left draft —
