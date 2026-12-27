@@ -1760,7 +1760,8 @@ approved, never by the requester — "UAT round 1, Wave A" below);
 **`sent_to_yoda` is retired** (0076 folded those rows to approved,
 the value stays legal in the CHECK). Method codes `zelle|ach|credit|check|
 cashapp` (CHECK) with a per-method `payment_address` (ACH masked unless
-`payments/process:edit`); purpose J / M / A numbered J, J1, J2… per work
+`payments/process:edit`; the form stopped asking checking / savings on
+2026-12-27, the API still takes `account_type`); purpose J / M / A numbered J, J1, J2… per work
 order (0083; the duplicate-purpose 409 is gone); blacklisted vendor 409
 (admin override); W9 running total > $599 per vendor + billing entity + year,
 non-credit, alternate recipients excluded (`needs_w9`); soft delete with

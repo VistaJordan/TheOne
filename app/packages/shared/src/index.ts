@@ -1287,7 +1287,7 @@ export const PAYMENT_METHOD_LABEL: Record<PaymentMethod, string> = {
     on the single-row read. */
 export type PaymentAddress =
   | { method: 'zelle'; zelle_handle: string }
-  | { method: 'ach'; bank_name: string | null; routing_number: string; account_number: string; account_type: 'checking' | 'savings' | null }
+  | { method: 'ach'; bank_name: string | null; routing_number: string; account_number: string; /** not asked since 2026-12-27; older requests may hold it */ account_type?: 'checking' | 'savings' | null }
   | { method: 'cashapp'; cashtag: string }
   | { method: 'check'; payable_to: string; mailing_address: string }
   | { method: 'credit'; note: string | null };

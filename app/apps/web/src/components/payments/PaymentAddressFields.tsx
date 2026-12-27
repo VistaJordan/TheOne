@@ -12,7 +12,6 @@ export type AddressDraft = {
   bank_name: string;
   routing_number: string;
   account_number: string;
-  account_type: 'checking' | 'savings' | '';
   cashtag: string;
   payable_to: string;
   mailing_address: string;
@@ -24,7 +23,6 @@ export const blankAddress: AddressDraft = {
   bank_name: '',
   routing_number: '',
   account_number: '',
-  account_type: '',
   cashtag: '',
   payable_to: '',
   mailing_address: '',
@@ -65,7 +63,6 @@ export function toPaymentAddress(method: PaymentMethod, a: AddressDraft): Paymen
         bank_name: a.bank_name.trim() || null,
         routing_number: a.routing_number.trim(),
         account_number: a.account_number.trim(),
-        account_type: a.account_type === '' ? null : a.account_type,
       };
     case 'cashapp':
       return { method, cashtag: a.cashtag.trim().startsWith('$') ? a.cashtag.trim() : `$${a.cashtag.trim()}` };
@@ -124,22 +121,6 @@ export function PaymentAddressFields({ method, value, showErrors, onChange }: Pr
         <>
           <div className="frow">
             {field('bank_name', 'Bank', {})}
-            <div className="field">
-              <label className="flabel" htmlFor="addr-account_type">Account type <span className="opt">(optional)</span></label>
-              <div className="selwrap">
-                <select
-                  className="fselect"
-                  id="addr-account_type"
-                  value={value.account_type}
-                  onChange={(e) => set({ account_type: e.target.value as AddressDraft['account_type'] })}
-                >
-                  <option value="">—</option>
-                  <option value="checking">Checking</option>
-                  <option value="savings">Savings</option>
-                </select>
-                <span className="sel-chev" aria-hidden="true"><Icon name="chev-d" size={14} /></span>
-              </div>
-            </div>
           </div>
           <div className="frow">
             {field('routing_number', 'Routing number', { placeholder: '9 digits', inputMode: 'numeric', required: true, mono: true, digits: 9 })}
