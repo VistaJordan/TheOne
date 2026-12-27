@@ -228,6 +228,12 @@ export const CREATE_FILLABLE_FIELD_KEYS = [
   'fields.Date-Time Received',
   'fields.Due Date',
   'fields.SLA Due Date',
+  // 2026-12-27 (0271): what the problem is, and whether it is a recall.
+  'fields.Sub Category',
+  'fields.Problem Type',
+  'fields.Problem Type Other',
+  'fields.Is Recall',
+  'fields.Original WO',
 ] as const;
 
 /** Elise, 2026-11-16 (migration 0147): only a TL or an ATL changes the TL and
@@ -259,6 +265,16 @@ export const DISPATCHER_INTAKE_LOCKED_FIELD_KEYS = [
   'fields.21. Comp',
   'fields.25. IVR Link',
   'fields.30. IVR Pin',
+] as const;
+
+/** Elise, 2026-12-27 (migration 0271): the same for what the problem is and
+    whether it is a recall. The Trade itself is `tradeRules.ts`. */
+export const DISPATCHER_PROBLEM_LOCKED_FIELD_KEYS = [
+  'fields.Sub Category',
+  'fields.Problem Type',
+  'fields.Problem Type Other',
+  'fields.Is Recall',
+  'fields.Original WO',
 ] as const;
 
 /** Elise, 2026-11-09 (migration 0127): the All-fields sections each group may
