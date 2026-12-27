@@ -8,10 +8,13 @@
 
 import {
   INTEGRATIONS_PERM_KEY,
+  NTE_ANSWER_EMOJI,
   TEAMS_EVENTS,
   cicoTeamsHtml,
   nteTeamsHtml,
   parseTeamsChat,
+  teamsHtml,
+  type NteAnswer,
   type CheckOutOutcome,
   type TeamsEvent,
   type TeamsGroup,
@@ -23,7 +26,7 @@ import {
 import { config } from '../config.js';
 import { currentAuditContext, query } from '../db.js';
 import { ApiError } from '../errors.js';
-import { TeamsError, openTeamsToken, postTeamsChat, sealTeamsToken, teamsTokens } from '../lib/teamsApi.js';
+import { TeamsError, openTeamsToken, postTeamsChat, reactInTeams, replyInTeams, sealTeamsToken, teamsTokens } from '../lib/teamsApi.js';
 import { logAdminEvent } from './adminAudit.js';
 import { billingEntities } from './clientTeams.js';
 import { integrationOnNow } from './integrations.js';
@@ -142,20 +145,23 @@ async function postToGroups(
     const refused: string[] = noToken?.reconnect ? [noToken.message] : [];
     for (const g of groups) {
       let error = noToken?.message ?? null;
+      let messageId: string | null = null;
       if (token) {
         try {
-          await postTeamsChat(token, g.chat_id, html);
+          messageId = await postTeamsChat(token, g.chat_id, html);
         } catch (e) {
           error = asTeamsError(e).message;
           refused.push(`${g.name}: ${error}`);
         }
       }
-      await query(`INSERT INTO teams_message (task_id, principal_id, group_name, event, error) VALUES ($1, $2, $3, $4, $5)`, [
+      await query(`INSERT INTO teams_message (task_id, principal_id, group_name, event, error, chat_id, message_id) VALUES ($1, $2, $3, $4, $5, $6, $7)`, [
         taskId,
         sender,
         g.name,
         event,
         error,
+        g.chat_id,
+        messageId,
       ]);
     }
     return refused.length > 0 ? `Saved, but not posted to Teams. ${refused.join('. ')}.` : null;
@@ -166,8 +172,8 @@ async function postToGroups(
  * Elise, 2026-12-20 · an NTE increase request, as it is sent, from the account
  * of whoever sent it: the work order, the quote's text and its Total Cost.
  * Since 2026-12-23 that is Request increase on site (submitQuote); the old
- * Request NTE increase left the screen on 2026-12-03. Deciding it posts
- * nothing. Never throws.
+ * Request NTE increase left the screen on 2026-12-03. Deciding it
+ * answers this message (answerNteInTeams). Never throws.
  */
 export async function postNteIncreaseToTeams(taskId: string, actor: Parameters<typeof import('./quotes.js').getQuote>[1]): Promise<string | null> {
   try {
@@ -205,6 +211,102 @@ export async function postNteIncreaseToTeams(taskId: string, actor: Parameters<t
     return await postToGroups(taskId, 'nte_increase', html, actor.id, t);
   } catch (e) {
     console.warn('[teams] could not post the NTE increase:', (e as Error).message);
+    return null;
+  }
+}
+
+export interface NteMessage {
+  id: string;
+  group_name: string;
+  chat_id: string;
+  message_id: string;
+  decision: NteAnswer | null;
+  decided_by: string | null;
+}
+
+/**
+ * The NTE increase message a decision on the quote answers, read BEFORE the
+ * decision (sending back clears submitted_at): the newest one per group, posted
+ * by the submission being decided. A quote decided straight from draft (a
+ * manager unlocked it and corrected it) answers its last ask while nobody has
+ * and it is still above the NTE. A request typed by hand in Teams is unknown to
+ * OBI and gets nothing (Elise, 2026-12-27). Never throws.
+ */
+export async function nteMessagesToAnswer(taskId: string, aboveNte: boolean): Promise<NteMessage[]> {
+  try {
+    const r = await query<NteMessage>(
+      `SELECT m.id::text AS id, m.group_name, m.chat_id, m.message_id, m.decision, m.decided_by::text AS decided_by
+         FROM (SELECT DISTINCT ON (chat_id) *
+                 FROM teams_message
+                WHERE task_id = $1 AND event = 'nte_increase' AND message_id IS NOT NULL
+                ORDER BY chat_id, created_at DESC) m
+         JOIN quote q ON q.task_id = m.task_id
+        WHERE CASE WHEN q.status = 'draft' THEN $2::boolean AND m.decision IS NULL
+                   ELSE m.created_at >= q.submitted_at END`,
+      [taskId, aboveNte],
+    );
+    return r.rows;
+  } catch (e) {
+    console.warn('[teams] could not read the NTE increase message:', (e as Error).message);
+    return [];
+  }
+}
+
+/**
+ * Elise, 2026-12-27 · the manager's answer on the NTE increase message, from
+ * their own account: a thumbs up for Mark as correct, an X for Send back to
+ * dispatcher, and their note as a reply quoting the message. After the decision
+ * committed; answers the sentence to show them when Teams did not take it, else
+ * null. Never throws.
+ */
+export async function answerNteInTeams(messages: NteMessage[], decision: NteAnswer, note: string | null, actorId: string): Promise<string | null> {
+  if (messages.length === 0) return null;
+  try {
+    const on = await groupsTaking('nte_increase');
+    const open = messages.filter((m) => on?.some((g) => g.chat_id === m.chat_id));
+    if (open.length === 0) return null;
+    const sender = currentAuditContext()?.realActorId ?? actorId;
+    let token: string | null = null;
+    let noToken: string | null = null;
+    try {
+      token = await accessTokenFor(sender);
+    } catch (e) {
+      noToken = asTeamsError(e).message;
+    }
+    const refused: string[] = noToken ? [noToken] : [];
+    for (const m of open) {
+      const problems: string[] = noToken ? [noToken] : [];
+      if (token) {
+        const t = token;
+        // Approved earlier and sent back now, by the same person: one reaction stands.
+        if (m.decision && m.decision !== decision && m.decided_by === sender) {
+          await reactInTeams(t, m.chat_id, m.message_id, NTE_ANSWER_EMOJI[m.decision], true).catch(() => undefined);
+        }
+        const text = note?.trim();
+        // The reaction and the reply stand alone: one refused does not stop the other.
+        for (const act of [
+          () => reactInTeams(t, m.chat_id, m.message_id, NTE_ANSWER_EMOJI[decision]),
+          ...(text ? [() => replyInTeams(t, m.chat_id, m.message_id, teamsHtml(text))] : []),
+        ]) {
+          try {
+            await act();
+          } catch (e) {
+            const why = asTeamsError(e).message;
+            if (!problems.includes(why)) problems.push(why);
+          }
+        }
+        refused.push(...problems.map((p) => `${m.group_name}: ${p}`));
+      }
+      await query(`UPDATE teams_message SET decision = $2, decided_by = $3, decided_at = now(), decision_error = $4 WHERE id = $1`, [
+        m.id,
+        decision,
+        sender,
+        problems.join('. ') || null,
+      ]);
+    }
+    return refused.length > 0 ? `Saved, but your answer did not reach the Teams group. ${refused.join('. ')}.` : null;
+  } catch (e) {
+    console.warn('[teams] could not answer the NTE increase:', (e as Error).message);
     return null;
   }
 }

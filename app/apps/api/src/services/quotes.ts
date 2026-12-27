@@ -2881,6 +2881,9 @@ export async function approveQuote(
   taskId: string,
   actor: ActingPrincipal,
   optionIndex: number | null = null,
+  /** Elise, 2026-12-27 · optional, offered on an NTE increase: to the
+      dispatcher, on the work order and as a reply in Teams. */
+  note: string | null = null,
 ): Promise<Quote> {
   assertCanApprove(actor);
   await assertQuoteAllows(taskId, 'quote.approve', actor);
@@ -2904,13 +2907,19 @@ export async function approveQuote(
   // option being done moves into Incurred (several = the manager picks one).
   const foldId = path === 'unte' && !bfi ? await optionToFold(taskId, actor, optionIndex) : null;
   const makers = await quoteDispatcherMakers(taskId);
+  const { answerNteInTeams, nteMessagesToAnswer } = await import('./teams.js');
+  const asked = await nteMessagesToAnswer(taskId, path !== 'unte');
   const quote = await transition(
     taskId,
     bfi ? [...QUOTE_APPROVABLE_FROM, 'sent'] : QUOTE_APPROVABLE_FROM,
     'approved',
     'quote_approved',
     actor,
-    undefined,
+    note
+      ? async (tx) => {
+          await addComment(tx, actor.id, taskId, `Quote marked as correct — ${note}`, false);
+        }
+      : undefined,
     bfi
       ? `approved_by = $3, submitted_by = COALESCE(submitted_by, $3), submitted_at = COALESCE(submitted_at, now()), correction_path = $4, doc_kind = ${DOC_KIND_SQL}, sent_by = NULL, sent_at = NULL`
       : `approved_by = $3, submitted_by = COALESCE(submitted_by, $3), submitted_at = COALESCE(submitted_at, now()), correction_path = $4, doc_kind = ${DOC_KIND_SQL}`,
@@ -2924,11 +2933,14 @@ export async function approveQuote(
   // the ClickUp sync ticks ClickUp's Quote Check box with it.
   await setQuoteCheck(taskId, true, actor);
   // Elise, 2026-12-20 · the dispatcher who wrote it hears it was approved.
-  await notifyQuoteDecided(taskId, makers, 'approved', null, actor);
+  await notifyQuoteDecided(taskId, makers, 'approved', note, actor);
+  const teamsNote = await answerNteInTeams(asked, 'approved', note, actor.id);
+  if (teamsNote) quote.teams_note = teamsNote;
   if (path !== 'unte') return quote;
   // It never goes to the client, so the Client Quote field is filled here.
   await setClientQuoteFromSend(taskId, clientQuoteFieldText(quote.summary.pinned, quote.summary.auto), actor);
-  return afterOpsCheck(taskId, quote, actor);
+  const out = await afterOpsCheck(taskId, quote, actor);
+  return teamsNote ? { ...out, teams_note: teamsNote } : out;
 }
 
 /** The quote was the last thing missing: the work order completes by itself
@@ -3155,6 +3167,8 @@ export async function rejectQuote(
   const fromSent = await bfiJob(taskId);
   // Read before the transition: sending back clears submitted_by.
   const makers = await quoteDispatcherMakers(taskId);
+  const { answerNteInTeams, nteMessagesToAnswer } = await import('./teams.js');
+  const asked = await nteMessagesToAnswer(taskId, true);
   const quote = await transition(
     taskId,
     fromSent ? ['pending_correction', 'pending_approval', 'approved', 'sent'] : ['pending_correction', 'pending_approval', 'approved'],
@@ -3171,11 +3185,13 @@ export async function rejectQuote(
   await setQuoteCheck(taskId, false, actor);
   // Elise, 2026-12-20 · the dispatcher who wrote it hears why it came back.
   await notifyQuoteDecided(taskId, makers, 'rejected', note, actor);
+  const teamsNote = await answerNteInTeams(asked, 'rejected', note, actor.id);
   // 2026-11-13 (Elise): the work order goes back to Waiting for Quote (from
   // Quote Ready and the approval statuses; a refusal rides on status_move).
   const moved = await withStatusMove(taskId, quote, 'manager_rejected', actor);
   // 0213: sent back from Dispatcher Completed → Done or BFI.
-  return moved.status_move?.moved ? moved : afterOpsCheck(taskId, moved, actor);
+  const out = moved.status_move?.moved ? moved : await afterOpsCheck(taskId, moved, actor);
+  return teamsNote ? { ...out, teams_note: teamsNote } : out;
 }
 
 /**

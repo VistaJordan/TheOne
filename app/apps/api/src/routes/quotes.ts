@@ -316,9 +316,9 @@ export default async function quoteRoutes(app: FastifyInstance): Promise<void> {
   // quote under the NTE with several: that one moves into Incurred).
   app.post('/work-orders/:id/quote/approve', async (req) => {
     const taskId = await taskIdOf(req);
-    const body = parse(z.object({ option_index: z.number().int().min(0).max(100).nullish() }).passthrough(), req.body ?? {});
+    const body = parse(z.object({ option_index: z.number().int().min(0).max(100).nullish(), note: z.string().trim().max(2000).nullish() }).passthrough(), req.body ?? {});
     const actor = actingPrincipalFromRequest(req);
-    return { quote: await approveQuote(taskId, actor, body.option_index ?? null) };
+    return { quote: await approveQuote(taskId, actor, body.option_index ?? null, body.note || null) };
   });
   lifecycle('send', sendQuote);
   lifecycle('cancel-submission', cancelSubmission);

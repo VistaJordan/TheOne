@@ -270,7 +270,8 @@ describe('M4 · the client message goes on send', () => {
   it('only Send posts the client-visible quote message, and approving no longer sends', () => {
     const q = src('apps/api/src/services/quotes.ts');
     expect(fn(q, 'export async function submitQuote(')).not.toContain('addComment');
-    expect(fn(q, 'export async function approveQuote(')).not.toContain('addComment');
+    // 2026-12-27: the manager's optional note is internal, never the client's.
+    expect(fn(q, 'export async function approveQuote(').match(/addComment\([^;]*;/g)).toEqual(['addComment(tx, actor.id, taskId, `Quote marked as correct — ${note}`, false);']);
     expect(fn(q, 'export async function sendQuote(')).toContain('sent to the client for approval');
     const builder = src('apps/web/src/pages/QuoteBuilderPage.tsx');
     const approve = builder.slice(builder.indexOf('const approveMutation'), builder.indexOf('const sendMutation'));

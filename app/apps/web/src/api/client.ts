@@ -1038,12 +1038,12 @@ export function submitQuote(idOrNumber: string): Promise<QuoteResponse> {
 }
 
 /** POST …/quote/approve — Pending approval → Approved; fills money.quote (atl+). */
-export function approveQuote(idOrNumber: string, optionIndex: number | null = null): Promise<QuoteResponse> {
+export function approveQuote(idOrNumber: string, optionIndex: number | null = null, note: string | null = null): Promise<QuoteResponse> {
   return request<QuoteResponse>(quotePath(idOrNumber, '/approve'), {
     method: 'POST',
     // Elise, 2026-12-09 · under the NTE with several options: the one being done.
     // Its place in the round (0 = the first option), not its id.
-    body: JSON.stringify(optionIndex !== null ? { option_index: optionIndex } : {}),
+    body: JSON.stringify({ ...(optionIndex !== null ? { option_index: optionIndex } : {}), ...(note ? { note } : {}) }),
   });
 }
 

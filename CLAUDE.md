@@ -5941,6 +5941,16 @@ Since 2026-12-23 (Elise) **Request increase on site** posts it: `submitQuote`
 calls `postNteIncreaseToTeams` when the path is `ios` (Request NTE increase had
 left the screen on 2026-12-03, so nothing was ever posted); a refusal rides on
 `Quote.teams_note`, which the builder prints.
+**The manager's answer on that message** (migration 0272, Elise 2026-12-27; `nteMessagesToAnswer` / `answerNteInTeams` in
+`services/teams.ts`, `reactInTeams` / `replyInTeams` in `lib/teamsApi.ts`, `tests/teams-messages.test.ts`).
+`teams_message` keeps the `chat_id` and `message_id` Teams gives (from 0272 on), so Mark as correct puts a thumbs up and
+Send back to dispatcher an X on the very message, from the deciding manager's own account, and the note is a reply quoting it
+(ChatMessage.Send covers all three; nothing is ever read). The message is found BEFORE the decision (sending back clears
+`submitted_at`): the newest per group posted by the submission being decided, or, for a quote unlocked and corrected from
+draft above the NTE, its last unanswered ask. A request typed by hand in Teams gets nothing, on purpose. **Mark as correct
+takes an optional note on an NTE increase** (`ios` only: builder, Quotes list, Approvals): the dispatcher's notice, an
+internal comment "Quote marked as correct — …", the Teams reply. A Teams refusal never undoes the decision; it rides on
+`teams_note` and is kept in `teams_message.decision_error`.
 
 **BFI and Dispatcher Completed** (migration 0213, Elise 2026-12-07;
 `BFI_STATUS_NAME` / `DISPATCHER_COMPLETED_STATUS_NAME` / `isPreOpsStatus` /

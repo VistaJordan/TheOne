@@ -86,6 +86,8 @@ import {
   type IncomingColumnId,
   quoteStatusLabel,
   maySendQuote,
+  QUOTE_INCREASE_NOTE_HINT,
+  QUOTE_INCREASE_NOTE_LABEL,
   QUOTE_SEND_ONLY_OA_TEXT,
 } from '@theone/shared';
 import { CellCopy, CellEdit } from '../components/wo/list/CellEdit';
@@ -1042,7 +1044,7 @@ function ApprovalsInbox({ mode, linked }: { mode: ApprovalsMode; linked: boolean
             : rejectApprovalTask(d.item.id, text ?? '');
         case 'quote':
           return kind === 'approve'
-            ? d.item.ready_to_send ? sendQuote(d.item.wo_number) : approveQuote(d.item.wo_number)
+            ? d.item.ready_to_send ? sendQuote(d.item.wo_number) : approveQuote(d.item.wo_number, null, text)
             : rejectQuote(d.item.wo_number, text ?? '');
         case 'payment':
           return kind === 'approve' ? approvePayment(d.item.id, text) : rejectPayment(d.item.id, text ?? '');
@@ -1050,9 +1052,10 @@ function ApprovalsInbox({ mode, linked }: { mode: ApprovalsMode; linked: boolean
           return actOnPurchaseRequest(d.item.id, kind === 'approve' ? 'approve' : 'reject', text);
       }
     },
-    onSuccess: () => {
+    onSuccess: (res) => {
       setPending(null);
-      setError(null);
+      // A quote decision Teams did not take: saved, and said so.
+      setError(res && 'quote' in res ? (res.quote.teams_note ?? null) : null);
       invalidate();
     },
     onError: (err) => {
@@ -1358,7 +1361,7 @@ function ApprovalsInbox({ mode, linked }: { mode: ApprovalsMode; linked: boolean
                       (kind === 'approve' && r.data.kind === 'payment' && !r.data.item.above_nte) ||
                       // A purchase request too: the row says the amount and the item.
                       (kind === 'approve' && r.data.kind === 'purchase') ||
-                      (kind === 'approve' && r.data.kind === 'quote' && !r.data.item.ready_to_send) ||
+                      (kind === 'approve' && r.data.kind === 'quote' && !r.data.item.ready_to_send && r.section !== 'quotes_ios') ||
                       (kind === 'approve' && r.data.kind === 'task' && !approveAsksNote(r) && !nteHoldForPayment(r) && r.data.item.type !== 'wo_acceptance')
                     ) {
                       decide.mutate({ kind, row: r, text: null });
@@ -1467,7 +1470,23 @@ function ApprovalsInbox({ mode, linked }: { mode: ApprovalsMode; linked: boolean
         />
       )}
 
-      {pending?.kind === 'approve' && pending.row.data.kind === 'quote' && (
+      {/* 2026-12-27 · an NTE increase is marked as correct with an optional note. */}
+      {pending?.kind === 'approve' && pending.row.data.kind === 'quote' && !pending.row.data.item.ready_to_send && (
+        <TextDialog
+          title="Mark this NTE increase as correct?"
+          facts={facts(pending.row)}
+          idKey={pending.row.key}
+          label={QUOTE_INCREASE_NOTE_LABEL}
+          hint={QUOTE_INCREASE_NOTE_HINT}
+          multiline
+          confirmLabel="Mark as correct"
+          busy={busy}
+          onConfirm={(text) => decide.mutate({ ...pending, text: text.trim() || null })}
+          onCancel={() => setPending(null)}
+        />
+      )}
+
+      {pending?.kind === 'approve' && pending.row.data.kind === 'quote' && pending.row.data.item.ready_to_send && (
         <ConfirmDialog
           title="Send this quote to the client?"
           icon="check-circle"

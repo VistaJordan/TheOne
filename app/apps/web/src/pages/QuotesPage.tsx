@@ -190,6 +190,7 @@ export function QuotesPage() {
                         woNumber={q.wo_number}
                         shownWo={shownWoNumber(q.wo_ext_name, q.wo_number)}
                         status={q.status}
+                        nteIncrease={q.correction_path === 'ios'}
                         readyToSend={q.ready_to_send}
                         canApprove={canApprove}
                         size="row"

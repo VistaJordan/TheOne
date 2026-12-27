@@ -119,6 +119,10 @@ export function nteTeamsHtml(m: NteTeamsInput): string {
   return teamsHtml(nteTeamsText(m)).replace(/ {2,}/g, (run) => '&nbsp;'.repeat(run.length));
 }
 
+/** Elise, 2026-12-27: the manager's reaction on the NTE increase message. */
+export type NteAnswer = 'approved' | 'rejected';
+export const NTE_ANSWER_EMOJI: Record<NteAnswer, string> = { approved: '\u{1F44D}', rejected: '\u274C' };
+
 /** Text as the HTML Teams takes, its line breaks kept. */
 export function teamsHtml(text: string): string {
   return text

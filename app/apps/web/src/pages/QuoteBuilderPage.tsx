@@ -46,6 +46,8 @@ import {
   QUOTE_DECLINE_KIND_LABEL,
   QUOTE_DECLINE_KINDS,
   QUOTE_NOT_CORRECTED_TEXT,
+  QUOTE_INCREASE_NOTE_HINT,
+  QUOTE_INCREASE_NOTE_LABEL,
   QUOTE_UNDER_NTE_TEXT,
   QUOTE_UNLOCK_LABEL,
   quoteUnlockConfirmText,
@@ -249,6 +251,9 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
   const [decision, setDecision] = useState<DecisionSheet>(null);
   // Elise, 2026-12-09 · Mark as correct under the NTE with several options:
   // the manager picks the one being done (its place in the round).
+  // Elise, 2026-12-27 · an NTE increase is marked as correct with an optional note.
+  const [correctOpen, setCorrectOpen] = useState(false);
+  const [correctNote, setCorrectNote] = useState('');
   const [pickOpen, setPickOpen] = useState(false);
   const [pickIndex, setPickIndex] = useState<number | null>(null);
   // Elise, 2026-12-16 · the options the client approved (one or several).
@@ -557,8 +562,10 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
     // its own click, Send to client (2026-12-03).
     // Under the NTE the option being done then moves into Incurred
     // (Elise, 2026-12-09); with several, `optionIndex` names it.
-    mutationFn: (optionIndex: number | null) => flushThen(() => approveQuote(woNumber, optionIndex)),
+    mutationFn: (optionIndex: number | null) => flushThen(() => approveQuote(woNumber, optionIndex, path === 'ios' ? correctNote.trim() || null : null)),
     onSuccess: () => {
+      setCorrectOpen(false);
+      setCorrectNote('');
       setPickOpen(false);
       setPickIndex(null);
     },
@@ -968,6 +975,9 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
       if (path === 'unte' && !bfiJob && filledOptions.length > 1) {
         setPickIndex(null);
         setPickOpen(true);
+      } else if (path === 'ios') {
+        setRejectOpen(false);
+        setCorrectOpen(true);
       } else {
         approveMutation.mutate(null);
       }
@@ -979,7 +989,7 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
 
   const sendBack = () =>
     canApprove && allows('quote.approve') ? (
-      <button type="button" className="btn btn-lg btn-danger" disabled={busy} onClick={() => setRejectOpen(true)}>
+      <button type="button" className="btn btn-lg btn-danger" disabled={busy} onClick={() => { setCorrectOpen(false); setRejectOpen(true); }}>
         <Icon name="refresh" size={14} />
         Send back to dispatcher
       </button>
@@ -1205,7 +1215,7 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
       {/* ══ Header band ══════════════════════════════════════════════════ */}
       {/* Pinned while the quote scrolls (Elise, 2026-11-09), except while a
           reject or decision form is open in it: those can outgrow the screen. */}
-      <section className={`card qhead${embedded ? ' is-embedded' : ''}${rejectOpen || decision ? ' is-unpinned' : ''}`}>
+      <section className={`card qhead${embedded ? ' is-embedded' : ''}${rejectOpen || correctOpen || decision ? ' is-unpinned' : ''}`}>
         {!embedded && (
         <div className="qhead-top">
           {/* The work order's own header already names it (Elise, 2026-11-03). */}
@@ -1438,6 +1448,29 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
                 aria-disabled={pickIndex === null ? true : undefined}
                 onClick={() => pickIndex !== null && approveMutation.mutate(pickIndex)}
               >
+                Mark as correct
+              </button>
+            </div>
+          </div>
+        )}
+
+        {correctOpen && (
+          <div className="callout" style={{ marginTop: 12, flexDirection: 'column', alignItems: 'stretch' }}>
+            <div className="field">
+              <label className="lbl" htmlFor="correct-note">{QUOTE_INCREASE_NOTE_LABEL}</label>
+              <textarea
+                className="fld"
+                id="correct-note"
+                rows={3}
+                maxLength={2000}
+                value={correctNote}
+                onChange={(e) => setCorrectNote(e.target.value)}
+              />
+              <span className="hint">{QUOTE_INCREASE_NOTE_HINT}</span>
+            </div>
+            <div className="sheet-f">
+              <button type="button" className="btn" onClick={() => setCorrectOpen(false)}>Cancel</button>
+              <button type="button" className="btn btn-primary" disabled={busy} onClick={() => approveMutation.mutate(null)}>
                 Mark as correct
               </button>
             </div>

@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { TEAMS_CHANNEL_PROBLEM, TEAMS_CHAT_PROBLEM, cicoTeamsHtml, cicoTeamsText, nteTeamsHtml, nteTeamsText, parseTeamsChat, seatHolds, teamsGroupsFor, teamsHtml } from '../packages/shared/src/teams';
+import { NTE_ANSWER_EMOJI, TEAMS_CHANNEL_PROBLEM, TEAMS_CHAT_PROBLEM, cicoTeamsHtml, cicoTeamsText, nteTeamsHtml, nteTeamsText, parseTeamsChat, seatHolds, teamsGroupsFor, teamsHtml } from '../packages/shared/src/teams';
 
 const src = (p: string) => readFileSync(join(__dirname, '..', p), 'utf8').replace(/\r\n/g, '\n');
 
@@ -160,6 +160,34 @@ describe('Request increase on site (2026-12-23)', () => {
   });
   it('the builder says why when Teams did not take it', () => {
     expect(src('apps/web/src/pages/QuoteBuilderPage.tsx')).toContain('res.quote.teams_note');
+  });
+});
+
+describe("the manager's answer on Teams (2026-12-27)", () => {
+  const quotes = src('apps/api/src/services/quotes.ts');
+  const teams = src('apps/api/src/services/teams.ts');
+  const cut = (from: string, to: string) => quotes.slice(quotes.indexOf(from), quotes.indexOf(to));
+  const approve = cut('export async function approveQuote(', '/** The quote was the last thing missing');
+  const reject = cut('export async function rejectQuote(', '* any locked status → draft');
+  it('is a thumbs up for an approval and an X for a decline', () => {
+    expect(NTE_ANSWER_EMOJI).toEqual({ approved: '👍', rejected: '❌' });
+  });
+  it('finds the message before the decision and answers it after', () => {
+    for (const [fn, answer] of [[approve, "'approved', note, actor.id"], [reject, "'rejected', note, actor.id"]]) {
+      expect(fn.indexOf('nteMessagesToAnswer(taskId')).toBeGreaterThan(0);
+      expect(fn.indexOf('nteMessagesToAnswer(taskId')).toBeLessThan(fn.indexOf('await transition('));
+      expect(fn.indexOf(`answerNteInTeams(asked, ${answer})`)).toBeGreaterThan(fn.indexOf('await transition('));
+    }
+  });
+  it('answers only a message OBI posted, on its own id', () => {
+    expect(teams).toContain("event = 'nte_increase' AND message_id IS NOT NULL");
+    expect(teams).toContain('messageId = await postTeamsChat(');
+    expect(src('apps/api/src/lib/teamsApi.ts')).toContain('messageIds: [messageId]');
+  });
+  it('the note is offered on an NTE increase, on every screen that marks as correct', () => {
+    for (const p of ['pages/QuoteBuilderPage.tsx', 'pages/ApprovalsPage.tsx', 'components/quote/QuoteDecision.tsx']) {
+      expect(src(`apps/web/src/${p}`)).toContain('{QUOTE_INCREASE_NOTE_LABEL}');
+    }
   });
 });
 

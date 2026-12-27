@@ -1,6 +1,7 @@
 // 0210 · Microsoft Teams, as the signed-in person. Two things only: a token
 // from their own Microsoft sign-in to OBI (delegated ChatMessage.Send on that
-// same app registration) and one POST to a group chat. OBI cannot read a chat,
+// same app registration) and POSTs to a group chat: a message, and since 0272
+// a reaction or a quoted reply on a message OBI itself posted (same grant). OBI cannot read a chat,
 // and cannot post as anyone who has not signed in with Microsoft.
 //
 // The refresh token is stored sealed (AES-256-GCM, key from the client
@@ -99,15 +100,35 @@ export async function teamsTokens(refreshToken: string): Promise<TeamsTokens> {
   };
 }
 
-/** Post to a group chat as the token's owner. Never retried: a message that
-    timed out may have landed, and twice is worse than a line in the log. */
-export async function postTeamsChat(accessToken: string, chatId: string, html: string): Promise<void> {
-  const res = await call(`https://graph.microsoft.com/v1.0/chats/${encodeURIComponent(chatId)}/messages`, {
+/** Post to a group chat as the token's owner; answers the message's id. Never
+    retried: a message that timed out may have landed, and twice is worse than a
+    line in the log. */
+export async function postTeamsChat(accessToken: string, chatId: string, html: string): Promise<string | null> {
+  const res = await toChat(accessToken, chatId, '', { body: { contentType: 'html', content: html } });
+  const j = (await res.json().catch(() => ({}))) as { id?: unknown };
+  return typeof j.id === 'string' ? j.id : null;
+}
+
+/** React to a message as the token's owner (or take that reaction back). */
+export async function reactInTeams(accessToken: string, chatId: string, messageId: string, emoji: string, remove = false): Promise<void> {
+  await toChat(accessToken, chatId, `/${encodeURIComponent(messageId)}/${remove ? 'unsetReaction' : 'setReaction'}`, { reactionType: emoji });
+}
+
+/** Reply to a message, quoting it, as the token's owner. */
+export async function replyInTeams(accessToken: string, chatId: string, messageId: string, html: string): Promise<void> {
+  await toChat(accessToken, chatId, '/replyWithQuote', {
+    messageIds: [messageId],
+    replyMessage: { body: { contentType: 'html', content: html } },
+  });
+}
+
+async function toChat(accessToken: string, chatId: string, path: string, body: unknown): Promise<Response> {
+  const res = await call(`https://graph.microsoft.com/v1.0/chats/${encodeURIComponent(chatId)}/messages${path}`, {
     method: 'POST',
     headers: { authorization: `Bearer ${accessToken}`, 'content-type': 'application/json' },
-    body: JSON.stringify({ body: { contentType: 'html', content: html } }),
+    body: JSON.stringify(body),
   });
-  if (res.ok) return;
+  if (res.ok) return res;
   const j = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
   const why = j.error?.message?.slice(0, 200) ?? 'no reason given';
   if (res.status === 403 || res.status === 404) {
