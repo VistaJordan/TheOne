@@ -23,7 +23,7 @@ import type {
   QuoteUpdateInput,
 } from '../api/client';
 import type { QuoteDocumentType, QuoteDraftBody, QuoteDraftSection } from '@theone/shared';
-import { QUOTE_DEFAULT_DAY, QUOTE_DEFAULT_TRIP_DESCRIPTION, dayNotesToSave, defaultScopeLines, foldQuoteLevelNotes, lineBillsOt, quoteCardRate } from '@theone/shared';
+import { QUOTE_DEFAULT_DAY, QUOTE_DEFAULT_TRIP_DESCRIPTION, dayNotesToSave, defaultScopeLines, foldQuoteLevelNotes, isTripChargeLine, lineBillsOt, quoteCardRate } from '@theone/shared';
 import { parseLinePct, parseMoney, parsePct, parseTax } from './quoteTotals';
 
 // ── Vocabulary ────────────────────────────────────────────────────────────────────
@@ -191,6 +191,20 @@ export function tripLine(tripRate: number | null | undefined): DraftLine {
   };
 }
 
+/** The lines a section opens with: the Trip line, or none for a client whose
+    trip is $0 in Prices (Elise, 2026-12-27: never charged for a trip). */
+function openingLines(tripRate: number | null | undefined): DraftLine[] {
+  return tripRate === 0 ? [] : [tripLine(tripRate)];
+}
+
+/** For such a client: the lines without their trip lines. `emptyOnly` takes
+    off only those with no price (a quote opened before the rule), so a price
+    somebody typed is never removed unseen. Same array when nothing changed. */
+export function withoutTrips(lines: DraftLine[], emptyOnly = false): DraftLine[] {
+  const out = lines.filter((l) => !isTripChargeLine(l) || (emptyOnly && l.rate.trim() !== '' && Number(l.rate) !== 0));
+  return out.length === lines.length ? lines : out;
+}
+
 /** The figure on the rate card (Prices, else the Yoda labor rate) that a
     line of this type and description bills at, or null when the card says
     nothing. Labor = the tech hour (helper / after-hours / holiday when the
@@ -350,7 +364,7 @@ function blankIncurred(tripRate?: number | null): DraftSection {
     note_to_customer: '',
     day_notes: [],
     include_in_summary: true,
-    lines: [tripLine(tripRate)],
+    lines: openingLines(tripRate),
     round: 1,
     locked: false,
     approved: false,
@@ -385,7 +399,7 @@ export function resetDraft(draft: DraftQuote, tripRate?: number | null): DraftQu
 /** "Reset items" (Elise, 2026-12-22): one section's lines back to a new quote's,
     a Trip line at the card's rate on Incurred and none on an option. */
 export function resetSectionItems(section: DraftSection, tripRate?: number | null): DraftSection {
-  return { ...section, lines: section.kind === 'incurred' ? [tripLine(tripRate)] : [], day_notes: [] };
+  return { ...section, lines: section.kind === 'incurred' ? openingLines(tripRate) : [], day_notes: [] };
 }
 
 // ── wire → draft ─────────────────────────────────────────────────────────────
@@ -780,7 +794,12 @@ export function lockedTemplateContentFrom(draft: DraftQuote): QuoteDraftBody {
     text follows the new lines. Sales tax, the total rule and the document
     fields are the job's and are kept. Nothing is sent here: the autosave
     saves it like any other edit. */
-export function applyTemplate(draft: DraftQuote, body: QuoteDraftBody): DraftQuote {
+export function applyTemplate(draft: DraftQuote, body: QuoteDraftBody, tripRate?: number | null): DraftQuote {
+  // A template's trip does not follow it onto a client who pays none.
+  const fromTemplate = (s: Parameters<typeof sectionToDraft>[0]): DraftSection => {
+    const d = sectionToDraft(s, draft.current_round);
+    return tripRate === 0 ? { ...d, lines: withoutTrips(d.lines) } : d;
+  };
   const [incurred, ...options] = draft.sections;
   const keptOptions = options.filter((s) => s.locked || s.round < draft.current_round);
   // 0146 · a template's quote-wide specs / note land on its Incurred section.
@@ -791,15 +810,15 @@ export function applyTemplate(draft: DraftQuote, body: QuoteDraftBody): DraftQuo
     incurred && incurred.locked
       ? incurred
       : tIncurred
-        ? sectionToDraft(tIncurred, draft.current_round)
-        : (incurred ?? blankIncurred());
+        ? fromTemplate(tIncurred)
+        : (incurred ?? blankIncurred(tripRate));
   return {
     ...draft,
     sections: [
       inc,
       ...keptOptions,
       ...(tOptions.length > 0
-        ? tOptions.map((o) => sectionToDraft(o, draft.current_round))
+        ? tOptions.map((o) => fromTemplate(o))
         : [blankOption(draft.current_round)]),
     ],
     summary_pinned: null,

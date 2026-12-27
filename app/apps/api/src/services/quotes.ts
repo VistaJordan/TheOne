@@ -27,6 +27,10 @@ import {
   isDispatcherRole,
   cardRatesLockedFor,
   quoteCardRate,
+  cardChargesNoTrip,
+  isTripChargeLine,
+  quoteNoTripText,
+  QUOTE_NO_TRIP_CODE,
   QUOTE_RATE_LOCKED_CODE,
   QUOTE_CLIENT_DECISION_ROLES,
   quoteEventStatusName,
@@ -1928,8 +1932,8 @@ export async function createQuote(taskId: string, actor: ActingPrincipal): Promi
     (taskRow.rows[0]?.billing_entity ?? '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '') || 'Q';
   const match = await contractForTask(taskId);
   // The default Trip line is priced at the labor-rate card's trip rate (the
-  // same card getQuote hands the builder as `labor_rate`); 0 = blank in the
-  // builder, to be typed.
+  // same card getQuote hands the builder as `labor_rate`); no trip on the card
+  // = blank in the builder, to be typed; a $0 trip = no Trip line at all.
   const card = await findLaborRate(taskRow.rows[0]?.billing_entity ?? null, taskRow.rows[0]?.client ?? null, taskRow.rows[0]?.trade ?? null);
   const tripRate = card?.trip_rate != null && card.trip_rate > 0 ? card.trip_rate : 0;
 
@@ -1975,7 +1979,7 @@ export async function createQuote(taskId: string, actor: ActingPrincipal): Promi
        RETURNING id::text AS id, kind`,
       [ins.rows[0].id, JSON.stringify(defaultScopeLines())],
     );
-    for (const s of sections.rows.filter((r) => r.kind === 'incurred')) {
+    for (const s of cardChargesNoTrip(card) ? [] : sections.rows.filter((r) => r.kind === 'incurred')) {
       await tx.query(
         `INSERT INTO quote_line (section_id, line_type, description, qty, rate, day_value, day, ot, position, uom, tax_pct, markup_pct)
          VALUES ($1, 'trip', $2, 1, $3, $4, $5, false, 0, NULL, 0, 0)`,
@@ -2043,6 +2047,61 @@ async function assertCardRatesKept(
   }
 }
 
+/** The work order's client when its price list says it pays no trip charge,
+    else null. */
+async function noTripClient(taskId: string): Promise<{ client: string | null } | null> {
+  const t = (await query<{ client: string | null; billing_entity: string | null; trade: string | null }>(
+    `SELECT client, billing_entity, trade FROM task WHERE id = $1`,
+    [taskId],
+  )).rows[0];
+  if (!t) return null;
+  return cardChargesNoTrip(await findLaborRate(t.billing_entity, t.client, t.trade)) ? { client: t.client } : null;
+}
+
+/** Elise, 2026-12-27 · a client whose trip is $0 in Prices is never charged for
+    one, whoever writes the quote. A trip already on the quote does not stop the
+    autosave (the rest of the edit would be lost); it stops Submit, Mark as
+    correct and Send. */
+async function assertNoTripAdded(
+  taskId: string,
+  quoteId: string,
+  sections: NonNullable<QuoteUpdateInput['sections']>,
+): Promise<void> {
+  const trips = sections
+    .flatMap((s) => s.lines ?? [])
+    .filter((l) => Number(l.rate) !== 0 && isTripChargeLine({ line_type: l.line_type, description: l.description ?? '' }));
+  if (trips.length === 0) return;
+  const none = await noTripClient(taskId);
+  if (!none) return;
+  const onFile = await query<{ line_type: string; description: string | null; rate: string | number }>(
+    `SELECT l.line_type, l.description, l.rate
+       FROM quote_line l JOIN quote_section s ON s.id = l.section_id
+      WHERE s.quote_id = $1 AND s.deleted_at IS NULL`,
+    [quoteId],
+  );
+  const same = (l: { line_type: string; description?: string | null; rate: string | number }) =>
+    `${l.line_type}|${(l.description ?? '').trim().toLowerCase()}|${Math.round(Number(l.rate) * 100)}`;
+  const kept = new Set(onFile.rows.map(same));
+  if (trips.every((l) => kept.has(same(l)))) return;
+  throw badRequest(quoteNoTripText(none.client), { code: QUOTE_NO_TRIP_CODE });
+}
+
+/** The same rule on Submit, Mark as correct and Send: no trip charge on the
+    round being written. One marked correct earlier is unlocked to remove it. */
+async function assertNoTripCharged(taskId: string, status: QuoteStatus): Promise<void> {
+  if (status !== 'draft' && status !== 'pending_correction' && status !== 'approved') return;
+  const r = await query<{ line_type: string; description: string | null }>(
+    `SELECT l.line_type, l.description
+       FROM quote q JOIN quote_section s ON s.quote_id = q.id JOIN quote_line l ON l.section_id = s.id
+      WHERE q.task_id = $1 AND s.deleted_at IS NULL AND s.locked IS NOT TRUE AND s.approved_at IS NULL AND l.rate <> 0
+        AND s.round = (SELECT max(x.round) FROM quote_section x WHERE x.quote_id = q.id AND x.deleted_at IS NULL)`,
+    [taskId],
+  );
+  if (!r.rows.some((l) => isTripChargeLine({ line_type: l.line_type, description: l.description ?? '' }))) return;
+  const none = await noTripClient(taskId);
+  if (none) throw new ApiError('CONFLICT', quoteNoTripText(none.client), { code: QUOTE_NO_TRIP_CODE });
+}
+
 export async function updateQuote(
   taskId: string,
   input: QuoteUpdateInput,
@@ -2065,6 +2124,7 @@ export async function updateQuote(
   }
   const round = await currentRoundOfQuote(cur.id);
   if (input.sections) await assertCardRatesKept(taskId, cur.id, input.sections, actor);
+  if (input.sections) await assertNoTripAdded(taskId, cur.id, input.sections);
   if (input.sections && round > 1 && input.sections.some((s) => s.kind === 'incurred')) {
     throw conflict('The incurred section is locked after the first round — only options can change', {
       code: 'SECTION_LOCKED',
@@ -2789,6 +2849,7 @@ export async function submitQuote(taskId: string, actor: ActingPrincipal): Promi
   await assertTotalCost(taskId, cur.status);
   await assertLineTypesLabelled(taskId);
   await assertSalesTaxSet(taskId, cur.status);
+  await assertNoTripCharged(taskId, cur.status);
   const path = await currentPath(taskId);
   const quote = await transition(taskId, [cur.status], target, QUOTE_SUBMIT_ACTION[target], actor, undefined,
     `submitted_by = $3, submitted_at = now(), correction_path = $4, doc_kind = ${DOC_KIND_SQL}`, [actor.id, path]);
@@ -2831,6 +2892,7 @@ export async function approveQuote(
   const cur = await currentStatus(taskId);
   if (cur) await assertTotalCost(taskId, cur.status);
   if (cur) await assertSalesTaxSet(taskId, cur.status);
+  if (cur) await assertNoTripCharged(taskId, cur.status);
   const path = await currentPath(taskId);
   // Elise, 2026-12-14 · a BFI job is corrected by the manager and never decided
   // by the client: Mark as correct also takes a quote already SENT (the job
@@ -2917,6 +2979,8 @@ export async function sendQuote(taskId: string, actor: ActingPrincipal): Promise
   if (QUOTE_APPROVABLE_FROM.includes(cur.status)) {
     throw conflict(QUOTE_NOT_CORRECTED_TEXT, { code: QUOTE_NOT_CORRECTED_CODE, status: cur.status });
   }
+
+  await assertNoTripCharged(taskId, cur.status);
 
   // Read the numbers on the pool BEFORE the transaction opens: a read that
   // needs no lock (an approved quote is no longer editable).

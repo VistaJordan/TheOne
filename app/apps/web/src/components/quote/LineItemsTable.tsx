@@ -22,9 +22,9 @@
    its day (renumberLaborLines). */
 
 import { useEffect, useRef } from 'react';
-import { QUOTE_DEFAULT_TRIP_DESCRIPTION, RATE_CHANGE_HINT, lineTakesOt, numericInputValue } from '@theone/shared';
+import { QUOTE_DEFAULT_TRIP_DESCRIPTION, RATE_CHANGE_HINT, cardChargesNoTrip, lineTakesOt, numericInputValue } from '@theone/shared';
 import type { DraftLine } from '../../lib/quoteDraft';
-import { LEGACY_LINE_TYPES, LINE_TYPES, TRIP_LINE_TYPE, blankLine, cardRateFor, fillCardRates, dayChoices, dayGapMap, isAutoLaborDescription, moveItem, nextLaborDescription, removeAt, renumberLaborLines, replaceAt } from '../../lib/quoteDraft';
+import { LEGACY_LINE_TYPES, LINE_TYPES, TRIP_LINE_TYPE, blankLine, cardRateFor, fillCardRates, dayChoices, dayGapMap, isAutoLaborDescription, moveItem, nextLaborDescription, removeAt, renumberLaborLines, replaceAt, withoutTrips } from '../../lib/quoteDraft';
 import { OT_MULTIPLIER, lineAmount, lineErrors, lineFieldId, lineTax, usd } from '../../lib/quoteTotals';
 import { useReorder } from '../../hooks/useReorder';
 import type { LaborRate } from '../../api/client';
@@ -90,13 +90,16 @@ export function LineItemsTable({
   // quote opens with the rate card known, a Labor / Trip line still at no
   // rate (blank or $0 — a quote opened before its card existed) takes the
   // card's figure. Never again after that, so a rate typed as 0 stays 0.
+  const noTrip = cardChargesNoTrip(rate);
   const filledOnce = useRef(false);
   useEffect(() => {
     if (filledOnce.current || !editable || !rate) return;
     filledOnce.current = true;
-    const fixed = fillCardRates(lines, rate);
+    // 2026-12-27 · a client whose trip is $0 in Prices has no Trip line: the
+    // empty one an older quote opened with goes.
+    const fixed = fillCardRates(noTrip ? withoutTrips(lines, true) : lines, rate);
     if (fixed !== lines) emit(fixed);
-  }, [lines, editable, emit, rate]);
+  }, [lines, editable, emit, rate, noTrip]);
   /** The card's rate for a line whose type or description was just set,
       when its rate is still blank; else its own rate. */
   const rateAfter = (line: DraftLine, next: Pick<DraftLine, 'line_type' | 'description'>): string => {
@@ -241,7 +244,7 @@ export function LineItemsTable({
                     {LEGACY_LINE_TYPES.filter((t) => t.value === line.line_type).map((t) => (
                       <option key={t.value} value={t.value}>{t.label}</option>
                     ))}
-                    {LINE_TYPES.map((t) => (
+                    {LINE_TYPES.filter((t) => !noTrip || t.value !== TRIP_LINE_TYPE || line.line_type === TRIP_LINE_TYPE).map((t) => (
                       <option key={t.value} value={t.value}>{t.label}</option>
                     ))}
                   </select>

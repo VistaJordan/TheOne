@@ -206,7 +206,7 @@ describe('quote templates (0145)', () => {
   it('the builder offers Templates while the quote can be edited', () => {
     const page = read('apps/web/src/pages/QuoteBuilderPage.tsx');
     expect(page).toMatch(/\{editable && draft && \(\s*<QuoteTemplatesButton/);
-    expect(page).toContain('update(applyTemplate(draft, body))');
+    expect(page).toContain('update(applyTemplate(draft, body, quote?.labor_rate?.trip_rate))');
     // 2026-12-15 · read-only: Save as template only.
     expect(page).toMatch(/\{!editable && canEdit && draft && \(\s*<QuoteTemplatesButton\s+saveOnly/);
   });

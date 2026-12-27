@@ -81,7 +81,7 @@ import { WO_TABS_ASIDE_ID } from '../lib/woTabsAside';
 import { useWoTabActive } from '../lib/woTabActive';
 import { LineItemsTable, AddLineButton, linesCarryTax, linesSpanDays } from '../components/quote/LineItemsTable';
 import { MoneyRail } from '../components/quote/MoneyRail';
-import { salesTaxLabel } from '@theone/shared';
+import { cardChargesNoTrip, salesTaxLabel } from '@theone/shared';
 import { NoIncurredChargesToggle, QuoteTaxBar, sectionTax } from '../components/quote/QuoteTaxBar';
 import { OptionCard } from '../components/quote/OptionCard';
 import { QuotePipeline } from '../components/quote/QuoteStatusPill';
@@ -1080,7 +1080,7 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
           onApply={(body) => {
             setShowErrors(false);
             setDayShown({});
-            update(applyTemplate(draft, body));
+            update(applyTemplate(draft, body, quote?.labor_rate?.trip_rate));
           }}
         />
       )}
@@ -1962,7 +1962,7 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
               <dl className="kvlist">
                 <div className="kvrow"><dt>Tech / hr</dt><dd>{usd(quote.labor_rate.tech_rate)}</dd></div>
                 <div className="kvrow"><dt>Helper / hr</dt><dd>{usd(quote.labor_rate.helper_rate)}</dd></div>
-                <div className="kvrow"><dt>Trip</dt><dd>{usd(quote.labor_rate.trip_rate)}</dd></div>
+                <div className="kvrow"><dt>Trip</dt><dd>{cardChargesNoTrip(quote.labor_rate) ? 'Never charged' : usd(quote.labor_rate.trip_rate)}</dd></div>
                 <div className="kvrow"><dt>After-hours / hr</dt><dd>{usd(quote.labor_rate.afterhours_rate)}</dd></div>
                 <div className="kvrow"><dt>Holiday / hr</dt><dd>{usd(quote.labor_rate.holiday_rate)}</dd></div>
                 <div className="kvrow is-muted"><dt>Sales tax</dt><dd>{!taxApplies ? (taxBasis === 'none' ? 'Not charged (client’s choice)' : 'Not charged (SFM only)') : quote.labor_rate.is_sales_tax_required ? 'Required' : 'Not required'}</dd></div>

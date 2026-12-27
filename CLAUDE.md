@@ -4650,6 +4650,15 @@ tab (they needed Messages); the page reads the thread through
 optimistic write targets that shape). `GET /messages` still carries `quo`,
 unread by the web. The AI review page's back links go to Tech Hub.
 
+**A $0 trip in Prices = never charged for a trip** (Elise, 2026-12-27, no
+migration; `cardChargesNoTrip` / `isTripChargeLine` in shared
+`quoteDefaults.ts`, `tests/no-trip-clients.test.ts`). Sun Holdings and RMH:
+`trip_rate` 0 is a price, null is a blank still typed by hand. Such a quote
+opens (and resets) with no Trip line, the Type list has no Trip, a template's
+trip is dropped, and `updateQuote` refuses a trip charge from anyone (400
+`QUOTE_NO_TRIP`; one already on the quote does not stop the autosave). Submit,
+Mark as correct and Send refuse one still there (409).
+
 **Prices** (migration 0101, Elise 2026-10-27; `packages/shared/src/prices.ts`
 pure, `services/prices.ts`, `routes/prices.ts`, `pages/PricesPage.tsx`,
 `styles/prices.css`, `tests/prices.test.ts`). The "Prices & quotes library"

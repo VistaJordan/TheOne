@@ -226,6 +226,30 @@ export function quoteCardRate(
 
 export const QUOTE_RATE_LOCKED_CODE = 'QUOTE_RATE_LOCKED';
 
+// ── A $0 trip in Prices means the client is never charged for one ───────────
+//
+// Elise, 2026-12-27: Sun Holdings and RMH have a trip of $0 on their price
+// card. That is a price, not a blank: a blank trip (null) is still typed by
+// hand, a $0 one takes the Trip line off the quote.
+
+/** True when the price list says this client pays no trip charge. */
+export function cardChargesNoTrip(card: Pick<QuoteRateCard, 'trip_rate'> | null | undefined): boolean {
+  return card?.trip_rate === 0;
+}
+
+/** A trip charge under any line type: a Trip line, or a fee / service / part
+    called just "Trip" ("Trip charge", "Trip fee"). "Trip breaker" is a part. */
+export function isTripChargeLine(line: { line_type: string; description: string }): boolean {
+  if (line.line_type === 'trip') return true;
+  return line.line_type !== 'labor' && /^trip(\s+(charge|fee|rate|cost))?s?$/i.test(line.description.trim());
+}
+
+export const QUOTE_NO_TRIP_CODE = 'QUOTE_NO_TRIP';
+
+export function quoteNoTripText(client: string | null | undefined): string {
+  return `${client?.trim() || 'This client'} is never charged for a trip (the trip is $0 in Prices). Remove the Trip line from the quote.`;
+}
+
 /** Elise, 2026-11-19 · a dispatcher asks a manager for a different rate on a
     price-list line: a `rate_change` approval task (Approvals › Manager
     reviews). Approving it writes the asked rates onto the lines. */
