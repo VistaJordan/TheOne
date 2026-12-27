@@ -291,14 +291,11 @@ export function isAssignedTo(bag: Record<string, unknown> | null | undefined, na
 
 // ── Quotes due (Elise, 2026-11-16) ──────────────────────────────────────────
 //
-// A work order that sits in Waiting for Quote owes its quote 48 working hours
-// after it got there (weekends and holidays skipped, like the quote clock).
-// From the morning of that day the people on the job get a reminder, and
+// A work order owes its quote 48 working hours after a check-out marked Quote
+// (the quote clock, apps/api/src/services/quoteClock.ts). From the morning of that day the people on the job get a reminder, and
 // again every day after while the quote is still not submitted.
 
 export const QUOTE_DUE_NOTICE_KIND = 'quote_due';
-export const QUOTE_DUE_STATUS_NAME = 'Waiting for Quote';
-export const QUOTE_DUE_AFTER_HOURS = 48;
 
 /** The dispatcher seats (Elise, 2026-12-20): the Assignee and the Support
     Trainee — a dispatcher under probation usually sits in Support Trainee

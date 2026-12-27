@@ -434,7 +434,7 @@ function HolidaysCard() {
         <span className="card-meta">{upcoming.length} upcoming</span>
       </div>
       <p className="adm-cico-note is-full">
-        The quote clock ({QUOTE_DUE_HOURS} hours from an assessment check-out) skips Saturdays,
+        The quote clock ({QUOTE_DUE_HOURS} hours from a check-out marked Quote) skips Saturdays,
         Sundays and every day listed here as a whole day. Add the observed weekday when a holiday
         falls on a weekend. Changing a day does not move quote due dates already stamped; they are
         worked out again the next time the visit is edited.

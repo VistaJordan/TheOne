@@ -33,6 +33,7 @@ export const WO_PARTS = {
   approvals: { path: '/approval-tasks', about: 'NTE increases, status change requests and other decisions' },
   calls: { path: '/calls', about: 'phone calls placed from it, with transcripts' },
   record: { path: '/record', about: 'responsible vendor, pauses, ETA, tags, checklist, completion codes' },
+  site_history: { path: '/site-history', about: 'every other work order at the same address, newest first, with status, technician, dispatcher and amounts' },
   place: { path: '/place', about: 'its site and asset records' },
   contract: { path: '/contract', about: 'the client contract and rates that apply' },
   technicians: { path: '/technicians', about: 'technicians attached to it' },

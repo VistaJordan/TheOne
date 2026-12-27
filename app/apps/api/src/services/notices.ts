@@ -9,15 +9,12 @@
 import {
   NOTICE_KINDS_ALWAYS_SHOWN,
   PULSE_NOTICE_PREFIX,
-  QUOTE_DUE_AFTER_HOURS,
+  QUOTE_DUE_HOURS,
   QUOTE_DUE_INBOX_KINDS,
   QUOTE_DUE_NOTICE_KIND,
   QUOTE_DUE_ROLE_CODES,
   QUOTE_DUE_SEAT_KEYS,
-  DONE_STATUS_NAME,
   NO_CHARGE_KEY,
-  QUOTE_DUE_STATUS_NAME,
-  QUOTE_ON_ITS_WAY_STATUSES,
   VENDOR_REVIEW_PERM_KEY,
   businessDay,
   parseNoticeCursor,
@@ -39,7 +36,7 @@ import { query } from '../db.js';
 import { notFound } from '../errors.js';
 import { addWorkingHours, wallStamp } from '../lib/businessDays.js';
 import { holidayDays } from './holidays.js';
-import { STATUS_SINCE_SQL } from './obligations.js';
+import { QUOTE_OWED_STATUS_SQL, quoteClockStartSql } from './quoteClock.js';
 import { assignedToSql } from './woScope.js';
 import { settleNotices } from './noticeSettle.js';
 import { HISTORY_START_SQL } from '../lib/historyStart.js';
@@ -191,14 +188,13 @@ export async function raiseExpiryNotifications(force = false): Promise<void> {
 
 // ── Quotes due (Elise, 2026-11-16) ──────────────────────────────────────────
 //
-// A work order in Waiting for Quote owes its quote QUOTE_DUE_AFTER_HOURS
-// working hours after it got there (weekends and holidays skipped, as the
-// quote clock does). From that Eastern day on, while it still sits there with
-// no quote on its way (a draft or a declined one still owes it), the dispatcher
-// in its Assignee seat (nobody else, Elise 2026-12-03) gets one reminder a day:
-// "due today" on the day, "overdue" after. The dedupe key (work order, the
-// time it entered the status, the day) makes every later sweep that day a
-// no-op, and a work order sent back to Waiting for Quote starts a new clock.
+// The quote clock (quoteClock.ts) starts at a check-out marked Quote and nothing
+// else (Elise, 2026-12-27): not a status change, not Done. From the Eastern day
+// the quote is due on, while the clock still runs and the status still owes a
+// quote, the dispatcher in its Assignee seat (nobody else, Elise 2026-12-03)
+// gets one reminder a day: "due today" on the day, "overdue" after. The dedupe
+// key (work order, the check-out, the day) makes every later sweep that day a
+// no-op.
 // Raised on the inbox's own reads (at most every few minutes per process) and
 // by the hourly cron, so nobody has to open the page for it to be written.
 
@@ -206,7 +202,7 @@ let lastQuoteSweep = 0;
 const QUOTE_SWEEP_EVERY_MS = 5 * 60 * 1000;
 
 export interface QuoteDueSweep {
-  /** Work orders in Waiting for Quote with no quote submitted. */
+  /** Work orders whose quote clock is running. */
   checked: number;
   /** Of those, due today or overdue (a reminder written, or already there). */
   due: number;
@@ -217,38 +213,30 @@ export async function raiseQuoteDueNotifications(force = false, now = new Date()
   if (!force && now.getTime() - lastQuoteSweep < QUOTE_SWEEP_EVERY_MS) return out;
   lastQuoteSweep = now.getTime();
   try {
-    const rows = await query<{ task_id: string; wo_number: string; title: string | null; status_name: string; entered_at: Date; people: string[] }>(
-      `SELECT t.id::text AS task_id, t.wo_number, t.title,
-              s.name AS status_name,
-              ${STATUS_SINCE_SQL} AS entered_at,
-              ARRAY(
-                SELECT p.id::text FROM principal p
-                 WHERE p.kind = 'human' AND p.status <> 'disabled' AND btrim(p.display_name) <> ''
-                   AND p.role = ANY($2::text[])
-                   AND ${assignedToSql('p.display_name', 't', QUOTE_DUE_SEAT_KEYS)}
-              ) AS people
-         FROM task t JOIN status s ON s.id = t.status_id
-        WHERE t.deleted_at IS NULL
-          -- 2026-12-03 (Elise): a finished job still owes its quote, unless it was
-          -- in Done before Ops Completed or came with its quote from ClickUp.
-          AND (s.name = $1
-               OR (s.name = $4 AND NOT t.done_before_ops
-                   AND (btrim(COALESCE(t.fields ->> $5::text, '')) = ''
-                        OR EXISTS (SELECT 1 FROM quote q WHERE q.task_id = t.id))))
-          -- Still owed: no quote on its way. A draft, or one the client declined
-          -- (re-quoted in a new round), still has to be submitted.
-          -- The same test as Late Quote (QUOTE_ON_ITS_WAY_STATUSES, shared lateQuote.ts).
-          AND NOT EXISTS (SELECT 1 FROM quote q WHERE q.task_id = t.id AND q.status = ANY($3::text[]))
-          -- 0228: No Charge ticked owes no quote.
-          AND lower(COALESCE(t.fields ->> $6::text, '')) <> 'true'`,
-      [QUOTE_DUE_STATUS_NAME, [...QUOTE_DUE_ROLE_CODES], [...QUOTE_ON_ITS_WAY_STATUSES], DONE_STATUS_NAME, 'Client Quote', NO_CHARGE_KEY],
+    const rows = await query<{ task_id: string; wo_number: string; title: string | null; started_at: Date; people: string[] }>(
+      `SELECT * FROM (
+         SELECT t.id::text AS task_id, t.wo_number, t.title,
+                ${quoteClockStartSql('t.id')} AS started_at,
+                ARRAY(
+                  SELECT p.id::text FROM principal p
+                   WHERE p.kind = 'human' AND p.status <> 'disabled' AND btrim(p.display_name) <> ''
+                     AND p.role = ANY($1::text[])
+                     AND ${assignedToSql('p.display_name', 't', QUOTE_DUE_SEAT_KEYS)}
+                ) AS people
+           FROM task t JOIN status s ON s.id = t.status_id
+          WHERE t.deleted_at IS NULL
+            AND s.name IN (${QUOTE_OWED_STATUS_SQL})
+            -- 0228: No Charge ticked owes no quote.
+            AND lower(COALESCE(t.fields ->> $2::text, '')) <> 'true'
+       ) x WHERE x.started_at IS NOT NULL`,
+      [[...QUOTE_DUE_ROLE_CODES], NO_CHARGE_KEY],
     );
     out.checked = rows.rows.length;
     if (rows.rows.length === 0) return out;
     const holidays = await holidayDays();
     const today = businessDay(now);
     for (const r of rows.rows) {
-      const dueDay = wallStamp(addWorkingHours(r.entered_at, QUOTE_DUE_AFTER_HOURS, holidays)).slice(0, 10);
+      const dueDay = wallStamp(addWorkingHours(r.started_at, QUOTE_DUE_HOURS, holidays)).slice(0, 10);
       const state = quoteDueState(dueDay, today);
       if (state === 'not_yet') continue;
       out.due += 1;
@@ -256,10 +244,10 @@ export async function raiseQuoteDueNotifications(force = false, now = new Date()
       await notify(r.people, {
         kind: QUOTE_DUE_NOTICE_KIND,
         title: quoteDueNoticeTitle(r.wo_number, state, dueDay),
-        body: `${r.title ? `${r.title} — ` : ''}in ${r.status_name} since ${wallStamp(r.entered_at).replace('T', ' ')}; submit the quote.`,
+        body: `${r.title ? `${r.title} — ` : ''}checked out as Quote ${wallStamp(r.started_at).replace('T', ' ')}; submit the quote.`,
         link: `/work-orders/${encodeURIComponent(r.wo_number)}?tab=quotes`,
         taskId: r.task_id,
-        dedupeKey: `quote_due:${r.task_id}:${r.entered_at.getTime()}:${today}`,
+        dedupeKey: `quote_due:${r.task_id}:${r.started_at.getTime()}:${today}`,
       });
     }
   } catch (err) {

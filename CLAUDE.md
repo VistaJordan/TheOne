@@ -388,7 +388,9 @@ still as 0028 wrote them; seed.ts in step). `tests/cico-portal.test.ts`. The sam
 section of All-fields. Gate: `work_orders/fields/cico` view / edit.
 
 **Quote clock and the Due Today view** (migration 0030, rules 2.3.1–2.3.3,
-4.1 and 4.3). `Quote Due Date` is a **computed** bag field: the latest *Assessment*
+4.1 and 4.3). (**When the clock starts and stops was
+replaced on 2026-12-27: "The quote clock starts only at Check out - Quote", below.**)
+`Quote Due Date` is a **computed** bag field: the latest *Assessment*
 visit's check-out + 48 wall-clock hours, skipping Saturdays, Sundays and the
 `holiday` table as whole days, in America/Chicago (`apps/api/src/lib/
 businessDays.ts`, pure, self-checks via `tsx`). `syncMirrors` in
@@ -6085,6 +6087,23 @@ notifications are unchanged.
 
 **Visit requests in Approvals** (Elise, 2026-12-22, no migration; `visitOf` / `permSection` / `VisitBadge` / `VisitStamps` / `VisitSummary` in `ApprovalsPage.tsx`, `.apq-vr-*` in `styles/approvals.css`). The check-in / check-out requests (0157: `status_change` tasks carrying `detail.visit`) have their own section, **Visit requests**, after Status changes, which no longer lists them; it answers to the Status change grant (`approvals/status` view / approve — `permSection` maps it), so nobody gained or lost a request. Each row draws the request as a badge (Check in · accent; Check out · Completed ok, Quote accent outline, Return / Parts warn), Visit N · type and how long it has waited, the technician (name, phone as a `tel:` link, check-in method), Time on site (In → Out; a stamp the request ASKS for is dashed, an existing one solid; duration on site), the status effect, and the check-out note; a strip above counts check-ins, check-outs, on hold and the oldest wait. The rows carry `ApprovalListItem.visit_now` (`listApprovalTasks` LEFT JOINs `wo_visit` by `detail.visit.visit_id`: tech, phone, method, status, stamps). Approve / Hold / Reject and My requests are unchanged; the dialogs name the visit.
 
+**Site history** (Elise, 2026-12-27, no migration; shared `siteHistory.ts`
+pure, `services/siteHistory.ts`, `GET /work-orders/:id/site-history`,
+`components/wo/SiteHistoryTab.tsx`, `tests/site-history.test.ts`). A tab right
+after Overview (`work_orders/tabs/site-history`): every other work order at the
+same site, any dispatcher's, with NTE / quote / cost by the viewer's field
+rights. Same site = same client, street number + street name (normalized) and
+5-digit ZIP; two different suites differ, a missing one matches; never the
+Store. **View only:** `resolveTaskId` lets a GET through for a work order
+outside "Only theirs" when one of the person's own jobs is at its site
+(`mayReadSameSite`; never for By entity, Only their clients or a site list) and
+makes that request's actor view only (`perms.view_only`, `role` null,
+`viewOnlyTaskId` ORed into `woScopeSql`); the actor is one object per request
+(`actingPrincipalFromRequest`), so a GET must resolve the work order before it
+reads. Writes keep the 403. `WorkOrderDetail.view_only` wraps the page in
+`<ViewOnly>` (AuthProvider), which turns every right but view off below it; a
+new button on the work order that asks no permission must ask `useViewOnly()`.
+
 **The open status request beside the Status pill** (Elise, 2026-12-08, no migration; shared `listStatusRequest.ts` pure, `openStatusRequestsByTask` in `services/workOrders.ts`, `tests/list-status-request.test.ts`). Every Work Orders list row (and every list on the same table: Due Today, Escalation Tracker, Incoming › Unassigned) carries `status_request` — the OPEN `status_change` approval task, one query per page like the Clock column; a decided one waiting for its acknowledgement stays on the header only. The Status cell draws a dashed chip after the pill (`.wo-req`, amber = waiting, grey `.is-hold` = on hold since 0123): "→ Assessment Sched", "→ On Site (Job) · check-in", "→ Waiting for Quote · on hold"; its title says who asked and when, and a click opens the work order (its header decides). Grouped, each heading adds "N requests waiting" / "N on hold" for its rows on the page (`groupRequestCounts`). No new permission: whoever sees the row sees the chip.
 
 **Each finished status under one tab** (Elise, 2026-12-18, no migration; `STATUS_FILTER_GROUP` in shared `statusGates.ts`, the `compileRule` wrapper in `woFields.ts`, `tests/closed-tab-statuses.test.ts`). A `status_group` rule `eq` / `in` (the Work Orders tabs, saved views, dashboard cards) files Ops Completed, Ready to Invoice and Invoiced under Closed and Invoiced Not Paid under Done, by status name, and never under their stored group (so Done no longer lists the first three, Active no longer lists Invoiced Not Paid, and the dashboards' open-work cards leave it out). The stored group is unchanged (gates and money rules read it); `not_in` reads the stored group (the Sales board's `not_in closed` still means not cancelled).
@@ -6101,9 +6120,7 @@ notifications are unchanged.
 **Invoiced Not Paid asks nothing** (Elise, 2026-12-27; from 2026-12-10 it asked for a reason, which
 Logs still prints as `after.reason`): the reason belongs to the Not Fully Paid tick, whose required
 Invoices Not Paid Comment goes to ClickUp with it.
-**The quote clock** (`quoteDueFor` in `visits.ts`) starts only from a check-out marked **Quote**
-(`checkout_outcome = 'quote'`, any visit type); Completed / Return / Parts never start it; a
-visit checked out before 0157 (no outcome) keeps the Assessment rule. **OT in the summary:**
+**The quote clock** starts only from a check-out marked **Quote** (next section but one: rewritten 2026-12-27). **OT in the summary:**
 `summaryLineLabel` ends an overtime Labor line with " OT". **Quote Ready is Pending** (0231,
 seed's `PENDING_STATUSES` in step; `task.status_group` follows). **No From client for
 dispatchers:** `mayAddFromClient` (shared `attachments.ts`) — 403 on an upload of kind client /
@@ -6124,6 +6141,8 @@ route schemas end in `.transform(round2)` (sent with more decimals = rounded, no
 percentages (line Tax %, sales tax %, Admin tax rates) keep more on purpose: 8.875% is a real rate.
 **Back to the list where it was left:** `lib/listPosition.ts` keeps the Work Orders page,
 page size and scroll per view + query string (sessionStorage) and restores them on mount.
+
+**The quote clock starts only at Check out - Quote** (Elise, 2026-12-27, no migration; `services/quoteClock.ts`, `QUOTE_CLOCK_STOP_ACTIONS` in shared `lateQuote.ts`, `tests/quote-clock.test.ts`). One clock (`quoteClockStartSql`) for the Quote Due Date, the "Quote due" notices, the automatic Late Quote and the Pulse's `quote_owed`; the older paragraphs that count from entering Waiting for Quote (0144, 0153), or from Done (2026-12-03), no longer hold. It runs while the LATEST check-out on the work order (any visit type) is marked Quote; a later Return / Completed / Parts check-out ends it, a status change never starts it, and a visit with no outcome (before 0157) starts nothing. It stops for good once the quote is submitted, corrected or sent since that visit's check-in — a quote sent back, taken back or declined gets no new 48 hours until the next Check out - Quote. `transition` in `quotes.ts` then clears the Quote Due Date (`refreshQuoteDue`, `via: 'quote_clock'`). Notices and Late Quote are raised only in a status that still owes a quote (`isQuoteOwed`), never with No charge ticked. Dates stamped before: `scripts/quote-due-refresh-once.mts` (lists; `--yes` writes, `via: 'migration'`).
 
 **OP Admin sends quotes; managers unlock them** (Elise, 2026-12-10, no migration; `QUOTE_SEND_ROLES` / `maySendQuoteByRole` / `mayUnlockQuote` / `QUOTE_UNLOCKABLE_STATUSES` in shared `quoteSubmit.ts`, `canSendQuote` / `unlockQuote` in `services/quotes.ts`, `tests/quote-oa-send-unlock.test.ts`). **Send to client** asks `canSendQuote` = `maySendQuote`: roles `oa`, `atl`, `tl`, `am`, `admin` or a super admin (code, not a Roles row; Elise 2026-12-11: OA, TL, ATL and above; anyone else 403 `QUOTE_SEND_ONLY_OA`, the builder, Quotes list and Approvals draw it locked or not at all for them); a manager still marks the quote as correct first (409 `QUOTE_NOT_CORRECTED`), and the sending limit applies as before. `QuotePermissions.can_send` drives the builder. **Unlock quote** (`POST /work-orders/:id/quote/unlock`, `QUOTE_UNLOCK_ROLES` = atl, tl, am, admin, a super admin always; 403 `QUOTE_UNLOCK_FORBIDDEN`): a quote in pending approval, approved (corrected) or sent goes back to draft as a new revision, like Send back to dispatcher with no note — Quote Check unticked, the work order to Waiting for Quote (`manager_rejected`); a sent one is withdrawn on the way (client-visible "withdrawn" message, `quote.cancelled` outbox). Logged `quote_unlocked`. `QuotePermissions.can_unlock` draws the button. **Always available** (Elise, 2026-12-16, no migration): `QUOTE_UNLOCKABLE_STATUSES` is every status but draft, the client-approved one included (its decision columns are cleared, the client is not told, the NTE stays; `openWholeQuote` folds every approved option into Incurred, takes an earlier round's undecided or declined options off and puts what is left in round 1, unlocked); a draft whose Incurred part a later round locked is unlocked too (`sectionHeld`; statuses and Quote Check untouched). The work order's status does not hold these roles on an existing quote: `quoteActionsFor` / `QUOTE_UNLOCKER_ACTIONS` (shared `index.ts`) open edit, submit, approve, send and client decision for them in `Quote.wo_actions`, and `assertQuoteAllows` in `quotes.ts` replaces `assertWoAllows` there (Ops Completed, Invoiced, Cancelled); creating a quote and Add proposed work still follow the status, and so does everyone else.
 

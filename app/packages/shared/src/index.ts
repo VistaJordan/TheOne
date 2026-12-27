@@ -428,6 +428,9 @@ export interface WorkOrderDetail {
       decides the dispatchers' requests here (OBI → Ecotrak off, named in
       the OP Admin field). Set per viewer by GET /work-orders/:id. */
   oa_interim?: boolean;
+  /** 2026-12-27 · opened from Site history, not one of the viewer's own: they
+      read it and change nothing. Set per viewer by GET /work-orders/:id. */
+  view_only?: import('./siteHistory').WoViewOnly | null;
   id: string;
   wo_number: string;
   ext_name: string | null;
@@ -2203,6 +2206,7 @@ export * from './addressParts';
 export * from './addressSuggest';
 export * from './numericInput';
 export * from './woCopy';
+export * from './siteHistory';
 export * from './approvalReminders';
 export * from './lateQuote';
 export * from './mentions';
@@ -2285,14 +2289,12 @@ export const CICO_SECTION_SLUG = 'cico';
 
 // ── The quote clock (rules 2.3.1–2.3.3) and the Due Today view (4.1) ────────
 
-/** COMPUTED bag key: latest Assessment check-out + QUOTE_DUE_HOURS, skipping
-    weekends and holidays as whole days (0024). Re-derived on every visit
-    write by services/visits.ts; the field editor and bulk edit refuse it. */
+/** COMPUTED bag key: the latest check-out, when it is marked Quote, +
+    QUOTE_DUE_HOURS, skipping weekends and holidays as whole days; empty when
+    no clock runs (services/quoteClock.ts). Re-derived on every visit write
+    and when the quote is submitted; the field editor and bulk edit refuse it. */
 export const QUOTE_DUE_KEY = 'Quote Due Date';
 export const QUOTE_DUE_HOURS = 48;
-/** The visit type whose check-out starts the quote clock (rule 2.3.1 — an
-    assessment owes a quote; a job or a return trip does not). */
-export const QUOTE_CLOCK_VISIT_TYPE = 'Assessment';
 
 /** Hand-kept datetime fields the Due Today view reads (0024). */
 export const SCHEDULED_DATE_KEY = 'Scheduled Date';

@@ -10,7 +10,7 @@ import {
   ASSIGNED_SEAT_KEYS,
   NOTICE_KINDS_ALWAYS_SHOWN,
   NOTICE_TYPES,
-  QUOTE_DUE_AFTER_HOURS,
+  QUOTE_DUE_HOURS,
   QUOTE_DUE_NOTICE_KIND,
   isAssignedTo,
   quoteDueNoticeTitle,
@@ -131,7 +131,7 @@ describe('quotes due', () => {
   });
 
   it('48 working hours: Monday 10:00 → Wednesday; Friday 10:00 → Tuesday', () => {
-    expect(QUOTE_DUE_AFTER_HOURS).toBe(48);
+    expect(QUOTE_DUE_HOURS).toBe(48);
     // 2026-11-16 is a Monday; 15:00Z is 10:00 Eastern.
     expect(wallStamp(addWorkingHours(new Date('2026-11-16T15:00:00Z'), 48, []))).toBe('2026-11-18T10:00');
     expect(wallStamp(addWorkingHours(new Date('2026-11-20T15:00:00Z'), 48, []))).toBe('2026-11-24T10:00');
@@ -152,12 +152,11 @@ describe('quotes due', () => {
     expect([...QUOTE_DUE_ROLE_CODES]).toEqual(['om_probation', 'om', 'senior_om']);
     expect(NOTICE_KINDS_ALWAYS_SHOWN).not.toContain('quote_due');
     const svc = read('apps/api/src/services/notices.ts');
-    expect(svc).toContain('dedupeKey: `quote_due:${r.task_id}:${r.entered_at.getTime()}:${today}`');
-    // 2026-11-19: the list is shared with Late Quote (QUOTE_ON_ITS_WAY_STATUSES).
-    expect(svc).toContain('q.status = ANY($3::text[])');
-    expect(svc).toContain('[...QUOTE_ON_ITS_WAY_STATUSES]');
+    expect(svc).toContain('dedupeKey: `quote_due:${r.task_id}:${r.started_at.getTime()}:${today}`');
+    // 2026-12-27: the clock is shared with Late Quote (quoteClock.ts).
+    expect(svc).toContain("${quoteClockStartSql('t.id')} AS started_at");
     expect(svc).toContain("${assignedToSql('p.display_name', 't', QUOTE_DUE_SEAT_KEYS)}");
-    expect(svc).toContain('AND p.role = ANY($2::text[])');
+    expect(svc).toContain('AND p.role = ANY($1::text[])');
     // Reminders sent before 2026-12-03 leave the other inboxes as well.
     expect(svc).toContain("AND ${OWES_THE_QUOTE('n.kind')}");
     expect(read('apps/api/src/routes/webhooks.ts')).toContain('await raiseQuoteDueNotifications(true)');

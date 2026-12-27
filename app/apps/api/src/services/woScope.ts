@@ -180,7 +180,9 @@ export function assertEntityAllowed(actor: ActingPrincipal, entity: string | nul
  * query stays exactly what it was.
  */
 export function woScopeSql(actor: ActingPrincipal, p: Params, alias = 't'): string | null {
-  const base = woScopeBaseSql(actor, p, alias);
+  const own = woScopeBaseSql(actor, p, alias);
+  // 2026-12-27 · the one job this request reads through Site history.
+  const base = own && actor.viewOnlyTaskId ? `(${own} OR ${alias}.id = ${p.add(actor.viewOnlyTaskId)})` : own;
   // Elise 2026-11-16 · the Approvals page's queues ask for the work orders
   // the person is ON (an assigned seat), unless After hours is on.
   // 2026-11-17 · …and the person on call sees past it while After hours is on.

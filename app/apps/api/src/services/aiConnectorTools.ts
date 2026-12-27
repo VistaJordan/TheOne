@@ -102,6 +102,7 @@ export const AI_PART_AREA: Record<string, AiArea> = {
   place: 'work_orders',
   attachments: 'work_orders',
   field_times: 'work_orders',
+  site_history: 'work_orders',
   technicians: 'vendors',
   updates: 'messages',
   messages: 'messages',

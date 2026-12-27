@@ -6,8 +6,8 @@
 // afterwards sticks. Each kind says how its subject is found: the id in the
 // dedupe key, the work order, or the number its title starts with. Never throws.
 
-import { DONE_STATUS_NAME, QUOTE_DUE_STATUS_NAME, QUOTE_ON_ITS_WAY_STATUSES } from '@theone/shared';
 import { query } from '../db.js';
+import { QUOTE_OWED_STATUS_SQL, quoteClockStartSql } from './quoteClock.js';
 
 /** kind → SQL that is true while the thing is STILL waiting (n = the notice). */
 const STILL_WAITING: Record<string, string> = {
@@ -21,9 +21,9 @@ const STILL_WAITING: Record<string, string> = {
       OR EXISTS (SELECT 1 FROM wo_nte_request r WHERE r.id::text = split_part(n.dedupe_key, ':', 2) AND r.status = 'open')
       OR EXISTS (SELECT 1 FROM purchase_request r WHERE r.id::text = split_part(n.dedupe_key, ':', 2) AND r.status = 'submitted'))`,
   nte_increase: `EXISTS (SELECT 1 FROM wo_nte_request r WHERE r.task_id = n.task_id AND r.status = 'open')`,
-  // Owed until a quote is on its way.
-  quote_due: `(NOT EXISTS (SELECT 1 FROM quote q WHERE q.task_id = n.task_id AND q.status = ANY($2::text[]))
-      AND EXISTS (SELECT 1 FROM task t JOIN status s ON s.id = t.status_id WHERE t.id = n.task_id AND s.name = ANY($4::text[])))`,
+  // Owed while the quote clock runs.
+  quote_due: `(${quoteClockStartSql('n.task_id')} IS NOT NULL
+      AND EXISTS (SELECT 1 FROM task t JOIN status s ON s.id = t.status_id WHERE t.id = n.task_id AND s.name IN (${QUOTE_OWED_STATUS_SQL})))`,
   purchasing: `(n.title NOT LIKE '% needs approval'
       OR EXISTS (SELECT 1 FROM purchase_request r WHERE r.pr_number = split_part(n.title, ' ', 1) AND r.status = 'submitted'))`,
   work_permit: `(n.title NOT LIKE '% needs approval'
@@ -45,9 +45,9 @@ export async function settleNotices(principalId: string): Promise<void> {
     await query(
       `UPDATE app_notice n SET read_at = now(), settled_at = now()
         WHERE n.principal_id = $1 AND n.read_at IS NULL AND n.settled_at IS NULL
-          AND n.kind = ANY($3::text[])
+          AND n.kind = ANY($2::text[])
           AND NOT (${WAITING_SQL})`,
-      [principalId, [...QUOTE_ON_ITS_WAY_STATUSES], SETTLED_NOTICE_KINDS, [QUOTE_DUE_STATUS_NAME, DONE_STATUS_NAME]],
+      [principalId, SETTLED_NOTICE_KINDS],
     );
     // A Pulse ping is done once its clock has been answered.
     await query(

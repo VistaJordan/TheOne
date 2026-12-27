@@ -69,6 +69,7 @@ import {
 } from '../lib/businessTime.js';
 import { forbidden, notFound, badRequest } from '../errors.js';
 import type { ActingPrincipal } from './activity.js';
+import { quoteClockStartSql } from './quoteClock.js';
 import { Params } from './woFields.js';
 import { outOfScope, woScopeSql } from './woScope.js';
 import { HISTORY_START_SQL } from '../lib/historyStart.js';
@@ -352,6 +353,7 @@ async function statusCandidates(
   priorities: string[] | undefined,
   extraWhere: string,
   scopeTaskId: string | undefined,
+  sinceSql: string = STATUS_SINCE_SQL,
 ): Promise<StatusCandidateRow[]> {
   if (statuses.length === 0) return [];
   const params: unknown[] = [];
@@ -365,7 +367,7 @@ async function statusCandidates(
   }
   const res = await query<StatusCandidateRow>(
     `WITH b AS (
-       SELECT t.id AS task_id, hl.name AS home_list, ${STATUS_SINCE_SQL} AS opened_at
+       SELECT t.id AS task_id, hl.name AS home_list, ${sinceSql} AS opened_at
          FROM task t
          JOIN status s ON s.id = t.status_id
          LEFT JOIN container hl ON hl.id = t.home_list_id
@@ -462,7 +464,8 @@ async function collectDesired(
     }
   }
 
-  // ── 2 · quote_owed — 2 business days in "waiting for quote" ───────────────
+  // ── 2 · quote_owed — 2 business days after a check-out marked Quote ───────
+  // The quote clock (quoteClock.ts); a status change alone starts nothing.
   // Silenced by a quote existing at all: a draft is still work done.
   {
     const rule = active('quote_owed');
@@ -470,8 +473,9 @@ async function collectDesired(
       const rows = await statusCandidates(
         rule.params.statuses ?? ['Waiting for Quote'],
         undefined,
-        `NOT EXISTS (SELECT 1 FROM quote q WHERE q.task_id = b.task_id)`,
+        `b.opened_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM quote q WHERE q.task_id = b.task_id)`,
         scopeTaskId,
+        quoteClockStartSql('t.id'),
       );
       for (const r of rows) {
         push(rule, r.task_id, 'wo', r.task_id, new Date(r.opened_at), r.home_list);

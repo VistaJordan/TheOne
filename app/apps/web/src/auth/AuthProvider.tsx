@@ -173,6 +173,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
+/** 2026-12-27 · what is inside may be read and nothing else (a work order
+    opened through Site history): every right but view is off, and so is what a
+    role code alone allows. The API refuses the same writes. */
+export function ViewOnly({ on, children }: { on: boolean; children: ReactNode }) {
+  const auth = useAuth();
+  const value = useMemo<AuthState>(() => {
+    if (!on || !auth.actingAs) return auth;
+    const actingAs: SessionUser = {
+      ...auth.actingAs,
+      role: null,
+      perms: { ...(auth.actingAs.perms ?? { role: {}, overrides: {} }), view_only: true },
+    };
+    return { ...auth, actingAs, can: canFor(actingAs) };
+  }, [on, auth]);
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}
+
 export function useAuth(): AuthState {
   const ctx = useContext(AuthContext);
   if (!ctx) throw new Error('useAuth must be used inside <AuthProvider>');
@@ -182,6 +199,11 @@ export function useAuth(): AuthState {
 /** Convenience for the many places that only care about the effective role. */
 export function useActingRole(): string | null {
   return useAuth().actingAs?.role ?? null;
+}
+
+/** True inside a work order opened to read only (`ViewOnly`). */
+export function useViewOnly(): boolean {
+  return useAuth().actingAs?.perms?.view_only === true;
 }
 
 /** The permission check for the ACTING principal, on its own. */

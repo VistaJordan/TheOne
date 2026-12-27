@@ -32,7 +32,7 @@ export const LIFECYCLE: LifecycleModel = {
       title: 'Hire and assess',
       phases: ['Assessment'],
       summary:
-        'The dispatcher finds a technician (suggested vendors, the technician map, their own book), logs an Assessment visit and the check-in moves the work order On Site. Checking out starts the 48 business-hour quote clock.',
+        'The dispatcher finds a technician (suggested vendors, the technician map, their own book), logs an Assessment visit and the check-in moves the work order On Site. Check out - Quote starts the 48 business-hour quote clock.',
       who: ['OM (dispatcher)', 'Senior OM', 'OM Under Probation'],
     },
     {
@@ -109,7 +109,7 @@ export const LIFECYCLE: LifecycleModel = {
       meaning: 'The technician is checked in on the assessment visit.',
       enteredBy: 'Automatically when an Assessment visit is checked in on the CICO tab (rule 2.2.2), whatever the status before; a person who requests status changes requests the check-in, and the move happens when a manager approves it.',
       who: 'The system, from the visit log.',
-      onEnter: ['Ecotrak would push: ENROUTE then ARRIVED.', 'Checking out stamps Quote Due Date = check-out + 48 business hours (Eastern, weekends and holidays skipped).'],
+      onEnter: ['Ecotrak would push: ENROUTE then ARRIVED.', 'Check out - Quote stamps Quote Due Date = check-out + 48 business hours (Eastern, weekends and holidays skipped).'],
     },
     {
       status: 'Return Trip Needed',
@@ -341,7 +341,7 @@ export const LIFECYCLE: LifecycleModel = {
       summary: 'Every visit is a row: type, technician, method, check-in and check-out stamps to the second. The seven legacy CICO fields mirror the latest visit.',
       steps: [
         'A check-in moves the work order On Site (Assessment) for an Assessment visit, On Site (Job) for a Job or Return trip, without asking the status permission; gates and the Ecotrak check still run, and a refusal never undoes the check-in.',
-        'An Assessment check-out sets Quote Due Date; a Job check-out never does. Deleting the assessment visit clears it.',
+        'Only Check out - Quote sets Quote Due Date, on any visit type. A later Return, Completed or Parts check-out, or submitting the quote, clears it.',
         'The check-in method is pre-filled from the FM (Admin › Custom fields › Check-in method by FM).',
         'A one-page sign-off sheet in the billing entity\'s branding is generated when the work order is assigned; Send to tech texts its link through Quo (or the Quo desktop app); the signed copy texted back is filed as a pending Sign-off attachment and sets Sign-Off Link.',
         'Geofence: the visit\'s location can be recorded on the CICO row and is compared with the site\'s pin and radius.',
@@ -352,7 +352,7 @@ export const LIFECYCLE: LifecycleModel = {
       title: 'The quote clock and Due Today',
       statuses: ['Waiting for Quote', 'Quote Ready'],
       brd: ['2.3.1', '4.1', '4.3'],
-      summary: 'Quote Due Date = assessment check-out + 48 wall-clock hours skipping Saturdays, Sundays and the holiday table, in America/New_York. Due Today shows what is due on a chosen day.',
+      summary: 'Quote Due Date = the check-out marked Quote + 48 wall-clock hours skipping Saturdays, Sundays and the holiday table, in America/New_York. Due Today shows what is due on a chosen day.',
       steps: [
         'Due Today segments: All · Escalations (due on or before the day, not scheduled, on site, or waiting for parts, advice or approval; finished and cancelled jobs are on none of the lists) · Scheduled · Quote (owed that day, and overdue while still before Quote Ready when the day is today) · Parts arriving, each for Today, Tomorrow or any date.',
         'The date turns red in the list, the Dates card and the CICO summary only while the quote is still owed.',
