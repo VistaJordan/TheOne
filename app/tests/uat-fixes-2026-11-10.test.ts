@@ -143,6 +143,10 @@ describe('the submitter takes a quote back to edit', () => {
     expect(fn).toContain('q.submitted_by !== actor.id && !actor.isSuperAdmin');
     expect(fn).toContain("'draft'");
   });
+  it('puts the work order back to Waiting for Quote, as a manager sending it back does (2026-12-27)', () => {
+    expect(fn).toContain("const moved = await withStatusMove(taskId, back, 'manager_rejected', actor);");
+    expect(fn).toContain('return moved.status_move?.moved ? moved : afterOpsCheck(taskId, moved, actor);');
+  });
   it('has its route and its button', () => {
     expect(read('apps/api/src/routes/quotes.ts')).toContain("lifecycle('retract', retractQuote)");
     expect(read('apps/web/src/pages/QuoteBuilderPage.tsx')).toContain('Take back to edit');

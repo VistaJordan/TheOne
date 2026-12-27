@@ -298,7 +298,8 @@ export const QUOTE_EVENT_STATUS_NAME: Record<QuoteEvent, string> = {
   // Bill for incurred only: the job ends at the incurred work, in its own
   // status (0213, Elise 2026-12-07; it was Done).
   client_declined_bfi: 'BFI',
-  // A manager's Reject with note sends the quote back to draft, and the work
+  // A manager's Reject with note, or the dispatcher's Take back to edit
+  // (2026-12-27), sends the quote back to draft, and the work
   // order back to Waiting for Quote (Elise, 2026-11-13).
   manager_rejected: 'Waiting for Quote',
 };

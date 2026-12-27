@@ -3248,8 +3248,11 @@ export async function retractQuote(taskId: string, actor: ActingPrincipal): Prom
   );
   // A correction undone: Quote Check is unticked, as when a manager sends it back.
   if (wasCorrected) await setQuoteCheck(taskId, false, actor);
+  // Elise, 2026-12-27 · as when a manager sends it back: the work order returns
+  // to Waiting for Quote (from Quote Ready and the approval statuses), directly.
+  const moved = await withStatusMove(taskId, back, 'manager_rejected', actor);
   // 0213: taken back from Dispatcher Completed → Done or BFI.
-  return afterOpsCheck(taskId, back, actor);
+  return moved.status_move?.moved ? moved : afterOpsCheck(taskId, moved, actor);
 }
 
 /**

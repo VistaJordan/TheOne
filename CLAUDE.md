@@ -4887,7 +4887,10 @@ blank lines after the caret filled first, the closing line stays last).
 **Take back to edit** (`POST …/quote/retract`, `retractQuote`): the submitter
 (`submitted_by`; a super admin always) moves a quote in pending correction or
 pending approval back to draft, rev unchanged, internal comment, logged
-`quote_retracted`; `Quote.permissions.can_retract`. **Messages:** Enter sends,
+`quote_retracted`; `Quote.permissions.can_retract`. Since 2026-12-27 (Elise) it
+moves the work order back to Waiting for Quote like a manager's send-back
+(`manager_rejected` event: only from Quote Ready / Waiting for Advice / Waiting
+for Approval, never while a visit is checked in). **Messages:** Enter sends,
 Shift+Enter is a new line (the @ list keeps Enter while open); a client-visible
 post asks "Are you sure you want to send this message to the client?" first.
 **Visits:** the check-in method is never typed on a visit — `createVisit`
