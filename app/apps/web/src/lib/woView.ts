@@ -341,10 +341,42 @@ export function parseFilterParam(raw: string | null): WoFilterSet | null {
 
 // ── The working view, per browser ────────────────────────────────────────────
 // Which SAVED view you had open, and any edits you had not saved, are a
-// property of the tab you are working in — not of the account. They belong in
-// localStorage; the saved view itself lives in the database.
+// property of the tab you are working in — not of the account. They are kept in
+// sessionStorage, so two OBI tabs never take each other's filters, and in
+// localStorage, which is what a new tab starts from; the saved view itself
+// lives in the database.
 
 const STORAGE_KEY = 'theone.wo.view.v1';
+
+/** The person whose pinned view this browser tab has already opened on. */
+const PIN_OPENED_KEY = 'theone.wo.pinOpened';
+
+function tabItem(key: string): string | null {
+  try {
+    return sessionStorage.getItem(key);
+  } catch {
+    return null; // storage disabled
+  }
+}
+
+function setTabItem(key: string, value: string): void {
+  try {
+    sessionStorage.setItem(key, value);
+  } catch {
+    /* storage disabled or full */
+  }
+}
+
+/** Elise, 2026-12-27 · the pinned view opens once per browser tab. It used to
+    open every time the list did, so coming back from a work order (or a
+    refresh) threw away the filters set on any other view. */
+export function pinnedViewOpened(userId: string | null | undefined): boolean {
+  return !!userId && tabItem(PIN_OPENED_KEY) === userId;
+}
+
+export function markPinnedViewOpened(userId: string | null | undefined): void {
+  if (userId) setTabItem(PIN_OPENED_KEY, userId);
+}
 
 export interface StoredView {
   viewId: string | null;
@@ -353,7 +385,7 @@ export interface StoredView {
 
 export function loadStoredView(): StoredView | null {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = tabItem(STORAGE_KEY) ?? localStorage.getItem(STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as StoredView;
     if (!parsed?.state?.columns?.length) return null;
@@ -374,6 +406,7 @@ export function loadStoredView(): StoredView | null {
 }
 
 export function saveStoredView(v: StoredView): void {
+  setTabItem(STORAGE_KEY, JSON.stringify(v));
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(v));
   } catch {

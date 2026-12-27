@@ -6150,6 +6150,8 @@ card opens in a large window and copies two ways: as it reads, or with each
 pinned text from before 2026-12-08 are joined). What the client gets, the Client
 Quote field and ClickUp keep the numbered text.
 
+**The pinned view opens once per browser tab** (Elise, 2026-12-27, no migration; `pinnedViewOpened` / `markPinnedViewOpened` in `apps/web/src/lib/woView.ts`, `tests/wo-view-restore.test.ts`). It used to open every time the Work Orders list did, so coming back from a work order or a refresh dropped the filters set on any other view. Now only the first opening in a tab lands on it (kept per person in sessionStorage; a `/?filter=` link counts as that opening); after that the list is as it was left. The working view is kept per tab (sessionStorage) as well as in localStorage, which a new tab starts from, so two tabs no longer take each other's filters.
+
 ## Verify
 
 **The Support Trainee hears what the Assignee hears** (Elise, 2026-12-20, no

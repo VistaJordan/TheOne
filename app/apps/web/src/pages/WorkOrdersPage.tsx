@@ -49,6 +49,8 @@ import { ESCALATIONS_VIEW, ESCALATIONS_VIEW_ID } from '../lib/escalations';
 import {
   DEFAULT_VIEW,
   loadStoredView,
+  markPinnedViewOpened,
+  pinnedViewOpened,
   parseFilterParam,
   sameView,
   saveStoredView,
@@ -158,7 +160,7 @@ export function WorkOrdersPage() {
   const [allMatchingSelected, setAllMatchingSelected] = useState(false);
   const [showImport, setShowImport] = useState(false);
   // 0015 · Import needs work_orders:create, Export its own view grant — and
-  const { can, actingAs } = useAuth();
+  const { can, actingAs, user } = useAuth();
   // 0026: a scoped person's list is "theirs" before any filter; say so, so an
   // empty list or a missing number is not read as a bug.
   // 2026-11-17 · on call with After hours on, the API returns every work order.
@@ -426,19 +428,25 @@ export function WorkOrdersPage() {
     });
   };
 
-  // Opening the page lands on the pinned view — applied ONCE, when the pref
-  // and the view list have both arrived. Landing already on it (session
-  // restore) keeps any working tweaks, and pinning something mid-session
-  // never yanks the current tab away. A filter link already chose what to
-  // show, so it counts as applied.
-  const pinApplied = useRef(Boolean(linkedFilters));
+  // The first opening in a browser tab lands on the pinned view — applied
+  // ONCE, when the pref and the view list have both arrived. After that (back
+  // from a work order, another page, a refresh) the list is as it was left
+  // (Elise, 2026-12-27). Landing already on it keeps any working tweaks, and
+  // pinning something mid-session never yanks the current tab away. A filter
+  // link already chose what to show, so it counts as applied.
+  const userId = user?.id;
+  const pinApplied = useRef(Boolean(linkedFilters) || pinnedViewOpened(userId));
+  useEffect(() => {
+    if (linkedFilters) markPinnedViewOpened(userId);
+  }, [linkedFilters, userId]);
   useEffect(() => {
     if (pinApplied.current || !pinPref.isSuccess || !viewsQuery.isSuccess) return;
     pinApplied.current = true;
+    markPinnedViewOpened(userId);
     const id = pinPref.data?.value?.id;
     const pinned = id ? views.find((x) => x.id === id) : undefined;
     if (pinned && activeViewId !== pinned.id) onSelectView(pinned);
-  }, [pinPref.isSuccess, pinPref.data, viewsQuery.isSuccess, views, activeViewId, onSelectView]);
+  }, [pinPref.isSuccess, pinPref.data, viewsQuery.isSuccess, views, activeViewId, onSelectView, userId]);
 
   const saveNew = useMutation({
     mutationFn: (input: { name: string; shared: boolean }) =>

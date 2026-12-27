@@ -12,17 +12,17 @@ export const WO_LIST_MODULE: DocModule = {
   features: [
     {
       name: 'Views (tabs)',
-      what: 'All work orders, Due Today and Escalation Tracker are built in; saved views follow. All work orders opens on Client WO #, Due Date, Client, City, State, Last Update, NTE, Cost (for those who may see it), Trade and WO Description; grouped by Status, the groups run from Open to Done / Incurred in the team\'s order. A saved view keeps columns (up to 60), filters (up to 50 rules), grouping and sort; it opens read-only, the pencil puts it in Editing mode (Cancel, Save "<name>" disabled with "No changes yet"), and while just looking, changes show a Reset link ("Back to <name> as saved" / "Back to the default list"). Tab icons: pushpin = pinned, user = "Shared by <owner>" (not editable), globe = my shared view. The count badge sits on the active tab only. The pinned tab leads the strip; the pin is a per-account preference, is applied once per page load, can point at a colleague\'s shared view, and a /?filter= link beats it.',
+      what: 'All work orders, Due Today and Escalation Tracker are built in; saved views follow. All work orders opens on Client WO #, Due Date, Client, City, State, Last Update, NTE, Cost (for those who may see it), Trade and WO Description; grouped by Status, the groups run from Open to Done / Incurred in the team\'s order. A saved view keeps columns (up to 60), filters (up to 50 rules), grouping and sort; it opens read-only, the pencil puts it in Editing mode (Cancel, Save "<name>" disabled with "No changes yet"), and while just looking, changes show a Reset link ("Back to <name> as saved" / "Back to the default list"). Tab icons: pushpin = pinned, user = "Shared by <owner>" (not editable), globe = my shared view. The count badge sits on the active tab only. The pinned tab leads the strip; the pin is a per-account preference, opens once per browser tab (coming back or refreshing keeps the list as it was left), can point at a colleague\'s shared view, and a /?filter= link beats it.',
       value: 'Each person opens the list already arranged for their job; shared views give the team one definition of "waiting on parts".',
       controls: [
         { label: 'Save view › Save this view', does: 'Name (80 characters), Share with the team ("Everyone can use it; only you can change it."), note of what is saved; a copy suggests "<name> copy". Hidden on Due Today and Escalation Tracker.' },
         { label: 'Pencil / trash on a view', does: 'Owner-only edit and delete; "Delete this view?" warns it is removed for everyone it is shared with and that work orders are not affected.' },
-        { label: 'Pushpin', does: 'Makes Work Orders open on that view for you (preference wo.views.pinned).' },
+        { label: 'Pushpin', does: 'Makes Work Orders open on that view for you the first time in a browser tab (preference wo.views.pinned).' },
         { label: 'Reset', does: 'Back to the view as saved, or the default list.' },
       ],
       rules: [
         'A duplicate name per owner is refused ("You already have a view called …"); every column, filter, group and sort is validated against the catalogue ("<field> does not support the <op> test"); only the owner may change or delete ("Only the person who created a view can change it"); re-saving an identical layout logs nothing.',
-        'The working arrangement (not a saved view) persists per browser and is restored on reload; a deleted view bounces the tab back to All.',
+        'The working arrangement (not a saved view) is kept per browser tab, restored on reload and on coming back to the list; a new tab starts from the browser\'s last one; a deleted view bounces the tab back to All.',
         '/?filter=<json> opens the list on those filters (the Needs Attention cards use it) and strips itself from the address bar; malformed JSON is ignored.',
       ],
       permissions: ['work_orders view'],
