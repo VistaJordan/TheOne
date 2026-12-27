@@ -353,7 +353,8 @@ export const WO_TABS: { id: string; label: string }[] = [
   // work order's photos and files, which used to sit on Overview.
   // Elise, 2026-11-04 · the order of the work-order tab strip.
   { id: 'overview', label: 'Overview' },
-  // 2026-12-27 · every other job at the same address.
+  // 2026-12-27 · no tab: this row decides whether the Site history card (every
+  // other job at the same address) shows on Overview.
   { id: 'site-history', label: 'Site history' },
   { id: 'cico', label: 'CICO' },
   // 2026-10-27 · the client quote, moved off Finances onto a tab of its own.

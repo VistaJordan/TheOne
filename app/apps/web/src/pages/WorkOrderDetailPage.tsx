@@ -55,7 +55,7 @@ import { daysSince } from '../lib/fields';
 import { plainStatus } from '../lib/quo';
 import { phaseForStatus } from '../lib/phases';
 import { ViewOnly, useAuth } from '../auth/AuthProvider';
-import { SiteHistoryNotes, SiteHistoryTab, useSiteHistory } from '../components/wo/SiteHistoryTab';
+import { SiteHistoryCard, SiteHistoryNotes } from '../components/wo/SiteHistoryCard';
 import { NO_CHARGE_KEY, SITE_HISTORY_TAB, TECH_HUB_TAB, noChargeTicked, quoteSectionsHaveData, tabPermKey } from '@theone/shared';
 
 const TAB_IDS = [
@@ -67,8 +67,6 @@ const TAB_IDS = [
   // on the strip since 2026-10-20; a link to them (Maintenance › Work permits,
   // a vendor's consumables) still opens them.
   'tasks', 'costs', 'timelog', 'related',
-  // 2026-12-27 · every other job at the same address.
-  'site-history',
 ] as const;
 
 /** 0064 · the tabs that carry the right rail (Responsibility · Location ·
@@ -117,6 +115,9 @@ export function WorkOrderDetailPage() {
   // nobody gains them. An old ?tab=people or ?tab=dates link opens Overview.
   const showPeople = can(tabPermKey('people'), 'view');
   const showDates = can(tabPermKey('dates'), 'view');
+  // 2026-12-27 · Site history likewise, under Assignment history;
+  // ?tab=site-history opens Overview at the card.
+  const showSites = can(tabPermKey(SITE_HISTORY_TAB), 'view');
   const rawTab = searchParams.get('tab');
   // 2026-10-20 · Timelog lives on CICO now: an old ?tab=timelog link opens
   // CICO (the Timelog view itself only for someone who cannot see CICO).
@@ -211,8 +212,6 @@ export function WorkOrderDetailPage() {
   // the rail, never the page).
   const recordQuery = useWoRecord(wo?.id);
 
-  // 2026-12-27 · read with the page: the tab carries the number of jobs.
-  const siteHistory = useSiteHistory(wo?.id, show(SITE_HISTORY_TAB));
   const viewOnly = Boolean(wo?.view_only);
 
   // Live updates (2026-11-02): somebody else's change on this work order
@@ -371,17 +370,11 @@ export function WorkOrderDetailPage() {
 
         <div className="wo-tabs-row">
         <div className="seg tabs" role="tablist" aria-label="Work order sections">
-          {/* Elise, 2026-11-09 · Overview, Site history (2026-12-27), CICO, Quote, Finances, Drive,
+          {/* Elise, 2026-11-09 · Overview, CICO, Quote, Finances, Drive,
               Messages, Penalties, Parts, Tech Hub, Logs, All fields. Site and
               Notifications have no button (since 2026-11-03); ?tab=site /
               ?tab=notifications still open them. */}
           {show('overview') && <TabButton id="overview" tab={tab} onSelect={setTab}>Overview</TabButton>}
-          {show(SITE_HISTORY_TAB) && (
-            <TabButton id={SITE_HISTORY_TAB} tab={tab} onSelect={setTab}>
-              Site history
-              {siteHistory.data && <span className="seg-count">{siteHistory.data.items.length}</span>}
-            </TabButton>
-          )}
           {show('cico') && <TabButton id="cico" tab={tab} onSelect={setTab}>CICO</TabButton>}
           {show('quotes') && <TabButton id="quotes" tab={tab} onSelect={setTab}>Quote</TabButton>}
           {canOpen('money') && <TabButton id="money" tab={tab} onSelect={setTab}>Finances</TabButton>}
@@ -470,6 +463,15 @@ export function WorkOrderDetailPage() {
 
               {/* Every change of the Assignee: who made it and when. */}
               {showPeople && <AssignmentHistoryCard wo={wo} />}
+
+              {/* 2026-12-27 · every other job at the same address. The cards
+                  above settle first, so a link to it lands on it. */}
+              {showSites && (
+                <SiteHistoryCard
+                  wo={wo}
+                  focus={rawTab === SITE_HISTORY_TAB && !feedQuery.isLoading && !messagesQuery.isLoading && !obligationsQuery.isLoading}
+                />
+              )}
             </div>
           ))}
 
@@ -594,10 +596,6 @@ export function WorkOrderDetailPage() {
               {/* 0066 · offering the job to the preferred vendors in turn (hidden while switched off). */}
               <DispatchCard woId={wo.id} />
             </div>
-          ))}
-
-          {keep(SITE_HISTORY_TAB, (
-            <div role="tabpanel" aria-label="Site history"><SiteHistoryTab wo={wo} /></div>
           ))}
 
           {keep('site', (

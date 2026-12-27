@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { OBI_TIME_ZONE, SITE_HISTORY_TAB, viewOnlySentence, type SiteHistoryItem, type WoViewOnly } from '@theone/shared';
@@ -12,13 +12,8 @@ import { SearchSelect } from '../ui/SearchSelect';
 interface FromSite { wo: string; name: string }
 interface SiteState { fromSite?: FromSite }
 
-export function useSiteHistory(woId: string | undefined, enabled: boolean) {
-  return useQuery({
-    queryKey: ['wo-site-history', woId],
-    queryFn: () => getWoSiteHistory(woId as string),
-    enabled: Boolean(woId) && enabled,
-  });
-}
+/** How many jobs show before Show all. */
+const FIRST_JOBS = 5;
 
 const day = (iso: string | null) =>
   iso ? parseDay(iso).toLocaleDateString('en-US', { timeZone: OBI_TIME_ZONE, month: 'short', day: 'numeric', year: 'numeric' }) : DASH;
@@ -28,8 +23,21 @@ const same = (a: string | null | undefined, b: string | null | undefined) => (a 
 
 /** Elise, 2026-12-27 · every other OBI job at this address, newest first. A
     job that is not theirs opens too, view only. */
-export function SiteHistoryTab({ wo }: { wo: { id: string; wo_number: string; ext_name: string | null; trade: string | null } }) {
-  const q = useSiteHistory(wo.id, true);
+export function SiteHistoryCard({ wo, focus }: {
+  wo: { id: string; wo_number: string; ext_name: string | null; trade: string | null };
+  /** Bring the card into view (Back to site history). */
+  focus: boolean;
+}) {
+  const q = useQuery({ queryKey: ['wo-site-history', wo.id], queryFn: () => getWoSiteHistory(wo.id) });
+  const [all, setAll] = useState(false);
+  const card = useRef<HTMLElement>(null);
+  const shown = useRef(false);
+  const settled = !q.isLoading;
+  useEffect(() => {
+    if (!focus || !settled || shown.current) return;
+    shown.current = true;
+    card.current?.scrollIntoView({ block: 'start' });
+  }, [focus, settled]);
   const [text, setText] = useState('');
   const [trade, setTrade] = useState('');
   const [sameTrade, setSameTrade] = useState(false);
@@ -46,22 +54,25 @@ export function SiteHistoryTab({ wo }: { wo: { id: string; wo_number: string; ex
       (!sameTrade || isSameTrade(i)) &&
       (!openOnly || i.open),
   );
+  const filtered = Boolean(words || trade || sameTrade || openOnly);
+  const listed = all || filtered ? rows : rows.slice(0, FIRST_JOBS);
   const state: SiteState = { fromSite: { wo: wo.wo_number, name: name(wo) } };
 
-  if (q.isLoading) return <section className="card"><div className="empty-flat">Loading…</div></section>;
-  if (q.isError || !q.data) return <section className="card"><div className="empty-flat" role="alert">Could not load the jobs at this site.</div></section>;
-  if (!q.data.site) {
+  if (!q.data?.site) {
     return (
-      <section className="card site-hist">
-        <div className="empty-flat">The address needs a street and a ZIP code, and the work order a client, to find the other jobs at this site.</div>
+      <section className="card site-hist" ref={card}>
+        <div className="card-head"><h2 className="card-title">Site history</h2></div>
+        {q.isLoading ? <div className="empty-flat">Loading…</div>
+          : !q.data ? <div className="empty-flat" role="alert">Could not load the jobs at this site.</div>
+          : <div className="empty-flat">The address needs a street and a ZIP code, and the work order a client, to find the other jobs at this site.</div>}
       </section>
     );
   }
   return (
-    <section className="card site-hist">
+    <section className="card site-hist" ref={card}>
       <div className="sh-head">
         <div>
-          <h2 className="card-title">Every job at this site</h2>
+          <h2 className="card-title">Site history</h2>
           <span className="sh-place">{q.data.site.client} · {q.data.site.address}</span>
         </div>
         <dl className="sh-figs">
@@ -99,7 +110,7 @@ export function SiteHistoryTab({ wo }: { wo: { id: string; wo_number: string; ex
                   </tr>
                 </thead>
                 <tbody>
-                  {rows.map((i) => (
+                  {listed.map((i) => (
                     <tr key={i.id}>
                       <td><Link className="sh-link" to={`/work-orders/${encodeURIComponent(i.wo_number)}`} state={state}>{name(i)}</Link></td>
                       <td className="nw">{day(i.received)}</td>
@@ -115,6 +126,11 @@ export function SiteHistoryTab({ wo }: { wo: { id: string; wo_number: string; ex
                   ))}
                 </tbody>
               </table>
+            </div>
+          )}
+          {!filtered && rows.length > FIRST_JOBS && (
+            <div className="sh-foot">
+              <button type="button" className="btn btn-sm" onClick={() => setAll((v) => !v)}>{all ? 'Show less' : `Show all ${rows.length}`}</button>
             </div>
           )}
         </>

@@ -58,8 +58,11 @@ describe('what the list says', () => {
     expect(viewOnlySentence({ dispatcher: 'Sam Ortiz' })).toContain('belongs to Sam Ortiz');
     expect(viewOnlySentence({ dispatcher: null })).toContain('not assigned to you');
   });
-  it('is a tab of its own right after Overview', () => {
-    expect(WO_TABS[1]).toEqual({ id: 'site-history', label: 'Site history' });
+  it('is a card on Overview under Assignment history, behind its own row in Roles', () => {
+    expect(WO_TABS.find((t) => t.id === 'site-history')?.label).toBe('Site history');
+    const page = src('apps/web/src/pages/WorkOrderDetailPage.tsx');
+    expect(page.indexOf('<SiteHistoryCard')).toBeGreaterThan(page.indexOf('<AssignmentHistoryCard'));
+    expect(page).not.toContain('TabButton id={SITE_HISTORY_TAB}');
   });
 });
 

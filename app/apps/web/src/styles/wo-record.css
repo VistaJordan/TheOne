@@ -233,8 +233,10 @@ button.rec-pdf-item:disabled { opacity: 0.5; cursor: default; }
 
 
 /* ── Site history (2026-12-27) ────────────────────────────────────────────── */
+.site-hist { scroll-margin-top: calc(var(--wo-pin-h, 0px) + 14px); }
+.sh-foot { padding: 10px 18px; border-top: 1px solid var(--row-border); }
 .sh-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 40px; padding: 14px 18px; border-bottom: 1px solid var(--row-border); }
-.sh-head .card-title { margin: 0; }
+.sh-head .card-title { margin: 0; color: var(--accent-text); }
 .sh-place { color: var(--ink-2); font-size: 13px; }
 .sh-figs { display: flex; flex-wrap: wrap; gap: 6px 30px; margin: 0 0 0 auto; }
 .sh-figs > div { display: grid; line-height: 1.2; }

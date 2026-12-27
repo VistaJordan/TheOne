@@ -6065,8 +6065,10 @@ notifications are unchanged.
 
 **Site history** (Elise, 2026-12-27, no migration; shared `siteHistory.ts`
 pure, `services/siteHistory.ts`, `GET /work-orders/:id/site-history`,
-`components/wo/SiteHistoryTab.tsx`, `tests/site-history.test.ts`). A tab right
-after Overview (`work_orders/tabs/site-history`): every other work order at the
+`components/wo/SiteHistoryCard.tsx`, `tests/site-history.test.ts`). The last card
+on Overview, under Assignment history (it was a tab for an hour;
+`work_orders/tabs/site-history` view shows it, `?tab=site-history` scrolls to
+it): every other work order at the
 same site, any dispatcher's, with NTE / quote / cost by the viewer's field
 rights. Same site = same client, street number + street name (normalized) and
 5-digit ZIP; two different suites differ, a missing one matches; never the
