@@ -84,6 +84,8 @@ const FROM_SHARED: Record<string, { file: string; literal?: string }> = {
   'Main Dashboard': { file: 'packages/shared/src/mainDashboard.ts' },
   'Add proposed work': { file: 'packages/shared/src/quoteFold.ts' },
   'Which dashboards': { file: 'packages/shared/src/permissions.ts' },
+  'Managers’ reaction': { file: 'packages/shared/src/integrations.ts' },
+  'Managers’ reply': { file: 'packages/shared/src/integrations.ts' },
   'Only their clients': { file: 'packages/shared/src/permissions.ts' },
   'Which work orders it counts': { file: 'packages/shared/src/permissions.ts' },
   'Not on the form': { file: 'packages/shared/src/woCreate.ts' },

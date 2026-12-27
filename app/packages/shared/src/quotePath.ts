@@ -71,7 +71,7 @@ export const QUOTE_INCREASE_LABEL = 'Request increase on site';
 /** Elise, 2026-12-27 · Mark as correct on an NTE increase takes a note. */
 export const QUOTE_INCREASE_NOTE_LABEL = 'Note (optional)';
 export const QUOTE_INCREASE_NOTE_HINT =
-  'The dispatcher sees it with the decision. It is also a reply to the request in the Teams group.';
+  'The dispatcher sees it with the decision. It can also show in the Teams group.';
 export const QUOTE_SUBMIT_CORRECTION_LABEL = 'Submit for correction';
 
 /** What Submit reads: above the NTE with the technician on site it asks for the increase. */

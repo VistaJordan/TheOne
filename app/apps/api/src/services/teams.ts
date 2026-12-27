@@ -256,12 +256,16 @@ export async function nteMessagesToAnswer(taskId: string, aboveNte: boolean): Pr
  * Elise, 2026-12-27 · the manager's answer on the NTE increase message, from
  * their own account: a thumbs up for Mark as correct, an X for Send back to
  * dispatcher, and their note as a reply quoting the message. After the decision
- * committed; answers the sentence to show them when Teams did not take it, else
+ * committed. The reaction and the reply each have their own switch in Admin ›
+ * Integrations (off until turned on). Answers the sentence to show them when Teams did not take it, else
  * null. Never throws.
  */
 export async function answerNteInTeams(messages: NteMessage[], decision: NteAnswer, note: string | null, actorId: string): Promise<string | null> {
   if (messages.length === 0) return null;
   try {
+    const text = (await integrationOnNow('teams_nte_reply')) ? note?.trim() : '';
+    const react = await integrationOnNow('teams_nte_reaction');
+    if (!react && !text) return null;
     const on = await groupsTaking('nte_increase');
     const open = messages.filter((m) => on?.some((g) => g.chat_id === m.chat_id));
     if (open.length === 0) return null;
@@ -279,13 +283,12 @@ export async function answerNteInTeams(messages: NteMessage[], decision: NteAnsw
       if (token) {
         const t = token;
         // Approved earlier and sent back now, by the same person: one reaction stands.
-        if (m.decision && m.decision !== decision && m.decided_by === sender) {
+        if (react && m.decision && m.decision !== decision && m.decided_by === sender) {
           await reactInTeams(t, m.chat_id, m.message_id, NTE_ANSWER_EMOJI[m.decision], true).catch(() => undefined);
         }
-        const text = note?.trim();
         // The reaction and the reply stand alone: one refused does not stop the other.
         for (const act of [
-          () => reactInTeams(t, m.chat_id, m.message_id, NTE_ANSWER_EMOJI[decision]),
+          ...(react ? [() => reactInTeams(t, m.chat_id, m.message_id, NTE_ANSWER_EMOJI[decision])] : []),
           ...(text ? [() => replyInTeams(t, m.chat_id, m.message_id, teamsHtml(text))] : []),
         ]) {
           try {

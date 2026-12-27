@@ -3,6 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { INTEGRATION_BY_KEY } from '../packages/shared/src/integrations';
 import { NTE_ANSWER_EMOJI, TEAMS_CHANNEL_PROBLEM, TEAMS_CHAT_PROBLEM, cicoTeamsHtml, cicoTeamsText, nteTeamsHtml, nteTeamsText, parseTeamsChat, seatHolds, teamsGroupsFor, teamsHtml } from '../packages/shared/src/teams';
 
 const src = (p: string) => readFileSync(join(__dirname, '..', p), 'utf8').replace(/\r\n/g, '\n');
@@ -178,6 +179,13 @@ describe("the manager's answer on Teams (2026-12-27)", () => {
       expect(fn.indexOf('nteMessagesToAnswer(taskId')).toBeLessThan(fn.indexOf('await transition('));
       expect(fn.indexOf(`answerNteInTeams(asked, ${answer})`)).toBeGreaterThan(fn.indexOf('await transition('));
     }
+  });
+  it('the reaction and the reply each wait for their own switch, off at first', () => {
+    for (const k of ['teams_nte_reaction', 'teams_nte_reply'] as const) {
+      expect(INTEGRATION_BY_KEY[k]).toMatchObject({ default_on: false, group: 'nte_answers' });
+      expect(teams).toContain(`integrationOnNow('${k}')`);
+    }
+    expect(teams).toContain('if (!react && !text) return null;');
   });
   it('answers only a message OBI posted, on its own id', () => {
     expect(teams).toContain("event = 'nte_increase' AND message_id IS NOT NULL");

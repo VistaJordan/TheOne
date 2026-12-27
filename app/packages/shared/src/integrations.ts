@@ -29,6 +29,8 @@ export const INTEGRATION_KEYS = [
   'clickup_inbound',
   'google_maps',
   'teams',
+  'teams_nte_reaction',
+  'teams_nte_reply',
   'email_intake_7eleven',
   'email_intake_servicechannel',
   'email_intake_openwrench',
@@ -38,13 +40,14 @@ export const INTEGRATION_KEYS = [
 ] as const;
 export type IntegrationKey = (typeof INTEGRATION_KEYS)[number];
 
-export type IntegrationGroup = 'clients' | 'email_intake' | 'team' | 'communications' | 'ai' | 'files' | 'platform';
-export const INTEGRATION_GROUPS: readonly IntegrationGroup[] = ['clients', 'email_intake', 'team', 'communications', 'ai', 'files', 'platform'];
+export type IntegrationGroup = 'clients' | 'email_intake' | 'team' | 'communications' | 'nte_answers' | 'ai' | 'files' | 'platform';
+export const INTEGRATION_GROUPS: readonly IntegrationGroup[] = ['clients', 'email_intake', 'team', 'communications', 'nte_answers', 'ai', 'files', 'platform'];
 export const INTEGRATION_GROUP_LABELS: Record<IntegrationGroup, string> = {
   clients: 'Client systems',
   email_intake: 'Work orders by email',
   team: 'Team tools',
   communications: 'Calls, texts and email',
+  nte_answers: 'NTE increase answers on Teams',
   ai: 'AI',
   files: 'Files',
   platform: 'Platform',
@@ -200,6 +203,32 @@ export const INTEGRATIONS: IntegrationDef[] = [
     off_means: "Nothing is posted to any group, whatever the groups' own switches say. Check-ins and check-outs work as usual.",
     logo: 'microsoft.png',
     built: true,
+  },
+  // Elise, 2026-12-27 · the manager's answer on the NTE increase message: two
+  // switches of their own, off until turned on; both need Microsoft Teams on.
+  {
+    key: 'teams_nte_reaction',
+    name: 'Managers’ reaction',
+    vendor: 'Microsoft Teams',
+    group: 'nte_answers',
+    summary:
+      'When a manager decides an NTE increase in OBI, the request in the Teams group gets their reaction, from their own account: a thumbs up for Mark as correct, an X for Send back to dispatcher. Only requests sent from OBI get one. Microsoft Teams has to be on too, and the manager has to be in the group.',
+    off_means: 'No reaction is added on Teams. The decision is saved in OBI and the dispatcher is told as usual.',
+    logo: 'microsoft.png',
+    built: true,
+    default_on: false,
+  },
+  {
+    key: 'teams_nte_reply',
+    name: 'Managers’ reply',
+    vendor: 'Microsoft Teams',
+    group: 'nte_answers',
+    summary:
+      'The note a manager writes when deciding an NTE increase in OBI is posted as a reply to the request in the Teams group, from their own account. With no note, nothing is posted. Only requests sent from OBI get one. Microsoft Teams has to be on too, and the manager has to be in the group.',
+    off_means: 'No reply is posted on Teams. The dispatcher still gets the note in OBI.',
+    logo: 'microsoft.png',
+    built: true,
+    default_on: false,
   },
   {
     key: 'email',

@@ -265,6 +265,8 @@ async function configuredOf(key: IntegrationKey): Promise<Configured> {
       return emailIntakeConfigured(EMAIL_INTAKE_BY_INTEGRATION[key]!);
     }
     case 'teams':
+    case 'teams_nte_reaction':
+    case 'teams_nte_reply':
       return config.entra
         ? { configured: true, note: 'Uses the Microsoft sign-in app and its ChatMessage.Send permission.' }
         : { configured: false, note: 'Microsoft sign-in is not set up on this server.' };
