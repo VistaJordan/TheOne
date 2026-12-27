@@ -808,6 +808,8 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
   const daysShown = approvedWork.length > 0;
   const taxPct = Number.isNaN(parsePct(draft.sales_tax_pct)) ? 0 : parsePct(draft.sales_tax_pct) || 0;
   const incurredNote = excludedNote(incurredTotals.excluded);
+  // 2026-12-27 (Elise) · the incurred lines and their tax in one figure.
+  const incurredTax = taxApplies ? sectionTax(incurredTotals.taxable, taxPct) + incurredTotals.tax : 0;
   const includedCount = options.filter((o) => o.s.include_in_summary).length;
   const incurredEditable = editable && !incurred.locked;
   // 0229 (Elise, 2026-12-09) · "No incurred charges" beside the sales tax:
@@ -1811,6 +1813,11 @@ export function QuoteBuilder({ woNumber, embedded = false }: { woNumber: string;
               {taxApplies && taxPct > 0 && (
                 <span className="subtotal-chip" title={taxBasis === 'material' ? 'The incurred Material lines × the sales tax at the top' : 'The incurred lines × the sales tax at the top'}>
                   {salesTaxLabel(taxPct, taxBasis)} <b className="num">{usd(sectionTax(incurredTotals.taxable, taxPct))}</b>
+                </span>
+              )}
+              {incurredTax > 0 && (
+                <span className="subtotal-chip is-grand" title="The incurred lines plus their sales tax">
+                  {daysShown ? 'Day 0 total with tax' : 'Total incurred with tax'} <b className="num">{usd(incurredTotals.total + incurredTax)}</b>
                 </span>
               )}
             </div>

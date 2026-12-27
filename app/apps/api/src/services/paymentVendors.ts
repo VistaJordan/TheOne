@@ -16,7 +16,7 @@ import { query, withTransaction } from '../db.js';
 import type { Queryable } from '../db.js';
 import { formatUsPhone, paymentVendorsOnlyTheirs, phoneDigits, wholePhoneDigits } from '@theone/shared';
 import type { PaymentMethod, Vendor, VendorsResponse } from '@theone/shared';
-import { notFound } from '../errors.js';
+import { isTechPhoneTaken, notFound } from '../errors.js';
 import type { ActingPrincipal } from './activity.js';
 import { logAdminEvent } from './adminAudit.js';
 import { vendorBrandSql } from './woScope.js';
@@ -196,7 +196,7 @@ export async function recordClickUpTechnician(
   const digits = phoneDigits(input.phone);
   const name = input.recipient.trim();
   if (!digits || !name) return { vendor_id: null, created: false };
-  const out = await withTransaction(async (tx) => {
+  const record = () => withTransaction(async (tx) => {
     // The work order's row serialises two deliveries about the same task.
     const t = await tx.query<{ assignee: string | null }>(
       `SELECT fields->>'Assignee' AS assignee FROM task WHERE id = $1 FOR NO KEY UPDATE`,
@@ -221,7 +221,7 @@ export async function recordClickUpTechnician(
       vendorId = ins.rows[0].id;
       created = true;
       await tx.query(
-        `INSERT INTO vendor_phone (vendor_id, digits, display) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`,
+        `INSERT INTO vendor_phone (vendor_id, digits, display) VALUES ($1, $2, $3) ON CONFLICT (vendor_id, digits) DO NOTHING`,
         [vendorId, digits, display],
       );
     } else {
@@ -250,6 +250,12 @@ export async function recordClickUpTechnician(
       );
     }
     return { vendor_id: vendorId, created };
+  });
+  // 0274 · two work orders' comments may bring one new number at once: the
+  // loser reads again and finds the technician the other just saved.
+  const out = await record().catch((e: unknown) => {
+    if (isTechPhoneTaken(e)) return record();
+    throw e;
   });
   if (out.created && out.vendor_id) {
     await logAdminEvent({

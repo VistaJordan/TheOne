@@ -18,6 +18,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   IMPORTABLE_VENDOR_FIELDS,
   IMPORT_DUPLICATE_LABELS,
+  importDuplicateChoices,
   IMPORT_MAX_ROWS,
   VENDOR_KIND_LABELS,
   autoMapImportColumns,
@@ -192,7 +193,7 @@ export function VendorImportPage() {
               <div className="vimp-row">
                 <div className="seg" role="group" aria-label="What the file holds">
                   {(['vendor', 'tech'] as VendorKind[]).map((k) => (
-                    <button key={k} type="button" className={`seg-btn${kind === k ? ' is-on' : ''}`} aria-pressed={kind === k} disabled={busy !== null} onClick={() => { setKind(k); setAnalysis(null); }}>
+                    <button key={k} type="button" className={`seg-btn${kind === k ? ' is-on' : ''}`} aria-pressed={kind === k} disabled={busy !== null} onClick={() => { setKind(k); setAnalysis(null); setDupes((d) => (importDuplicateChoices(k).includes(d) ? d : 'FLAG')); }}>
                       {VENDOR_KIND_LABELS[k]}s
                     </button>
                   ))}
@@ -262,7 +263,7 @@ export function VendorImportPage() {
                 {analysis.duplicates > 0 && (
                   <fieldset className="vimp-choice">
                     <legend>Rows that match a record already on file (same name or phone)</legend>
-                    {(Object.keys(IMPORT_DUPLICATE_LABELS) as ImportDuplicateStrategy[]).map((k) => (
+                    {importDuplicateChoices(kind).map((k) => (
                       <label key={k}><input type="radio" name="dupes" checked={dupes === k} onChange={() => setDupes(k)} disabled={busy !== null} /> {IMPORT_DUPLICATE_LABELS[k]}</label>
                     ))}
                   </fieldset>

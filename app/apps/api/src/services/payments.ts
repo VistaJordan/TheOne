@@ -1225,7 +1225,7 @@ export async function createPaymentRequest(
       vendorId = created.rows[0].id;
       if (payeeDigits) {
         await tx.query(
-          `INSERT INTO vendor_phone (vendor_id, digits, display) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`,
+          `INSERT INTO vendor_phone (vendor_id, digits, display) VALUES ($1, $2, $3) ON CONFLICT (vendor_id, digits) DO NOTHING`,
           [vendorId, payeeDigits, newPayeePhone],
         );
       }

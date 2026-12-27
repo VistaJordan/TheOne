@@ -31,7 +31,7 @@
 // vendor_blacklist_cleared | vendor_expiry_added | vendor_expiry_removed,
 // with before / after snapshots carrying a `name`.
 
-import { easternDay } from '@theone/shared';
+import { easternDay, TECH_PHONE_TAKEN_CODE, techPhoneTakenMessage } from '@theone/shared';
 import {
   VENDORS_PERM_KEY,
   VENDOR_BLACKLIST_PERM_KEY,
@@ -864,6 +864,28 @@ export async function findDuplicates(name: string, digits: string[], exceptId?: 
   return res.rows;
 }
 
+/** 0274 · one phone number is one technician (Elise, 2026-12-27): refused by
+    name before the database's own rule (vendor_phone_one_technician) would.
+    There is no "add anyway" for this one. A company's number is not asked. */
+async function assertTechPhonesFree(digits: string[], exceptId?: string): Promise<void> {
+  if (digits.length === 0) return;
+  const res = await query<DuplicateMatch & { taken: string }>(
+    `SELECT v.id::text AS id, v.name, v.phone, v.kind, ph.display AS taken
+       FROM vendor_phone ph JOIN vendor v ON v.id = ph.vendor_id
+      WHERE v.kind = 'tech' AND v.deleted_at IS NULL AND ph.digits = ANY($1::text[])
+        AND ($2::uuid IS NULL OR v.id <> $2)
+      ORDER BY v.created_at, v.id LIMIT 10`,
+    [digits, exceptId ?? null],
+  );
+  const hit = res.rows[0];
+  if (hit) {
+    throw conflict(techPhoneTakenMessage(hit.taken, hit.name), {
+      code: TECH_PHONE_TAKEN_CODE,
+      matches: res.rows.map(({ taken: _taken, ...m }) => m),
+    });
+  }
+}
+
 function phoneRows(input: VendorInput['phones']): { digits: string; display: string; label: string | null }[] {
   const seen = new Set<string>();
   const out: { digits: string; display: string; label: string | null }[] = [];
@@ -1010,6 +1032,7 @@ export async function insertVendor(
   if (!name) throw badRequest('A vendor needs a name', { field: 'name' });
   const phones = phoneRows(input.phones);
   const kind: VendorKind = input.kind === 'tech' ? 'tech' : 'vendor';
+  if (kind === 'tech') await assertTechPhonesFree(phones.map((p) => p.digits));
   // Two technicians may share a name; a technician is a duplicate by phone only.
   const matches = await findDuplicates(kind === 'tech' ? '' : name, phones.map((p) => p.digits));
   if (matches.length > 0 && !input.override_duplicate) {
@@ -1122,8 +1145,13 @@ export async function updateVendor(id: string, input: VendorInput, actor: Acting
     set('details', JSON.stringify(merged), '::jsonb');
   }
   const phones = input.phones !== undefined ? phoneRows(input.phones) : null;
+  if ((input.kind ?? before.kind) === 'tech' && (phones || before.kind !== 'tech')) {
+    await assertTechPhonesFree((phones ?? before.phones).map((p) => p.digits), id);
+  }
 
   await withTransaction(async (tx) => {
+    // The old numbers go first, so a change of kind is judged on the new ones.
+    if (phones) await tx.query(`DELETE FROM vendor_phone WHERE vendor_id = $1`, [id]);
     if (sets.length > 0) {
       vals.push(id);
       await tx.query(`UPDATE vendor SET ${sets.join(', ')} WHERE id = $${vals.length}`, vals);

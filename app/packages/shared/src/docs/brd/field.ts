@@ -26,7 +26,7 @@ export const FIELD_PART: DocPart = {
             { label: '"Still needed: …" › Go back and fill them in / Add anyway — flag for review', does: 'A VR vendor missing a required field is refused until flagged; flagging opens a missing-information review that closes itself once filled.' },
             { label: 'Remove', does: 'Soft delete: "They leave the list and the maps. Its payments, bills and visits keep pointing at it, and the change history stays." Open tasks close, twins lose their duplicate flag.' },
           ],
-          rules: ['Status and brand source must be listed values; a phone must be a number; a dropdown value no longer on the list is kept on save.', '"Only theirs" = owner, creator or a dispatcher link; outside it a vendor answers 403 and the list shows a "Yours only" chip; bulk edits skip rows outside the scope ("N left alone").'],
+          rules: ['One phone number is one technician (0274): a second technician with a number on file is refused by name on every screen, with no way to add them anyway; a company may share a number.', 'Status and brand source must be listed values; a phone must be a number; a dropdown value no longer on the list is kept on save.', '"Only theirs" = owner, creator or a dispatcher link; outside it a vendor answers 403 and the list shows a "Yours only" chip; bulk edits skip rows outside the scope ("N left alone").'],
           permissions: ['vendors view / create / edit / delete', 'vendors/scope view'],
           audit: ['vendor_created', 'vendor_updated', 'vendor_deleted'],
           since: '0057',
@@ -66,7 +66,7 @@ export const FIELD_PART: DocPart = {
         },
         {
           name: 'Import',
-          what: '1 The file (VR vendors or Technicians; a CSV of up to 2,000 rows); 2 Which column is which (Leave out; "Brand source for rows that name none"; Check the file); 3 What will happen (rows, ready, already on file, missing required fields, unreadable cells, without a name); duplicates: Skip them / Skip them and list them in a report / Add them anyway, flagged as possible duplicates / Fill in the record already on file; missing fields: Add them, flagged for review / Leave them out; Import N rows; Import finished with Download the duplicates report; Earlier imports. Rows go up in chunks ("Rows already sent were saved; the rest were not."); an unreadable cell is reported and left empty, never guessed.',
+          what: '1 The file (VR vendors or Technicians; a CSV of up to 2,000 rows); 2 Which column is which (Leave out; "Brand source for rows that name none"; Check the file); 3 What will happen (rows, ready, already on file, missing required fields, unreadable cells, without a name); duplicates: Skip them / Skip them and list them in a report / Add them anyway, flagged as possible duplicates (VR vendors only) / Fill in the record already on file; missing fields: Add them, flagged for review / Leave them out; Import N rows; Import finished with Download the duplicates report; Earlier imports. Rows go up in chunks ("Rows already sent were saved; the rest were not."); an unreadable cell is reported and left empty, never guessed.',
           value: 'VR - CRM and Tech Locator data (exported read-only by a script) comes in through the same wizard.',
           permissions: ['vendors/import create'],
           audit: ['vendors_import_started'],

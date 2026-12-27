@@ -598,6 +598,10 @@ export function buildImportRow(
 }
 
 export type ImportDuplicateStrategy = 'SKIP' | 'FLAG' | 'ADD_ANYWAY' | 'ENRICH';
+/** 0274 · technicians are never added twice under one number, so a technicians
+    file is not offered "add them anyway". */
+export const importDuplicateChoices = (kind: 'vendor' | 'tech'): ImportDuplicateStrategy[] =>
+  kind === 'tech' ? ['SKIP', 'FLAG', 'ENRICH'] : ['SKIP', 'FLAG', 'ADD_ANYWAY', 'ENRICH'];
 export type ImportMissingStrategy = 'ADD' | 'SKIP';
 
 export const IMPORT_DUPLICATE_LABELS: Record<ImportDuplicateStrategy, string> = {

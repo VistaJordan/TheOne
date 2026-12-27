@@ -82,7 +82,7 @@ Tabs: **Assignment**, **Job plans**, **Services**, **Time tracker**, **Work perm
 
 Views: **List**, **Board**, **Tasks**, **Alerts**, **Data quality**, **Performance**, **Coverage map**.
 
-- Add a vendor (needs \`vendors\` create): **Add vendor**, fill **Name** (required), **Kind**, **Primary trade**, **City**, **State** and phones, **Add vendor**. "This may already be on file." warns of a likely duplicate; "Still needed:" lists required fields.
+- Add a vendor (needs \`vendors\` create): **Add vendor**, fill **Name** (required), **Kind**, **Primary trade**, **City**, **State** and phones, **Add vendor**. "This may already be on file." warns of a likely duplicate; a technician whose phone number another technician already has cannot be saved (one phone number is one technician); "Still needed:" lists required fields.
 - Edit: open the vendor, **Edit**, **Save changes** (\`vendors\` edit). **Remove** needs \`vendors\` delete.
 - Documents and insurance: on the vendor's **Documents**, pick the document type and **Upload** (needs \`vendors/documents\` create). A reviewer approves it or sends it back (\`vendors/review\` approve). Insurance dates are added on the **Insurance dates** card.
 - Blacklist: on the vendor's **Notes**, type the reason, tick **Blacklist with this as the reason**, **Mark blacklisted** (needs \`vendors/blacklist\` create). **Clear blacklist** needs \`vendors/blacklist\` edit. A blacklisted vendor cannot be assigned to a work order.

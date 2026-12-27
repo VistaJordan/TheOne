@@ -11,7 +11,7 @@
  * where they are preferred, the work orders they were hired on, and the
  * change history. */
 
-import { easternDay, numericInputValue } from '@theone/shared';
+import { easternDay, numericInputValue, TECH_PHONE_TAKEN_CODE } from '@theone/shared';
 import { useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -327,6 +327,8 @@ export function VendorDetailPage() {
   const [contacts, setContacts] = useState<ContactRow[]>([]);
   const [problem, setProblem] = useState<string | null>(null);
   const [dups, setDups] = useState<DupMatch[] | null>(null);
+  // 0274 — a technician's number already on file: no "add anyway".
+  const [taken, setTaken] = useState<{ message: string; matches: DupMatch[] } | null>(null);
   // 0058 — a new record without a required field is refused until somebody
   // says "add anyway"; it is then flagged and waits in the review queue.
   const [missing, setMissing] = useState<{ key: string; label: string }[] | null>(null);
@@ -360,6 +362,7 @@ export function VendorDetailPage() {
     onMutate: () => {
       setProblem(null);
       setDups(null);
+      setTaken(null);
       setMissing(null);
     },
     onSuccess: (res) => {
@@ -373,6 +376,7 @@ export function VendorDetailPage() {
     onError: (e) => {
       const d = e instanceof ApiRequestError ? (e.details as { code?: string; matches?: DupMatch[]; missing?: { key: string; label: string }[] } | null) : null;
       if (d?.code === 'VENDOR_DUPLICATE') setDups(d.matches ?? []);
+      else if (d?.code === TECH_PHONE_TAKEN_CODE) setTaken({ message: (e as Error).message, matches: d.matches ?? [] });
       else if (d?.code === 'VENDOR_MISSING_FIELDS') setMissing(d.missing ?? []);
       else setProblem(e instanceof Error ? e.message : 'Could not save.');
     },
@@ -478,6 +482,17 @@ export function VendorDetailPage() {
         <div className="callout" style={{ marginTop: 12 }}>
           <Icon name="alert" size={14} />
           <span>{problem}</span>
+        </div>
+      )}
+      {taken && (
+        <div className="callout" role="alert" style={{ marginTop: 12 }}>
+          <Icon name="alert" size={14} />
+          <span>
+            {taken.message}
+            {taken.matches[0] && (
+              <> <Link to={`/vendors/${taken.matches[0].id}`} target="_blank" rel="noreferrer">Open {taken.matches[0].name}</Link></>
+            )}
+          </span>
         </div>
       )}
       {dups && (

@@ -256,6 +256,15 @@ export async function importRows(
         }
         continue;
       }
+      // One number is one technician (0274): never added twice, whatever was picked.
+      const taken = r.kind === 'tech' ? matches.find((m) => m.kind === 'tech') : undefined;
+      if (taken) {
+        s.skipped_duplicates += 1;
+        if (s.report.length < 2000) {
+          s.report.push({ row: rowNo, name, phone: row.phones?.[0]?.phone ?? null, existing_id: taken.id, existing_name: taken.name });
+        }
+        continue;
+      }
       // ADD_ANYWAY falls through, flagged.
     }
 

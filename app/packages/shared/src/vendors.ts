@@ -811,6 +811,14 @@ export function usPhoneInputValue(raw: string): string {
   return `(${d.slice(0, 3)}) ${d.slice(3, 6)}-${d.slice(6)}`;
 }
 
+/** 0274 (Elise, 2026-12-27) · one phone number is one technician. */
+export const TECH_PHONE_TAKEN_CODE = 'TECH_PHONE_TAKEN';
+export function techPhoneTakenMessage(phone: string | null, name: string | null): string {
+  return phone && name
+    ? `${phone} already belongs to ${name}. One phone number is one technician.`
+    : 'This phone number already belongs to a technician on file. Check the number and try again.';
+}
+
 /** A search that is one whole US phone number → its key in vendor_phone, else
  *  null (Elise, 2026-12-25). A whole number finds any technician on file, so the
  *  name fills in; a name or part of a number finds a dispatcher's own only. */

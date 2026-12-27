@@ -5,7 +5,7 @@
 
 import type { FastifyInstance } from 'fastify';
 import { ZodError, type ZodTypeAny, type output } from 'zod';
-import type { ApiErrorCode } from '@theone/shared';
+import { TECH_PHONE_TAKEN_CODE, techPhoneTakenMessage, type ApiErrorCode } from '@theone/shared';
 
 const STATUS_BY_CODE: Record<ApiErrorCode, number> = {
   BAD_REQUEST: 400,
@@ -57,6 +57,13 @@ export function parse<S extends ZodTypeAny>(schema: S, data: unknown): output<S>
   return result.data;
 }
 
+/** 0274 · the index that keeps one phone number to one technician. */
+const TECH_PHONE_INDEX = 'vendor_phone_one_technician';
+export function isTechPhoneTaken(err: unknown): boolean {
+  const e = err as { code?: unknown; constraint?: unknown } | null;
+  return e?.code === '23505' && e.constraint === TECH_PHONE_INDEX;
+}
+
 export function registerErrorHandler(app: FastifyInstance): void {
   // `err` is typed as unknown by Fastify v5's handler signature; the annotation
   // below is purely a narrowing aid — no behaviour changes.
@@ -92,6 +99,13 @@ export function registerErrorHandler(app: FastifyInstance): void {
               : 'A value is not in the form this field takes',
           details: { code: 'VALIDATION', pg_code: pgCode },
         },
+      });
+    }
+    // Two people saving one new technician's number at the same moment: the
+    // services ask first, the index has the last word.
+    if (isTechPhoneTaken(rawErr)) {
+      return reply.status(409).send({
+        error: { code: 'CONFLICT', message: techPhoneTakenMessage(null, null), details: { code: TECH_PHONE_TAKEN_CODE } },
       });
     }
     // A date the calendar lacks (22008 datetime_field_overflow: 2026-02-30) or
