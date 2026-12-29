@@ -19,7 +19,7 @@
 // Ops Completed to Done is not moved again by itself, so whoever may move
 // completed work orders can pick Ops Completed for it (its gate is asked).
 
-import { exactGrant, type PermissionSet } from './permissions';
+import { COMPLETED_STATUS_PERM_KEY, exactGrant, type PermissionSet } from './permissions';
 import {
   DISPATCHER_COMPLETED_STATUS_NAME,
   INVOICING_GATED_STATUS_NAMES,
@@ -33,7 +33,7 @@ import { isCancelStatusName } from './workflow';
 
 /** Read at this exact path, never inherited from `work_orders/status`: a role
     that changes statuses directly does not get this one with it. */
-export const COMPLETED_STATUS_PERM_KEY = 'work_orders/status/completed';
+export { COMPLETED_STATUS_PERM_KEY };
 
 export const COMPLETED_LOCK_STATUS_NAMES: readonly string[] = [
   DISPATCHER_COMPLETED_STATUS_NAME,

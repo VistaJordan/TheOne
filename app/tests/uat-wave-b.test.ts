@@ -344,7 +344,8 @@ describe('D6 · the admin gates read the person being viewed', () => {
     const rs = admin.slice(admin.indexOf('function requireSuperAdmin('), admin.indexOf('\n}', admin.indexOf('function requireSuperAdmin(')));
     expect(rs).toMatch(/permissionSubject\(req\)\.isSuperAdmin/);
     expect(routeBlock(admin, "app.get('/admin/roles'")).toMatch(/const u = permissionSubject\(req\);/);
-    expect(routeBlock(admin, "app.get('/admin/permission-fields'")).toMatch(/permissionSubject\(req\)\.isSuperAdmin/);
+    expect(routeBlock(admin, "app.get('/admin/permission-fields'")).toMatch(/const w = writer\(req\);/);
+    expect(admin).toMatch(/function writer[\s\S]{0,250}const u = permissionSubject\(req\);/);
   });
 
   it('the other admin route files answer from actingAs', () => {

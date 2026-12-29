@@ -415,6 +415,15 @@ export const ADMIN_PERM_SECTIONS: { slug: string; label: string; actions: PermAc
   { slug: 'docs', label: 'Documentation', actions: ['view'] },
 ];
 
+/** 0260 · Work orders › Status changes › Move completed work orders, an exact
+    row (completedLock.ts is its rule). */
+export const COMPLETED_STATUS_PERM_KEY = 'work_orders/status/completed';
+
+/** Elise, 2026-12-29 · the Adjust button in Admin › Users for someone who is
+    not a super admin. Read at its exact path (`mayAdjustUsers`, access.ts):
+    were it inherited, everyone with Users › Edit would have gained it. */
+export const USERS_ADJUST_PERM_KEY = 'admin/users/adjust';
+
 export function adminPermKey(slug: string): string {
   return `admin/${slug}`;
 }
@@ -1040,10 +1049,23 @@ export function buildPermissionTree(
       label: 'Admin console',
       actions: ['view', 'edit'],
       note: 'Super admins always have every permission; this is for everyone else.',
-      children: ADMIN_PERM_SECTIONS.map((s) => ({
+      children: ADMIN_PERM_SECTIONS.map((s): PermNode => ({
         key: adminPermKey(s.slug),
         label: s.label,
         actions: s.actions,
+        ...(s.slug === 'users'
+          ? {
+              children: [
+                {
+                  key: USERS_ADJUST_PERM_KEY,
+                  label: 'Adjust permissions',
+                  actions: ['edit'] as PermAction[],
+                  exact: true,
+                  note: 'The Adjust button in Admin › Users: change what one person can do, on top of their role. Needs Users › View. Not inherited from the row above. They cannot adjust themselves or a super admin, or give anything they do not have.',
+                },
+              ],
+            }
+          : {}),
       })),
     },
   ];

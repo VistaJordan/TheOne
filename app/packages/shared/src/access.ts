@@ -6,15 +6,25 @@
 // M13 / M28 in docs/specs/uat-round-1.md.
 
 import {
+  APPROVALS_SCOPE_PERM_KEY,
+  COMPLETED_STATUS_PERM_KEY,
+  DASH_BOARDS_PERM_ROOT,
   FIELD_SECTIONS,
   PERM_ACTIONS,
+  USERS_ADJUST_PERM_KEY,
+  WO_SCOPE_PERM_KEY,
+  exactGrant,
   fieldPermKey,
   fieldSectionSlug,
   permAllows,
+  resolveApprovalsScope,
   resolvePerm,
+  resolveWoScope,
+  type ApprovalsScope,
   type PermAction,
   type PermissionSet,
   type PermMap,
+  type WoScope,
 } from './permissions';
 import { SPAN_END_FIELD } from './dashboards';
 
@@ -128,7 +138,7 @@ export function mayEditRoleDefinitions(p: { isSuperAdmin: boolean; role: string 
     beyond your own" check (GRANT_EXCEEDS_OWN) is not asked of them for a
     role assignment. Still refused: their own role (SELF_EDIT), a super
     admin's account and the super-admin flag (SUPER_ADMIN_ONLY), per-person
-    overrides (super admins only), and role definitions keep their own check. */
+    overrides (`mayAdjustUsers`), and role definitions keep their own check. */
 export const ROLE_ASSIGNER_ROLE_CODES = ['am'] as const;
 
 export function mayAssignAnyRole(p: { isSuperAdmin: boolean; role: string | null | undefined }): boolean {
@@ -159,6 +169,11 @@ export function grantsExceeding(
     for (const action of PERM_ACTIONS) {
       if (grant[action] !== true) continue;
       if (previous[path]?.[action] === true) continue;
+      // Not inherited, so holding Users › Edit is not holding this.
+      if (path === USERS_ADJUST_PERM_KEY && action === 'edit' && !mayAdjustUsers(actor, false)) {
+        out.add(`${path}:${action}`);
+        continue;
+      }
       if (!permAllows(actor, path, action)) {
         out.add(`${path}:${action}`);
         continue;
@@ -170,6 +185,65 @@ export function grantsExceeding(
       }
     }
   }
+  return [...out].sort();
+}
+
+// ── Adjust permissions (Elise, 2026-12-29) ───────────────────────────────────
+
+/** Who gets the Adjust button in Admin › Users: a super admin, or someone
+    whose role (or own adjustments) ticks Users › Adjust permissions. */
+export function mayAdjustUsers(set: PermissionSet | null | undefined, superAdmin: boolean): boolean {
+  if (superAdmin) return true;
+  if (!set || set.view_only) return false;
+  return permAllows(set, 'admin/users', 'view') && exactGrant(set, USERS_ADJUST_PERM_KEY, 'edit') === true;
+}
+
+// A function, not a constant: permissions.ts and this file load in a circle.
+const isDashScopeKey = (key: string) => key.startsWith(`${DASH_BOARDS_PERM_ROOT}/`) && key.endsWith('/scope');
+const within = (key: string, root: string) => key === root || key.startsWith(`${root}/`);
+
+/** `a` sees every work order `b` sees, beyond the jobs a person is on. */
+function woScopeCovers(a: WoScope, b: WoScope): boolean {
+  if (a.all) return true;
+  if (b.all || !b.entities.every((e) => a.entities.includes(e))) return false;
+  return !a.clientsOnly || Boolean(b.clientsOnly) || b.entities.length === 0;
+}
+
+function approvalsScopeCovers(a: ApprovalsScope, b: ApprovalsScope): boolean {
+  if (a.mode === 'all' || b.mode === 'assigned') return true;
+  return a.mode === 'entity' && b.mode === 'entity' && b.entities.every((e) => a.entities.includes(e));
+}
+
+/**
+ * What a person GAINS when their adjustments go from `before` to `after`, and
+ * the one adjusting does not have — empty means it may be saved. It compares
+ * answers, not entries: taking a "no" off somebody gives them something just
+ * as adding a "yes" does. Every path's answer is that of its nearest path
+ * named in one of the maps, so asking those paths asks them all. The "Which
+ * work orders" rows are settings, not ticks, and are compared as such.
+ */
+export function adjustmentExceeds(actor: PermissionSet, role: PermMap, before: PermMap, after: PermMap): string[] {
+  const was: PermissionSet = { role, overrides: before };
+  const will: PermissionSet = { role, overrides: after };
+  const keys = new Set([role, before, after, actor.role ?? {}, actor.overrides ?? {}].flatMap((m) => Object.keys(m)));
+  const out = new Set<string>();
+  for (const key of keys) {
+    if (within(key, WO_SCOPE_PERM_KEY) || within(key, APPROVALS_SCOPE_PERM_KEY)) continue;
+    if (isDashScopeKey(key)) {
+      const all = (s: PermissionSet) => exactGrant(s, key, 'view') === true;
+      if (all(will) && !all(was) && !all(actor) && !resolveWoScope(actor).all) out.add(`${key}:view`);
+      continue;
+    }
+    const exact = key === USERS_ADJUST_PERM_KEY || key === COMPLETED_STATUS_PERM_KEY;
+    for (const action of PERM_ACTIONS) {
+      const has = (s: PermissionSet) => (exact ? exactGrant(s, key, action) === true : permAllows(s, key, action));
+      if (has(will) && !has(was) && !has(actor)) out.add(`${key}:${action}`);
+    }
+  }
+  const wo = [was, will, actor].map((s) => resolveWoScope(s));
+  if (!woScopeCovers(wo[0], wo[1]) && !woScopeCovers(wo[2], wo[1])) out.add(`${WO_SCOPE_PERM_KEY}:view`);
+  const ap = [was, will, actor].map((s) => resolveApprovalsScope(s));
+  if (!approvalsScopeCovers(ap[0], ap[1]) && !approvalsScopeCovers(ap[2], ap[1])) out.add(`${APPROVALS_SCOPE_PERM_KEY}:view`);
   return [...out].sort();
 }
 

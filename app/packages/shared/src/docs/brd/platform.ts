@@ -171,9 +171,9 @@ export const PLATFORM_PART: DocPart = {
         },
         {
           name: 'Per-person adjustments',
-          what: 'A super admin can give one person exceptions on top of their role (Adjust in Admin › Users): the same tree, with the role\'s cells faded and the person\'s overrides on top; Save adjustments, Remove all adjustments. The dashboard Share dialog writes the same kind of override (one board\'s view) for a ticked person without needing a super admin.',
+          what: 'A super admin, or someone whose role ticks Adjust permissions under Users (never on a super admin or themselves, and only what they have), can give one person exceptions on top of their role (Adjust in Admin › Users): the same tree, with the role\'s cells faded and the person\'s overrides on top; Save adjustments, Remove all adjustments. The dashboard Share dialog writes the same kind of override (one board\'s view) for a ticked person without needing a super admin.',
           value: 'A trusted dispatcher can be given one extra right without inventing a role for them.',
-          permissions: ['super admin only (Adjust)', 'dashboard create (Share to people)'],
+          permissions: ['super admin, or admin/users/adjust edit (Adjust)', 'dashboard create (Share to people)'],
           audit: ['user_permissions_set'],
         },
         {

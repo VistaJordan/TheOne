@@ -5,7 +5,7 @@
 //   Users        GET/POST  /admin/users · PATCH /admin/users/:id · POST /admin/users/:id/disable
 //                          (`is_super_admin` in the body, and any change to a
 //                          super admin's row, need a super admin — W4-1)
-//                GET/PUT   /admin/users/:id/permissions   (super admins only)
+//                GET/PUT   /admin/users/:id/permissions   (super admins, or Users › Adjust permissions)
 //   Roles        GET/POST  /admin/roles · PATCH/DELETE /admin/roles/:id
 //   Permissions  GET       /admin/permission-fields  (the whole catalogue, for the editor)
 //   Fields       GET       /admin/fields
@@ -25,8 +25,10 @@ import { z } from 'zod';
 import {
   ROLE_EDIT_MESSAGE,
   ROLE_EDIT_RESTRICTED_CODE,
+  USERS_ADJUST_PERM_KEY,
   WO_CREATE_MODES,
   adminPermKey,
+  mayAdjustUsers,
   mayAssignAnyRole,
   mayEditRoleDefinitions,
   permAllows,
@@ -116,9 +118,18 @@ function requireAdmin(req: FastifyRequest, section: AdminSection, action: PermAc
   return permissionSubject(req).id;
 }
 
-/** The per-user override editor is the one thing a plain admin-console grant
-    does not unlock — it is super admins only, as asked. D6: while viewing as
-    someone it is THEIR flag that counts. */
+/** The per-user override editor: super admins, or whoever has Users › Adjust
+    permissions ticked (2026-12-29) — a plain Users grant does not unlock it.
+    D6: while viewing as someone it is THEIR answer that counts. */
+function requireAdjuster(req: FastifyRequest): ReturnType<typeof writer> {
+  const w = writer(req);
+  if (!mayAdjustUsers(w.perms, w.isSuperAdmin)) {
+    throw new ApiError('FORBIDDEN', 'You cannot adjust one person’s permissions', { required: USERS_ADJUST_PERM_KEY });
+  }
+  return w;
+}
+
+/** What only a super admin may do. D6: the viewed person's flag. */
 function requireSuperAdmin(req: FastifyRequest): string {
   if (!req.auth) throw unauthorized();
   if (!permissionSubject(req).isSuperAdmin) {
@@ -257,16 +268,16 @@ export default async function adminRoutes(app: FastifyInstance): Promise<void> {
 
   // Per-user overrides (0015) — super admins only, both ways.
   app.get('/admin/users/:id/permissions', async (req) => {
-    requireSuperAdmin(req);
+    requireAdjuster(req);
     const { id } = parse(idParams, req.params);
     return getUserPermissions(id);
   });
 
   app.put('/admin/users/:id/permissions', async (req) => {
-    const actorId = requireSuperAdmin(req);
+    const w = requireAdjuster(req);
     const { id } = parse(idParams, req.params);
     const { overrides } = parse(userPermissionsSchema, req.body);
-    return setUserPermissions(id, overrides, actorId);
+    return setUserPermissions(id, overrides, w.id, w.isSuperAdmin, w.perms);
   });
 
   // 0072 · the clients assigned to a person — what "their clients" means on
@@ -362,7 +373,8 @@ export default async function adminRoutes(app: FastifyInstance): Promise<void> {
   // own role hides from /wo-fields — you cannot grant what you cannot list.
   app.get('/admin/permission-fields', async (req) => {
     if (!req.auth) throw unauthorized();
-    if (!permissionSubject(req).isSuperAdmin) requireAdmin(req, 'roles'); // D6
+    const w = writer(req); // D6
+    if (!mayAdjustUsers(w.perms, w.isSuperAdmin)) requireAdmin(req, 'roles');
     const cat = await getFieldCatalogue();
     // 0026: the billing entities (Comp) the "Which work orders" row can grant —
     // the dropdown's defined options plus whatever the data already holds.

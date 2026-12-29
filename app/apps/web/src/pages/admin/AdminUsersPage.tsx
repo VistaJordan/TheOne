@@ -18,6 +18,7 @@ import {
   buildPermissionTree,
   grantsExceeding,
   isTestAccountEmail,
+  mayAdjustUsers,
   mayAssignAnyRole,
   mayEditRoleDefinitions,
   roleQuoteSendLimit,
@@ -110,16 +111,16 @@ export function AdminUsersPage() {
   const { actingAs, can } = useAuth();
   const { fail, done, strip } = useAdminFeedback();
   const [inviteOpen, setInviteOpen] = useState(false);
-  // The user whose adjustments are open, if any (super admins only).
+  // The user whose adjustments are open, if any (super admins, or Users › Adjust permissions).
   const [adjusting, setAdjusting] = useState<string | null>(null);
   // 0072 · the user whose client list is open, if any. One panel at a time.
   const [clientsFor, setClientsFor] = useState<string | null>(null);
 
   const allowed = can('admin/users', 'view');
   const canEdit = can('admin/users', 'edit');
-  const isSuperAdmin = Boolean(actingAs?.is_super_admin);
   const editorIsSuperAdmin = Boolean(actingAs?.is_super_admin);
   const editorPerms: PermissionSet = actingAs?.perms ?? { role: {}, overrides: {} };
+  const canAdjust = mayAdjustUsers(editorPerms, editorIsSuperAdmin);
   const canGrantSuper = editorIsSuperAdmin;
   // The AM gives anyone any role (2026-11-30): no role is drawn locked for them.
   const editorAssignsAnyRole = mayAssignAnyRole({ isSuperAdmin: editorIsSuperAdmin, role: actingAs?.role });
@@ -127,7 +128,7 @@ export function AdminUsersPage() {
   const usersQuery = useQuery({ queryKey: ['admin-users'], queryFn: listAdminUsers, enabled: allowed, retry: 0 });
   // Roles feed the role <select> on every row and in the invite form.
   const rolesQuery = useQuery({ queryKey: ['admin-roles'], queryFn: listRoles, enabled: allowed, retry: 0 });
-  const tree = usePermissionTree(isSuperAdmin);
+  const tree = usePermissionTree(canAdjust);
 
   const users = usersQuery.data?.items ?? [];
   const roles = rolesQuery.data?.items ?? [];
@@ -181,7 +182,7 @@ export function AdminUsersPage() {
         loading={usersQuery.isLoading}
         error={usersQuery.isError}
         busy={patchUser.isPending || !canEdit}
-        canAdjust={isSuperAdmin}
+        canAdjust={canAdjust}
         adjusting={adjusting}
         onAdjust={(id) => {
           setClientsFor(null);
@@ -570,7 +571,7 @@ function UsersTable({
                 {open && (
                   <tr className="user-adjust-row">
                     <td colSpan={cols}>
-                      <UserAdjustPanel user={u} tree={tree} onClose={() => onAdjust(u.id)} />
+                      <UserAdjustPanel user={u} tree={tree} limited={!editorIsSuperAdmin} onClose={() => onAdjust(u.id)} />
                     </td>
                   </tr>
                 )}
@@ -793,10 +794,12 @@ function UserClientsPanel({ user, onClose }: { user: AdminUserItem; onClose: () 
 /** The per-person override editor (0015). Everything unset comes from the
     role; a cell set here wins over the role wherever it is set. */
 function UserAdjustPanel({
-  user, tree, onClose,
+  user, tree, limited, onClose,
 }: {
   user: AdminUserItem;
   tree: PermNode[];
+  /** Not a super admin: they can give only what they have themselves. */
+  limited: boolean;
   onClose: () => void;
 }) {
   const qc = useQueryClient();
@@ -832,6 +835,7 @@ function UserAdjustPanel({
         <span>
           Adjusting <b>{user.name}</b> · role <b>{user.role_label ?? user.role ?? '—'}</b>. Faded cells
           are what the role gives; click one to set it for {user.name.split(' ')[0]} alone.
+          {limited && ' You can only give what you have yourself.'}
         </span>
       </div>
       {error && (

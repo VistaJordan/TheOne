@@ -527,7 +527,7 @@ export const SOP: SopDocument = {
           'Invite: **Invite a user**, **Work email**, **Full name**, **Role**, optionally **Super admin** (shown to super admins only), **Send invitation**. The email must match their Microsoft account exactly; no email is sent — the row is the invitation.',
           'Change a role: the **Role** dropdown in the row (saves at once). **Super admin** switch: super admins only ("Only a super admin can change this"), off while viewing as someone, nobody changes their own, and the last super admin cannot be demoted. A super admin\'s **Role**, **Disable** and **Re-enable** are locked for anyone who is not one ("Only a super admin can change a super admin\'s account").',
           '**Disable** (ends sessions at once) / **Re-enable**. **Clients** column: **Assign / Edit** the clients listed on the person (widens "Only theirs" to those clients). **Last sign-in** shows when they were last here.',
-          '**Adjust** (super admins only): click cells to set one person\'s permissions on top of their role (faded cells come from the role), **Save adjustments**; **Remove all adjustments** clears them.',
+          '**Adjust** (super admins, or a role with **Adjust permissions** ticked under Users, who can give only what they have themselves): click cells to set one person\'s permissions on top of their role (faded cells come from the role), **Save adjustments**; **Remove all adjustments** clears them.',
         ] },
         { kind: 'sub', title: 'B. Roles' },
         { kind: 'bullets', items: [

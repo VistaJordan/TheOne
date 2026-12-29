@@ -12,6 +12,7 @@ import {
   GRANT_EXCEEDS_OWN_CODE,
   SELF_EDIT_CODE,
   SELF_EDIT_MESSAGE,
+  adjustmentExceeds,
   describeGrants,
   grantsExceeding,
 } from '@theone/shared';
@@ -428,17 +429,40 @@ export async function setUserPermissions(
   id: string,
   raw: unknown,
   actorId: string,
+  /** Someone with Users › Adjust permissions (2026-12-29) is held to what they
+      have themselves, and never touches a super admin. Required, no default. */
+  actorIsSuperAdmin: boolean,
+  actorPerms: PermissionSet,
 ): Promise<UserPermissions> {
   // #18 · not on oneself, super admins included.
   assertNotSelfEdit(id, actorId, 'permission_overrides');
-  const current = await getUserPermissions(id);
+  const { user } = await getUserPermissions(id);
+  assertMayEditSuperAdmin(user, actorIsSuperAdmin);
   const overrides = parsePermMap(raw);
-  await query(`UPDATE principal SET permission_overrides = $2::jsonb WHERE id = $1`, [
-    id,
-    JSON.stringify(overrides),
-  ]);
-  const before: Snapshot = { name: current.user.name, overrides: current.overrides };
-  const after: Snapshot = { name: current.user.name, overrides };
+  // Asked of the locked row: what they gain is measured from what is on file.
+  const previous = await withTransaction(async (tx) => {
+    const locked = await tx.query<{ is_super_admin: boolean; permission_overrides: PermMap | null; role_permissions: PermMap | null }>(
+      `SELECT p.is_super_admin, p.permission_overrides, r.permissions AS role_permissions
+         FROM principal p LEFT JOIN role r ON r.code = p.role
+        WHERE p.id = $1 FOR NO KEY UPDATE OF p`,
+      [id],
+    );
+    const row = locked.rows[0];
+    if (!row) throw new ApiError('CONFLICT', 'The account changed while it was being edited — try again');
+    assertMayEditSuperAdmin(row, actorIsSuperAdmin);
+    const was = row.permission_overrides ?? {};
+    const over = adjustmentExceeds(actorPerms, row.role_permissions ?? {}, was, overrides);
+    if (!actorIsSuperAdmin && over.length > 0) {
+      throw new ApiError('FORBIDDEN', `You cannot give permissions you do not have yourself (${describeGrants(over)})`, {
+        code: GRANT_EXCEEDS_OWN_CODE,
+        exceeds: over,
+      });
+    }
+    await tx.query(`UPDATE principal SET permission_overrides = $2::jsonb WHERE id = $1`, [id, JSON.stringify(overrides)]);
+    return was;
+  });
+  const before: Snapshot = { name: user.name, overrides: previous };
+  const after: Snapshot = { name: user.name, overrides };
   if (snapshotsDiffer(before, after)) {
     await logAdminEvent({
       actorId,
