@@ -472,6 +472,8 @@ export interface WorkOrderDetail {
   /** 2026-11-30 · who raised it (a person or a system actor) and how, read
       from its `created` activity row. */
   created_by?: import('./createdBy').WoCreatedBy | null;
+  /** 0278 · who put it on hold and when, while On Hold is ticked. */
+  on_hold?: { name: string | null; at: string } | null;
   /** 0169 · Yoda's payment page (the PPR link) for this work order's ClickUp
       task (`/payment?customTaskId=WO-…`); null until the work order has a
       ClickUp task (or an imported `26. PPR Link`). */

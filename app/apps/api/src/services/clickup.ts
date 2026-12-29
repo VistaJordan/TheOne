@@ -46,6 +46,8 @@ import {
   INTEGRATIONS_PERM_KEY,
   clickUpTagNames,
   isOpsCompletedStatus,
+  isOpsOrLaterStatus,
+  statusNameToday,
   partsTagChanges,
   type ClickUpFieldDef,
   type ClickUpMapRow,
@@ -258,7 +260,8 @@ const CUSTOM_AUTO: Record<string, string> = { 'fields.Client': '22. FM' };
 // field too; a link that came from ClickUp is a background write (via
 // 'clickup', rule 4) and never goes back, and a blank never clears ClickUp's
 // (CLICKUP_NEVER_CLEARED_SOURCES).
-const NOT_SENT_AUTO = new Set(['fields.22. FM']);
+// The hold (0278) is OBI's own: ClickUp shows done/incurred either way.
+const NOT_SENT_AUTO = new Set(['fields.22. FM', 'fields.On Hold', 'fields.On Hold Note']);
 
 /** The match by name for a source nobody has chosen for. */
 export function autoMapping(s: Source, cuFields: ClickUpFieldDef[], taken: Set<string>): Mapping {
@@ -1083,11 +1086,29 @@ const valueRefused = (e: unknown): e is ClickUpError =>
 /** In `clickup_link.pushed`: OBI turned this task's flag grey. */
 const FLAG_KEY = '__flag';
 
+/** The status the work order's last status change took it out of. */
+async function lastStatusLeft(taskId: string): Promise<{ id: string; name: string } | null> {
+  const r = await query<{ id: string; name: string | null }>(
+    `SELECT id::text AS id, before ->> 'status_name' AS name FROM activity_log
+      WHERE entity_type = 'task' AND entity_id = $1::text AND action = 'status_changed'
+      ORDER BY activity_log.id DESC LIMIT 1`,
+    [taskId],
+  );
+  const row = r.rows[0];
+  return row?.name ? { id: row.id, name: row.name } : null;
+}
+
 /** 2026-12-03 (Elise) · Ops Completed turns the ClickUp flag grey; going back
     to work takes it off again, unless somebody has set another flag since. The
     OBI priority field itself is still never sent (rule 1). */
-async function followFlag(cuTaskId: string, statusName: string, pushed: Record<string, unknown>): Promise<string | null> {
-  const move = flagMove(statusName, pushed[FLAG_KEY] === 'grey');
+async function followFlag(taskId: string, cuTaskId: string, statusName: string, pushed: Record<string, unknown>): Promise<string | null> {
+  // 2026-12-29 · back out of Ops Completed: the grey comes off whoever set it,
+  // once per move back (the move is remembered), so a flag somebody sets
+  // afterwards is left alone.
+  const left = pushed[FLAG_KEY] === 'grey' || isOpsOrLaterStatus(statusName) ? null : await lastStatusLeft(taskId);
+  const seen = left ? `cleared:${left.id}` : null;
+  const wentBack = left !== null && isOpsOrLaterStatus(statusNameToday(left.name)) && pushed[FLAG_KEY] !== seen;
+  const move = flagMove(statusName, pushed[FLAG_KEY] === 'grey', wentBack);
   if (!move) return null;
   try {
     if (move === 'grey') {
@@ -1097,7 +1118,9 @@ async function followFlag(cuTaskId: string, statusName: string, pushed: Record<s
     }
     const now = await getTask<{ priority?: { id?: string | number } | null }>(cuTaskId);
     if (Number(now.priority?.id) === CLICKUP_GREY_FLAG) await updateTask(cuTaskId, { priority: null });
-    delete pushed[FLAG_KEY];
+    const last = left ?? (await lastStatusLeft(taskId));
+    if (last) pushed[FLAG_KEY] = `cleared:${last.id}`;
+    else delete pushed[FLAG_KEY];
     return null;
   } catch (e) {
     if (e instanceof ClickUpError && e.status === 404) throw new TaskGone();
@@ -1365,7 +1388,7 @@ async function pushOne(
       fail(w, `${w.field!.name}: ${(e as Error).message}`);
     }
   }
-  const flagProblem = await followFlag(id, t.status_name, pushed);
+  const flagProblem = await followFlag(t.id, id, t.status_name, pushed);
   pushed.__errors = errors;
   return { errors: [...Object.values(errors).map((x) => x.msg), ...warnings, ...(flagProblem ? [flagProblem] : [])], pushed, id, url, assignLater };
 }

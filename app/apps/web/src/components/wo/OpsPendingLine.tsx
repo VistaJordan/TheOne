@@ -8,6 +8,7 @@ import { Icon } from '../Icon';
 
 const STEP_TAB: Record<OpsGateCheck, string> = {
   visit: 'cico',
+  on_hold: '', // drawn by OnHoldLine, never a step here
   quote: 'quotes',
   quote_submitted: 'quotes',
   quote_corrected: 'quotes',
@@ -19,13 +20,18 @@ const STEP_TAB: Record<OpsGateCheck, string> = {
 };
 
 export function OpsPendingLine({ woNumber, pending }: { woNumber: string; pending: OpsPending }) {
-  const { missing } = pending;
+  const held = pending.missing.includes('on_hold');
+  const missing = pending.missing.filter((step) => step !== 'on_hold');
 
   if (missing.length === 0) {
     return (
       <div className="ops-pending is-ready" role="status">
         <Icon name="check-circle" size={14} />
-        <span>Everything is filled. The status changes to {OPS_COMPLETED_STATUS_NAME} by itself.</span>
+        <span>
+          {held
+            ? 'Everything is filled. The status changes by itself once the hold is removed.'
+            : `Everything is filled. The status changes to ${OPS_COMPLETED_STATUS_NAME} by itself.`}
+        </span>
       </div>
     );
   }

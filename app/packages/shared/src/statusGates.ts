@@ -131,7 +131,7 @@ export const DONE_GATE_CHECKS: readonly DoneGateCheck[] = ['visit'];
 
 /** The Ops Completed gate's checks, in the order they are listed. A BFI job
     has 'bfi_proof' in place of 'after_photo' and 'signoff'. */
-export type OpsGateCheck = DoneGateCheck | 'quote' | 'quote_submitted' | 'quote_corrected' | 'quote_client_approved' | 'payment' | 'after_photo' | 'signoff' | 'bfi_proof';
+export type OpsGateCheck = DoneGateCheck | 'on_hold' | 'quote' | 'quote_submitted' | 'quote_corrected' | 'quote_client_approved' | 'payment' | 'after_photo' | 'signoff' | 'bfi_proof';
 export const OPS_GATE_CHECKS: readonly OpsGateCheck[] = ['visit', 'quote_corrected', 'payment', 'after_photo', 'signoff'];
 
 /** Any check a gate can report missing (`details.missing` on the 409). */
@@ -289,8 +289,11 @@ export function opsGateMissing(state: {
   /** `technicianPaid` */
   paid: boolean;
   proof: { bfi: unknown; approvedKinds: readonly string[] };
+  /** 0278 · the On Hold tick. */
+  onHold?: boolean;
 }): OpsGateCheck[] {
   const missing: OpsGateCheck[] = [];
+  if (state.onHold) missing.push('on_hold');
   if (!state.visitComplete) missing.push('visit');
   if (!state.quoteFilled) missing.push('quote');
   else if (!state.quoteSubmitted) missing.push('quote_submitted');
@@ -355,6 +358,15 @@ export const NOT_FULLY_PAID_KEY = '1. Not Fully Paid';
 export const NO_COST_KEY = 'No Cost';
 /** What the ClickUp task is told when it is ticked (Elise, 2026-12-15). */
 export const NO_COST_CLICKUP_COMMENT = 'There is no cost on this work order';
+
+/** 0278 (Elise, 2026-12-29) · On hold: more is still to be added to the job, so
+    it does not move on by itself. Ticked, Ops Completed lists 'on_hold' as
+    missing whatever else is in, and Dispatcher Completed goes back to Done or
+    BFI (opsAuto.ts). It holds no other status. */
+export const ON_HOLD_KEY = 'On Hold';
+export const ON_HOLD_NOTE_KEY = 'On Hold Note';
+export const ON_HOLD_TOO_LATE_CODE = 'ON_HOLD_TOO_LATE';
+export const ON_HOLD_TOO_LATE_SENTENCE = 'The work order is already Ops Completed or later, so it cannot be put on hold.';
 
 /** 0228 (Elise, 2026-12-09) · "No Charge" on the Finances card: we do not
     charge the client. Ticked, no status waits for a quote — every quote step
@@ -451,6 +463,7 @@ export function quoteSectionsHaveData(
 /** Short on purpose (Jack, 2026-11-16): "Must CICO", "Must add 1 after pic". */
 const CHECK_TEXT: Record<GateCheck, string> = {
   visit: 'Must CICO',
+  on_hold: 'Must remove the hold',
   quote: 'Must have a quote',
   quote_submitted: 'Must submit the quote',
   quote_corrected: 'Must have the quote corrected by a manager',
@@ -465,6 +478,7 @@ const CHECK_TEXT: Record<GateCheck, string> = {
 
 const CHECK_TAG: Record<GateCheck, string> = {
   visit: 'Needs check-out',
+  on_hold: 'On hold',
   quote: 'Needs quote',
   quote_submitted: 'Needs quote submitted',
   quote_corrected: 'Needs quote corrected',

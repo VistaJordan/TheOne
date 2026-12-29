@@ -75,6 +75,10 @@ import {
   WO_TRADE_KEY,
   subcategoriesOfTrade,
   subcategoryCheck,
+  ON_HOLD_KEY,
+  ON_HOLD_TOO_LATE_CODE,
+  ON_HOLD_TOO_LATE_SENTENCE,
+  isOpsOrLaterStatus,
 } from '@theone/shared';
 import { query, type Queryable } from '../db.js';
 import { ApiError } from '../errors.js';
@@ -328,6 +332,22 @@ export async function assertMayClearEscalation(actorId: string, q: Queryable = p
   throw new ApiError('FORBIDDEN', ESCALATION_CLEAR_SENTENCE, {
     code: ESCALATION_CLEAR_CODE,
     field: 'fields.Escalated',
+  });
+}
+
+/** 0278: a hold keeps a job out of Ops Completed; once there it holds nothing,
+    so ticking it is refused rather than kept with no effect. */
+export async function assertMayPutOnHold(taskIds: readonly string[], q: Queryable = pool): Promise<void> {
+  const res = await q.query<{ wo_number: string; name: string }>(
+    `SELECT t.wo_number, s.name FROM task t JOIN status s ON s.id = t.status_id WHERE t.id = ANY($1::uuid[])`,
+    [taskIds],
+  );
+  const late = res.rows.filter((r) => isOpsOrLaterStatus(r.name)).map((r) => r.wo_number);
+  if (late.length === 0) return;
+  throw new ApiError('CONFLICT', taskIds.length === 1 ? ON_HOLD_TOO_LATE_SENTENCE : `${ON_HOLD_TOO_LATE_SENTENCE} (${late.slice(0, 5).join(', ')})`, {
+    code: ON_HOLD_TOO_LATE_CODE,
+    field: `fields.${ON_HOLD_KEY}`,
+    wo_numbers: late,
   });
 }
 

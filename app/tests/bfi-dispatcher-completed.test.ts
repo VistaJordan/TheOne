@@ -150,7 +150,7 @@ describe('Dispatcher Completed', () => {
     expect(fn('export async function rejectQuote(')).toContain('afterOpsCheck(taskId, moved, actor)');
     expect(q).toContain("const { autoFinishedStatus } = await import('./opsAuto.js');");
     // Automatic moves are not people's: they never block the next one.
-    expect(read('apps/api/src/services/opsAuto.ts')).toContain("WHEN a.after ->> 'via' IN ('ops_auto', 'quote') THEN NULL");
+    expect(read('apps/api/src/services/opsAuto.ts')).toContain("WHEN a.after ->> 'via' IN ('ops_auto', 'quote', 'on_hold') THEN NULL");
   });
 });
 

@@ -148,6 +148,8 @@ export const FIELD_SECTIONS: FieldSectionDef[] = [
       // 0236 · ClickUp's task tags, picked on the Parts tab.
       'fields.Tags',
       'fields.20. Last Update',
+      'fields.On Hold', // 0278 · the header button; keeps a finished job from moving on
+      'fields.On Hold Note',
       'fields.Above and Beyond', // 0259 · everyone fills it in, on Overview
       'fields.29. PDF Link',
       'fields.28. Sharepoint Link',

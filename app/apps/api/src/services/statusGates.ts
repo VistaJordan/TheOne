@@ -20,6 +20,7 @@ import {
   FINAL_COST_KEY,
   NO_CHARGE_KEY,
   NO_COST_KEY,
+  ON_HOLD_KEY,
   NOT_FULLY_PAID_KEY,
   quoteClientApprovalOwed,
   quoteCorrectedForBfi,
@@ -33,6 +34,7 @@ import {
   STATUS_GATE_ERROR_CODE,
   describeGateHold,
   describeStatusGate,
+  flagTicked,
   gateHoldingField,
   isDoneStatus,
   isOpsCompletedStatus,
@@ -192,6 +194,7 @@ export async function opsPendingFor(q: Queryable, taskId: string): Promise<OpsPe
     any_request: boolean;
     not_fully_paid: unknown;
     no_cost: unknown;
+    on_hold: unknown;
     cost: unknown;
     approved_kinds: string[] | null;
     done_before_ops: boolean;
@@ -217,6 +220,7 @@ export async function opsPendingFor(q: Queryable, taskId: string): Promise<OpsPe
             t.fields -> $3::text AS not_fully_paid,
             t.fields -> $4::text AS cost,
             t.fields -> $5::text AS no_cost,
+            t.fields -> $7::text AS on_hold,
             ARRAY(SELECT DISTINCT a.kind
                     FROM attachment a
                    WHERE a.task_id = t.id
@@ -238,7 +242,7 @@ export async function opsPendingFor(q: Queryable, taskId: string): Promise<OpsPe
        FROM task t
       WHERE t.id = $1
       LIMIT 1`,
-    [taskId, BFI_KEY, NOT_FULLY_PAID_KEY, FINAL_COST_KEY, NO_COST_KEY, DISPATCHER_COMPLETED_STATUS_NAME],
+    [taskId, BFI_KEY, NOT_FULLY_PAID_KEY, FINAL_COST_KEY, NO_COST_KEY, DISPATCHER_COMPLETED_STATUS_NAME, ON_HOLD_KEY],
   );
   const row = res.rows[0];
   // 2026-12-09 (Elise) · the BFI status counts as much as the Bill For
@@ -272,6 +276,7 @@ export async function opsPendingFor(q: Queryable, taskId: string): Promise<OpsPe
       }),
       // Only files that are really in storage count.
       proof: { bfi, approvedKinds: row?.approved_kinds ?? [] },
+      onHold: flagTicked(row?.on_hold),
     }),
     done_before_ops: row?.done_before_ops === true,
     bfi,

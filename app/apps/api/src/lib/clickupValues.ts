@@ -139,10 +139,12 @@ export function toCuStatus(ours: string, cuStatuses: string[]): string | null {
 export const CLICKUP_GREY_FLAG = 4;
 
 /** What the flag needs: 'grey' = turn it grey, 'clear' = take our grey off (the
-    work order went back to work), null = leave it. Billed work stays grey. */
-export function flagMove(statusName: string, weMadeItGrey: boolean): 'grey' | 'clear' | null {
+    work order went back to work), null = leave it. Billed work stays grey.
+    2026-12-29 (Elise): a work order moved back out of Ops Completed or a billing
+    status (`wentBack`) loses the grey whoever set it. */
+export function flagMove(statusName: string, weMadeItGrey: boolean, wentBack = false): 'grey' | 'clear' | null {
   if (isOpsCompletedStatus(statusName)) return weMadeItGrey ? null : 'grey';
-  return weMadeItGrey && !isOpsOrLaterStatus(statusName) ? 'clear' : null;
+  return (weMadeItGrey || wentBack) && !isOpsOrLaterStatus(statusName) ? 'clear' : null;
 }
 
 // ── The four rules of the sync (Elise, 2026-12-01, after the launch day) ─────

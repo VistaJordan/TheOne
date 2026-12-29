@@ -3420,6 +3420,11 @@ button.photo-img.is-pdf:focus-visible { outline: 2px solid var(--accent); outlin
 .ops-pending-steps { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin: 0; padding: 0; list-style: none; }
 .ops-pending-steps a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 .ops-pending.is-ready { border-color: var(--border); background: var(--chip); }
+/* 0278 · on hold: who, when and what is awaited */
+.ops-pending.is-held { border-color: var(--warn-border); background: var(--warn-bg); }
+.ops-pending.is-held .ops-pending-k { color: var(--warn); }
+.onhold-note { white-space: pre-line; overflow-wrap: anywhere; }
+.onhold-who { color: var(--ink-2); }
 .ops-pending.is-ready .ic { color: var(--accent); }
 
 /* 0253 · a check-out scheduled ahead */

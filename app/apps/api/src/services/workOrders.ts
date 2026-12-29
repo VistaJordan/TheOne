@@ -46,7 +46,8 @@ import { UUID_RE, CREATED_AT_SQL, getActivityForTask, type ActingPrincipal } fro
 import { woScopeSql } from './woScope.js';
 import { allowFor, canViewField } from './permissions.js';
 import { techMatchesFor, techSearchSql } from './techMatch.js';
-import { VISIT_MIRROR_KEYS } from '@theone/shared';
+import { ON_HOLD_KEY, VISIT_MIRROR_KEYS } from '@theone/shared';
+import { ACTOR_NAME_SQL } from '../lib/actorName.js';
 import { computeMoney } from './money.js';
 import { getBindableQuoteTotal } from './quotes.js';
 import { assertOnSiteMove, assertStatusGate } from './statusGates.js';
@@ -858,6 +859,7 @@ export async function getWorkOrderDetail(idOrWo: string): Promise<WorkOrderDetai
     status_change: await pendingStatusChange(r.id),
     acceptance: await pendingAcceptance(r.id),
     created_by: await createdByFor(r.id),
+    on_hold: await onHoldFor(r.id),
     ppr_link: await pprLinkFor(r.id),
   };
 }
@@ -868,6 +870,21 @@ export async function getWorkOrderDetail(idOrWo: string): Promise<WorkOrderDetai
  * sync), the `source` the creating path recorded, and when. Null when the
  * work order has no such row.
  */
+/** 0278 · who put it on hold and when; null while it is not on hold. */
+async function onHoldFor(taskId: string): Promise<{ name: string | null; at: string } | null> {
+  const res = await query<{ name: string | null; at: string }>(
+    `SELECT ${ACTOR_NAME_SQL} AS name,
+            to_char((a.created_at AT TIME ZONE 'UTC'), 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS at
+       FROM task t
+       JOIN activity_log a ON a.entity_type = 'task' AND a.entity_id = t.id::text AND a.field = $2
+       LEFT JOIN principal p ON p.id = a.actor_principal_id
+      WHERE t.id = $1 AND t.fields ->> '${ON_HOLD_KEY}' = 'true'
+      ORDER BY a.id DESC LIMIT 1`,
+    [taskId, `fields.${ON_HOLD_KEY}`],
+  );
+  return res.rows[0] ?? null;
+}
+
 async function createdByFor(taskId: string): Promise<WoCreatedBy | null> {
   const res = await query<{ name: string | null; kind: 'human' | 'service' | null; source: string | null; at: string }>(
     `SELECT p.display_name AS name, p.kind::text AS kind, a.after->>'source' AS source,
@@ -1082,7 +1099,7 @@ export async function changeStatus(
     // Cancel are asked; an automation, the quote's own moves (Send, the
     // client's decision — the portal's acts) and Reopen (a manager's way back
     // to Open, with a reason — 2026-11-17) are not.
-    if (!auto && source !== 'quote' && source !== 'reopen' && source !== 'ops_auto') {
+    if (!auto && source !== 'quote' && source !== 'reopen' && source !== 'ops_auto' && source !== 'on_hold') {
       await assertStatusOrder(tx, task_id, newStatusName, currentStatusName, actorId);
     }
 

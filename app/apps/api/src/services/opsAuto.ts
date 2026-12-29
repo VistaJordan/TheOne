@@ -14,6 +14,11 @@
 //    the quote is back in draft: the dispatcher took it back, a manager sent it
 //    back, or the client declined it (declined as BFI: to BFI).
 //
+//  · On hold (0278, Elise 2026-12-29): nothing moves on while it is ticked, and
+//    Dispatcher Completed goes back to Done or BFI. Unticked, the job moves on
+//    if everything is in, also one a person had taken out of that status: taking
+//    the hold off after that is the newer decision.
+//
 // Asked when a quote is submitted, corrected, taken back or sent back, when a
 // work order lands in one of these statuses, and every minute for the rest
 // (photos, sign-off, payments).
@@ -31,6 +36,7 @@ import {
   BFI_STATUS_NAME,
   DISPATCHER_COMPLETED_STATUS_NAME,
   DONE_STATUS_NAME,
+  ON_HOLD_KEY,
   OPS_COMPLETED_STATUS_NAME,
   dispatcherCompletedReady,
   isBfiStatus,
@@ -78,6 +84,9 @@ export function finishedStatusTarget(state: {
   /** The Bill For Incurred box is ticked (2026-12-18: Done then moves on like BFI). */
   bfiTicked?: boolean;
 }): string | null {
+  if (state.missing.includes('on_hold')) {
+    return isDispatcherCompletedStatus(state.current) ? state.backTo : null;
+  }
   const left = (state.personLeft ?? '').trim().toLowerCase();
   const movesLikeBfi = isBfiStatus(state.current) || (isDoneStatus(state.current) && state.bfiTicked === true);
   const allowed = (target: string) => movesLikeBfi || left !== target.toLowerCase();
@@ -108,7 +117,11 @@ export async function autoFinishedStatus(taskId?: string): Promise<FinishedMove[
               (SELECT q.status FROM quote q WHERE q.task_id = t.id LIMIT 1) AS quote_status,
               (SELECT q.client_decline_kind FROM quote q WHERE q.task_id = t.id LIMIT 1) AS decline_kind,
               t.fields -> 'Bill For Incurred' AS bfi,
-              (SELECT CASE WHEN a.after ->> 'via' IN ('ops_auto', 'quote') THEN NULL
+              (SELECT CASE WHEN a.after ->> 'via' IN ('ops_auto', 'quote', 'on_hold') THEN NULL
+                           -- 0278 · the hold came off since: move on again.
+                           WHEN EXISTS (SELECT 1 FROM activity_log h
+                                         WHERE h.entity_type = 'task' AND h.entity_id = t.id::text
+                                           AND h.field = $5 AND h.id > a.id) THEN NULL
                            ELSE a.before ->> 'status_name' END
                  FROM activity_log a
                 WHERE a.entity_type = 'task' AND a.entity_id = t.id::text
@@ -131,7 +144,7 @@ export async function autoFinishedStatus(taskId?: string): Promise<FinishedMove[
                            WHERE a.task_id = t.id AND a.kind = 'signoff' AND a.review_status = 'approved'))
         ORDER BY t.updated_at DESC
         LIMIT 500`,
-      [DONE_STATUS_NAME, BFI_STATUS_NAME, taskId ?? null, DISPATCHER_COMPLETED_STATUS_NAME],
+      [DONE_STATUS_NAME, BFI_STATUS_NAME, taskId ?? null, DISPATCHER_COMPLETED_STATUS_NAME, `fields.${ON_HOLD_KEY}`],
     );
     if (rows.rows.length === 0) return moves;
     const ids = await query<{ id: string; name: string }>(
@@ -155,7 +168,7 @@ export async function autoFinishedStatus(taskId?: string): Promise<FinishedMove[
         const id = target ? statusId.get(target) : undefined;
         if (!target || !id || target === r.current) continue;
         const { changeStatus } = await import('./workOrders.js');
-        await changeStatus(r.id, id, await serviceActorId(OPS_AUTO_ACTOR_NAME, 'OC'), undefined, 'ops_auto');
+        await changeStatus(r.id, id, await serviceActorId(OPS_AUTO_ACTOR_NAME, 'OC'), undefined, pending.missing.includes('on_hold') ? 'on_hold' : 'ops_auto');
         moves.push({ taskId: r.id, to: target });
       } catch (e) {
         console.error('[ops-auto] could not move', r.id, e instanceof Error ? e.message : e);

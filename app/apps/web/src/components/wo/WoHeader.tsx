@@ -5,6 +5,7 @@ import {
   BFI_KEY,
   NO_CHARGE_KEY,
   NO_COST_KEY,
+  ON_HOLD_KEY,
   NOT_FULLY_PAID_KEY,
   ECOTRAK_STATUS_KEY,
   CLIENT_PORTAL_TYPE_KEY,
@@ -43,6 +44,7 @@ import { SharePointFolderChip } from '../SharePointFolderChip';
 import { WoName } from './WoName';
 import { WoCopyButtons } from './WoCopyButtons';
 import { ApprovalReminderButton } from './ApprovalReminderButton';
+import { OnHoldButton, OnHoldLine } from './OnHold';
 import { OpsPendingLine } from './OpsPendingLine';
 import { PinWoButton } from './PinWoButton';
 import { TrashWoButton } from './TrashWoButton';
@@ -167,7 +169,7 @@ export function WoHeader({ wo, phase, inStatusDays, obligations, onClockClick, q
     queryKey: [
       'wo-ops-pending', wo.id, quoteFilled ?? null, quoteStatus ?? null, (approvedKinds ?? []).join(), f[BFI_KEY] ?? null,
       f[VISIT_MIRROR_KEYS.checkedOutAt] ?? null, f[NO_COST_KEY] ?? null, f[NOT_FULLY_PAID_KEY] ?? null,
-      f[NO_CHARGE_KEY] ?? null,
+      f[NO_CHARGE_KEY] ?? null, f[ON_HOLD_KEY] ?? null,
     ],
     queryFn: () => getOpsPending(wo.id),
     enabled: inDone,
@@ -351,6 +353,7 @@ export function WoHeader({ wo, phase, inStatusDays, obligations, onClockClick, q
               {escalated ? 'Escalated · Clear' : 'Escalation'}
             </button>
           )}
+          <OnHoldButton wo={wo} />
           <ApprovalReminderButton woId={wo.id} woNumber={wo.wo_number} />
           {actions}
           <PinWoButton woNumber={wo.wo_number} label={wo.client ?? wo.title ?? null} />
@@ -369,6 +372,7 @@ export function WoHeader({ wo, phase, inStatusDays, obligations, onClockClick, q
         </div>
       </div>
 
+      <OnHoldLine wo={wo} />
       {/* Work orders in Done since before Ops Completed existed owe nothing new. */}
       {opsPending && !opsPending.done_before_ops && <OpsPendingLine woNumber={wo.wo_number} pending={opsPending} />}
 

@@ -40,7 +40,7 @@ import type {
   AutomationTrigger,
   ApprovalTaskType,
 } from '@theone/shared';
-import { APPROVAL_TASK_ACTION_FIELD, APPROVAL_TASK_TYPES } from '@theone/shared';
+import { ON_HOLD_KEY, APPROVAL_TASK_ACTION_FIELD, APPROVAL_TASK_TYPES } from '@theone/shared';
 import {
   createApprovalTask,
   isApprovalTaskType,
@@ -747,6 +747,13 @@ export async function dispatchAutomations(event: AutomationEvent, ctx?: AutoCtx)
     {
       const { fillClientQuoteOnOpsCompleted } = await import('./quotes.js');
       await fillClientQuoteOnOpsCompleted(event);
+    }
+
+    // 0278 · On hold ticked takes Dispatcher Completed back to Done; unticked, a
+    // job with everything in moves on at once rather than at the next minute.
+    if (event.kind === 'changed' && (event.changes ?? []).some((ch) => ch.field === `fields.${ON_HOLD_KEY}`)) {
+      const { autoFinishedStatus } = await import('./opsAuto.js');
+      await autoFinishedStatus(event.taskId);
     }
 
     const rules = await query<AutomationRow>(

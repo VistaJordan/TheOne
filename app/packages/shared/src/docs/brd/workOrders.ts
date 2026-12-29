@@ -378,7 +378,7 @@ export const WORK_ORDERS_PART: DocPart = {
     },
     {
       key: 'flags',
-      title: 'Emergency and Escalated flags',
+      title: 'Emergency, Escalated and On hold flags',
       where: 'The work-order header, All fields, every list.',
       purpose: 'Two checkbox fields that colour the work order everywhere it appears.',
       value: 'Urgent work is unmistakable in every list, queue and dashboard, and the escalation route from an email tool is one webhook.',
@@ -390,6 +390,14 @@ export const WORK_ORDERS_PART: DocPart = {
           brd: ['2.5.1'],
           since: '0034',
           deferred: ['The Pulse\'s Ack emergency clock keys off the Open status with high priority, not this flag (the Emergency status was removed in 0148, 2026-11-16).'],
+        },
+        {
+          name: 'On hold',
+          what: 'On hold in the header, with an optional note, for a job that still has things to come (the client is sending more photos). While it is on, Done and BFI do not move on by themselves even when everything is in, and a job in Dispatcher Completed goes back to Done or BFI; it holds no other status. Remove hold takes it off and clears the note, and a job with everything in moves on at once. The dispatchers, OP Admin, ATL, TL, AM and Admin set and remove it, before Ops Completed only (409 ON_HOLD_TOO_LATE). The header says who put it on hold, when and why; On hold and On hold note are fields to filter and add as columns. It is not sent to ClickUp.',
+          value: 'A job is not completed or invoiced while something is still to be added to it.',
+          permissions: ['work_orders/fields/overview/fields.On Hold edit'],
+          audit: ['field_updated', 'status_changed via on_hold'],
+          since: '0278',
         },
         {
           name: 'Escalated',

@@ -18,7 +18,7 @@ import { Params, listCustomFields, resolveField } from './woFields.js';
 import { woScopeSql } from './woScope.js';
 import { changed, logTaskChanges, type TaskChange } from './woAudit.js';
 import { addressWritten, fillFromAddress } from './addressFill.js';
-import { pickClientPortalType, type ClientPortalTypeForForm, handMoveProblem, isCancelStatusName, mayCancelFromAnyStatus, mayMoveCompleted, WO_NAME_FORBIDDEN_CODE, WO_NAME_FORBIDDEN_SENTENCE, mayEditWoName, CHECK_IN_REQUIRED_CODE, CHECK_OUT_REQUIRED_CODE, describeOnSiteMoveProblem, onSiteMoveProblem, ADDRESS_KEY, CLIENT_QUOTE_KEY, NO_CHARGE_KEY, noChargeClientQuote, CLIENT_PORTAL_TYPE_KEY, EMERGENCY_KEY, ESCALATED_KEY, RECALL_KEY, STATUS_ORDER_CODE, checkStatusOrder, flagTicked, statusOrderRefused, WO_SUBCATEGORY_KEY, WO_TRADE_KEY, subcategoriesOfTrade, subcategoryCheck, TRADE_FORBIDDEN_SENTENCE, TRADE_LOCKED_SENTENCE, mayEditTrade, sameTrade, tradeLockedByQuote } from '@theone/shared';
+import { pickClientPortalType, type ClientPortalTypeForForm, handMoveProblem, isCancelStatusName, mayCancelFromAnyStatus, mayMoveCompleted, WO_NAME_FORBIDDEN_CODE, WO_NAME_FORBIDDEN_SENTENCE, mayEditWoName, CHECK_IN_REQUIRED_CODE, CHECK_OUT_REQUIRED_CODE, describeOnSiteMoveProblem, onSiteMoveProblem, ADDRESS_KEY, ON_HOLD_KEY, CLIENT_QUOTE_KEY, NO_CHARGE_KEY, noChargeClientQuote, CLIENT_PORTAL_TYPE_KEY, EMERGENCY_KEY, ESCALATED_KEY, RECALL_KEY, STATUS_ORDER_CODE, checkStatusOrder, flagTicked, statusOrderRefused, WO_SUBCATEGORY_KEY, WO_TRADE_KEY, subcategoriesOfTrade, subcategoryCheck, TRADE_FORBIDDEN_SENTENCE, TRADE_LOCKED_SENTENCE, mayEditTrade, sameTrade, tradeLockedByQuote } from '@theone/shared';
 import { actorMayCancelFromAny, statusOrderError } from './statusOrder.js';
 import { dispatchAutomations } from './automations.js';
 import { raiseAcceptanceTasks } from './approvals.js';
@@ -26,7 +26,7 @@ import { assertReadyToAssign, awaitingAcceptance } from './intakeGate.js';
 import { applyProfitFormula } from './money.js';
 import { stampDateCreated } from './dateCreated.js';
 import { assertNotVisitOwned } from './visits.js';
-import { assertCompletionAssignees, assertSupportTrainees, assertOaSeat, assertDateOrder, assertNotFullyPaidComment, assertPenaltyDescription, assertDispatchers, assertMayClearEmergency, assertMayClearEscalation, assertMayClearRecall, assertNotHistoryField, canonicalClient, clientRecordNames, checkSubcategory, activeSubcategoryMap } from './dataRules.js';
+import { assertCompletionAssignees, assertSupportTrainees, assertOaSeat, assertDateOrder, assertNotFullyPaidComment, assertPenaltyDescription, assertDispatchers, assertMayClearEmergency, assertMayClearEscalation, assertMayClearRecall, assertMayPutOnHold, assertNotHistoryField, canonicalClient, clientRecordNames, checkSubcategory, activeSubcategoryMap } from './dataRules.js';
 import { assertMayEditTrade, followTradeChange, notifyTradeRates, tradeBefore, type TradeRatesMoved } from './tradeChange.js';
 import { checkWriteValue } from './woFieldValues.js';
 import { assertMoneyNotLocked } from './moneySync.js';
@@ -218,6 +218,9 @@ export async function bulkUpdate(
     // 2026-11-12: unticking Emergency in bulk is not a dispatcher's call.
     const emg = customPatch.find((c) => c.key === EMERGENCY_KEY);
     if (emg && !flagTicked(emg.value)) await assertMayClearEmergency(actorId);
+    // 0278: On hold is ticked before Ops Completed, not after.
+    const hold = customPatch.find((c) => c.key === ON_HOLD_KEY);
+    if (hold && flagTicked(hold.value)) await assertMayPutOnHold(ids);
     // 2026-12-04: nor is the recall tick.
     const rec = customPatch.find((c) => c.key === RECALL_KEY);
     if (rec && !flagTicked(rec.value)) await assertMayClearRecall(actorId);

@@ -42,6 +42,7 @@ export function viaLabel(after: unknown): string | null {
   if (via === 'quote_clock') return 'the quote being submitted';
   if (via === 'reopen') return 'Reopen';
   if (via === 'ops_auto') return 'everything being filled';
+  if (via === 'on_hold') return 'On hold';
   if (via === 'no_charge') return 'the No charge tick';
   return via === 'visit' ? 'the visit log' : via === 'approval_task' ? 'an approved status change request' : via;
 }

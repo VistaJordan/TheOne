@@ -115,6 +115,14 @@ describe('ClickUp: the status stays, the flag turns grey', () => {
     expect(flagMove('Done', false)).toBeNull();
     expect(flagMove('Open', false)).toBeNull();
   });
+  it('moved back out of Ops Completed, the grey comes off whoever set it (Elise, 2026-12-29)', () => {
+    for (const s of ['Done', 'BFI', 'Dispatcher Completed', 'Open']) expect(flagMove(s, false, true)).toBe('clear');
+    expect(flagMove('Invoiced', false, true)).toBeNull();
+    const svc = read('apps/api/src/services/clickup.ts');
+    // Once per move back: a flag set afterwards is somebody's own.
+    expect(svc).toContain('pushed[FLAG_KEY] !== seen');
+    expect(svc).toContain('await followFlag(t.id, id, t.status_name, pushed)');
+  });
   it("clears only a flag that is still grey", () => {
     const svc = read('apps/api/src/services/clickup.ts');
     expect(svc).toContain('if (Number(now.priority?.id) === CLICKUP_GREY_FLAG) await updateTask(cuTaskId, { priority: null });');

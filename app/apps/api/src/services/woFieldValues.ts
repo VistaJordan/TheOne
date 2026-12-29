@@ -27,9 +27,9 @@ import { ACTOR_NAME_SQL } from '../lib/actorName.js';
 import type { ActivityEntry } from '@theone/shared';
 import { COMPLETION_ASSIGNEE_KEY, SUPPORT_TRAINEE_KEY, OA_SEAT_KEY, EMERGENCY_KEY, ESCALATED_KEY, RECALL_KEY, MONEY_MAX, VALIDATION_CODE, addedAssignees, flagTicked, isRealCalendarDate, notARealDateMessage, parseTypedNumber,
   twoDecimals, withinMoneyBound } from '@theone/shared';
-import { assertCompletionAssignees, assertSupportTrainees, assertOaSeat, assertDateOrder, assertNotFullyPaidComment, assertDispatchers, assertMayClearEmergency, assertMayClearEscalation, assertMayClearRecall, assertNoDisabledAssignees, assertPenaltyDescription, assertNotHistoryField, checkFieldValue, checkSubcategory } from './dataRules.js';
+import { assertCompletionAssignees, assertSupportTrainees, assertOaSeat, assertDateOrder, assertNotFullyPaidComment, assertDispatchers, assertMayClearEmergency, assertMayClearEscalation, assertMayClearRecall, assertMayPutOnHold, assertNoDisabledAssignees, assertPenaltyDescription, assertNotHistoryField, checkFieldValue, checkSubcategory } from './dataRules.js';
 import { addressWritten, fillFromAddress } from './addressFill.js';
-import { ADDRESS_KEY, CLIENT_QUOTE_KEY, NO_CHARGE_KEY, noChargeClientQuote, WO_SUBCATEGORY_KEY, WO_TRADE_KEY } from '@theone/shared';
+import { ADDRESS_KEY, ON_HOLD_KEY, CLIENT_QUOTE_KEY, NO_CHARGE_KEY, noChargeClientQuote, WO_SUBCATEGORY_KEY, WO_TRADE_KEY } from '@theone/shared';
 import {
   PARTS_REQUIRED_KEY,
   POP_REQUEST_LINES,
@@ -440,6 +440,9 @@ export async function updateWorkOrderFields(
     if (emg && flagTicked(emg.before) && !flagTicked(emg.after) && !auto && !opts.system) {
       await assertMayClearEmergency(actorId, tx);
     }
+    // 0278: On hold is ticked before Ops Completed, not after.
+    const hold = log.find((c) => c.field === `fields.${ON_HOLD_KEY}`);
+    if (hold && flagTicked(hold.after) && !auto && !opts.system) await assertMayPutOnHold([task.id], tx);
     // 2026-12-04: nor does a dispatcher take the recall tick off.
     const rec = log.find((c) => c.field === `fields.${RECALL_KEY}`);
     if (rec && flagTicked(rec.before) && !flagTicked(rec.after) && !auto && !opts.system) {
