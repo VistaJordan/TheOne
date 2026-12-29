@@ -440,9 +440,9 @@ export async function updateWorkOrderFields(
     if (emg && flagTicked(emg.before) && !flagTicked(emg.after) && !auto && !opts.system) {
       await assertMayClearEmergency(actorId, tx);
     }
-    // 0278: On hold is ticked before Ops Completed, not after.
+    // 0278: in Ops Completed only a manager puts it on hold.
     const hold = log.find((c) => c.field === `fields.${ON_HOLD_KEY}`);
-    if (hold && flagTicked(hold.after) && !auto && !opts.system) await assertMayPutOnHold([task.id], tx);
+    if (hold && flagTicked(hold.after) && !auto && !opts.system) await assertMayPutOnHold([task.id], actorId, tx);
     // 2026-12-04: nor does a dispatcher take the recall tick off.
     const rec = log.find((c) => c.field === `fields.${RECALL_KEY}`);
     if (rec && flagTicked(rec.before) && !flagTicked(rec.after) && !auto && !opts.system) {

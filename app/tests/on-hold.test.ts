@@ -11,6 +11,7 @@ import {
   describeStatusGate,
   dispatcherCompletedReady,
   fieldPermKey,
+  onHoldProblem,
   opsGateMissing,
 } from '../packages/shared/src';
 import { finishedStatusTarget } from '../apps/api/src/services/opsAuto';
@@ -48,6 +49,22 @@ describe('a job on hold', () => {
       expect(finishedStatusTarget({ ...base, current: 'Dispatcher Completed', missing: ['on_hold'], backTo })).toBe(backTo);
     }
   });
+  it('goes back from Ops Completed too, and nothing else moves out of it', () => {
+    for (const backTo of ['Done', 'BFI']) {
+      expect(finishedStatusTarget({ ...base, current: 'Ops Completed', missing: ['on_hold'], backTo })).toBe(backTo);
+    }
+    expect(finishedStatusTarget({ ...base, current: 'Ops Completed', missing: ['quote_corrected'], quoteStatus: 'pending_correction' })).toBeNull();
+  });
+  it('in Ops Completed is a manager\'s or a super admin\'s; once invoicing starts, nobody\'s', () => {
+    for (const role of ['atl', 'tl', 'am', 'admin']) expect(onHoldProblem('Ops Completed', role, false)).toBeNull();
+    for (const role of ['om_probation', 'om', 'senior_om', 'oa', null]) {
+      expect(onHoldProblem('Ops Completed', role, false)).toContain('Only an ATL, TL, AM or Admin');
+      expect(onHoldProblem('Done', role, false)).toBeNull();
+      expect(onHoldProblem('Dispatcher Completed', role, false)).toBeNull();
+    }
+    expect(onHoldProblem('Ops Completed', null, true)).toBeNull();
+    expect(onHoldProblem('Ready to Invoice', 'admin', true)).toContain('already being invoiced');
+  });
   it('says why a move by hand is refused', () => {
     expect(describeStatusGate('ops', 'Ops Completed', ['on_hold'])).toContain('Must remove the hold');
   });
@@ -61,9 +78,12 @@ describe('where it is wired', () => {
     expect(a.indexOf('await autoFinishedStatus(event.taskId)')).toBeLessThan(a.indexOf('if (rules.rows.length === 0) return;'));
     expect(read('apps/api/src/services/opsAuto.ts')).toContain('AND h.field = $5 AND h.id > a.id) THEN NULL');
   });
-  it('ticking it from Ops Completed on is refused in the editor and in bulk', () => {
-    expect(read('apps/api/src/services/woFieldValues.ts')).toContain('await assertMayPutOnHold([task.id], tx)');
-    expect(read('apps/api/src/services/woBulk.ts')).toContain('await assertMayPutOnHold(ids)');
+  it('who may tick it is asked in the editor and in bulk', () => {
+    expect(read('apps/api/src/services/woFieldValues.ts')).toContain('await assertMayPutOnHold([task.id], actorId, tx)');
+    expect(read('apps/api/src/services/woBulk.ts')).toContain('await assertMayPutOnHold(ids, actorId)');
+  });
+  it('the way back is not refused for a missing check-out', () => {
+    expect(read('apps/api/src/services/workOrders.ts')).toContain("if (source !== 'on_hold') await assertStatusGate(");
   });
   it('the fields: Overview section, never client-safe, seed in step, not sent to ClickUp', () => {
     const mig = read('packages/db/migrations/0278_on_hold.sql');

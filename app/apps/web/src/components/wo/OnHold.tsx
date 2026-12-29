@@ -4,7 +4,8 @@
    the line that says so on every tab. */
 
 import { useState } from 'react';
-import { ON_HOLD_KEY, ON_HOLD_NOTE_KEY, flagTicked, isOpsOrLaterStatus } from '@theone/shared';
+import { ON_HOLD_KEY, ON_HOLD_NOTE_KEY, flagTicked, isOpsCompletedStatus, onHoldProblem } from '@theone/shared';
+import { useAuth } from '../../auth/AuthProvider';
 import type { WorkOrderDetailV2 } from '../../api/client';
 import { shortDateTime, str } from '../../lib/fields';
 import { Icon } from '../Icon';
@@ -15,11 +16,12 @@ const NOTE = `fields.${ON_HOLD_NOTE_KEY}`;
 
 export function OnHoldButton({ wo }: { wo: WorkOrderDetailV2 }) {
   const canHold = useCanEditField(HOLD);
+  const { actingAs } = useAuth();
   const held = flagTicked(wo.fields?.[ON_HOLD_KEY]);
   const [open, setOpen] = useState(false);
   const release = useWoFieldSave(wo.id);
-  // From Ops Completed on there is nothing left to hold back.
-  if (!canHold || (!held && isOpsOrLaterStatus(wo.status.name))) return null;
+  // In Ops Completed it is a manager's; once it is being invoiced, nobody's.
+  if (!canHold || (!held && onHoldProblem(wo.status.name, actingAs?.role, !!actingAs?.is_super_admin))) return null;
   return (
     <>
       <button
@@ -90,7 +92,11 @@ function OnHoldDialog({ wo, onClose }: { wo: WorkOrderDetailV2; onClose: () => v
         </div>
         <div className="modal-body">
           {!held && (
-            <p>It will not move to Dispatcher Completed or Ops Completed until the hold is removed.</p>
+            <p>
+              {isOpsCompletedStatus(wo.status.name)
+                ? 'It goes back to Done (or BFI) and stays there until the hold is removed.'
+                : 'It will not move to Dispatcher Completed or Ops Completed until the hold is removed.'}
+            </p>
           )}
           <div className="field">
             <label className="lbl" htmlFor="onhold-note">What are we waiting for? (optional)</label>

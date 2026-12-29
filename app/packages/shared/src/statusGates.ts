@@ -362,11 +362,23 @@ export const NO_COST_CLICKUP_COMMENT = 'There is no cost on this work order';
 /** 0278 (Elise, 2026-12-29) · On hold: more is still to be added to the job, so
     it does not move on by itself. Ticked, Ops Completed lists 'on_hold' as
     missing whatever else is in, and Dispatcher Completed goes back to Done or
-    BFI (opsAuto.ts). It holds no other status. */
+    BFI (opsAuto.ts). It holds no other status. In Ops Completed only a manager
+    or a super admin ticks it, and the job goes back the same way; a job already
+    being invoiced is not held by anyone (Elise, 2026-12-29). */
 export const ON_HOLD_KEY = 'On Hold';
 export const ON_HOLD_NOTE_KEY = 'On Hold Note';
 export const ON_HOLD_TOO_LATE_CODE = 'ON_HOLD_TOO_LATE';
-export const ON_HOLD_TOO_LATE_SENTENCE = 'The work order is already Ops Completed or later, so it cannot be put on hold.';
+export const ON_HOLD_OPS_ROLES = ['atl', 'tl', 'am', 'admin'] as const;
+export const ON_HOLD_OPS_SENTENCE = 'The work order is already Ops Completed. Only an ATL, TL, AM or Admin can put it on hold now.';
+export const ON_HOLD_BILLING_SENTENCE = 'The work order is already being invoiced, so it cannot be put on hold.';
+
+/** Why this person may not put a work order in this status on hold, or null. Pure. */
+export function onHoldProblem(statusName: string | null | undefined, roleCode: string | null | undefined, isSuperAdmin: boolean): string | null {
+  if (!isOpsOrLaterStatus(statusName)) return null;
+  if (!isOpsCompletedStatus(statusName)) return ON_HOLD_BILLING_SENTENCE;
+  const may = isSuperAdmin || (!!roleCode && (ON_HOLD_OPS_ROLES as readonly string[]).includes(roleCode));
+  return may ? null : ON_HOLD_OPS_SENTENCE;
+}
 
 /** 0228 (Elise, 2026-12-09) · "No Charge" on the Finances card: we do not
     charge the client. Ticked, no status waits for a quote — every quote step

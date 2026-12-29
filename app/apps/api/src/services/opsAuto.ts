@@ -15,7 +15,8 @@
 //    back, or the client declined it (declined as BFI: to BFI).
 //
 //  · On hold (0278, Elise 2026-12-29): nothing moves on while it is ticked, and
-//    Dispatcher Completed goes back to Done or BFI. Unticked, the job moves on
+//    Dispatcher Completed goes back to Done or BFI; so does Ops Completed, where
+//    only a manager can tick it. Unticked, the job moves on
 //    if everything is in, also one a person had taken out of that status: taking
 //    the hold off after that is the newer decision.
 //
@@ -42,6 +43,7 @@ import {
   isBfiStatus,
   isDispatcherCompletedStatus,
   isDoneStatus,
+  isOpsCompletedStatus,
   statusNameToday,
   type OpsGateCheck,
 } from '@theone/shared';
@@ -84,9 +86,11 @@ export function finishedStatusTarget(state: {
   /** The Bill For Incurred box is ticked (2026-12-18: Done then moves on like BFI). */
   bfiTicked?: boolean;
 }): string | null {
+  const inOps = isOpsCompletedStatus(state.current);
   if (state.missing.includes('on_hold')) {
-    return isDispatcherCompletedStatus(state.current) ? state.backTo : null;
+    return isDispatcherCompletedStatus(state.current) || inOps ? state.backTo : null;
   }
+  if (inOps) return null;
   const left = (state.personLeft ?? '').trim().toLowerCase();
   const movesLikeBfi = isBfiStatus(state.current) || (isDoneStatus(state.current) && state.bfiTicked === true);
   const allowed = (target: string) => movesLikeBfi || left !== target.toLowerCase();
@@ -112,6 +116,7 @@ export async function autoFinishedStatus(taskId?: string): Promise<FinishedMove[
       bfi: unknown;
       person_left: string | null;
       entered_dc_from: string | null;
+      entered_ops_from: string | null;
     }>(
       `SELECT t.id::text AS id, s.name AS current,
               (SELECT q.status FROM quote q WHERE q.task_id = t.id LIMIT 1) AS quote_status,
@@ -130,21 +135,27 @@ export async function autoFinishedStatus(taskId?: string): Promise<FinishedMove[
               (SELECT a.before ->> 'status_name' FROM activity_log a
                 WHERE a.entity_type = 'task' AND a.entity_id = t.id::text
                   AND a.action = 'status_changed' AND a.after ->> 'status_name' = $4
-                ORDER BY a.id DESC LIMIT 1) AS entered_dc_from
+                ORDER BY a.id DESC LIMIT 1) AS entered_dc_from,
+              (SELECT a.before ->> 'status_name' FROM activity_log a
+                WHERE a.entity_type = 'task' AND a.entity_id = t.id::text
+                  AND a.action = 'status_changed' AND a.after ->> 'status_name' = $6
+                ORDER BY a.id DESC LIMIT 1) AS entered_ops_from
          FROM task t
-         JOIN status s ON s.id = t.status_id AND s.name IN ($1, $2, $4)
+         JOIN status s ON s.id = t.status_id
+          -- Ops Completed only while it is on hold: it has to go back.
+          AND (s.name IN ($1, $2, $4) OR (s.name = $6 AND t.fields ->> $7::text = 'true'))
         WHERE t.deleted_at IS NULL
           AND NOT (s.name = $1 AND t.done_before_ops)
           AND ($3::uuid IS NULL OR t.id = $3::uuid)
           -- Cheap reason nothing can move forward yet, so the list stays short:
           -- no approved sign-off (both proofs ask for one). Dispatcher Completed
           -- is always read: it may have to go back.
-          AND (s.name = $4
+          AND (s.name IN ($4, $6)
                OR EXISTS (SELECT 1 FROM attachment a
                            WHERE a.task_id = t.id AND a.kind = 'signoff' AND a.review_status = 'approved'))
         ORDER BY t.updated_at DESC
         LIMIT 500`,
-      [DONE_STATUS_NAME, BFI_STATUS_NAME, taskId ?? null, DISPATCHER_COMPLETED_STATUS_NAME, `fields.${ON_HOLD_KEY}`],
+      [DONE_STATUS_NAME, BFI_STATUS_NAME, taskId ?? null, DISPATCHER_COMPLETED_STATUS_NAME, `fields.${ON_HOLD_KEY}`, OPS_COMPLETED_STATUS_NAME, ON_HOLD_KEY],
     );
     if (rows.rows.length === 0) return moves;
     const ids = await query<{ id: string; name: string }>(
@@ -156,12 +167,15 @@ export async function autoFinishedStatus(taskId?: string): Promise<FinishedMove[
       try {
         const pending = await opsPendingFor({ query }, r.id);
         const bfiTicked = r.bfi === true || String(r.bfi ?? '').trim().toLowerCase() === 'true';
+        // Into Ops Completed through Dispatcher Completed: back to what came before that.
+        const cameFrom =
+          isOpsCompletedStatus(r.current) && !isDispatcherCompletedStatus(r.entered_ops_from) ? r.entered_ops_from : r.entered_dc_from;
         const target = finishedStatusTarget({
           current: r.current,
           missing: pending.missing,
           quoteStatus: r.quote_status,
           personLeft: r.person_left,
-          backTo: statusBeforeDispatcherCompleted(r.entered_dc_from, bfiTicked, r.decline_kind === 'bfi'),
+          backTo: statusBeforeDispatcherCompleted(cameFrom, bfiTicked, r.decline_kind === 'bfi'),
           bfi: pending.bfi === true,
           bfiTicked,
         });

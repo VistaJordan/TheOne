@@ -77,8 +77,7 @@ import {
   subcategoryCheck,
   ON_HOLD_KEY,
   ON_HOLD_TOO_LATE_CODE,
-  ON_HOLD_TOO_LATE_SENTENCE,
-  isOpsOrLaterStatus,
+  onHoldProblem,
 } from '@theone/shared';
 import { query, type Queryable } from '../db.js';
 import { ApiError } from '../errors.js';
@@ -335,19 +334,26 @@ export async function assertMayClearEscalation(actorId: string, q: Queryable = p
   });
 }
 
-/** 0278: a hold keeps a job out of Ops Completed; once there it holds nothing,
-    so ticking it is refused rather than kept with no effect. */
-export async function assertMayPutOnHold(taskIds: readonly string[], q: Queryable = pool): Promise<void> {
-  const res = await q.query<{ wo_number: string; name: string }>(
-    `SELECT t.wo_number, s.name FROM task t JOIN status s ON s.id = t.status_id WHERE t.id = ANY($1::uuid[])`,
-    [taskIds],
+/** 0278: in Ops Completed only a manager or a super admin puts a job on hold
+    (it goes back to Done or BFI); once it is being invoiced nobody does. */
+export async function assertMayPutOnHold(taskIds: readonly string[], actorId: string, q: Queryable = pool): Promise<void> {
+  const res = await q.query<{ wo_number: string; name: string; role: string | null; is_super_admin: boolean | null }>(
+    `SELECT t.wo_number, s.name, p.role, p.is_super_admin
+       FROM task t JOIN status s ON s.id = t.status_id
+       LEFT JOIN principal p ON p.id = $2
+      WHERE t.id = ANY($1::uuid[])`,
+    [taskIds, actorId],
   );
-  const late = res.rows.filter((r) => isOpsOrLaterStatus(r.name)).map((r) => r.wo_number);
-  if (late.length === 0) return;
-  throw new ApiError('CONFLICT', taskIds.length === 1 ? ON_HOLD_TOO_LATE_SENTENCE : `${ON_HOLD_TOO_LATE_SENTENCE} (${late.slice(0, 5).join(', ')})`, {
+  const refused = res.rows.flatMap((r) => {
+    const why = onHoldProblem(r.name, r.role, r.is_super_admin === true);
+    return why ? [{ wo: r.wo_number, why }] : [];
+  });
+  if (refused.length === 0) return;
+  const same = refused.filter((r) => r.why === refused[0].why).map((r) => r.wo);
+  throw new ApiError('CONFLICT', taskIds.length === 1 ? refused[0].why : `${refused[0].why} (${same.slice(0, 5).join(', ')})`, {
     code: ON_HOLD_TOO_LATE_CODE,
     field: `fields.${ON_HOLD_KEY}`,
-    wo_numbers: late,
+    wo_numbers: refused.map((r) => r.wo),
   });
 }
 

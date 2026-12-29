@@ -218,9 +218,9 @@ export async function bulkUpdate(
     // 2026-11-12: unticking Emergency in bulk is not a dispatcher's call.
     const emg = customPatch.find((c) => c.key === EMERGENCY_KEY);
     if (emg && !flagTicked(emg.value)) await assertMayClearEmergency(actorId);
-    // 0278: On hold is ticked before Ops Completed, not after.
+    // 0278: in Ops Completed only a manager puts it on hold.
     const hold = customPatch.find((c) => c.key === ON_HOLD_KEY);
-    if (hold && flagTicked(hold.value)) await assertMayPutOnHold(ids);
+    if (hold && flagTicked(hold.value)) await assertMayPutOnHold(ids, actorId);
     // 2026-12-04: nor is the recall tick.
     const rec = customPatch.find((c) => c.key === RECALL_KEY);
     if (rec && !flagTicked(rec.value)) await assertMayClearRecall(actorId);

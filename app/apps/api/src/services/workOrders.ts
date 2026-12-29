@@ -1085,7 +1085,8 @@ export async function changeStatus(
     // action alike (the engine records the refusal as an errored run).
     // #2 (Wave C): the billing statuses open from Ops Completed, so the
     // work order is already done or later — hence the current status.
-    await assertStatusGate(tx, task_id, newStatusName, undefined, currentStatusName);
+    // A hold only takes a job back (0278): Done's own step is not asked again.
+    if (source !== 'on_hold') await assertStatusGate(tx, task_id, newStatusName, undefined, currentStatusName);
 
     // Elise, 2026-11-30: On Site only while a technician is checked in — in
     // needs a check-in, out a check-out. Everyone's own move and an approved
