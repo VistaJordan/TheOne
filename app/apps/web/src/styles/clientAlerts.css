@@ -64,6 +64,13 @@
 .ca-av thead th { font-size: 12.5px; font-weight: 600; color: var(--ink-2); }
 .ca-av th:first-child { text-align: left; white-space: nowrap; }
 .ca-av .is-we { background: var(--chip); }
+.ca-av td.is-got { background: color-mix(in srgb, var(--accent) var(--shade), var(--surface)); color: var(--ink); font-weight: 700; }
+.ca-av td.is-off { background: repeating-linear-gradient(135deg, var(--border) 0 2px, transparent 2px 6px); }
+.ca-av .is-zero, .ca-av .is-zero b, .ca-chart em.is-zero { color: var(--ink-3); font-weight: 400; }
+.ca-key { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0 0; font-size: 12.5px; color: var(--ink-2); }
+.ca-key i { width: 16px; height: 12px; border: 1px solid var(--border-strong); }
+.ca-key i.is-got { background: color-mix(in srgb, var(--accent) 46%, var(--surface)); }
+.ca-key i.is-off { margin-left: 12px; background: repeating-linear-gradient(135deg, var(--border-strong) 0 2px, transparent 2px 5px); }
 .ca-av .is-usual > * { font-weight: 700; border-top: 2px solid var(--border-strong); }
 
 .ca-two { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); background: var(--tab-on-bg); }

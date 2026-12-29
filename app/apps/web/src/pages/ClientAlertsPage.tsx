@@ -11,7 +11,7 @@
    on the weekly chart opens the daily averages. */
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { FormEvent } from 'react';
+import type { CSSProperties, FormEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -247,7 +247,7 @@ function Row({ r, d, group, open, chart, ticked, saving, onTick, onOpen, onChart
           aria-label={`${r.client}, work orders per week, oldest first: ${r.weeks.map((w) => w.total).join(', ')}. Show daily averages`}>
           {r.weeks.map((w, i) => (
             <span key={w.from} title={`${shortDay(w.from)} to ${shortDay(w.days[6].day)}: ${plural(w.total, 'work order')}`}>
-              <em>{w.total}<i className={i === r.weeks.length - 1 ? 'is-now' : ''} style={{ height: `${(w.total / most) * 34}px` }} /></em>
+              <em className={w.total ? '' : 'is-zero'}>{w.total}<i className={i === r.weeks.length - 1 ? 'is-now' : ''} style={{ height: `${(w.total / most) * 34}px` }} /></em>
               {Number(w.from.slice(5, 7))}/{Number(w.from.slice(8))}
             </span>
           ))}
@@ -280,6 +280,7 @@ function Row({ r, d, group, open, chart, ticked, saving, onTick, onOpen, onChart
 
 function Averages({ r }: { r: ClientAlertRow }) {
   const order = [1, 2, 3, 4, 5, 6, 0];
+  const busiest = Math.max(1, ...r.weeks.flatMap((w) => w.days.map((x) => x.n)));
   return (
     <div className="ca-av">
       <div className="ca-scroll">
@@ -291,9 +292,12 @@ function Averages({ r }: { r: ClientAlertRow }) {
                 <th>{shortDay(w.from)} to {shortDay(w.days[6].day)}</th>
                 {order.map((dow) => {
                   const x = w.days.find((y) => weekdayOf(y.day) === dow)!;
-                  return <td key={dow} className={dow % 6 === 0 ? 'is-we' : ''} title={`${shortDay(x.day)}${x.off ? ', day off' : ''}`}>{x.off && x.n === 0 ? <small>off</small> : x.n}</td>;
+                  const look = x.n > 0 ? 'is-got' : x.off ? 'is-off' : 'is-zero';
+                  // Received = blue, darker the closer to this client's busiest day.
+                  const shade = x.n > 0 ? { '--shade': `${Math.round(16 + (x.n / busiest) * 30)}%` } as CSSProperties : undefined;
+                  return <td key={dow} className={`${look}${dow % 6 === 0 ? ' is-we' : ''}`} style={shade} title={`${shortDay(x.day)}: ${plural(x.n, 'work order')}${x.off ? ', day off' : ''}`}>{x.off && x.n === 0 ? <small>off</small> : x.n}</td>;
                 })}
-                <td><b>{w.total}</b></td>
+                <td className={w.total ? '' : 'is-zero'}><b>{w.total}</b></td>
               </tr>
             ))}
             {!r.is_new && (
@@ -301,6 +305,7 @@ function Averages({ r }: { r: ClientAlertRow }) {
             )}
           </tbody>
         </table>
+        <p className="ca-key"><i className="is-got" /> Work orders received, darker means more <i className="is-off" /> Day off</p>
       </div>
       <div>
         <h3>On average</h3>
