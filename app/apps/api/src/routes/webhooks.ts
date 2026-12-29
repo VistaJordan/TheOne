@@ -105,7 +105,9 @@ export default async function webhookRoutes(app: FastifyInstance): Promise<void>
     const dashboard_emails = await import('../services/dashboardEmails.js')
       .then((m) => m.runDueDashboardEmails())
       .catch(() => ({ sent: 0, failed: 0 }));
-    return { ok: true, ...(await runDueClientUpdates()), dashboard_emails, dispatch_advanced: dispatch.advanced, quotes_due, late_quotes, on_call };
+    // 0276 · clients who stopped sending work orders (never throws).
+    const client_alerts = await import('../services/clientAlerts.js').then((m) => m.sweepClientAlerts());
+    return { ok: true, ...(await runDueClientUpdates()), client_alerts, dashboard_emails, dispatch_advanced: dispatch.advanced, quotes_due, late_quotes, on_call };
   };
   app.get('/webhooks/client-updates-run', async (req) => clientUpdatesRun(req));
   app.post('/webhooks/client-updates-run', async (req) => clientUpdatesRun(req));

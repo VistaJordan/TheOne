@@ -87,7 +87,7 @@ const AREA_PATHS: Record<AiArea, string[]> = {
 
 /** Never read through the connector, whoever is asking. The last two raise or
     hold work of their own and nobody has asked for them. */
-export const AI_ALWAYS_CLOSED = ['admin', 'assistant', 'intake', 'client_updates', 'planned_maintenance', 'maintenance'];
+export const AI_ALWAYS_CLOSED = ['admin', 'assistant', 'intake', 'client_updates', 'client_alerts', 'planned_maintenance', 'maintenance'];
 
 /** The sections somebody has decided on: an area opens them, or they stay shut. */
 const DECIDED = new Set(['work_orders', ...AI_ALWAYS_CLOSED, ...Object.values(AREA_PATHS).flat()]);

@@ -105,6 +105,9 @@ export type AdminEntity =
   | 'after_hours'
   // 0155: the on-call sheet's settings and each read of it (entity_id 'config' / 'sync').
   | 'on_call'
+  // 0276 · a day off added on Client Alerts (entity_id = the day). What is
+  // decided about a client there is logged on the client itself.
+  | 'client_alert_day_off'
   // 0172 · Admin › Settings › Guided tour (the switch).
   | 'tour'
   // 0209 · an OBI update (Admin › Settings › OBI updates).

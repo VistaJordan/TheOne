@@ -87,16 +87,17 @@ export const PLATFORM_PART: DocPart = {
       features: [
         {
           name: 'Top bar',
-          what: 'Since 2026-11-30 the pages are a row of tabs under the header, in the old sidebar order: Work Orders, Vendors, Sites, Assets, Clients, Quotes, Prices, Payments, Incoming Work Orders, Planned Maintenance, Maintenance, Approvals, Receivables, Contracts, Purchasing, Client Updates; the row fills up to the end of the search box and the rest is under More, with Dashboard and Pulse always there; Admin is its own tab after More. Notifications is the bell in the header; name, role and Sign out are in the initials menu; an open work order shows as a tab with its number at the end of the row. Every page has the full width of the screen. An item shows only when the role holds its section (a list of sections means any of them); Admin lists the console sections the person may open; a role with no Work orders section lands on the Dashboard. Since 2026-12-10 each person drags the tabs (in the row or under More) into their own order, kept per person on every computer (user_pref nav.order); Reset tab order in the initials menu restores the usual one.',
+          what: 'Since 2026-11-30 the pages are a row of tabs under the header, in the old sidebar order: Work Orders, Vendors, Client Alerts, Sites, Assets, Clients, Quotes, Prices, Payments, Incoming Work Orders, Planned Maintenance, Maintenance, Approvals, Receivables, Contracts, Purchasing, Client Updates; the row fills up to the end of the search box and the rest is under More, with Dashboard and Pulse always there; Admin is its own tab after More. Notifications is the bell in the header; name, role and Sign out are in the initials menu; an open work order shows as a tab with its number at the end of the row. Every page has the full width of the screen. An item shows only when the role holds its section (a list of sections means any of them); Admin lists the console sections the person may open; a role with no Work orders section lands on the Dashboard. Since 2026-12-10 each person drags the tabs (in the row or under More) into their own order, kept per person on every computer (user_pref nav.order); Reset tab order in the initials menu restores the usual one.',
           value: 'Each role gets a bar that is exactly its job; a salesperson sees Dashboard alone.',
           controls: [
             { label: 'Drag a tab', does: 'Moves the page to another place in the row (or from More into the row); the order is kept for this person only.' },
             { label: 'Reset tab order', does: 'In the initials menu, once tabs were moved: back to the usual order.' },
             { label: 'Work Orders badge', does: 'Every work order the person may see, on every page and whatever the list is filtered to (2026-12-27; before, only the Work Orders page showed it, with the filtered count).' },
             { label: 'Approvals badge', does: 'What waits on the viewer: decisions to make plus decisions to acknowledge.' },
+            { label: 'Client Alerts badge', does: 'Red: clients with an open alert among the ones the viewer sees. Gone once each is handled.' },
             { label: 'Incoming Work Orders badge', does: 'Work orders to accept plus open drafts.' },
           ],
-          permissions: ['one section per item (work_orders, dashboard, vendors, sites, assets, clients, quotes, payments, approvals/intake or intake, planned_maintenance, maintenance, approvals, invoicing, contracts, purchasing, client_updates, admin/*)'],
+          permissions: ['one section per item (work_orders, dashboard, vendors, sites, assets, clients, quotes, payments, approvals/intake or intake, planned_maintenance, maintenance, approvals, invoicing, contracts, purchasing, client_updates, client_alerts, admin/*)'],
         },
         {
           name: 'Top bar',

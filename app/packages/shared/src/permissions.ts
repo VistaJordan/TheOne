@@ -1053,6 +1053,18 @@ export function buildPermissionTree(
       ],
     },
     {
+      // 0276 · which clients stopped sending work orders, or slowed down.
+      key: 'client_alerts',
+      label: 'Client alerts',
+      actions: ['view', 'edit'],
+      note: 'View = open the tab (Seamless clients the person may see); edit = mark a client handled, or reopen one. ATL, TL, AM and Admin by default.',
+      children: [
+        { key: 'client_alerts/days', label: 'Turn red after', actions: ['edit'], note: 'Change after how many days without a work order a client turns red.' },
+        { key: 'client_alerts/days_off', label: 'Days off', actions: ['edit'], note: 'Add or remove a day that never counts.' },
+        { key: 'client_alerts/stopped', label: 'End a client', actions: ['edit'], note: 'Say whether a client who stopped is still a client.' },
+      ],
+    },
+    {
       key: 'admin',
       label: 'Admin console',
       actions: ['view', 'edit'],

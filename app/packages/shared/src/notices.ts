@@ -46,6 +46,7 @@ export const NOTICE_TYPES: Record<string, { label: string; group: NoticeGroupId 
   credit_note: { label: 'Credit notes', group: 'approvals' },
   asset_request: { label: 'Asset requests', group: 'approvals' },
   asset_request_decided: { label: 'Asset request decisions', group: 'approvals' },
+  client_alert: { label: 'Client alerts', group: 'other' },
   vendor_review: { label: 'Vendor reviews', group: 'vendors' },
   vendor_task: { label: 'Vendor tasks', group: 'vendors' },
   vendor_task_decided: { label: 'Vendor task decisions', group: 'vendors' },

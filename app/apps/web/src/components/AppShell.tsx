@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { ASSISTANT_PERM_KEY, CLIENT_REPORTS, INTAKE_PERM_KEY, adminPermKey, mayOpenRoles, tourEligible } from '@theone/shared';
-import { countWorkOrders, getApprovalCounts, getNoticeCount, listIntakeDrafts } from '../api/client';
+import { countClientAlerts, countWorkOrders, getApprovalCounts, getNoticeCount, listIntakeDrafts } from '../api/client';
 import { OBI_HEADER_LOGO, OBI_HEADER_LOGO_SRCSET } from '../lib/brand';
 import { ThemeToggle } from '../theme/ThemeToggle';
 import { Icon, IconSprite } from './Icon';
@@ -52,6 +52,7 @@ export type NavKey =
   | 'Maintenance'
   | 'Purchasing'
   | 'Client Updates'
+  | 'Client Alerts'
   | 'Admin';
 
 interface NavChild {
@@ -67,7 +68,7 @@ interface NavItem {
   /** Marks the item whose badge carries every work order the viewer
       may see (unfiltered, on every page since 2026-12-27) — or, for
       Approvals (0025), what waits on the viewer: to decide, or to acknowledge. */
-  badge?: 'total' | 'approvals' | 'incoming' | 'notifications' | 'innovation';
+  badge?: 'total' | 'approvals' | 'incoming' | 'notifications' | 'innovation' | 'client-alerts';
   /** A section with enough destinations to deserve its own disclosure. The
       header stops navigating and becomes the toggle; the children are the
       routes (Signals in the reference nav works the same way). */
@@ -90,6 +91,9 @@ const NAV: NavItem[] = [
   // Hidden without the `vendors` grant (dispatchers meet vendors on the map
   // of a work order instead).
   { label: 'Vendors', icon: 'truck', to: '/vendors' },
+  // 0276 — clients who stopped sending work orders or slowed down. Its badge
+  // is red: the open alerts, nothing once each one is handled.
+  { label: 'Client Alerts', icon: 'alert', to: '/client-alerts', badge: 'client-alerts' },
   // 0060 — the portfolio: the sites work is done at (with their buildings,
   // floors and spaces) and the assets standing in them.
   { label: 'Sites', icon: 'store', to: '/sites' },
@@ -169,6 +173,7 @@ const ALWAYS_IN_ROW = 'Dashboard';
 const SUPER_ADMIN_FIRST: string[] = [
   'Work Orders',
   'Clients',
+  'Client Alerts',
   'Prices',
   'Payments',
   'Incoming Work Orders',
@@ -179,6 +184,9 @@ const SUPER_ADMIN_FIRST: string[] = [
 /** Width kept for the More and Admin tabs when the row is filled. */
 const MORE_TAB_W = 84;
 const ADMIN_TAB_W = 88;
+
+/** Client Alerts' badge is red (Elise, 2026-12-29); the others are neutral. */
+const badgeClass = (item: NavItem): string => `tnav-badge${item.badge === 'client-alerts' ? ' is-alert' : ''}`;
 
 /** One open menu at a time in the bar: More, Admin or the account. */
 type MenuKey = 'more' | 'admin' | 'account' | null;
@@ -233,6 +241,15 @@ export function AppShell({ children, breadcrumb, active = 'Work Orders', record 
     enabled: !!actingAs && can('work_orders', 'view'),
     staleTime: 30 * 1000,
     refetchInterval: 60 * 1000,
+    retry: 0,
+  });
+  // 0276 · the Client Alerts badge: open alerts among the clients they see.
+  const clientAlertsQuery = useQuery({
+    queryKey: ['client-alerts-count', actingAs?.id ?? null],
+    queryFn: countClientAlerts,
+    enabled: !!actingAs && can('client_alerts', 'view'),
+    staleTime: 60 * 1000,
+    refetchInterval: 5 * 60 * 1000,
     retry: 0,
   });
   // 0036 · the Incoming badge: new work orders this person may accept, plus
@@ -298,7 +315,9 @@ export function AppShell({ children, breadcrumb, active = 'Work Orders', record 
             ? noticesUnread
             : item.badge === 'innovation' && holo?.needs
               ? holo.needs
-              : undefined;
+              : item.badge === 'client-alerts' && clientAlertsQuery.data?.open
+                ? clientAlertsQuery.data.open
+                : undefined;
 
   // The row: every page but Notifications (the bell), Admin (its own tab) and
   // the Version 2 pages (always under More).
@@ -444,7 +463,7 @@ export function AppShell({ children, breadcrumb, active = 'Work Orders', record 
         <span className="tnav-label">{item.label}</span>
         {/* lib/versionTwo.ts · parked until the next version. */}
         {v2 && <span className="tnav-v2">V2</span>}
-        {count != null && <span className="tnav-badge">{count.toLocaleString('en-US')}</span>}
+        {count != null && <span className={badgeClass(item)}>{count.toLocaleString('en-US')}</span>}
       </Link>
     );
   };
@@ -635,7 +654,7 @@ export function AppShell({ children, breadcrumb, active = 'Work Orders', record 
                         >
                           <span className="tnav-label">{i.label}</span>
                           {v2 && <span className="tnav-v2">V2</span>}
-                          {count != null && <span className="tnav-badge">{count.toLocaleString('en-US')}</span>}
+                          {count != null && <span className={badgeClass(i)}>{count.toLocaleString('en-US')}</span>}
                         </Link>
                       );
                     })}

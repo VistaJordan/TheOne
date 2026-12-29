@@ -249,6 +249,13 @@ input {
   color: var(--on-accent);
 }
 
+/* Client Alerts: red while something waits, on the active tab too. */
+.tnav-badge.is-alert,
+.tnav-item.is-active .tnav-badge.is-alert {
+  background: var(--danger);
+  color: var(--surface);
+}
+
 .tnav-v2 {
   font-size: 10px;
   font-weight: 700;

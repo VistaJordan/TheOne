@@ -74,6 +74,10 @@ import type {
   HoloSendResult,
   HoloSettings,
   HoloShownTo,
+  ClientAlertDetail,
+  ClientAlertOutcome,
+  ClientAlertsResponse,
+  ClientAlertSummary,
   HoloState,
   HoloTicketDetail,
   HoloTicketPatch,
@@ -4705,3 +4709,16 @@ export const getHoloShownTo = () => request<HoloShownTo>('/holo/shown-to');
 export const setHoloShownTo = (input: { everyone: boolean; trial: string[] }) => post<HoloShownTo>('/holo/shown-to', input, 'PUT');
 export const listInnovationTeam = () => request<{ ids: string[] }>('/admin/innovation-team');
 export const setInnovationTeam = (id: string, on: boolean) => post<{ ids: string[] }>(`/admin/innovation-team/${enc(id)}`, { on }, 'PUT');
+
+// ── 0276 · Client Alerts ─────────────────────────────────────────────────────
+export const getClientAlerts = () => request<ClientAlertsResponse>('/client-alerts');
+export const countClientAlerts = () => request<{ open: number }>('/client-alerts/count');
+export const getClientAlertDetail = (id: string) => request<ClientAlertDetail>(`/client-alerts/${enc(id)}`);
+export const getClientAlertSummary = (id: string) => request<ClientAlertSummary>(`/client-alerts/${enc(id)}/summary`);
+export const handleClientAlert = (id: string, input: { outcome: ClientAlertOutcome; spoke_to: string; note: string; check_again_on: string }) =>
+  post<ClientAlertsResponse>(`/client-alerts/${enc(id)}/handle`, input);
+export const reopenClientAlert = (id: string) => post<ClientAlertsResponse>(`/client-alerts/${enc(id)}/reopen`, {});
+export const decideStoppedClient = (id: string, still_client: boolean) => post<ClientAlertsResponse>(`/client-alerts/${enc(id)}/still-client`, { still_client });
+export const setClientAlertDays = (items: { client_id: string; days: number | null }[]) => post<ClientAlertsResponse>('/client-alerts/days', { items }, 'PUT');
+export const addClientAlertDayOff = (day: string, name: string) => post<ClientAlertsResponse>('/client-alerts/days-off', { day, name });
+export const removeClientAlertDayOff = (day: string) => request<ClientAlertsResponse>(`/client-alerts/days-off/${enc(day)}`, { method: 'DELETE' });

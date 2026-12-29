@@ -97,6 +97,14 @@ Views: **List**, **Board**, **Tasks**, **Alerts**, **Data quality**, **Performan
 - Client (needs \`clients\` create / edit / delete): **Add client**, fill **Name**, **Code**, **Payment terms**, **Add client**. **Tax material and equipment only** (a box in **Add client** and **Edit**): ticked, the sales tax % on that client's quotes is charged on Material lines only (enter equipment as Material); not ticked, on everything. **Don’t charge sales tax** (the box above it): ticked, that client's quotes carry no sales tax at all and the **Sales tax** bar is not shown at the top of the quote. Quotes already shared with the client and jobs that are Ops Completed or later keep the tax they have. Who leads the client (AM, TL, ATL, Operations Admin, Sales) is the **Account team**: the Clients list shows it per Comp, including a Sales column, and **Edit** shows it read-only. A client with work orders or sites cannot be removed, only made inactive.
 - Account team (needs \`clients\` edit): on a client, the **Account team** card has one row per Comp with Team Lead, Associate Team Lead, Sales, AM and **Operations Admin** (tick one or more); **Add team**, **Edit**, **Remove**. The same can be done from the Clients list: click a Comp, AM, TL, ATL, Operations Admin or Sales name to change it in place, or **+ Comp** to add a team; **Add client** also takes the first team (Comp, AM, TL, ATL, Sales, and the Operations Admin, which is optional). Add work order fills AM, TL, ATL and OP Admin from the row for its Comp. Names may be first names; a name no single active account matches is flagged and left off the work order.
 
+### Client Alerts (top bar: Client Alerts)
+
+Seamless clients who stopped sending work orders (red) or send far fewer than usual (amber). The red number on the tab is the clients still to handle. Needs \`client_alerts\` view.
+- Handle one (needs \`client_alerts\` edit): **Handle** (or click the client), choose **Positive** or **Negative**, write what they said, set **Check again on**, then **Mark as handled**. It leaves the number and comes back on that day if they are still quiet. **Reopen** brings it back now.
+- Change the days (needs \`client_alerts/days\` edit): − and + under **Turn red after**, or tick several clients, type the days and **Apply**. **Use suggested days** goes back to OBI's own number.
+- Days off and clients who stopped long ago: **Days off and stopped clients**. **Add day off** (needs \`client_alerts/days_off\` edit); **Still a client** or **No longer a client** (needs \`client_alerts/stopped\` edit).
+- See why: click a chart for the daily averages; open a client and click **Show the numbers: pattern, AFMs and locations, possible reasons**.
+
 ### Client Updates (top bar: Client Updates)
 
 A tracker per client, shared read-only.

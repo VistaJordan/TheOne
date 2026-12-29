@@ -119,6 +119,43 @@ export const COMMUNICATION_PART: DocPart = {
       ],
     },
     {
+      key: 'client-alerts',
+      title: 'Client Alerts',
+      where: 'Top bar › Client Alerts.',
+      purpose: 'Which Seamless clients stopped sending work orders, and which send far fewer than they usually do, so somebody calls them before they are lost.',
+      value: 'A quiet client is noticed in days, by the people who lead the account, with what the client said kept on record.',
+      features: [
+        {
+          name: 'The list',
+          what: 'All / No work orders (red) / Slow (amber) / Handled, Search client, the AM / TL / ATL filters (several people each). Each row: What changed, Work orders per week for 9 weeks (a click opens the daily averages), Lately, and usual, Turn red after (− / +, Suggested N; tick rows to change many at once, with Undo), Handle.',
+          value: 'The worst client is always at the top.',
+          rules: [
+            'Seamless (SFM) work orders only, by the day received; planned maintenance and trash never count. ClickUp daily counts up to 2026-11-29, OBI from 2026-11-30.',
+            'Counted through yesterday; a work order received today still clears a red at once. Weekends, the holidays of Admin › Settings and the days off added on the page never count.',
+            'No work orders: working days since the last one reached the client\'s Turn red after. Suggested = 9 gaps in 10 over the 6 months before their last work order, plus 1 day, never under 3; none with under 10 work orders or 5 gaps.',
+            'Slow: under half of usual, on fewer days than usual, over the last 5 working days (10 or 20 for clients who send less than 5 in that time). Usual = the 9 weeks shown without days off and without the last 5 working days. New clients (under 4 weeks) and rare ones (under 10 work orders) are never Slow.',
+            'A person sees the clients inside their Which work orders: all of them with Everything or SFM ticked, else the clients assigned to them, the ones they lead and the ones with a work order they can open.',
+          ],
+          permissions: ['client_alerts view / edit (0276: admin, tl, atl, am)', 'client_alerts/days edit', 'client_alerts/days_off edit', 'client_alerts/stopped edit'],
+          audit: ['client_alert_days_changed', 'client_alert_day_off_added', 'client_alert_day_off_removed'],
+          since: '0276',
+        },
+        {
+          name: 'Handling a client',
+          what: 'Open a client: AM / TL / ATL, the AI summary, why the number of days is suggested, Mark as handled (Positive or Negative, Who did you speak to?, What did they say?, Check again on), History; Show the numbers opens the monthly pattern, the last 7 days against usual, AFMs and locations and Possible reasons. Reopen brings a handled client back at once.',
+          value: 'One person calls, everybody knows what was said.',
+          rules: [
+            'Handled leaves the red badge until the check-again day. It comes back that day if they are still quiet or slow, or earlier if a slow client stops altogether. A client who sends again as usual clears by itself.',
+            'A new alert tells the client\'s AM, TL and ATL in Notifications, once per silence, and at most once a week for Slow.',
+            'Clients already quiet for 15 working days when the page started wait under Days off and stopped clients until somebody picks Still a client or No longer a client.',
+            'The AI never writes a figure: it picks facts OBI has counted and joins them; a draft with a number, a cause or advice of its own is refused and the facts are shown alone.',
+          ],
+          permissions: ['client_alerts edit'],
+          audit: ['client_alert_handled', 'client_alert_reopened', 'client_alert_kept', 'client_alert_ended'],
+        },
+      ],
+    },
+    {
       key: 'client-updates',
       title: 'Client Updates',
       where: 'Top bar › Client Updates; /share/client-updates/<token> for the client.',

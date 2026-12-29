@@ -46,6 +46,7 @@ import { RequestPaymentPage } from './pages/RequestPaymentPage';
 import { QuotesPage } from './pages/QuotesPage';
 import { ContractsPage } from './pages/ContractsPage';
 import { PricesPage } from './pages/PricesPage';
+import { ClientAlertsPage } from './pages/ClientAlertsPage';
 import { NotificationsPage } from './pages/NotificationsPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { ConnectAiPage } from './pages/ConnectAiPage';
@@ -266,6 +267,11 @@ export function App() {
               <Route
                 path="/prices"
                 element={<RequireAuth><RequireCan perm="prices" nav="Prices"><PricesPage /></RequireCan></RequireAuth>}
+              />
+              {/* 0276 — clients who stopped sending work orders. */}
+              <Route
+                path="/client-alerts"
+                element={<RequireAuth><RequireCan perm="client_alerts" nav="Client Alerts"><ClientAlertsPage /></RequireCan></RequireAuth>}
               />
               <Route
                 path="/client-updates"

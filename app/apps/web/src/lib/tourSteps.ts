@@ -51,6 +51,7 @@ const PAGES: { label: string; route: string; body: (dispatcher: boolean) => stri
     route: '/clients',
     body: () => 'Every client, with its account team (AM, TL, ATL) per company and how its technicians check in and out.',
   },
+  { label: 'Client Alerts', route: '/client-alerts', body: () => 'Clients who stopped sending work orders (red) or send far fewer than usual (amber). Open one to see why, then mark it handled with what they said.' },
   {
     label: 'Quotes',
     route: '/quotes',

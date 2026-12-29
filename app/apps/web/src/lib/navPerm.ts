@@ -29,6 +29,7 @@ export const NAV_PERM: Record<string, string | string[]> = {
   Maintenance: 'maintenance',
   Purchasing: 'purchasing',
   'Client Updates': 'client_updates',
+  'Client Alerts': 'client_alerts',
 };
 
 /** The page shows in the top bar for someone with these grants. A page with

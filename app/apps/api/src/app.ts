@@ -37,6 +37,7 @@ import popupRoutes from './routes/popups.js';
 import tourRoutes from './routes/tour.js';
 import appUpdateRoutes from './routes/appUpdates.js';
 import portfolioRoutes from './routes/portfolio.js';
+import clientAlertRoutes from './routes/clientAlerts.js';
 import clientTeamRoutes from './routes/clientTeams.js';
 import woRecordRoutes from './routes/woRecord.js';
 import maintenanceRoutes from './routes/maintenance.js';
@@ -139,6 +140,7 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(appUpdateRoutes, { prefix: '/api' });
   await app.register(portfolioRoutes, { prefix: '/api' });
   // 0096 · Clients › Account team.
+  await app.register(clientAlertRoutes, { prefix: '/api' });
   await app.register(clientTeamRoutes, { prefix: '/api' });
   await app.register(woRecordRoutes, { prefix: '/api' });
   await app.register(maintenanceRoutes, { prefix: '/api' });

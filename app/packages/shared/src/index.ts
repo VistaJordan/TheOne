@@ -2490,6 +2490,7 @@ export * from './clientTeams';
 export * from './prices';
 // 0100: the check-in method per client and Comp.
 export * from './clientCico';
+export * from './clientAlerts';
 // 0045: invoices — the bill to the client.
 export * from './invoices';
 // 0043: attachments — the photos and files a work order carries.

@@ -102,7 +102,8 @@ describe('every AI feature asks the gate and records its use', () => {
     expect(holo).toContain("feature: 'holo'");
     // Every feature is one the table takes.
     const mig = read('packages', 'db', 'migrations', '0262_holo_checks.sql');
-    for (const f of AI_FEATURES) expect(mig).toContain(`'${f}'`);
+    const latest = read('packages', 'db', 'migrations', '0276_client_alerts.sql');
+    for (const f of AI_FEATURES) expect(latest).toContain(`'${f}'`);
     expect(mig).toContain("('holo', 'claude-opus-5-5', 15, 50)");
   });
 
