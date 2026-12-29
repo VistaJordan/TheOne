@@ -20,7 +20,7 @@ import {
   isTestAccountEmail,
   mayAdjustUsers,
   mayAssignAnyRole,
-  mayEditRoleDefinitions,
+  mayEditRole,
   roleQuoteSendLimit,
   type PermissionSet,
   type PermMap,
@@ -93,6 +93,7 @@ function usePermissionTree(enabled: boolean): PermNode[] {
       buildPermissionTree(q.data?.items ?? [], {
         entities: q.data?.entities ?? [],
         dashboards: q.data?.dashboards ?? [],
+        roles: q.data?.roles ?? [],
       }),
     [q.data],
   );
@@ -209,11 +210,10 @@ export function AdminRolesPage() {
   const [newRoleOpen, setNewRoleOpen] = useState(false);
 
   const allowed = can('admin/roles', 'view');
-  // #18 · role definitions are changed by super admins and the Admin / AM roles
-  // only, on top of the grant; anyone else with the grant reads them.
-  const roleEditor = mayEditRoleDefinitions({ isSuperAdmin: Boolean(actingAs?.is_super_admin), role: actingAs?.role });
-  const canEdit = can('admin/roles', 'edit') && roleEditor;
-  const editLockedByRole = can('admin/roles', 'edit') && !roleEditor;
+  // The ticks decide: Roles › Edit for all of them (and New role, Delete), or
+  // the rows of the roles this person may change.
+  const editor = { isSuperAdmin: Boolean(actingAs?.is_super_admin), perms: actingAs?.perms };
+  const canEditAll = mayEditRole(editor, null);
   const rolesQuery = useQuery({ queryKey: ['admin-roles'], queryFn: listRoles, enabled: allowed, retry: 0 });
   const roles = rolesQuery.data?.items ?? [];
   const tree = usePermissionTree(allowed);
@@ -241,9 +241,7 @@ export function AdminRolesPage() {
     >
       {strip}
 
-      {editLockedByRole && <div className="adm-empty" role="note"><b>{ROLE_EDIT_MESSAGE}</b></div>}
-
-      {canEdit && (
+      {canEditAll && (
         <div className="toolbar">
           <button type="button" className="btn btn-primary" onClick={() => setNewRoleOpen((v) => !v)}>
             <Icon name="plus" size={14} />
@@ -272,7 +270,8 @@ export function AdminRolesPage() {
             role={r}
             tree={tree}
             busy={patchRole.isPending || removeRole.isPending}
-            readOnly={!canEdit}
+            readOnly={!mayEditRole(editor, r.code)}
+            canDelete={canEditAll}
             onSave={(permissions) => patchRole.mutate({ id: r.id, input: { permissions } })}
             onDelete={() => removeRole.mutate(r.id)}
           />
@@ -881,12 +880,13 @@ function UserAdjustPanel({
 // ── Role card ────────────────────────────────────────────────────────────────
 
 function RoleCard({
-  role, tree, busy, readOnly, onSave, onDelete,
+  role, tree, busy, readOnly, canDelete, onSave, onDelete,
 }: {
   role: RoleRecord;
   tree: PermNode[];
   busy: boolean;
   readOnly: boolean;
+  canDelete: boolean;
   onSave: (permissions: PermMap) => void;
   onDelete: () => void;
 }) {
@@ -932,7 +932,8 @@ function RoleCard({
             {' · '}
             {granted === 0 ? 'nothing granted' : `${granted} setting${granted === 1 ? '' : 's'}`}
           </span>
-          {!readOnly && (role.is_system ? (
+          {readOnly && <span className="faint" title={ROLE_EDIT_MESSAGE}>View only</span>}
+          {canDelete && (role.is_system ? (
             <span className="faint" title="Built-in roles are referenced by the seed and by migrations">
               Built-in
             </span>

@@ -30,7 +30,7 @@ import {
   adminPermKey,
   mayAdjustUsers,
   mayAssignAnyRole,
-  mayEditRoleDefinitions,
+  mayEditRole,
   permAllows,
   type PermAction,
   type PermissionSet,
@@ -49,7 +49,7 @@ import {
   setUserPermissions,
   updateUser,
 } from '../services/users.js';
-import { createRole, deleteRole, listRoles, updateRole } from '../services/roles.js';
+import { createRole, deleteRole, getRole, listRoles, updateRole } from '../services/roles.js';
 import { allowFor, requirePerm } from '../services/permissions.js';
 import { getFieldCatalogue } from '../services/woFields.js';
 import { listDashboardPermInfo } from '../services/dashboards.js';
@@ -162,13 +162,15 @@ function writer(req: FastifyRequest): { id: string; isSuperAdmin: boolean; role:
   return { id: u.id, isSuperAdmin: u.isSuperAdmin, role: u.role, perms: u.perms };
 }
 
-/** #18 · Admin › Roles writes: super admins and the Admin role only, on top
-    of `admin/roles` edit — and never a grant the editor does not hold. */
-function requireRoleEditor(req: FastifyRequest): void {
+/** Admin › Roles writes: the ticks decide (`mayEditRole`, 2026-12-29) — Roles ›
+    Edit, or that one role's row; `code` null = create or delete. The service
+    refuses a grant the editor does not hold. */
+function requireRoleEditor(req: FastifyRequest, code: string | null): string {
   const w = writer(req);
-  if (!mayEditRoleDefinitions(w)) {
+  if (!mayEditRole(w, code)) {
     throw new ApiError('FORBIDDEN', ROLE_EDIT_MESSAGE, { code: ROLE_EDIT_RESTRICTED_CODE });
   }
+  return w.id;
 }
 
 const idParams = z.object({ id: z.string().uuid() });
@@ -348,22 +350,19 @@ export default async function adminRoutes(app: FastifyInstance): Promise<void> {
   });
 
   app.post('/admin/roles', async (req, reply) => {
-    const actorId = requireAdmin(req, 'roles', 'edit');
-    requireRoleEditor(req);
+    const actorId = requireRoleEditor(req, null);
     const role = await createRole(parse(createRoleSchema, req.body), actorId, writer(req));
     return reply.status(201).send({ role });
   });
 
   app.patch('/admin/roles/:id', async (req) => {
-    const actorId = requireAdmin(req, 'roles', 'edit');
-    requireRoleEditor(req);
     const { id } = parse(idParams, req.params);
+    const actorId = requireRoleEditor(req, (await getRole(id)).code);
     return { role: await updateRole(id, parse(updateRoleSchema, req.body), actorId, writer(req)) };
   });
 
   app.delete('/admin/roles/:id', async (req) => {
-    const actorId = requireAdmin(req, 'roles', 'edit');
-    requireRoleEditor(req);
+    const actorId = requireRoleEditor(req, null);
     const { id } = parse(idParams, req.params);
     await deleteRole(id, actorId);
     return { ok: true };
@@ -390,6 +389,8 @@ export default async function adminRoutes(app: FastifyInstance): Promise<void> {
       entities: [...entities].sort((a, b) => a.localeCompare(b)),
       // 0050: every dashboard record, for Dashboard › Which dashboards.
       dashboards: await listDashboardPermInfo(),
+      // Admin console › Roles › which of them may be changed.
+      roles: (await listRoles()).map((r) => ({ code: r.code, label: r.label })),
     };
   });
 

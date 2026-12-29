@@ -13,7 +13,7 @@
 import {
   GRANT_EXCEEDS_OWN_CODE,
   describeGrants,
-  grantsExceeding,
+  adjustmentExceeds,
   permAllows,
   type PermissionSet,
   type PermMap,
@@ -133,11 +133,13 @@ export interface RoleEditor {
   perms: PermissionSet;
 }
 
-/** 403 GRANT_EXCEEDS_OWN when `next` grants anything the editor does not hold
-    that `prev` did not already grant at the same path. */
+/** 403 GRANT_EXCEEDS_OWN when a role gains, from `prev` to `next`, anything
+    the editor does not hold. */
 export function assertRoleGrantWithinOwn(editor: RoleEditor | undefined, next: PermMap, prev: PermMap = {}): void {
   if (!editor) return;
-  const over = grantsExceeding(editor.perms, editor.isSuperAdmin, next, prev);
+  // Answers, not entries (2026-12-29): lifting a "no" gives something too, and
+  // anyone given the tick may now edit a role — their own among them.
+  const over = editor.isSuperAdmin ? [] : adjustmentExceeds(editor.perms, {}, prev, next);
   if (over.length === 0) return;
   throw new ApiError(
     'FORBIDDEN',

@@ -1903,6 +1903,7 @@ export function listPermissionFields(): Promise<{
   entities: string[];
   /** 0050 · every dashboard record, for Dashboard › Which dashboards. */
   dashboards?: PermDashboardInfo[];
+  roles?: { code: string; label: string }[];
 }> {
   return request('/admin/permission-fields');
 }

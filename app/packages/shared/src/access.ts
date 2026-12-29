@@ -20,6 +20,7 @@ import {
   resolveApprovalsScope,
   resolvePerm,
   resolveWoScope,
+  roleEditPermKey,
   type ApprovalsScope,
   type PermAction,
   type PermissionSet,
@@ -123,14 +124,18 @@ export const ROLE_EDIT_RESTRICTED_CODE = 'ROLE_EDIT_RESTRICTED';
 
 export const SELF_EDIT_MESSAGE =
   'You cannot change your own role, status, clients or permissions — ask another administrator.';
-export const ROLE_EDIT_MESSAGE = 'Only a super admin or someone in the Admin or Account Manager role can change roles.';
+export const ROLE_EDIT_MESSAGE = 'Your role does not let you change this role.';
 
-/** Role DEFINITIONS (Admin › Roles: create, change, delete) are edited by
-    super admins and by people in these roles — on top of `admin/roles` edit. */
-export const ROLE_EDITOR_ROLE_CODES = ['admin', 'am'] as const;
-
-export function mayEditRoleDefinitions(p: { isSuperAdmin: boolean; role: string | null | undefined }): boolean {
-  return p.isSuperAdmin || (typeof p.role === 'string' && (ROLE_EDITOR_ROLE_CODES as readonly string[]).includes(p.role));
+/** Elise, 2026-12-29 · the ticks decide who changes a role in Admin › Roles:
+    `admin/roles` view to open the page, and edit on that role's own row (unset
+    = Roles › Edit). It was super admins and the Admin / AM roles only, whatever
+    was ticked. `code` null = creating or deleting one: Roles › Edit itself. */
+export function mayEditRole(p: { isSuperAdmin: boolean; perms: PermissionSet | null | undefined }, code: string | null): boolean {
+  if (p.isSuperAdmin) return true;
+  return (
+    permAllows(p.perms, 'admin/roles', 'view') &&
+    permAllows(p.perms, code === null ? 'admin/roles' : roleEditPermKey(code), 'edit')
+  );
 }
 
 /** Elise, 2026-11-30 · people in these roles give anyone any role in Admin ›

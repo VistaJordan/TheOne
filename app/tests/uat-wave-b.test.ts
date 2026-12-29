@@ -26,7 +26,7 @@ import {
   grantsExceeding,
   isDispatcherRole,
   mayAssignAnyRole,
-  mayEditRoleDefinitions,
+  mayEditRole,
   moneyHiddenPermKeys,
   permAllows,
   seesMoneyRole,
@@ -281,12 +281,9 @@ describe('#18 · self-edit and grants beyond one’s own', () => {
     expect(err.details).toMatchObject({ code: GRANT_EXCEEDS_OWN_CODE, exceeds: ['invoicing:approve'] });
   });
 
-  it('role definitions: super admins, the Admin role and the Account Manager role only', () => {
-    expect(mayEditRoleDefinitions({ isSuperAdmin: true, role: 'om' })).toBe(true);
-    expect(mayEditRoleDefinitions({ isSuperAdmin: false, role: 'admin' })).toBe(true);
-    expect(mayEditRoleDefinitions({ isSuperAdmin: false, role: 'hr' })).toBe(false);
-    expect(mayEditRoleDefinitions({ isSuperAdmin: false, role: 'tl' })).toBe(false);
-    expect(mayEditRoleDefinitions({ isSuperAdmin: false, role: 'am' })).toBe(true);
+  it('role definitions: super admins, and whoever holds the tick (2026-12-29; role-edit-choice.test.ts)', () => {
+    expect(mayEditRole({ isSuperAdmin: true, perms: null }, 'om')).toBe(true);
+    expect(mayEditRole({ isSuperAdmin: false, perms: tl }, 'om')).toBe(false);
   });
 
   it('role assignment: the Account Manager (and super admins) may hand out any role', () => {
@@ -319,9 +316,10 @@ describe('#18 · self-edit and grants beyond one’s own', () => {
   });
 
   it('routes/admin.ts: role writes need a role editor and pass the editor’s tree', () => {
-    for (const marker of ["app.post('/admin/roles'", "app.patch('/admin/roles/:id'", "app.delete('/admin/roles/:id'"]) {
-      expect(routeBlock(admin, marker)).toContain('requireRoleEditor(req);');
+    for (const marker of ["app.post('/admin/roles'", "app.delete('/admin/roles/:id'"]) {
+      expect(routeBlock(admin, marker)).toContain('requireRoleEditor(req, null);');
     }
+    expect(routeBlock(admin, "app.patch('/admin/roles/:id'")).toContain('requireRoleEditor(req, (await getRole(id)).code);');
     expect(routeBlock(admin, "app.post('/admin/roles'")).toMatch(/createRole\([^)]*\), actorId, writer\(req\)\)/);
     expect(routeBlock(admin, "app.patch('/admin/roles/:id'")).toMatch(/updateRole\(id, [^;]*, actorId, writer\(req\)\)/);
     expect(admin).toMatch(/code: ROLE_EDIT_RESTRICTED_CODE/);

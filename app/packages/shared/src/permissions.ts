@@ -424,6 +424,12 @@ export const COMPLETED_STATUS_PERM_KEY = 'work_orders/status/completed';
     were it inherited, everyone with Users › Edit would have gained it. */
 export const USERS_ADJUST_PERM_KEY = 'admin/users/adjust';
 
+/** Elise, 2026-12-29 · which roles a person may change in Admin › Roles: one
+    path per role under `admin/roles`, unset = what Roles › Edit says. */
+export function roleEditPermKey(code: string): string {
+  return `admin/roles/${encodeURIComponent(code)}`;
+}
+
 export function adminPermKey(slug: string): string {
   return `admin/${slug}`;
 }
@@ -716,6 +722,8 @@ export interface PermissionTreeOptions {
   /** 0050 · the dashboard records, listed under Dashboard › Which dashboards
       after the two built-in pages. */
   dashboards?: PermDashboardInfo[];
+  /** The roles, listed under Admin console › Roles. */
+  roles?: { code: string; label: string }[];
 }
 
 /**
@@ -1064,6 +1072,16 @@ export function buildPermissionTree(
                   note: 'The Adjust button in Admin › Users: change what one person can do, on top of their role. Needs Users › View. Not inherited from the row above. They cannot adjust themselves or a super admin, or give anything they do not have.',
                 },
               ],
+            }
+          : {}),
+        ...(s.slug === 'roles'
+          ? {
+              note: 'Edit = change every role, and create or delete them. For only some roles, leave Edit off here and tick those roles below. They can never add a permission they do not have themselves.',
+              children: (opts.roles ?? []).map((r): PermNode => ({
+                key: roleEditPermKey(r.code),
+                label: `Change role · ${r.label}`,
+                actions: ['edit'] as PermAction[],
+              })),
             }
           : {}),
       })),
