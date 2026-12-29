@@ -90,6 +90,8 @@ const FROM_SHARED: Record<string, { file: string; literal?: string }> = {
   'Managers’ reply': { file: 'packages/shared/src/integrations.ts' },
   'Payment requests from Teams': { file: 'packages/shared/src/integrations.ts' },
   'Paid outside Yoda': { file: 'packages/shared/src/teamsPayments.ts' },
+  'All work orders tab': { file: 'packages/shared/src/permissions.ts' },
+  'Search finds every work order': { file: 'packages/shared/src/permissions.ts' },
   'Only their clients': { file: 'packages/shared/src/permissions.ts' },
   'Which work orders it counts': { file: 'packages/shared/src/permissions.ts' },
   'Not on the form': { file: 'packages/shared/src/woCreate.ts' },

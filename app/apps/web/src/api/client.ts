@@ -419,6 +419,8 @@ export interface ListWorkOrdersParams {
   columns?: string[];
   limit?: number;
   offset?: number;
+  /** 0279 · everybody's work orders: the All work orders tab, or the search box. */
+  all?: 'tab' | 'search';
   /** S5 — orders worst-obligation first (tier desc, then most overdue), ahead of `sort`. */
   breach?: boolean;
 }

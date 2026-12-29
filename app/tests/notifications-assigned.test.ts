@@ -114,7 +114,7 @@ describe('After hours', () => {
     }
     const scope = read('apps/api/src/services/woScope.ts');
     expect(scope).toContain('if (!actor.assignedOnly || seesAllApprovals(actor)) return base;');
-    expect(scope).toContain('if (scope.all || actor.afterHoursWide) return sites;');
+    expect(scope).toContain('if (scope.all || actor.afterHoursWide || actor.readsAll) return sites;');
   });
 
   it('one button in the header, none on the pages; the audit log names the action', () => {

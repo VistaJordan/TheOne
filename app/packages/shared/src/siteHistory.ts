@@ -120,12 +120,19 @@ export interface SiteHistoryResponse {
   shows: { nte: boolean; quote: boolean; cost: boolean };
 }
 
-/** On a work order opened because it is at the same site as one of theirs. */
+/** On a work order that is not theirs, opened to read: it is at the same site as
+    one of theirs, or (`all`, 0279) their role may read every work order. */
 export interface WoViewOnly {
   dispatcher: string | null;
+  all?: boolean;
 }
 
 export function viewOnlySentence(v: WoViewOnly): string {
+  if (v.all) {
+    return v.dispatcher
+      ? `View only: this job belongs to ${v.dispatcher}. You can read it but not change it.`
+      : 'View only: this job is not assigned to you. You can read it but not change it.';
+  }
   return v.dispatcher
     ? `View only: this job belongs to ${v.dispatcher}. You can read it because it is at the same site as one of your jobs.`
     : 'View only: this job is not assigned to you. You can read it because it is at the same site as one of your jobs.';

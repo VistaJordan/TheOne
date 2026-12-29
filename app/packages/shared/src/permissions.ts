@@ -530,6 +530,26 @@ export const WO_SCOPE_CHOICES: NonNullable<PermNode['choices']> = [
   },
 ];
 
+/** 0279 (Elise, 2026-12-29) · "Only theirs" stays their list; these two let
+    them READ everybody's: the All work orders tab, and the search box. A job
+    that is not theirs opens view only. */
+export const WO_ALL_TAB_PERM_KEY = `${WO_SCOPE_PERM_KEY}/all_tab`;
+export const WO_ALL_SEARCH_PERM_KEY = `${WO_SCOPE_PERM_KEY}/all_search`;
+
+export interface WoReadAll {
+  tab: boolean;
+  search: boolean;
+}
+
+/** Which of the two a person has. Only someone on "Only theirs": Everything
+    needs neither, and By entity and Only their clients are limits this never
+    widens (nor a list of sites: the API still holds a person to theirs). */
+export function resolveWoReadAll(set: PermissionSet | null | undefined, superAdmin = false): WoReadAll {
+  const s = resolveWoScope(set, superAdmin);
+  if (s.all || !s.own || s.clientsOnly) return { tab: false, search: false };
+  return { tab: permAllows(set, WO_ALL_TAB_PERM_KEY, 'view'), search: permAllows(set, WO_ALL_SEARCH_PERM_KEY, 'view') };
+}
+
 export interface WoScope {
   /** true = no row restriction at all. */
   all: boolean;
@@ -825,6 +845,18 @@ export function buildPermissionTree(
           note: 'Everything; only the ones they are on; or by entity — only the billing entities ticked below. With Only theirs, a ticked entity is added to theirs. The clients assigned to a person in Admin › Users count as theirs as well. Only their clients: just those clients, inside the entities ticked below when any is.',
           choices: WO_SCOPE_CHOICES,
           children: [
+            {
+              key: WO_ALL_TAB_PERM_KEY,
+              label: 'All work orders tab',
+              actions: ['view'],
+              note: 'With Only theirs: a second tab on Work Orders lists everybody’s. A job that is not theirs opens view only.',
+            },
+            {
+              key: WO_ALL_SEARCH_PERM_KEY,
+              label: 'Search finds every work order',
+              actions: ['view'],
+              note: 'With Only theirs: the search box at the top also finds jobs that are not theirs, and opens them view only.',
+            },
             {
               key: WO_SCOPE_CLIENTS_ONLY_PERM_KEY,
               label: 'Only their clients',

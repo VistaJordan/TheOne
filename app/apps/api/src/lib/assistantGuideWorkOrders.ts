@@ -7,7 +7,7 @@ export const GUIDE_WORK_ORDERS = `### Work Orders list (top bar: Work Orders)
 Needs \`work_orders\` view. A person limited to their own work orders sees a "Yours only" or "Yours + <Comp>" chip, and another person's work order answers "is not assigned to you".
 
 - Open a work order: click its row or its WO number.
-- The tabs along the top are views: **All work orders**, **Due Today**, **Escalation Tracker**, then saved views.
+- The tabs along the top are views: **All work orders**, **Due Today**, **Escalation Tracker**, then saved views. Someone whose list is only their own jobs (the dispatchers) has **My work orders** first instead, and, when their role has the tick, **All work orders** after Escalation Tracker: everybody’s jobs, read only. A job that is not theirs opens view only; the search box at the top finds it too when the role allows it.
 - Filter by status group: the segment buttons starting with **All**. A click shows that group alone; Ctrl+click (⌘ on a Mac) adds a group to the ones picked, or takes it off.
 - Quick filters: the **Status**, **Assignee**, **FM**, **Comp** and **AM** chips; tick values, **Clear** to remove.
 - Filter on any field: click **Filter**, **Add filter**, pick a field, a test and a value; with two or more rules choose **Match all** or **Match any**. Tech Name and Tech Phone Number look at every technician on the work order (every visit, and the ones hired on it), and a phone matches however it is typed. To find one job quickly by its technician, type the name or the phone number (7 digits or more) in the search box at the top of any page. (The Filter button is not shown on the Due Today tab.)

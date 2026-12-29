@@ -187,7 +187,7 @@ export function buildTourSteps(ctx: TourContext): TourStep[] {
       {
         id: 'views',
         title: 'Views',
-        body: 'All work orders, Due Today (escalations, scheduled visits, quotes owed and parts arriving today) and Escalations. Views you save show here too.',
+        body: 'Your list, Due Today (escalations, scheduled visits, quotes owed and parts arriving today) and Escalations. Views you save show here too.',
         route: '/',
         target: ['.viewbar'],
       },

@@ -85,7 +85,7 @@ import { opsPendingFor } from '../services/statusGates.js';
 import { assertHandMove } from '../services/completedLock.js';
 import { scheduledDateForMove, writeScheduledDate } from '../services/scheduledDate.js';
 import { assertAllIncoming, bulkDelete, bulkUpdate, exportCsv, importWorkOrders, IMPORT_CAP } from '../services/woBulk.js';
-import { assertIdsInScope } from '../services/woScope.js';
+import { assertIdsInScope, mayReadAnyWorkOrder, readingAll } from '../services/woScope.js';
 import { getSiteHistory } from '../services/siteHistory.js';
 import { boardViewer, requireBoardView } from '../services/dashboards.js';
 import { boardQuery } from './kpis.js';
@@ -194,6 +194,9 @@ const listQuerySchema = listCriteriaSchema.extend({
   ).optional(),
   /** S5 · the board's "Sort by breach" toggle — ahead of (not instead of) `sort`. */
   breach: z.coerce.boolean().optional(),
+  /** 0279 · everybody's work orders, not only theirs: the All work orders tab
+      (`tab`) or the search box (`search`), each with its own tick in Roles. */
+  all: z.enum(['tab', 'search']).optional(),
 });
 
 function criteriaOf(q: z.output<typeof listCriteriaSchema>): Omit<ListFilters, 'limit' | 'offset'> {
@@ -465,14 +468,15 @@ export default async function workOrdersRoutes(app: FastifyInstance): Promise<vo
     const page = await listWorkOrders(
       {
         ...criteriaOf(q),
-        row_order: await rowOrderFor(req, q),
+        // Their own dragged order is for their own list.
+        row_order: q.all ? null : await rowOrderFor(req, q),
         breach: q.breach,
         columns: visibleColumns(allow, q.columns),
         limit: q.limit,
         offset: q.offset,
         open_groups: q.open_groups ?? null,
       },
-      p,
+      q.all ? readingAll(p, q.all) : p,
     );
     // A row does not say its group when the person may not see that field.
     const hideGroup = !!q.group_by && !canViewField(allow, q.group_by);
@@ -832,7 +836,7 @@ export default async function workOrdersRoutes(app: FastifyInstance): Promise<vo
     // 2026-12-27 · someone else's job, read through Site history.
     if (p.viewOnlyTaskId) {
       const assignee = detail.fields['Assignee'];
-      detail.view_only = { dispatcher: typeof assignee === 'string' && assignee.trim() && allow(fieldPermKey('fields.Assignee'), 'view') ? assignee.trim() : null };
+      detail.view_only = { dispatcher: typeof assignee === 'string' && assignee.trim() && allow(fieldPermKey('fields.Assignee'), 'view') ? assignee.trim() : null, all: mayReadAnyWorkOrder(p) };
     }
     return redactWorkOrder(allow, detail);
   });

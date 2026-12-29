@@ -19,7 +19,7 @@ import { query } from '../db.js';
 import { ACTOR_NAME_SQL, AFTER_WITH_REQUESTER_SQL } from '../lib/actorName.js';
 import { unauthorized, type Capabilities, type SessionPrincipal } from './auth.js';
 import { Params } from './woFields.js';
-import { outOfScope, woScopeSql } from './woScope.js';
+import { mayReadAnyWorkOrder, outOfScope, woScopeSql } from './woScope.js';
 import { mayReadSameSite } from './siteHistory.js';
 import type { ActivityEntry, FeedActor, PermissionSet } from '@theone/shared';
 import { HISTORY_START_SQL } from '../lib/historyStart.js';
@@ -86,6 +86,9 @@ export interface ActingPrincipal {
   /** 2026-12-27 · this request only reads (GET): `resolveTaskId` may open a job
       at the site of one of theirs (services/siteHistory.ts). */
   reading?: boolean;
+  /** 0279 · this request lists everybody's work orders (the All work orders tab,
+      the search box): `woScopeSql` drops "Only theirs". Set by `readingAll`. */
+  readsAll?: boolean;
   /** …and the one it opened: inside their scope for this request, view only. */
   viewOnlyTaskId?: string;
   /** The permission tree (0015) — what every gate resolves against. */
@@ -195,21 +198,24 @@ function mapActivity(r: ActivityRow): ActivityEntry {
  * but is outside what they may see throws the scope 403 — every per-work-order
  * route resolves through here, so none of them can leak a row the list hides.
  * 2026-12-27 · a READ of a job at the same site as one of theirs is let through,
- * view only (Site history); any other method still gets the 403.
+ * view only (Site history), and of any job for a role that may read them all
+ * (0279); any other method still gets the 403.
  */
 export async function resolveTaskId(idOrWo: string, actor?: ActingPrincipal): Promise<string | null> {
   const col = UUID_RE.test(idOrWo) ? 't.id' : 't.wo_number';
   const p = new Params();
   const hole = p.add(idOrWo);
   const scope = actor ? woScopeSql(actor, p) : null;
-  const res = await query<{ id: string; in_scope: boolean }>(
-    `SELECT t.id, ${scope ?? 'TRUE'} AS in_scope
+  // 0279 · every work order, for a role that may read them all.
+  const reach = scope && actor?.reading && mayReadAnyWorkOrder(actor) ? (woScopeSql({ ...actor, readsAll: true }, p) ?? 'TRUE') : 'FALSE';
+  const res = await query<{ id: string; in_scope: boolean; in_reach: boolean }>(
+    `SELECT t.id, ${scope ?? 'TRUE'} AS in_scope, ${reach} AS in_reach
        FROM task t WHERE ${col} = ${hole} AND t.deleted_at IS NULL LIMIT 1`,
     p.values,
   );
   if (res.rows.length === 0) return null;
   if (!res.rows[0].in_scope) {
-    if (!actor?.reading || !(await mayReadSameSite(res.rows[0].id, actor))) throw outOfScope();
+    if (!actor?.reading || !(res.rows[0].in_reach || (await mayReadSameSite(res.rows[0].id, actor)))) throw outOfScope();
     makeViewOnly(actor, res.rows[0].id);
   }
   return res.rows[0].id;

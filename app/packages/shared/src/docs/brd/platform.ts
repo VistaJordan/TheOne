@@ -221,9 +221,10 @@ export const PLATFORM_PART: DocPart = {
           rules: [
             'The scope predicate is appended to every list, count, queue, badge, KPI, dashboard card and per-work-order route; a work order outside it answers 403 "is not assigned to you".',
             'Bulk edit and delete refuse a selection that is not wholly inside the scope; Enroll is not scope-checked.',
+            'Under Only theirs, two ticks let a person read everybody’s work orders without changing their own list: All work orders tab (a second tab on Work Orders) and Search finds every work order (the search box at the top). A job that is not theirs opens view only (0279; on for OM, Senior OM and OM Under Probation).',
             'The list header shows a "Yours only" / "Yours + SFM, 7-Eleven" chip for a scoped person, naming the entities and clients that widen it.',
           ],
-          permissions: ['work_orders/scope view', 'work_orders/scope/entity/<Comp> view'],
+          permissions: ['work_orders/scope view', 'work_orders/scope/entity/<Comp> view', 'work_orders/scope/all_tab view', 'work_orders/scope/all_search view'],
           brd: ['8.5'],
           since: '0032',
         },

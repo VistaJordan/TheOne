@@ -18,7 +18,7 @@ import {
   listQuotesForInbox,
   listWorkOrders,
 } from '../api/client';
-import { APPROVAL_TASK_LABEL, approvalSectionPermKey } from '@theone/shared';
+import { APPROVAL_TASK_LABEL, approvalSectionPermKey, resolveWoReadAll } from '@theone/shared';
 import { useAfterHours } from './AfterHoursToggle';
 import { usd } from '../lib/quoteTotals';
 import { useAuth } from '../auth/AuthProvider';
@@ -134,6 +134,13 @@ export function GlobalSearch() {
     queryFn: () => listWorkOrders({ search: debounced, limit: MAX_PER_GROUP, columns: [ASSIGNEE_COLUMN] }),
     enabled: open && remote && canWo,
   });
+  // 0279 · jobs that are not theirs, for a role with the tick; theirs lead.
+  const searchesAll = canWo && !afterHours && resolveWoReadAll(actingAs?.perms, actingAs?.is_super_admin).search;
+  const woAllQuery = useQuery({
+    queryKey: ['search', 'work-orders-all', debounced],
+    queryFn: () => listWorkOrders({ search: debounced, limit: MAX_PER_GROUP * 2, columns: [ASSIGNEE_COLUMN], all: 'search' }),
+    enabled: open && remote && searchesAll,
+  });
   // Quotes and people are small, bounded lists with no search parameter of
   // their own — fetch once, keep them warm, and match in the browser.
   const quotesQuery = useQuery({
@@ -189,7 +196,12 @@ export function GlobalSearch() {
         to: d.to,
       }));
 
-    const workOrders: Hit[] = (woQuery.data?.items ?? []).slice(0, MAX_PER_GROUP).map((w) => ({
+    const own = woQuery.data?.items ?? [];
+    const ownIds = new Set(own.map((w) => w.id));
+    // Theirs first, but always room for a match that is not.
+    const others = searchesAll && woQuery.data ? (woAllQuery.data?.items ?? []).filter((w) => !ownIds.has(w.id)) : [];
+    const ownShown = own.slice(0, Math.max(MAX_PER_GROUP - others.length, others.length ? 3 : MAX_PER_GROUP));
+    const workOrders: Hit[] = [...ownShown, ...others].slice(0, MAX_PER_GROUP).map((w) => ({
       key: `wo:${w.id}`,
       group: 'Work orders' as const,
       icon: 'clipboard' as const,
@@ -197,7 +209,7 @@ export function GlobalSearch() {
       // has it, the client and the status; our reference number only without one.
       label: w.ext_name?.trim() || w.wo_number,
       // 2026-12-27 · found by its technician (any visit): the name and phone lead.
-      meta: [techFound(w.tech_match), w.custom?.[ASSIGNEE_COLUMN], w.client, w.status?.name].filter(Boolean).join(' · ') || undefined,
+      meta: [techFound(w.tech_match), w.custom?.[ASSIGNEE_COLUMN], w.client, w.status?.name, ownIds.has(w.id) ? null : 'View only'].filter(Boolean).join(' · ') || undefined,
       emergency: w.emergency,
       escalated: w.escalated,
       to: `/work-orders/${encodeURIComponent(w.wo_number)}`,
@@ -283,6 +295,8 @@ export function GlobalSearch() {
     term,
     isAdmin,
     woQuery.data,
+    woAllQuery.data,
+    searchesAll,
     quotesQuery.data,
     usersQuery.data,
     approvalsQuery.data,
@@ -349,6 +363,7 @@ export function GlobalSearch() {
   const loading =
     remote &&
     (woQuery.isFetching ||
+      woAllQuery.isFetching ||
       quotesQuery.isFetching ||
       usersQuery.isFetching ||
       approvalsQuery.isFetching ||

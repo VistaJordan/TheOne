@@ -48,6 +48,10 @@ interface ViewBarProps {
       or deleted while it is up. */
   escalationsActive?: boolean;
   onSelectEscalations?: () => void;
+  /** 0279 · everybody's work orders, for a person whose own list is only
+      theirs: the first tab then reads My work orders. Undefined = no tab. */
+  allActive?: boolean;
+  onSelectAll?: () => void;
 }
 
 function CountBadge({ count }: { count: number }) {
@@ -88,10 +92,12 @@ export function ViewBar({
   onSelectBuiltin,
   escalationsActive = false,
   onSelectEscalations,
+  allActive = false,
+  onSelectAll,
 }: ViewBarProps) {
   const active = views.find((v) => v.id === activeId) ?? null;
   const badge = count != null ? <CountBadge count={count} /> : null;
-  const anyBuiltin = builtinActive || escalationsActive;
+  const anyBuiltin = builtinActive || escalationsActive || allActive;
   const plainActive = activeId === null && !anyBuiltin;
 
   const viewTab = (v: SavedView) => (
@@ -131,7 +137,7 @@ export function ViewBar({
           className={`view-tab${plainActive ? ' is-on' : ''}`}
           onClick={() => onSelect(null)}
         >
-          All work orders
+          {onSelectAll ? 'My work orders' : 'All work orders'}
           {plainActive && badge}
         </button>
 
@@ -162,6 +168,21 @@ export function ViewBar({
             <Icon name="alert-circle" size={12} />
             Escalation Tracker
             {escalationsActive && badge}
+          </button>
+        )}
+
+        {onSelectAll && (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={allActive}
+            className={`view-tab is-builtin${allActive ? ' is-on' : ''}`}
+            onClick={onSelectAll}
+            title="Built in: everybody's work orders. A job that is not yours opens view only"
+          >
+            <Icon name="clipboard" size={12} />
+            All work orders
+            {allActive && badge}
           </button>
         )}
 

@@ -2,10 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useAfterHours } from '../components/AfterHoursToggle';
 import { useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { businessDay, isDispatcherRole, isQuoteOwed, resolveWoScope, type StatusGroup } from '@theone/shared';
+import { businessDay, isDispatcherRole, isQuoteOwed, resolveWoReadAll, resolveWoScope, type StatusGroup } from '@theone/shared';
 import type { SavedView } from '../api/client';
 import { AppShell } from '../components/AppShell';
-import { useAuth } from '../auth/AuthProvider';
+import { ViewOnly, useAuth } from '../auth/AuthProvider';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { WorkOrdersTable } from '../components/WorkOrdersTable';
 import { useGroupOrders } from '../lib/groupOrder';
@@ -45,6 +45,7 @@ import {
   shiftDay,
   type DueSection,
 } from '../lib/dueToday';
+import { ALL_WORK_ORDERS_VIEW, ALL_WORK_ORDERS_VIEW_ID } from '../lib/allWorkOrders';
 import { ESCALATIONS_VIEW, ESCALATIONS_VIEW_ID } from '../lib/escalations';
 import {
   DEFAULT_VIEW,
@@ -67,9 +68,9 @@ import {
 
 /** The chips beside the status tabs: the fields the team narrows by all day.
     `key` is a catalogue key — a promoted column or `fields.<custom key>`.
-    A dispatcher (DISPATCHER_ROLE_CODES) sees only Status: their list is
+    A dispatcher (DISPATCHER_ROLE_CODES) sees only Status: their own list is
     already their own book, so the who / which-entity chips are noise to them
-    (`managersOnly`). The Filter menu still offers every field. */
+    (`managersOnly`), except on the All work orders tab. The Filter menu still offers every field. */
 const QUICK_FILTERS: { key: string; label: string; managersOnly?: boolean }[] = [
   // Status leads: unlike the group tabs beside it, this narrows to EXACT
   // statuses ("invoiced", "quote sent"), and it writes the same one rule the
@@ -131,6 +132,8 @@ export function WorkOrdersPage() {
   // ordinary filter set on the Escalated flag, so everything else on the
   // toolbar keeps working; only saving / pinning is off, as for Due Today.
   const isEscalations = activeViewId === ESCALATIONS_VIEW_ID;
+  // 0279 · everybody's work orders, read only (lib/allWorkOrders.ts).
+  const isAllTab = activeViewId === ALL_WORK_ORDERS_VIEW_ID;
   const [dueSection, setDueSection] = useState<DueSection>('all');
   // "Today" in the business time zone, re-read every minute so the list
   // rolls over at midnight without a reload.
@@ -169,6 +172,16 @@ export function WorkOrdersPage() {
     () => (afterHours ? { all: true, entities: [] as string[], own: true } : resolveWoScope(actingAs?.perms, actingAs?.is_super_admin)),
     [actingAs, afterHours],
   );
+  const allTab = useMemo(
+    () => !afterHours && resolveWoReadAll(actingAs?.perms, actingAs?.is_super_admin).tab,
+    [actingAs, afterHours],
+  );
+  // The tick was taken off (or After hours opened everything): back to the list.
+  useEffect(() => {
+    if (!isAllTab || allTab) return;
+    setActiveViewId(null);
+    setView(DEFAULT_VIEW);
+  }, [isAllTab, allTab]);
   // 0072 · the entities ticked on the role plus the clients assigned to the
   // person — both widen "theirs" and the chip names them alike.
   const scopeExtras = useMemo(
@@ -220,6 +233,7 @@ export function WorkOrdersPage() {
       activeViewId &&
       activeViewId !== DUE_TODAY_VIEW_ID &&
       activeViewId !== ESCALATIONS_VIEW_ID &&
+      activeViewId !== ALL_WORK_ORDERS_VIEW_ID &&
       viewsQuery.isSuccess &&
       !activeView
     ) {
@@ -227,9 +241,8 @@ export function WorkOrdersPage() {
     }
   }, [activeViewId, activeView, viewsQuery.isSuccess]);
 
-  const dirty = activeView
-    ? !sameView(view, viewOf(activeView))
-    : !sameView(view, isDueToday ? DUE_TODAY_VIEW : isEscalations ? ESCALATIONS_VIEW : DEFAULT_VIEW);
+  const builtinView = isDueToday ? DUE_TODAY_VIEW : isEscalations ? ESCALATIONS_VIEW : isAllTab ? ALL_WORK_ORDERS_VIEW : DEFAULT_VIEW;
+  const dirty = !sameView(view, activeView ? viewOf(activeView) : builtinView);
 
   // ── The query ──────────────────────────────────────────────────────────────
   // `criteria` is what the list, the id sweep and the CSV export all send, so
@@ -258,8 +271,9 @@ export function WorkOrdersPage() {
       manual_order: view.sort ? undefined : true,
       columns: view.columns,
       breach: byBreach || undefined,
+      all: isAllTab ? ('tab' as const) : undefined,
     }),
-    [view, byBreach, isDueToday, dueSection, dueDay, today, owedStatuses, groupBy, pickedGroupOrder],
+    [view, isAllTab, byBreach, isDueToday, dueSection, dueDay, today, owedStatuses, groupBy, pickedGroupOrder],
   );
 
   // ── The status tabs ────────────────────────────────────────────────────────
@@ -318,7 +332,7 @@ export function WorkOrdersPage() {
     queryFn: () => listWorkOrders({ ...criteria, ...page }),
     // Due Today's Quote section is written from the status list — wait for
     // it rather than show one wrong page first.
-    enabled: (!isDueToday || statusesQuery.isSuccess) && (!view.group_by || groupOrders.ready),
+    enabled: (!isAllTab || allTab) && (!isDueToday || statusesQuery.isSuccess) && (!view.group_by || groupOrders.ready),
     // A page flip redraws in place instead of flashing the loading row.
     placeholderData: (prev) => prev,
   });
@@ -335,9 +349,9 @@ export function WorkOrdersPage() {
     const at = new Map(movedIds.ids.map((id, i) => [id, i]));
     return [...fetchedItems].sort((a, b) => (at.get(a.id) ?? 0) - (at.get(b.id) ?? 0));
   }, [fetchedItems, movedIds, woQuery.dataUpdatedAt]);
-  const customOrder = !!view.sort || rowOrder.order.length > 0 || !!pickedGroupOrder;
+  const customOrder = !!view.sort || (!isAllTab && rowOrder.order.length > 0) || !!pickedGroupOrder;
   const resetOrder = () => {
-    if (rowOrder.order.length > 0) rowOrder.setOrder([]);
+    if (!isAllTab && rowOrder.order.length > 0) rowOrder.setOrder([]);
     if (view.group_by && pickedGroupOrder) groupOrders.setOrder(view.group_by, []);
     if (view.sort) setView({ ...view, sort: null });
     setMovedIds(null);
@@ -406,6 +420,13 @@ export function WorkOrdersPage() {
     setViewError(null);
     setActiveViewId(ESCALATIONS_VIEW_ID);
     setView(ESCALATIONS_VIEW);
+    setEditing(false);
+  }, []);
+
+  const onSelectAll = useCallback(() => {
+    setViewError(null);
+    setActiveViewId(ALL_WORK_ORDERS_VIEW_ID);
+    setView(ALL_WORK_ORDERS_VIEW);
     setEditing(false);
   }, []);
 
@@ -531,19 +552,27 @@ export function WorkOrdersPage() {
           onSaveExisting={() => saveExisting.mutate()}
           onDelete={setPendingDelete}
           onResetToSaved={() =>
-            setView(activeView ? viewOf(activeView) : isDueToday ? DUE_TODAY_VIEW : isEscalations ? ESCALATIONS_VIEW : DEFAULT_VIEW)
+            setView(activeView ? viewOf(activeView) : builtinView)
           }
           builtinActive={isDueToday}
           onSelectBuiltin={onSelectDueToday}
           escalationsActive={isEscalations}
           onSelectEscalations={onSelectEscalations}
+          allActive={isAllTab}
+          onSelectAll={allTab ? onSelectAll : undefined}
           busy={viewBusy}
           error={viewError}
           pinnedId={pinnedId}
           onTogglePin={togglePin}
           actions={
             <>
-              {!scope.all && (
+              {isAllTab && (
+                <span className="chip chip-outline" title="Everybody's work orders. A job that is not yours opens view only.">
+                  <Icon name="lock" size={12} />
+                  View only
+                </span>
+              )}
+              {!scope.all && !isAllTab && (
                 <span
                   className="chip chip-outline"
                   title={
@@ -576,7 +605,7 @@ export function WorkOrdersPage() {
               )}
               {/* "Add work order" (0041) moved to Incoming Work Orders on
                   2026-10-22 — a work order typed in by hand is incoming work. */}
-              {can('work_orders', 'create') && (
+              {can('work_orders', 'create') && !isAllTab && (
                 <ToolButton onClick={() => setShowImport(true)} title="Import work orders from a CSV">
                   <Icon name="import" size={14} />
                   Import
@@ -584,7 +613,7 @@ export function WorkOrdersPage() {
               )}
               {/* A real link, so the browser handles the download and the file
                   gets its name from Content-Disposition. */}
-              {can('work_orders/export', 'view') && (
+              {can('work_orders/export', 'view') && !isAllTab && (
                 <a
                   className="tool-btn"
                   href={workOrdersExportUrl(criteria)}
@@ -680,7 +709,7 @@ export function WorkOrdersPage() {
           )}
 
           <div className="quick-filters" role="group" aria-label="Quick filters">
-            {QUICK_FILTERS.filter((qf) => !(qf.managersOnly && isDispatcherRole(actingAs?.role))).map((qf) => (
+            {QUICK_FILTERS.filter((qf) => !(qf.managersOnly && !isAllTab && isDispatcherRole(actingAs?.role))).map((qf) => (
               <QuickFilter
                 key={qf.key}
                 field={fieldByKey.get(qf.key)}
@@ -757,6 +786,7 @@ export function WorkOrdersPage() {
           )}
         </div>
 
+        <ViewOnly on={isAllTab}>
         <WorkOrdersTable
           items={items}
           columns={shownColumns}
@@ -781,7 +811,7 @@ export function WorkOrdersPage() {
           openGroups={openGroups.open}
           onToggleGroup={openGroups.toggle}
           onShowMore={openGroups.showMore}
-          onSelectGroup={(key) => selectGroup.mutate({ key, asked: criteriaSeen.current ?? '' })}
+          onSelectGroup={isAllTab ? undefined : (key) => selectGroup.mutate({ key, asked: criteriaSeen.current ?? '' })}
           selectingGroup={selectGroup.isPending ? selectGroup.variables.key : null}
           refreshing={woQuery.isPlaceholderData}
           customGroupOrder={!!pickedGroupOrder}
@@ -789,7 +819,7 @@ export function WorkOrdersPage() {
             if (view.group_by) groupOrders.setOrder(view.group_by, order);
           }}
           onRowMove={
-            byBreach
+            byBreach || isAllTab
               ? undefined
               : (shown, dragged, target) => {
                   const next = movedRowOrder(rowOrder.current(), shown, dragged, target);
@@ -803,6 +833,7 @@ export function WorkOrdersPage() {
           }
           wrapRef={cardRef}
         />
+        </ViewOnly>
         {groupBy ? (
           <nav className="list-pgn" aria-label="Work orders in the groups">
             <span className="pgn-sum">

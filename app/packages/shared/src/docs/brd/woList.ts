@@ -59,6 +59,13 @@ export const WO_LIST_MODULE: DocModule = {
       since: '0038',
     },
     {
+      name: 'My work orders and All work orders',
+      what: 'A person on Only theirs whose role has the All work orders tab tick sees My work orders first (their own jobs) and All work orders after Escalation Tracker: everybody’s jobs, with the Status, Assignee, FM, Comp and AM chips. The rows are read only there (no picking, editing, dragging, import or export) and a job that is not theirs opens view only.',
+      value: 'A dispatcher keeps track of their own jobs and can still look up a colleague’s.',
+      permissions: ['work_orders/scope/all_tab view'],
+      since: '0279',
+    },
+    {
       name: 'Rows and the status pill',
       what: 'A row click opens the record and the WO # is a link; the client cell carries "City, ST · Client WO #"; a trade glyph; red Emergency and amber Escalated badges and rails; Cost turns red above the NTE ("Cost is above the client NTE"); Quote Due Date turns red while the quote is overdue. Click the status pill to change (or request) the status without opening the work order; the gates and the Ecotrak check are enforced on the click (the tags are drawn on the record\'s menu, not here). Pagination: "Showing 1 to 25 of N", Rows per page 25 / 50 / 100 / 200.',
       value: 'A status move without opening the work order.',

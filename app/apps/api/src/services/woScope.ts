@@ -21,7 +21,7 @@
 // lower + btrim, no FK). It is how the sales team's dashboard knows what to
 // count, and it widens a dispatcher's book the same way an entity tick does.
 
-import { ASSIGNED_SEAT_KEYS, JOBS_ONLY_NOTICE_ROLES, resolveApprovalsScope, resolveWoScope, type WoScope } from '@theone/shared';
+import { ASSIGNED_SEAT_KEYS, JOBS_ONLY_NOTICE_ROLES, resolveApprovalsScope, resolveWoReadAll, resolveWoScope, type WoReadAll, type WoScope } from '@theone/shared';
 import { query } from '../db.js';
 import { ApiError } from '../errors.js';
 import { personClientIdsSql, personClientNamesSql } from '../lib/personClients.js';
@@ -230,7 +230,8 @@ function woScopeBaseSql(actor: ActingPrincipal, p: Params, alias: string): strin
       : null;
   // 2026-11-17 · on call with After hours on: every work order (the site
   // restriction, a different rule, still holds).
-  if (scope.all || actor.afterHoursWide) return sites;
+  // 0279 · the All work orders tab or the search box, for whoever may read them all.
+  if (scope.all || actor.afterHoursWide || actor.readsAll) return sites;
   // Elise, 2026-12-01 · "their work orders" = the ones they are ON, in any of
   // the people seats (ASSIGNED_SEAT_KEYS: Assignee, Support Trainee, TL, ATL,
   // AM, Completion Assignee, OP Admin) — not the Assignee seat alone, which
@@ -256,6 +257,25 @@ function woScopeBaseSql(actor: ActingPrincipal, p: Params, alias: string): strin
     mine = parts.length ? `(${parts.join(' OR ')})` : 'FALSE';
   }
   return sites ? `(${mine} AND ${sites})` : mine;
+}
+
+/** 0279 · whether this person may read work orders that are not theirs. */
+export function readAllOf(actor: ActingPrincipal): WoReadAll {
+  return resolveWoReadAll(actor.perms, actor.isSuperAdmin);
+}
+
+/** Either tick opens any work order, view only (at their sites, for a person
+    held to a list of them: resolveTaskId asks the row). */
+export function mayReadAnyWorkOrder(actor: ActingPrincipal): boolean {
+  const r = readAllOf(actor);
+  return r.tab || r.search;
+}
+
+/** The person as a list of everybody's work orders reads them: `tab` or
+    `search`, each with its own tick. Reading only: no write takes this actor. */
+export function readingAll(actor: ActingPrincipal, how: keyof WoReadAll): ActingPrincipal {
+  if (!readAllOf(actor)[how]) throw outOfScope();
+  return { ...actor, readsAll: true };
 }
 
 /** The 403 a scoped person gets for a work order that exists but is not theirs. */

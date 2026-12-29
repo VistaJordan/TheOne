@@ -146,6 +146,8 @@ describe('Only their clients, by entity (Elise, 2026-12-09)', () => {
     const wo = tree.find((n) => n.key === 'work_orders');
     const scope = wo?.children?.find((n) => n.key === WO_SCOPE_PERM_KEY);
     expect(scope?.children?.map((n) => n.key)).toEqual([
+      'work_orders/scope/all_tab',
+      'work_orders/scope/all_search',
       WO_SCOPE_CLIENTS_ONLY_PERM_KEY,
       woScopeEntityPermKey('SFM'),
       woScopeEntityPermKey('BKR'),

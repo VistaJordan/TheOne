@@ -8,6 +8,7 @@ import type {
   WorkOrderGroupCount,
   WorkOrderListItemV2,
 } from '../api/client';
+import { useViewOnly } from '../auth/AuthProvider';
 import { StatusChangeMenu } from './StatusChangeMenu';
 import { ClockChip } from './obligations/ClockChip';
 import { Icon } from './Icon';
@@ -114,6 +115,8 @@ export function WorkOrdersTable({
   wrapRef,
 }: WorkOrdersTableProps) {
   const { linkTo } = useLinkNav();
+  // 0279 · everybody's work orders: read here, nothing picked or edited.
+  const readOnly = useViewOnly();
   const byKey = useMemo(() => new Map(fields.map((f) => [f.key, f])), [fields]);
   // Anchor for shift-click range selection, in the order the rows are drawn.
   const lastClicked = useRef<number | null>(null);
@@ -269,13 +272,15 @@ export function WorkOrdersTable({
             <Icon name="grip" size={12} />
           </span>
         )}
-        <input
-          type="checkbox"
-          checked={selected.has(item.id)}
-          aria-label={`Select ${item.wo_number}`}
-          onChange={() => undefined}
-          onClick={(e) => toggleRow(index, item.id, e.shiftKey)}
-        />
+        {!readOnly && (
+          <input
+            type="checkbox"
+            checked={selected.has(item.id)}
+            aria-label={`Select ${item.wo_number}`}
+            onChange={() => undefined}
+            onClick={(e) => toggleRow(index, item.id, e.shiftKey)}
+          />
+        )}
         </span>
       </td>
       {columns.map((key) => (
@@ -290,18 +295,20 @@ export function WorkOrdersTable({
         <thead>
           <tr>
             <th className={`col-pick${canDragRows ? ' has-grip' : ''}`}>
-              <input
-                type="checkbox"
-                checked={allOnPage}
-                disabled={pageIds.length === 0}
-                ref={(el) => {
-                  // Some-but-not-all is a third state, and the only honest one
-                  // when a filtered page is partly selected.
-                  if (el) el.indeterminate = !allOnPage && someOnPage;
-                }}
-                onChange={toggleAllOnPage}
-                aria-label="Select every work order shown"
-              />
+              {!readOnly && (
+                <input
+                  type="checkbox"
+                  checked={allOnPage}
+                  disabled={pageIds.length === 0}
+                  ref={(el) => {
+                    // Some-but-not-all is a third state, and the only honest one
+                    // when a filtered page is partly selected.
+                    if (el) el.indeterminate = !allOnPage && someOnPage;
+                  }}
+                  onChange={toggleAllOnPage}
+                  aria-label="Select every work order shown"
+                />
+              )}
             </th>
             {columns.map((key) => {
               // The WO # column shows the Client WO # (the ClickUp task name), so it
