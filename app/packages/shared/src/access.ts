@@ -20,7 +20,7 @@ import {
   resolveApprovalsScope,
   resolvePerm,
   resolveWoScope,
-  roleEditPermKey,
+  rolePermKey,
   type ApprovalsScope,
   type PermAction,
   type PermissionSet,
@@ -126,15 +126,30 @@ export const SELF_EDIT_MESSAGE =
   'You cannot change your own role, status, clients or permissions — ask another administrator.';
 export const ROLE_EDIT_MESSAGE = 'Your role does not let you change this role.';
 
+type RoleViewer = { isSuperAdmin: boolean; perms: PermissionSet | null | undefined };
+
+/** Whether Admin › Roles shows them this role: View on its own row, unset =
+    Roles › View. */
+export function maySeeRole(p: RoleViewer, code: string): boolean {
+  return p.isSuperAdmin || permAllows(p.perms, rolePermKey(code), 'view');
+}
+
+/** Whether Admin › Roles opens at all: Roles › View, or any one role's. */
+export function mayOpenRoles(p: RoleViewer): boolean {
+  if (p.isSuperAdmin || permAllows(p.perms, 'admin/roles', 'view')) return true;
+  const keys = [...Object.keys(p.perms?.role ?? {}), ...Object.keys(p.perms?.overrides ?? {})];
+  return keys.some((k) => k.startsWith('admin/roles/') && permAllows(p.perms, k, 'view'));
+}
+
 /** Elise, 2026-12-29 · the ticks decide who changes a role in Admin › Roles:
-    `admin/roles` view to open the page, and edit on that role's own row (unset
-    = Roles › Edit). It was super admins and the Admin / AM roles only, whatever
-    was ticked. `code` null = creating or deleting one: Roles › Edit itself. */
-export function mayEditRole(p: { isSuperAdmin: boolean; perms: PermissionSet | null | undefined }, code: string | null): boolean {
+    edit on that role's own row (unset = Roles › Edit), and seeing it. It was
+    super admins and the Admin / AM roles only, whatever was ticked. `code` null
+    = creating or deleting one: Roles › Edit itself. */
+export function mayEditRole(p: RoleViewer, code: string | null): boolean {
   if (p.isSuperAdmin) return true;
   return (
-    permAllows(p.perms, 'admin/roles', 'view') &&
-    permAllows(p.perms, code === null ? 'admin/roles' : roleEditPermKey(code), 'edit')
+    (code === null ? permAllows(p.perms, 'admin/roles', 'view') : maySeeRole(p, code)) &&
+    permAllows(p.perms, code === null ? 'admin/roles' : rolePermKey(code), 'edit')
   );
 }
 

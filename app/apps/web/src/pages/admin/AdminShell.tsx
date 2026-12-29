@@ -11,7 +11,7 @@
 
 import type { ReactNode } from 'react';
 import { useLocation } from 'react-router-dom';
-import { adminPermKey, superAdminAskSentence } from '@theone/shared';
+import { adminPermKey, mayOpenRoles, superAdminAskSentence } from '@theone/shared';
 import { useQuery } from '@tanstack/react-query';
 import { getSuperAdminNames } from '../../api/client';
 import { AppShell } from '../../components/AppShell';
@@ -42,7 +42,9 @@ export function AdminShell({ title, subtitle, actions, children }: AdminShellPro
   const { actingAs, can } = useAuth();
   const { pathname } = useLocation();
   const section = adminSectionOf(pathname);
-  const locked = !actingAs || !can(adminPermKey(section), 'view');
+  const locked = !actingAs || !(section === 'roles'
+    ? mayOpenRoles({ isSuperAdmin: actingAs.is_super_admin, perms: actingAs.perms })
+    : can(adminPermKey(section), 'view'));
   const superAdmins = useQuery({ queryKey: ['super-admin-names'], queryFn: getSuperAdminNames, enabled: locked, retry: 0, staleTime: 5 * 60_000 });
 
   // Locked-with-a-reason rather than a 404: a dispatcher who lands here from a

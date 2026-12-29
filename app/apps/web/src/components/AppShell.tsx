@@ -2,7 +2,7 @@ import type { DragEvent, ReactNode } from 'react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { ASSISTANT_PERM_KEY, CLIENT_REPORTS, INTAKE_PERM_KEY, adminPermKey, tourEligible } from '@theone/shared';
+import { ASSISTANT_PERM_KEY, CLIENT_REPORTS, INTAKE_PERM_KEY, adminPermKey, mayOpenRoles, tourEligible } from '@theone/shared';
 import { countWorkOrders, getApprovalCounts, getNoticeCount, listIntakeDrafts } from '../api/client';
 import { OBI_HEADER_LOGO, OBI_HEADER_LOGO_SRCSET } from '../lib/brand';
 import { ThemeToggle } from '../theme/ThemeToggle';
@@ -272,7 +272,9 @@ export function AppShell({ children, breadcrumb, active = 'Work Orders', record 
       ? {
           ...item,
           children: [
-            ...item.children.filter((c) => can(adminPermKey(c.to.replace(/^\/admin\//, '')), 'view')),
+            ...item.children.filter((c) => (c.to === '/admin/roles'
+              ? !!actingAs && mayOpenRoles({ isSuperAdmin: actingAs.is_super_admin, perms: actingAs.perms })
+              : can(adminPermKey(c.to.replace(/^\/admin\//, '')), 'view'))),
             ...(holo?.inbox === 'read' ? [INNOVATION_INBOX] : []),
           ],
         }

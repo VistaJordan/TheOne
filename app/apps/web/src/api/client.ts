@@ -1800,6 +1800,11 @@ export interface RoleRecord {
   permissions: PermMap;
   position: number;
   user_count: number;
+  /** A role this person may not see in Admin › Roles: its name only, for the
+      Role select in Admin › Users. */
+  hidden?: boolean;
+  /** With `hidden`: it grants more than they hold. */
+  grants_more?: boolean;
 }
 
 /** Who am I. Answers `authenticated: false` with a 200 — never throws on a

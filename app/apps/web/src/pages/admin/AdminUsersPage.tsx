@@ -21,6 +21,7 @@ import {
   mayAdjustUsers,
   mayAssignAnyRole,
   mayEditRole,
+  mayOpenRoles,
   roleQuoteSendLimit,
   type PermissionSet,
   type PermMap,
@@ -205,17 +206,17 @@ export function AdminUsersPage() {
 // ── Admin › Roles ────────────────────────────────────────────────────────────
 
 export function AdminRolesPage() {
-  const { can, actingAs } = useAuth();
+  const { actingAs } = useAuth();
   const { fail, done, strip } = useAdminFeedback();
   const [newRoleOpen, setNewRoleOpen] = useState(false);
 
-  const allowed = can('admin/roles', 'view');
   // The ticks decide: Roles › Edit for all of them (and New role, Delete), or
   // the rows of the roles this person may change.
   const editor = { isSuperAdmin: Boolean(actingAs?.is_super_admin), perms: actingAs?.perms };
   const canEditAll = mayEditRole(editor, null);
+  const allowed = mayOpenRoles(editor);
   const rolesQuery = useQuery({ queryKey: ['admin-roles'], queryFn: listRoles, enabled: allowed, retry: 0 });
-  const roles = rolesQuery.data?.items ?? [];
+  const roles = (rolesQuery.data?.items ?? []).filter((r) => !r.hidden);
   const tree = usePermissionTree(allowed);
 
   const addRole = useMutation({
@@ -420,7 +421,8 @@ function UsersTable({
                       {roles.map((r) => {
                         // #18 · a role that grants more than the editor holds
                         // cannot be handed out (403 GRANT_EXCEEDS_OWN).
-                        const over = r.code !== u.role && !editorAssignsAnyRole && grantsExceeding(editorPerms, editorIsSuperAdmin, r.permissions).length > 0;
+                        const over = r.code !== u.role && !editorAssignsAnyRole
+                          && (r.hidden ? Boolean(r.grants_more) : grantsExceeding(editorPerms, editorIsSuperAdmin, r.permissions).length > 0);
                         return (
                           <option key={r.code} value={r.code} disabled={over}>
                             {r.label}{over ? ' — grants more than you hold' : ''}

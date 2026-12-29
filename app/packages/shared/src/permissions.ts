@@ -424,9 +424,9 @@ export const COMPLETED_STATUS_PERM_KEY = 'work_orders/status/completed';
     were it inherited, everyone with Users › Edit would have gained it. */
 export const USERS_ADJUST_PERM_KEY = 'admin/users/adjust';
 
-/** Elise, 2026-12-29 · which roles a person may change in Admin › Roles: one
-    path per role under `admin/roles`, unset = what Roles › Edit says. */
-export function roleEditPermKey(code: string): string {
+/** Elise, 2026-12-29 · which roles a person sees and may change in Admin › Roles:
+    one path per role under `admin/roles`, unset = what the Roles row says. */
+export function rolePermKey(code: string): string {
   return `admin/roles/${encodeURIComponent(code)}`;
 }
 
@@ -1076,11 +1076,11 @@ export function buildPermissionTree(
           : {}),
         ...(s.slug === 'roles'
           ? {
-              note: 'Edit = change every role, and create or delete them. For only some roles, leave Edit off here and tick those roles below. They can never add a permission they do not have themselves.',
+              note: 'View = see every role; Edit = change every role, and create or delete them. For only some roles, leave the tick off here and tick those roles below. They can never add a permission they do not have themselves.',
               children: (opts.roles ?? []).map((r): PermNode => ({
-                key: roleEditPermKey(r.code),
-                label: `Change role · ${r.label}`,
-                actions: ['edit'] as PermAction[],
+                key: rolePermKey(r.code),
+                label: `Role · ${r.label}`,
+                actions: ['view', 'edit'] as PermAction[],
               })),
             }
           : {}),

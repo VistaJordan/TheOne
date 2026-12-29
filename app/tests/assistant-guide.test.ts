@@ -81,7 +81,7 @@ const TEMPLATES: Record<string, string> = {
 const FROM_SHARED: Record<string, { file: string; literal?: string }> = {
   'Adjust permissions': { file: 'packages/shared/src/permissions.ts' },
   'Admin console': { file: 'packages/shared/src/permissions.ts' },
-  'Change role · <role>': { file: 'packages/shared/src/permissions.ts', literal: 'Change role · ' },
+  'Role · <role>': { file: 'packages/shared/src/permissions.ts', literal: 'Role · ' },
   'Entity · <Comp>': { file: 'packages/shared/src/permissions.ts', literal: 'Entity · ' },
   'Main Dashboard': { file: 'packages/shared/src/mainDashboard.ts' },
   'Add proposed work': { file: 'packages/shared/src/quoteFold.ts' },

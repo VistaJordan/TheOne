@@ -28,9 +28,12 @@ import {
   USERS_ADJUST_PERM_KEY,
   WO_CREATE_MODES,
   adminPermKey,
+  grantsExceeding,
   mayAdjustUsers,
   mayAssignAnyRole,
   mayEditRole,
+  mayOpenRoles,
+  maySeeRole,
   permAllows,
   type PermAction,
   type PermissionSet,
@@ -342,11 +345,27 @@ export default async function adminRoutes(app: FastifyInstance): Promise<void> {
     // Users needs the role list for its <select>s, so either grant will do.
     if (!req.auth) throw unauthorized();
     const u = permissionSubject(req); // D6
-    const ok =
-      permAllows(u.perms, adminPermKey('roles'), 'view', u.isSuperAdmin) ||
-      permAllows(u.perms, adminPermKey('users'), 'view', u.isSuperAdmin);
-    if (!ok) throw new ApiError('FORBIDDEN', 'Admin › roles is not available to you');
-    return { items: await listRoles() };
+    const forUsers = permAllows(u.perms, adminPermKey('users'), 'view', u.isSuperAdmin);
+    if (!mayOpenRoles(u) && !forUsers) throw new ApiError('FORBIDDEN', 'Admin › roles is not available to you');
+    // A role they may not see is left out — or, for the Users page's select,
+    // sent as a name alone, saying whether they could hand it out.
+    const items = (await listRoles()).flatMap((r) => {
+      if (maySeeRole(u, r.code)) return [r];
+      if (!forUsers) return [];
+      return [{
+        ...r,
+        description: null,
+        can_edit_quote: false,
+        can_approve_quote: false,
+        can_manage_users: false,
+        can_edit_wo_fields: false,
+        can_view_field_history: false,
+        permissions: {},
+        hidden: true,
+        grants_more: grantsExceeding(u.perms, u.isSuperAdmin, r.permissions).length > 0,
+      }];
+    });
+    return { items };
   });
 
   app.post('/admin/roles', async (req, reply) => {
@@ -373,7 +392,7 @@ export default async function adminRoutes(app: FastifyInstance): Promise<void> {
   app.get('/admin/permission-fields', async (req) => {
     if (!req.auth) throw unauthorized();
     const w = writer(req); // D6
-    if (!mayAdjustUsers(w.perms, w.isSuperAdmin)) requireAdmin(req, 'roles');
+    if (!mayAdjustUsers(w.perms, w.isSuperAdmin) && !mayOpenRoles(w)) requireAdmin(req, 'roles');
     const cat = await getFieldCatalogue();
     // 0026: the billing entities (Comp) the "Which work orders" row can grant —
     // the dropdown's defined options plus whatever the data already holds.
@@ -389,8 +408,8 @@ export default async function adminRoutes(app: FastifyInstance): Promise<void> {
       entities: [...entities].sort((a, b) => a.localeCompare(b)),
       // 0050: every dashboard record, for Dashboard › Which dashboards.
       dashboards: await listDashboardPermInfo(),
-      // Admin console › Roles › which of them may be changed.
-      roles: (await listRoles()).map((r) => ({ code: r.code, label: r.label })),
+      // Admin console › Roles › which of them may be seen and changed.
+      roles: (await listRoles()).filter((r) => maySeeRole(w, r.code)).map((r) => ({ code: r.code, label: r.label })),
     };
   });
 
