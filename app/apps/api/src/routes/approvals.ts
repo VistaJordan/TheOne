@@ -21,7 +21,7 @@
 
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { APPROVALS_PERM_KEY } from '@theone/shared';
+import { APPROVALS_PERM_KEY, mayOpenApprovals } from '@theone/shared';
 import { parse, notFound } from '../errors.js';
 import { resolveTaskId, actingPrincipalFromRequest } from '../services/activity.js';
 import {
@@ -60,7 +60,7 @@ async function taskIdOf(req: FastifyRequest): Promise<string> {
 export default async function approvalRoutes(app: FastifyInstance): Promise<void> {
   app.get('/approvals', async (req) => {
     const actor = actingPrincipalFromRequest(req);
-    requirePerm(actor, APPROVALS_PERM_KEY, 'view', 'You cannot view approvals');
+    if (!mayOpenApprovals(actor.perms, actor.isSuperAdmin)) requirePerm(actor, APPROVALS_PERM_KEY, 'view', 'You cannot view approvals');
     // Elise 2026-11-16 · the work orders the viewer is on, unless they are on
     // call with After hours on (2026-11-17: decided on the server, the actor's
     // `afterHoursWide`, services/afterHours.ts — a query flag is ignored).
@@ -72,7 +72,8 @@ export default async function approvalRoutes(app: FastifyInstance): Promise<void
   app.get('/approvals/counts', async (req) => approvalCounts(actingPrincipalFromRequest(req)));
 
   app.get('/work-orders/:id/approval-tasks', async (req) => {
-    requirePerm(actingPrincipalFromRequest(req), APPROVALS_PERM_KEY, 'view', 'You cannot view approvals');
+    const actor = actingPrincipalFromRequest(req);
+    if (!mayOpenApprovals(actor.perms, actor.isSuperAdmin)) requirePerm(actor, APPROVALS_PERM_KEY, 'view', 'You cannot view approvals');
     const taskId = await taskIdOf(req);
     return listApprovalTasksForWorkOrder(taskId);
   });

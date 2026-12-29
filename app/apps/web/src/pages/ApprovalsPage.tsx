@@ -54,7 +54,9 @@ import {
   PURCHASING_PERM,
   STATUS_PERM_KEY,
   approvalSectionOf,
+  ASSIGNED_APPROVAL_SECTIONS,
   approvalSectionPermKey,
+  approvesWhenAssigned,
   checkEcotrakTransition,
   visitRequestLabel,
   describeEcotrakRefusal,
@@ -505,7 +507,7 @@ function taskRow(
     canDecide &&
     (item.assigned_to
       ? item.assigned_to.id === myId
-      : item.assigned_role === null || item.assigned_role === myRole);
+      : item.assigned_role === null || item.assigned_role === myRole || item.can_decide === true);
   const trail = open
     ? null
     : [
@@ -776,11 +778,16 @@ function ApprovalsInbox({ mode, linked }: { mode: ApprovalsMode; linked: boolean
   const memo = intake ? 'incoming' : 'approvals';
   const queryClient = useQueryClient();
   const { can, actingAs } = useAuth();
+  const mySuper = actingAs?.is_super_admin === true;
+  const perms = actingAs?.perms ?? null;
   // 0025: every section is its own path under `approvals` — view shows it,
   // approve lets the viewer decide in it. Quotes and payments keep their own
   // approve gate; the section grant only says whether they show here.
+  // 2026-12-29 · a kind they decide only on the work orders they are assigned
+  // to shows too; the API marks those rows `can_decide`.
+  const ownOnly = (s: ApprovalSectionKey) => s !== 'intake' && !mySuper && !!perms && approvesWhenAssigned(perms, s);
   const canSeeSection = (s: ApprovalSectionKey | 'visits') =>
-    can(approvalSectionPermKey(s === 'visits' ? 'status' : s), 'view');
+    can(approvalSectionPermKey(s === 'visits' ? 'status' : s), 'view') || ownOnly(s === 'visits' ? 'status' : s);
   const canDecideTask = (type: ApprovalTaskType) => can(approvalSectionPermKey(approvalSectionOf(type)), 'approve');
   const canApproveAnyTask =
     canDecideTask('wo_acceptance') ||
@@ -794,14 +801,14 @@ function ApprovalsInbox({ mode, linked }: { mode: ApprovalsMode; linked: boolean
   const canApprovePayments = can('payments', 'approve');
   // Only the people who decide purchase requests get the section.
   const canApprovePurchases = can(PURCHASING_PERM.requests, 'approve');
-  const canSeePurchases = canApprovePurchases && canSeeSection('purchases');
-  const canDecideAnything = canApproveAnyTask || canApproveQuotes || canApprovePayments || canApprovePurchases;
+  const canSeePurchases = (canApprovePurchases || ownOnly('purchases')) && canSeeSection('purchases');
+  const canDecideAnything =
+    canApproveAnyTask || canApproveQuotes || canApprovePayments || canApprovePurchases || ASSIGNED_APPROVAL_SECTIONS.some(ownOnly);
   // A person in request mode (rule 2.4.1) lands on their own requests.
   const requestMode = can(STATUS_PERM_KEY, 'create') && !can(STATUS_PERM_KEY, 'edit');
   const myId = actingAs?.id ?? null;
   const myRole = actingAs?.role ?? null;
   const myName = actingAs?.name ?? null;
-  const mySuper = actingAs?.is_super_admin === true;
 
   const [section, setSection] = useTabState<Section>(`${memo}.section`, 'all', linked);
   // UAT #6: an NTE increase notice links here with ?view=nte-requests&wo=…
@@ -828,7 +835,7 @@ function ApprovalsInbox({ mode, linked }: { mode: ApprovalsMode; linked: boolean
   // The top-bar search opens /approvals?q=<WO #> (Elise, 2026-12-18): the
   // Work order box is filled and every open row is shown, not only "For me".
   const searchedWo = searchParams.get('q') ?? '';
-  const landingLane: Lane = requestMode ? 'requests' : searchedWo ? 'open' : canDecideAnything ? 'mine' : 'open';
+  const landingLane: Lane = requestMode && !ASSIGNED_APPROVAL_SECTIONS.some(ownOnly) ? 'requests' : searchedWo ? 'open' : canDecideAnything ? 'mine' : 'open';
   const [lane, setLane] = useTabState<Lane>(`${memo}.lane`, landingLane, linked);
   const [filters, setFilters] = useTabState<Filters>(`${memo}.filters`, () => ({ ...NO_FILTERS, wo: searchedWo }), linked);
   const [pending, setPending] = useState<Pending | null>(null);
@@ -885,10 +892,12 @@ function ApprovalsInbox({ mode, linked }: { mode: ApprovalsMode; linked: boolean
     for (const q of quotesQuery.data?.items ?? []) {
       // A draft is nobody's to approve yet; it enters the inbox on submit.
       if (q.status === 'draft') continue;
-      out.push(quoteRow(q, canApproveQuotes));
+      out.push(quoteRow(q, canApproveQuotes || q.can_decide === true));
     }
-    for (const p of paymentsQuery.data?.items ?? []) out.push(paymentRow(p, canApprovePayments, held, myRole, mySuper === true));
-    for (const p of purchasesQuery.data?.items ?? []) out.push(purchaseRow(p, canApprovePurchases));
+    for (const p of paymentsQuery.data?.items ?? []) out.push(paymentRow(p, canApprovePayments || p.can_decide === true, held, myRole, mySuper === true));
+    for (const p of purchasesQuery.data?.items ?? []) {
+      if (canApprovePurchases || p.can_decide) out.push(purchaseRow(p, true));
+    }
     // Intake is its own page (Incoming Work Orders): the inbox never shows
     // it, and the intake page shows nothing else.
     const shown = out.filter((r) => (r.section === 'intake') === intake);
@@ -2310,6 +2319,8 @@ function Decisions({ row, myId, mySuper, myRole, canDecideTask, canApproveQuotes
     );
 
   const d = row.data;
+  // 2026-12-29 · or this row, because they are assigned to the work order.
+  if (d.kind !== 'task' && d.item.can_decide) canApproveQuotes = canApprovePayments = canApprovePurchases = true;
 
   // 0025: a decided request of the viewer's own waits for their acknowledgement
   // — "Continue" after an approval (the way is clear), "Understood" after a

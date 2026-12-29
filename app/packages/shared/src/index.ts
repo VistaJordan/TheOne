@@ -424,6 +424,9 @@ export interface Membership {
 }
 
 export interface WorkOrderDetail {
+  /** 2026-12-29 · the kinds of approval this viewer decides here because they
+      are assigned to it. Set per viewer by GET /work-orders/:id. */
+  assigned_approvals?: import('./permissions').AssignedApprovalSection[];
   /** 2026-11-19 · this OP Admin moves the status / checks in directly and
       decides the dispatchers' requests here (OBI → Ecotrak off, named in
       the OP Admin field). Set per viewer by GET /work-orders/:id. */
@@ -1311,6 +1314,9 @@ export interface PaymentRequestPayee {
 }
 
 export interface PaymentRequest {
+  /** 2026-12-29 · this viewer decides it because they are assigned to the work
+      order (Approvals › Payments › Only on work orders they are assigned to). */
+  can_decide?: boolean;
   id: string;
   task_id: string;
   wo_number: string;
@@ -1994,7 +2000,8 @@ export interface ApprovalVisitNow {
 
 export interface ApprovalListItem extends ApprovalTask {
   /** 2026-11-19 · this viewer may decide this row though their role may not
-      (an OP Admin's interim rights on the work order). */
+      (an OP Admin's interim rights on the work order, or 2026-12-29 because
+      they are assigned to it). */
   can_decide?: boolean;
   wo_number: string;
   wo_title: string | null;

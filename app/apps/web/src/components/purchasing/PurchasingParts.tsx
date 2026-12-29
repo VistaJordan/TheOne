@@ -131,7 +131,8 @@ export function RequestDialog({ request, meta, woNumber, onClose, onOrder, onRfq
   const ownRequest = Boolean(request?.requested_by && request.requested_by.id === actingAs?.id && actingAs?.is_super_admin !== true);
   // 0115: the amount band decides who may approve.
   const tierLocked = request?.tier ? !request.tier.allowed : false;
-  const can = meta.can.requests;
+  // 2026-12-29 · or this request, because they are assigned to its work order.
+  const can = { ...meta.can.requests, approve: meta.can.requests.approve || request?.can_decide === true };
   const editable = request ? can.edit && (request.status === 'draft' || request.status === 'rejected') : can.create;
   const [d, setD] = useState({
     title: request?.title ?? '', reason: request?.reason ?? '', needed_by: request?.needed_by ?? '', task_ref: request?.task?.wo_number ?? woNumber ?? '',

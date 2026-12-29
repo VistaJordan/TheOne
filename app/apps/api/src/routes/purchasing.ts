@@ -65,6 +65,7 @@ import {
   setWoFiling,
   woPurchasing,
 } from '../services/purchasing.js';
+import { markAssigned } from '../services/assignedApprovals.js';
 import { withAssignedOnly } from '../services/afterHours.js';
 
 const text = (max: number) => z.string().max(max).nullable().optional();
@@ -94,7 +95,12 @@ export default async function purchasingRoutes(app: FastifyInstance): Promise<vo
 
   // ── Requests ───────────────────────────────────────────────────────────────
   const prBody = z.object({ task_ref: text(64), title: z.string().max(200).optional(), reason: text(2000), needed_by: day, vendor_id: id, vendor_name: text(200), cost_center_id: id, lines }).strict();
-  app.get('/purchasing/requests', async (req) => listRequests(withAssignedOnly(actorOf(req), req.query), parse(listQuery, req.query)));
+  app.get('/purchasing/requests', async (req) => {
+    const list = await listRequests(withAssignedOnly(actorOf(req), req.query), parse(listQuery, req.query));
+    // 2026-12-29 · the requests they decide because they are assigned to the job.
+    await markAssigned(actorOf(req), 'purchases', list.items, (r) => ({ taskId: r.task?.id, makerId: r.requested_by?.id ?? null }));
+    return list;
+  });
   app.post('/purchasing/requests', async (req) => ({ request: await saveRequest(null, parse(prBody, req.body), actorOf(req)) }));
   app.patch('/purchasing/requests/:id', async (req) => ({ request: await saveRequest(p(req), parse(prBody, req.body), actorOf(req)) }));
   app.post('/purchasing/requests/:id/act', async (req) => {

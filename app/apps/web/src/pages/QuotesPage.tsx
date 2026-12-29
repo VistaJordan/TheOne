@@ -192,7 +192,7 @@ export function QuotesPage() {
                         status={q.status}
                         nteIncrease={q.correction_path === 'ios'}
                         readyToSend={q.ready_to_send}
-                        canApprove={canApprove}
+                        canApprove={canApprove || q.can_decide === true}
                         size="row"
                       />
                       <Link

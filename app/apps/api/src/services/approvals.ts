@@ -82,6 +82,7 @@ import { ApiError, badRequest, conflict, forbidden } from '../errors.js';
 import { holdRequesterSql } from '../lib/holdRequester.js';
 import type { ActingPrincipal } from './activity.js';
 import { Params } from './woFields.js';
+import { approverOnJob, approverSeatSql, assignedJobs, assignedSections } from './assignedApprovals.js';
 import { approvalsJobSql, assignedToSql, entityOnlyScope, seesAllApprovals, woScopeSql } from './woScope.js';
 import { assertDispatchers } from './dataRules.js';
 import { allowFor, canViewField, requirePerm } from './permissions.js';
@@ -415,11 +416,21 @@ export async function listApprovalTasks(
     p.values,
   );
   const allow = allowFor(viewer);
-  const items = res.rows
-    .map(mapListItem)
+  // 2026-12-29 · the kinds they decide only on the work orders they are
+  // assigned to: those rows show, whatever the section's View says.
+  const own = assignedSections(viewer);
+  const listed = res.rows.map(mapListItem);
+  if (own.length > 0) {
+    const jobs = await assignedJobs(viewer, listed.map((i) => i.task_id));
+    for (const i of listed) {
+      if (jobs.has(i.task_id) && i.created_by?.id !== viewer.id && (own as string[]).includes(approvalSectionOf(i.type))) i.can_decide = true;
+    }
+  }
+  const items = listed
     .filter(
       (i) =>
         i.created_by?.id === viewer.id ||
+        i.can_decide === true ||
         allow(approvalSectionPermKey(approvalSectionOf(i.type)), 'view'),
     );
   for (const i of items) {
@@ -745,6 +756,13 @@ async function requireDecideOrOa(
   requireDecide(actor, cur.type, verb);
 }
 
+/** Elise, 2026-12-29 · the person deciding, with this kind's approve when the
+    role gives it only on the work orders they are assigned to. */
+async function deciderOf(actor: ActingPrincipal, cur: ApprovalTask): Promise<ActingPrincipal> {
+  const section = approvalSectionOf(cur.type);
+  return section === 'intake' ? actor : approverOnJob(actor, cur.task_id, section, cur.created_by?.id ?? null);
+}
+
 /** Elise, 2026-10-28: paying more than the approved quote is decided by ATL
     and above (ATL, TL, AM, Admin; a super admin always) — never OP Admin,
     whatever the Money holds grant says. Approve, reject and claim alike. */
@@ -1067,6 +1085,7 @@ export async function approveApprovalTask(
   opts: DecideOptions = {},
 ): Promise<ApprovalTask> {
   const cur = await getApprovalTask(id);
+  actor = await deciderOf(actor, cur);
   await requireDecideOrOa(actor, cur, 'approve');
   requireOverQuoteLevel(actor, cur.type, 'approve');
   // Elise, 2026-11-03: an NTE hold raised for a payment that is still waiting
@@ -1076,7 +1095,7 @@ export async function approveApprovalTask(
   const paymentId = linkedWaitingPayment(cur);
   if (paymentId && (await paymentStillRequested(paymentId))) {
     const { approvePaymentRequest } = await import('./payments.js');
-    await approvePaymentRequest(paymentId, actor, note);
+    await approvePaymentRequest(paymentId, await approverOnJob(actor, cur.task_id, 'payments', await paymentRequester(paymentId)), note);
     return getApprovalTask(id);
   }
   return decide(id, 'approved', note, actor, opts);
@@ -1087,6 +1106,11 @@ function linkedWaitingPayment(task: ApprovalTask): string | null {
   if (task.type !== 'nte_override' || task.status !== 'open') return null;
   const pid = (task.detail as { payment_request_id?: unknown } | null)?.payment_request_id;
   return typeof pid === 'string' && pid ? pid : null;
+}
+
+async function paymentRequester(paymentId: string): Promise<string | null> {
+  const res = await query<{ by: string | null }>(`SELECT requested_by::text AS by FROM payment_request WHERE id = $1`, [paymentId]);
+  return res.rows[0]?.by ?? null;
 }
 
 async function paymentStillRequested(paymentId: string): Promise<boolean> {
@@ -1104,6 +1128,7 @@ export async function rejectApprovalTask(
   actor: ActingPrincipal,
 ): Promise<ApprovalTask> {
   const cur = await getApprovalTask(id);
+  actor = await deciderOf(actor, cur);
   await requireDecideOrOa(actor, cur, 'reject');
   requireOverQuoteLevel(actor, cur.type, 'reject');
   // 2026-11-16 (Elise): a money hold raised for a payment that is still
@@ -1130,6 +1155,7 @@ function linkedHoldPayment(task: ApprovalTask): string | null {
     Claiming is routing, not a decision — no comment, just the audit row. */
 export async function claimApprovalTask(id: string, actor: ActingPrincipal): Promise<ApprovalTask> {
   const cur = await getApprovalTask(id);
+  actor = await deciderOf(actor, cur);
   requireDecide(actor, cur.type, 'claim');
   requireOverQuoteLevel(actor, cur.type, 'claim');
   if (cur.status !== 'open') {
@@ -1172,6 +1198,7 @@ export async function holdApprovalTask(
   if (cur.type !== 'status_change') {
     throw badRequest('Only a status change request can be put on hold', { type: cur.type });
   }
+  actor = await deciderOf(actor, cur);
   requireDecide(actor, cur.type, 'hold');
   if (cur.created_by?.id === actor.id && !actor.isSuperAdmin) {
     throw forbidden('You cannot put your own request on hold — withdraw it instead', {
@@ -1208,6 +1235,7 @@ export async function holdApprovalTask(
 /** 0123: lift a hold — the request is simply waiting again. Same grant. */
 export async function releaseApprovalTask(id: string, actor: ActingPrincipal): Promise<ApprovalTask> {
   const cur = await getApprovalTask(id);
+  actor = await deciderOf(actor, cur);
   requireDecide(actor, cur.type, 'release');
   if (!cur.hold) {
     throw badRequest('This request is not on hold', { status: cur.status });
@@ -1934,6 +1962,40 @@ async function opAdminWaiting(viewer: ActingPrincipal, allow: ReturnType<typeof 
 
 const INBOX_TASK_TYPES = ['wo_acceptance', 'nte_override', 'over_quote', 'bill_over_owed', 'status_change', 'snooze_request', 'rate_change', 'manager_review'] as ApprovalTaskType[];
 
+/** 2026-12-29 · what waits on the work orders someone is assigned to, in the
+    kinds they decide only there. Never their own requests. */
+async function assignedWaiting(viewer: ActingPrincipal): Promise<number> {
+  const own = assignedSections(viewer) as string[];
+  if (own.length === 0) return 0;
+  const count = async (sql: (p: Params, me: string) => string): Promise<number> => {
+    const p = new Params();
+    const head = sql(p, p.add(viewer.id));
+    const scope = woScopeSql(viewer, p);
+    const res = await query<{ n: number | string }>(`${head} AND t.deleted_at IS NULL AND ${approverSeatSql(viewer, p)} ${scope ? `AND ${scope}` : ''}`, p.values);
+    return Number(res.rows[0]?.n ?? 0);
+  };
+  const types = INBOX_TASK_TYPES.filter((t) => own.includes(approvalSectionOf(t)) && (t !== 'over_quote' || mayDecideOverQuote(viewer.role, viewer.isSuperAdmin)));
+  const parts = await Promise.all([
+    types.length
+      ? count((p, me) => `SELECT count(*)::int AS n FROM approval_task a JOIN task t ON t.id = a.task_id
+          WHERE a.status = 'open' AND a.type = ANY(${p.add(types)}::text[]) AND a.created_by IS DISTINCT FROM ${me}`)
+      : 0,
+    own.includes('quotes')
+      ? count((_p, me) => `SELECT count(*)::int AS n FROM quote q JOIN task t ON t.id = q.task_id
+          WHERE ${QUOTE_WAITING_SQL} AND COALESCE(q.submitted_by, q.created_by) IS DISTINCT FROM ${me}`)
+      : 0,
+    own.includes('payments')
+      ? count((_p, me) => `SELECT count(*)::int AS n FROM payment_request pr JOIN task t ON t.id = pr.task_id
+          WHERE pr.status = 'requested' AND pr.deleted_at IS NULL AND pr.requested_by IS DISTINCT FROM ${me}`)
+      : 0,
+    own.includes('purchases')
+      ? count((_p, me) => `SELECT count(*)::int AS n FROM purchase_request r JOIN task t ON t.id = r.task_id
+          WHERE r.status = 'submitted' AND r.requested_by IS DISTINCT FROM ${me}`)
+      : 0,
+  ]);
+  return parts.reduce<number>((a, b) => a + b, 0);
+}
+
 /**
  * The sidebar badge: what waits on this person. Approvers count the open
  * tasks in the sections they may decide; requesters count their own decided
@@ -2014,5 +2076,6 @@ export async function approvalCounts(viewer: ActingPrincipal): Promise<ApprovalC
     );
     to_decide += Number(pu.rows[0]?.n ?? 0);
   }
+  to_decide += await assignedWaiting(viewer);
   return { to_decide, to_accept, to_acknowledge };
 }

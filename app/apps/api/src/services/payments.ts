@@ -107,6 +107,7 @@ import {
 import type { PaymentOverage, PaymentPurposeCode } from '@theone/shared';
 import { ApiError, badRequest, conflict, forbidden, notFound } from '../errors.js';
 import type { ActingPrincipal } from './activity.js';
+import { approverOnJob, markAssigned } from './assignedApprovals.js';
 import { Params } from './woFields.js';
 import { ACTOR_NAME_SQL } from '../lib/actorName.js';
 import { woScopeSql } from './woScope.js';
@@ -344,6 +345,14 @@ function assertCanApprove(actor: ActingPrincipal, what: string): void {
   requirePerm(actor, 'payments', 'approve', `You cannot ${what} payment requests`);
 }
 
+/** 2026-12-29 (Elise) · with the approve when the role gives it only on the
+    work orders they are assigned to — never on a request of their own. */
+function approverOf(row: PaymentRow, actor: ActingPrincipal): Promise<ActingPrincipal> {
+  return approverOnJob(actor, row.task_id, 'payments', row.requested_by_id);
+}
+
+const makerOf = (i: PaymentRequest) => ({ taskId: i.task_id, makerId: i.requested_by?.id ?? null });
+
 function assertCanAdmin(actor: ActingPrincipal): void {
   requirePerm(actor, PAYMENT_PROCESS_PERM_KEY, 'delete', 'Confirming or rejecting a payment delete requires admin');
 }
@@ -453,7 +462,9 @@ async function withTiers(opts: MapOpts): Promise<MapOpts> {
     with the same lock the queues draw: its work order's quote figures read
     through the same batched reader (one work order, one call). */
 async function mapOne(r: PaymentRow, opts: MapOpts): Promise<PaymentRequest> {
-  return mapPayment(r, await withTiers(opts), await quoteFiguresFor([r]));
+  const item = mapPayment(r, await withTiers(opts), await quoteFiguresFor([r]));
+  if (opts.viewer) await markAssigned(opts.viewer, 'payments', [item], makerOf);
+  return item;
 }
 
 function mapPayment(
@@ -609,6 +620,7 @@ export async function listPaymentRequests(taskId: string, viewer?: ActingPrincip
   const quotes = await quoteFiguresFor(res.rows);
   const opts = await withTiers({ fullAddress: false, viewer: viewer ?? null });
   const items = res.rows.map((r) => mapPayment(r, opts, quotes));
+  if (viewer) await markAssigned(viewer, 'payments', items, makerOf);
   // 0275 · read from the Teams group; nothing while its switch is off.
   const { teamsPaymentsShown } = await import('./teamsPayments.js');
   return {
@@ -784,7 +796,7 @@ export async function listAllPaymentRequests(f: QueueFilters, viewer: ActingPrin
   const quotes = await quoteFiguresFor(rows.rows);
   const opts = await withTiers({ fullAddress: false, viewer });
   return {
-    items: rows.rows.map((r) => mapListItem(r, opts, quotes)),
+    items: await markAssigned(viewer, 'payments', rows.rows.map((r) => mapListItem(r, opts, quotes)), makerOf),
     total: Number(total.rows[0]?.n ?? 0),
     counts,
     page: f.page,
@@ -1780,8 +1792,9 @@ export async function approvePaymentRequest(
   actor: ActingPrincipal,
   nteReason?: string | null,
 ): Promise<PaymentRequest> {
-  assertCanApprove(actor, 'approve');
   const row = await loadRow(id);
+  actor = await approverOf(row, actor);
+  assertCanApprove(actor, 'approve');
   // 2026-11-17 (Elise): a manager approves their own request when the
   // amount is in their band (asked below); logged self_approved.
   const selfApproved = ownRequest(row, actor);
@@ -1856,6 +1869,7 @@ export async function approvePaymentRequest(
  */
 export async function payPaymentRequest(id: string, actor: ActingPrincipal): Promise<PaymentRequest> {
   const row = await loadRow(id);
+  actor = await approverOf(row, actor);
   const manager = await mayPayDirectly(row, actor);
   if (!manager) assertCanProcess(actor, 'Paying');
   if (row.status === 'requested') {
@@ -1921,8 +1935,9 @@ export async function releasePaymentRequest(id: string, actor: ActingPrincipal):
 }
 
 async function setHold(id: string, on: boolean, rawNote: string | null, actor: ActingPrincipal): Promise<PaymentRequest> {
-  assertCanApprove(actor, on ? 'hold' : 'release');
   const row = await loadRow(id);
+  actor = await approverOf(row, actor);
+  assertCanApprove(actor, on ? 'hold' : 'release');
   if (row.status !== 'requested') {
     throw conflict(`This payment request is already ${LABEL[row.status]}; only a waiting request can be ${on ? 'put on hold' : 'released'}`, {
       code: 'PAYMENT_MOVED',
@@ -1970,8 +1985,9 @@ export async function rejectPaymentRequest(
   // behind rejects the payment too (approvals.ts `rejectApprovalTask`). That
   // decision was already gated by the hold's own section, and rejecting a
   // hold is never blocked by the amount, so the bands are not asked here.
-  if (!opts.fromHold) assertCanApprove(actor, 'reject');
   const row = await loadRow(id);
+  actor = await approverOf(row, actor);
+  if (!opts.fromHold) assertCanApprove(actor, 'reject');
   // fromHold: gated by the hold's own section, never by the amount.
   if (!opts.fromHold) await assertMayDecide(row, actor, 'Declining a payment', 'declines');
   const note = reason.trim();

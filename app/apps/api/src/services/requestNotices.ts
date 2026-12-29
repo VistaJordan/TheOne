@@ -24,6 +24,7 @@ import {
   type ApprovalTask,
 } from '@theone/shared';
 import { query } from '../db.js';
+import { assignedApproversOf } from './assignedApprovals.js';
 import { notify } from './notices.js';
 
 export async function notifyRequestDecided(
@@ -94,17 +95,19 @@ export async function notifyStatusRequested(task: ApprovalTask, actor: { id: str
       .flatMap((v) => v.split(','))
       .map((n) => n.trim().toLowerCase())
       .filter(Boolean);
-    if (!names.length) return;
     const seat = await query<{ id: string }>(
       `SELECT id::text AS id FROM principal
         WHERE kind = 'human' AND status <> 'disabled'
           AND lower(btrim(display_name)) = ANY($1::text[])`,
       [names],
     );
-    if (!seat.rows.length) return;
+    // 2026-12-29 · and whoever approves it because they are assigned to the job.
+    const assigned = await assignedApproversOf(task.task_id, rate ? 'rates' : 'status');
+    const to = [...new Set([...seat.rows, ...assigned].map((r) => r.id))];
+    if (!to.length) return;
     const who = task.created_by?.display_name || actor.name || null;
     await notify(
-      seat.rows.map((r) => r.id),
+      to,
       {
         kind,
         title: statusRequestedNoticeTitle(row.wo_number, who, rate ? 'rate change' : undefined),

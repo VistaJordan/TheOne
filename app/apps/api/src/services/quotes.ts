@@ -1686,6 +1686,8 @@ export async function quoteTotalsFor(taskIds: readonly string[]): Promise<Map<st
 
 /** One row of the sidebar "Quotes" list page (GET /api/quotes). */
 export interface QuoteListItem {
+  /** 2026-12-29 · this viewer decides it because they are assigned to the work order. */
+  can_decide?: boolean;
   id: string;
   task_id: string;
   wo_number: string;

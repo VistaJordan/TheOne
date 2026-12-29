@@ -128,7 +128,7 @@ describe('a purchase request waits in Approvals like a payment', () => {
   });
   it('lists what was submitted, for the people who decide it', () => {
     expect(page).toContain("listPurchaseRequests({ status: 'submitted', ...(afterHours ? {} : { assigned: '1' as const }) })");
-    expect(page).toContain("canSeePurchases = canApprovePurchases && canSeeSection('purchases')");
+    expect(page).toContain("canSeePurchases = (canApprovePurchases || ownOnly('purchases')) && canSeeSection('purchases')");
   });
   it('decides through the Purchasing route, so the bands and maker ≠ checker hold', () => {
     expect(page).toContain("actOnPurchaseRequest(d.item.id, kind === 'approve' ? 'approve' : 'reject', text)");

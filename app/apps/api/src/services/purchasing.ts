@@ -95,6 +95,7 @@ import { requirePerm } from './permissions.js';
 import { logTaskChanges } from './woAudit.js';
 import { Params, clientNamesOnFile, keepClientsOnFile } from './woFields.js';
 import { entityOnlyScope, woScopeSql, entityTaskSql } from './woScope.js';
+import { approverOnJob, assignedApproversOf } from './assignedApprovals.js';
 import { clientNameFilter } from './woFieldScope.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -899,10 +900,12 @@ export async function actOnRequest(id: string, action: PrAction, note: string | 
       await set('approved', 'Only a draft can be submitted', ', submitted_at = now(), requested_by = COALESCE(requested_by, $4), decided_by = NULL, decided_at = now(), decision_note = $5', [actor.id, `Under $${APPROVAL_NOT_NEEDED_UNDER} — approved as submitted`]);
     } else {
       await set('submitted', 'Only a draft can be submitted', ', submitted_at = now(), requested_by = COALESCE(requested_by, $4), decided_by = NULL, decided_at = NULL, decision_note = NULL', [actor.id]);
-      await notify(await holders(PURCHASING_PERM.requests, 'approve'), { kind: 'purchasing', title: `${cur.pr_number} needs approval`, body: `${cur.title} — about $${cur.estimate.toFixed(2)}${cur.task ? ` · ${cur.task.wo_number}` : ''}.`, link, taskId: cur.task?.id ?? null, actorId: actor.id });
+      const assigned = cur.task ? await assignedApproversOf(cur.task.id, 'purchases') : [];
+      await notify([...new Set([...(await holders(PURCHASING_PERM.requests, 'approve')), ...assigned.map((p) => p.id)])], { kind: 'purchasing', title: `${cur.pr_number} needs approval`, body: `${cur.title} — about $${cur.estimate.toFixed(2)}${cur.task ? ` · ${cur.task.wo_number}` : ''}.`, link, taskId: cur.task?.id ?? null, actorId: actor.id });
     }
     await logWo(cur.task?.id ?? null, actor, 'Purchase request', autoApproved ? `${cur.pr_number} submitted and approved (under ${APPROVAL_NOT_NEEDED_UNDER})` : `${cur.pr_number} submitted for approval`);
   } else if (action === 'approve' || action === 'reject') {
+    actor = await approverOnJob(actor, cur.task?.id, 'purchases', cur.requested_by?.id ?? null);
     requirePerm(actor, PURCHASING_PERM.requests, 'approve', 'Deciding a purchase request is a manager’s job');
     if (cur.status !== 'submitted') throw conflict('This request is not waiting for a decision');
     const reason = clean(note, 500);

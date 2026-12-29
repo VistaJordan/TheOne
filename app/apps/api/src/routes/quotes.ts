@@ -24,7 +24,9 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { parse, notFound } from '../errors.js';
+import { query } from '../db.js';
 import { resolveTaskId, actingPrincipalFromRequest, type ActingPrincipal } from '../services/activity.js';
+import { approverOnJob, assignedSections, markAssigned } from '../services/assignedApprovals.js';
 import {
   getQuote,
   getQuoteHistory,
@@ -220,6 +222,14 @@ async function taskIdOf(req: FastifyRequest): Promise<string> {
   return taskId;
 }
 
+/** 2026-12-29 · someone who approves quotes only on the work orders they are
+    assigned to acts here with that approve — never on a quote of their own. */
+async function quoteActor(actor: ActingPrincipal, taskId: string): Promise<ActingPrincipal> {
+  if (!assignedSections(actor).includes('quotes')) return actor;
+  const q = await query<{ maker: string | null }>(`SELECT COALESCE(submitted_by, created_by)::text AS maker FROM quote WHERE task_id = $1`, [taskId]);
+  return q.rows[0] ? approverOnJob(actor, taskId, 'quotes', q.rows[0].maker) : actor;
+}
+
 export default async function quoteRoutes(app: FastifyInstance): Promise<void> {
   /** GET /quotes — the sidebar list page. Needs quotes:view (0015). */
   app.get('/quotes', async (req) => {
@@ -227,9 +237,13 @@ export default async function quoteRoutes(app: FastifyInstance): Promise<void> {
     requirePerm(viewer, 'quotes', 'view', 'You cannot view quotes');
     // The Approvals page asks with inbox=1: what waits leads the list.
     if ((req.query as { inbox?: string }).inbox === '1') {
-      return listQuotes(undefined, withAssignedOnly(viewer, req.query), { waitingFirst: true });
+      const list = await listQuotes(undefined, withAssignedOnly(viewer, req.query), { waitingFirst: true });
+      await markAssigned(viewer, 'quotes', list.items, (q) => ({ taskId: q.task_id, makerId: q.submitted_by }));
+      return list;
     }
-    return listQuotes(undefined, withAssignedOnly(viewer, req.query));
+    const list = await listQuotes(undefined, withAssignedOnly(viewer, req.query));
+    await markAssigned(viewer, 'quotes', list.items, (q) => ({ taskId: q.task_id, makerId: q.submitted_by }));
+    return list;
   });
 
   /** Labor rates (Yoda /QuoteRate). Read with quotes:view; upsert is an admin setting. */
@@ -267,7 +281,7 @@ export default async function quoteRoutes(app: FastifyInstance): Promise<void> {
     const actor = actingPrincipalFromRequest(req);
     requirePerm(actor, 'quotes', 'view', 'You cannot view quotes');
     const taskId = await taskIdOf(req);
-    const quote = await getQuote(taskId, actor);
+    const quote = await getQuote(taskId, await quoteActor(actor, taskId));
     if (!quote) throw notFound('No quote on this work order');
     return { quote };
   });
@@ -277,7 +291,7 @@ export default async function quoteRoutes(app: FastifyInstance): Promise<void> {
     const actor = actingPrincipalFromRequest(req);
     requirePerm(actor, 'quotes', 'view', 'You cannot view quotes');
     const taskId = await taskIdOf(req);
-    return { items: await getQuoteHistory(taskId, actor) };
+    return { items: await getQuoteHistory(taskId, await quoteActor(actor, taskId)) };
   });
 
   /** The derived sales-tax rate for this WO (Yoda QuoteSalesTax/SalesTaxPercentage). */
@@ -289,7 +303,7 @@ export default async function quoteRoutes(app: FastifyInstance): Promise<void> {
 
   app.post('/work-orders/:id/quote', async (req, reply) => {
     const taskId = await taskIdOf(req);
-    const actor = actingPrincipalFromRequest(req);
+    const actor = await quoteActor(actingPrincipalFromRequest(req), taskId);
     const quote = await createQuote(taskId, actor);
     return reply.status(201).send({ quote });
   });
@@ -300,14 +314,14 @@ export default async function quoteRoutes(app: FastifyInstance): Promise<void> {
     const taskId = await taskIdOf(req);
     assertRawMoney(req.rawBody);
     const input = parse(updateSchema, req.body);
-    const actor = actingPrincipalFromRequest(req);
+    const actor = await quoteActor(actingPrincipalFromRequest(req), taskId);
     return { quote: await updateQuote(taskId, input, actor) };
   });
 
   const lifecycle = (suffix: string, fn: (taskId: string, actor: ActingPrincipal) => Promise<unknown>) =>
     app.post(`/work-orders/:id/quote/${suffix}`, async (req) => {
       const taskId = await taskIdOf(req);
-      const actor = actingPrincipalFromRequest(req);
+      const actor = await quoteActor(actingPrincipalFromRequest(req), taskId);
       return { quote: await fn(taskId, actor) };
     });
 
@@ -317,7 +331,7 @@ export default async function quoteRoutes(app: FastifyInstance): Promise<void> {
   app.post('/work-orders/:id/quote/approve', async (req) => {
     const taskId = await taskIdOf(req);
     const body = parse(z.object({ option_index: z.number().int().min(0).max(100).nullish(), note: z.string().trim().max(2000).nullish() }).passthrough(), req.body ?? {});
-    const actor = actingPrincipalFromRequest(req);
+    const actor = await quoteActor(actingPrincipalFromRequest(req), taskId);
     return { quote: await approveQuote(taskId, actor, body.option_index ?? null, body.note || null) };
   });
   lifecycle('send', sendQuote);
@@ -347,28 +361,28 @@ export default async function quoteRoutes(app: FastifyInstance): Promise<void> {
   app.post('/work-orders/:id/quote/reject', async (req) => {
     const taskId = await taskIdOf(req);
     const { note } = parse(rejectSchema, req.body);
-    const actor = actingPrincipalFromRequest(req);
+    const actor = await quoteActor(actingPrincipalFromRequest(req), taskId);
     return { quote: await rejectQuote(taskId, note, actor) };
   });
 
   app.post('/work-orders/:id/quote/client-approve', async (req) => {
     const taskId = await taskIdOf(req);
     const input = parse(clientApproveSchema, req.body);
-    const actor = actingPrincipalFromRequest(req);
+    const actor = await quoteActor(actingPrincipalFromRequest(req), taskId);
     return { quote: await clientApproveQuote(taskId, input, actor) };
   });
 
   app.post('/work-orders/:id/quote/client-decline', async (req) => {
     const taskId = await taskIdOf(req);
     const input = parse(clientDeclineSchema, req.body);
-    const actor = actingPrincipalFromRequest(req);
+    const actor = await quoteActor(actingPrincipalFromRequest(req), taskId);
     return { quote: await clientDeclineQuote(taskId, input, actor) };
   });
 
   // 0109: bring back the options a bill-for-incurred decline took off.
   app.post('/work-orders/:id/quote/restore-options', async (req) => {
     const taskId = await taskIdOf(req);
-    const actor = actingPrincipalFromRequest(req);
+    const actor = await quoteActor(actingPrincipalFromRequest(req), taskId);
     return { quote: await restoreBfiOptions(taskId, actor) };
   });
 }

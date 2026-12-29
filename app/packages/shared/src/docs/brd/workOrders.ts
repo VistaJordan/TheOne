@@ -357,6 +357,14 @@ export const WORK_ORDERS_PART: DocPart = {
           since: '0026',
         },
         {
+          name: 'Approving only on their own work orders',
+          what: 'Admin › Roles (and Adjust for one person) has, under every kind of approval (NTE increases, Money holds, Status changes, Snooze requests, Rate changes, Manager reviews, Quotes, Payments, Purchases), a tick "Only on work orders they are assigned to" (2026-12-29). With Approve they decide on every work order; with this tick instead, only where they are named in a people field other than Support Trainee. The tick also shows them that kind in Approvals and tells them when a status change or a rate change is requested there. Off for every role until an admin ticks it.',
+          value: 'The assignee answers the support trainee without waiting for a manager, and approves nothing anywhere else.',
+          rules: ['Never their own request.', 'The amount limits and the role rules on payments and purchases apply on top.'],
+          permissions: ['approvals/<kind>/assigned approve'],
+          since: '2026-12-29',
+        },
+        {
           name: 'NTE override',
           what: 'Raised by the seeded rule when Cost rises above the client NTE ("Cost $X is over the client NTE $Y by $Z"; a repeat refreshes the open task, one per work order); while open, quote approve / send / client approval and payment approve / pay are held (409 with the task id; the buttons read "On hold — the NTE override on this work order has to be decided first (rule 1.5.2)"); cancelled by itself once Cost is back under the NTE or either figure is cleared. Decisions post an internal comment.',
           value: 'No money moves past the client\'s ceiling without a manager\'s yes.',

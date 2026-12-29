@@ -21,7 +21,7 @@ import {
   type ReactNode,
 } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { permAllows, type PermAction } from '@theone/shared';
+import { mayOpenApprovals, permAllows, type PermAction } from '@theone/shared';
 import { turnPopupsOff } from '../lib/popups';
 import {
   getMe,
@@ -81,7 +81,11 @@ function canFor(u: SessionUser | null): Can {
   if (!u) return () => false;
   const perms = u.perms ?? { role: {}, overrides: {} };
   const superAdmin = u.is_super_admin;
-  return (key, action) => permAllows(perms, key, action, superAdmin);
+  return (key, action) =>
+    permAllows(perms, key, action, superAdmin) ||
+    // 2026-12-29 · the Approvals page also opens for someone who decides a kind
+    // only on the work orders they are assigned to.
+    (key === 'approvals' && action === 'view' && mayOpenApprovals(perms, superAdmin));
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {

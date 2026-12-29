@@ -36,7 +36,8 @@ export function PaymentActions({ item, compact = false, onChanged }: Props) {
   //   payments/process:edit     pay / change method / delete
   //   payments/process:delete   confirm or keep a pending delete (admin)
   const { can, actingAs } = useAuth();
-  const canApprove = can('payments', 'approve');
+  // 2026-12-29 · or this request, because they are assigned to its work order.
+  const canApprove = can('payments', 'approve') || item.can_decide === true;
   const isAp = can(PAYMENT_PROCESS_PERM_KEY, 'edit');
   const isAdmin = can(PAYMENT_PROCESS_PERM_KEY, 'delete');
   const isOwner = actingAs?.id != null && item.requested_by?.id === actingAs.id;

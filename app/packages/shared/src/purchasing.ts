@@ -194,6 +194,8 @@ export const PR_STATUS_LABELS: Record<PrStatus, string> = {
 };
 
 export interface PurchaseRequest {
+  /** 2026-12-29 · this viewer decides it because they are assigned to the work order. */
+  can_decide?: boolean;
   id: string;
   pr_number: string;
   task: { id: string; wo_number: string; ext_name?: string | null } | null;

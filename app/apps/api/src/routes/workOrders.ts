@@ -833,6 +833,9 @@ export default async function workOrdersRoutes(app: FastifyInstance): Promise<vo
     // 2026-11-19 · an OP Admin's interim rights on this work order.
     const { oaInterimFor } = await import('../services/oaInterim.js');
     detail.oa_interim = await oaInterimFor(p, detail.id);
+    // 2026-12-29 · the approvals they decide here because they are assigned.
+    const { assignedSectionsOn } = await import('../services/assignedApprovals.js');
+    detail.assigned_approvals = await assignedSectionsOn(p, detail.id);
     // 2026-12-27 · someone else's job, read through Site history.
     if (p.viewOnlyTaskId) {
       const assignee = detail.fields['Assignee'];

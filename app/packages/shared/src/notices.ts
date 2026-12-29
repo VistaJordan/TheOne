@@ -261,6 +261,10 @@ export function parseNoticeCursor(raw: string | null | undefined): { at: string;
 // press is logged (`after_hours_opened` / `after_hours_closed`).
 
 /** The work-order seats that make a person "on the job". */
+/** Elise, 2026-12-29 · the seats that count as "assigned" for approving on
+    one's own work orders: every seat but the trainee's, who asks. */
+export const APPROVER_SEAT_KEYS = ['Assignee', 'TL', 'ATL', 'AM', 'Completion Assignee', 'OP Admin'] as const;
+
 export const ASSIGNED_SEAT_KEYS = ['Assignee', 'Support Trainee', 'TL', 'ATL', 'AM', 'Completion Assignee', 'OP Admin'] as const;
 
 /** Kinds shown whoever holds the work order: someone asked for this person by

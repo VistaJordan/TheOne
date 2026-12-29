@@ -168,10 +168,11 @@ describe('T5a — a payment that would pass the approved quote is drawn locked',
   it('a single request read or returned by a move carries the same lock (one batched read for its work order)', () => {
     const pay = read('apps', 'api', 'src', 'services', 'payments.ts');
     expect(pay).toContain('async function mapOne(');
-    // The one `return mapPayment(` left is mapOne's own.
-    expect(pay.match(/return mapPayment\(/g)).toHaveLength(1);
+    // The one single-row `mapPayment(` left is mapOne's own.
+    expect(pay.match(/const item = mapPayment\(/g)).toHaveLength(1);
+    expect(pay).not.toMatch(/return mapPayment\(/);
     // 0090: the viewer's amount band rides in opts (withTiers — one read), the quote figures beside it.
-    expect(pay).toMatch(/async function mapOne[^\n]*\n\s*return mapPayment\(r, await withTiers\(opts\), await quoteFiguresFor\(\[r\]\)\)/);
+    expect(pay).toMatch(/async function mapOne[^\n]*\n\s*const item = mapPayment\(r, await withTiers\(opts\), await quoteFiguresFor\(\[r\]\)\)/);
     expect(pay).not.toMatch(/mapPayment\(await loadRow/);
     expect(pay).toMatch(/export async function getPaymentRequest[\s\S]*?return mapOne\(/);
   });

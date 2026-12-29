@@ -726,6 +726,54 @@ export function resolveApprovalsScope(set: PermissionSet | null | undefined): Ap
   return { mode: 'entity', entities };
 }
 
+// ── Approving on their own work orders only (Elise, 2026-12-29) ──────────────
+// Every kind of approval has a second tick beside Approve: `approvals/<kind>/
+// assigned` approve. With the kind's Approve they decide on every work order;
+// with this tick alone, only on the work orders they are assigned to (any
+// people field but Support Trainee), and never on their own request. Read at
+// its exact path. The tick also shows them that kind in Approvals; the amount
+// limits and the role rules on money apply on top. The API adds the grant for
+// one work order at a time (services/assignedApprovals.ts).
+export type AssignedApprovalSection = 'nte' | 'money' | 'status' | 'snooze' | 'rates' | 'reviews' | 'quotes' | 'payments' | 'purchases';
+
+/** Each kind, and the permission whose `approve` decides it. */
+export const ASSIGNED_APPROVAL_GRANTS: Record<AssignedApprovalSection, string> = {
+  nte: 'approvals/nte',
+  money: 'approvals/money',
+  status: 'approvals/status',
+  snooze: 'approvals/snooze',
+  rates: 'approvals/rates',
+  reviews: 'approvals/reviews',
+  quotes: 'quotes',
+  payments: 'payments',
+  purchases: 'purchasing/requests',
+};
+export const ASSIGNED_APPROVAL_SECTIONS = Object.keys(ASSIGNED_APPROVAL_GRANTS) as AssignedApprovalSection[];
+
+export function assignedApprovalPermKey(section: AssignedApprovalSection): string {
+  return `approvals/${section}/assigned`;
+}
+
+/** The tick is on: they decide this kind on the work orders they are assigned
+    to. (View switched off above it switches it off too.) */
+export function approvesWhenAssigned(set: PermissionSet, section: AssignedApprovalSection): boolean {
+  const key = assignedApprovalPermKey(section);
+  return exactGrant(set, key, 'approve') === true && permAllows(set, key, 'view');
+}
+
+/** Someone may open the Approvals page: its View, or any of those ticks. */
+export function mayOpenApprovals(set: PermissionSet, isSuperAdmin = false): boolean {
+  return permAllows(set, 'approvals', 'view', isSuperAdmin) || ASSIGNED_APPROVAL_SECTIONS.some((s) => approvesWhenAssigned(set, s));
+}
+
+const assignedApprovalNode = (section: AssignedApprovalSection, extra = ''): PermNode => ({
+  key: assignedApprovalPermKey(section),
+  label: 'Only on work orders they are assigned to',
+  actions: ['approve'],
+  exact: true,
+  note: `Tick this instead of Approve to let them decide only on the work orders they are assigned to, never on their own requests.${extra}`,
+});
+
 export interface PermFieldInfo {
   key: string;
   label: string;
@@ -1011,13 +1059,15 @@ export function buildPermissionTree(
           })),
         },
         { key: 'approvals/intake', label: 'Pending acceptance', actions: ['view', 'approve'], note: 'New work orders waiting for a manager to accept and assign, or reject.' },
-        { key: 'approvals/nte', label: 'NTE increases', actions: ['view', 'approve'] },
-        { key: 'approvals/status', label: 'Status changes', actions: ['view', 'approve'], note: 'Requests to change a status. A person always sees their own.' },
-        { key: 'approvals/snooze', label: 'Snooze requests', actions: ['view', 'approve'], note: 'Approve = snooze a Pulse clock directly. Without it a snooze is a request a manager decides here. A person always sees their own.' },
-        { key: 'approvals/rates', label: 'Rate changes', actions: ['view', 'approve'], note: 'Requests for another rate on a quote line the price list prices.' },
-        { key: 'approvals/reviews', label: 'Manager reviews', actions: ['view', 'approve'] },
-        { key: 'approvals/quotes', label: 'Quotes', actions: ['view'], note: 'Deciding stays with Quotes › Approve.' },
-        { key: 'approvals/payments', label: 'Payments', actions: ['view'], note: 'Deciding stays with Payments › Approve.' },
+        { key: 'approvals/nte', label: 'NTE increases', actions: ['view', 'approve'], children: [assignedApprovalNode('nte')] },
+        { key: 'approvals/money', label: 'Money holds', actions: ['view', 'approve'], note: 'A payment or a vendor bill past the approved quote or what is owed. Paying more than the approved quote is decided by ATL and above.', children: [assignedApprovalNode('money')] },
+        { key: 'approvals/status', label: 'Status changes', actions: ['view', 'approve'], note: 'Requests to change a status, check in or check out. A person always sees their own.', children: [assignedApprovalNode('status')] },
+        { key: 'approvals/snooze', label: 'Snooze requests', actions: ['view', 'approve'], note: 'Approve = snooze a Pulse clock directly. Without it a snooze is a request a manager decides here. A person always sees their own.', children: [assignedApprovalNode('snooze')] },
+        { key: 'approvals/rates', label: 'Rate changes', actions: ['view', 'approve'], note: 'Requests for another rate on a quote line the price list prices.', children: [assignedApprovalNode('rates')] },
+        { key: 'approvals/reviews', label: 'Manager reviews', actions: ['view', 'approve'], children: [assignedApprovalNode('reviews')] },
+        { key: 'approvals/quotes', label: 'Quotes', actions: ['view'], note: 'Deciding every quote stays with Quotes › Approve.', children: [assignedApprovalNode('quotes', ' Sending to the client stays with the OP Admin.')] },
+        { key: 'approvals/payments', label: 'Payments', actions: ['view'], note: 'Deciding every payment stays with Payments › Approve.', children: [assignedApprovalNode('payments', ' Their role must also be in the approval tiers for the amount (Settings).')] },
+        { key: 'approvals/purchases', label: 'Purchases', actions: ['view'], note: 'Deciding every purchase request stays with Purchasing › Purchase requests › Approve.', children: [assignedApprovalNode('purchases', ' Their role must also be in the approval tiers for the amount (Settings).')] },
       ],
     },
     {

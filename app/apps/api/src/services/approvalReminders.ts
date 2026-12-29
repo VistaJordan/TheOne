@@ -28,6 +28,7 @@ import {
   reminderTooSoonSentence,
   type ApprovalReminderResult,
   type ApprovalTaskType,
+  type AssignedApprovalSection,
   type PendingApproval,
   type PendingApprovalKind,
   type PendingApprovalsResponse,
@@ -37,6 +38,7 @@ import { ApiError, conflict, forbidden, notFound } from '../errors.js';
 import { holdRequesterSql } from '../lib/holdRequester.js';
 import type { ActingPrincipal } from './activity.js';
 import { notify } from './notices.js';
+import { assignedApproversOf } from './assignedApprovals.js';
 
 const usd = (n: number) => n.toLocaleString('en-US', { style: 'currency', currency: 'USD' });
 
@@ -191,7 +193,13 @@ function decideLink(r: Raw, woNumber: string): string {
   return '/approvals';
 }
 
-async function reminderRecipients(r: Raw, bag: Record<string, unknown>): Promise<string[]> {
+function sectionOf(r: Raw): AssignedApprovalSection {
+  if (r.kind !== 'task') return ({ quote: 'quotes', payment: 'payments', nte_request: 'nte', purchase: 'purchases' } as const)[r.kind];
+  const s = approvalSectionOf(r.type as ApprovalTaskType);
+  return s === 'intake' ? 'reviews' : s;
+}
+
+async function reminderRecipients(taskId: string, r: Raw, bag: Record<string, unknown>): Promise<string[]> {
   const paths = deciderPaths(r);
   const grant = `COALESCE(${paths.map((_, i) => `(r.permissions -> $${i + 1} ->> 'approve')`).join(', ')}) = 'true'`;
   const res = await query<{ id: string; name: string; role: string | null; is_super_admin: boolean }>(
@@ -202,6 +210,10 @@ async function reminderRecipients(r: Raw, bag: Record<string, unknown>): Promise
     paths,
   );
   let people = res.rows;
+  // 2026-12-29 · and whoever decides it because they are assigned to the job.
+  for (const p of await assignedApproversOf(taskId, sectionOf(r))) {
+    if (!people.some((x) => x.id === p.id)) people.push({ ...p, is_super_admin: false });
+  }
   // Over-the-quote holds are ATL and above only, whatever the grant says.
   if (r.kind === 'task' && r.type === 'over_quote') {
     people = people.filter((p) => p.is_super_admin || (p.role != null && (OVER_QUOTE_DECIDER_ROLES as readonly string[]).includes(p.role)));
@@ -235,7 +247,7 @@ export async function sendApprovalReminder(
   const wo = t.rows[0];
   if (!wo) throw notFound('Work order not found');
   const bag = wo.fields ?? {};
-  const to = (await reminderRecipients(raw, bag)).filter((id) => id !== actor.id);
+  const to = (await reminderRecipients(taskId, raw, bag)).filter((id) => id !== actor.id);
   if (to.length === 0) throw new ApiError('CONFLICT', 'Nobody can decide this approval yet — ask an admin who should', { code: 'REMINDER_NO_DECIDER' });
 
   const note = (input.note ?? '').trim().slice(0, APPROVAL_REMINDER_NOTE_MAX) || null;

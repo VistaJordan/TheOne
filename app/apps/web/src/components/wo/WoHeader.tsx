@@ -253,7 +253,7 @@ export function WoHeader({ wo, phase, inStatusDays, obligations, onClockClick, q
           {wo.status_change && (
             <StatusChangeBanner
               state={wo.status_change}
-              oaDecides={wo.oa_interim === true}
+              oaDecides={wo.oa_interim === true || wo.assigned_approvals?.includes('status') === true}
               onRequestAgain={() => statusTriggerRef.current?.click()}
             />
           )}

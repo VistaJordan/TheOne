@@ -67,6 +67,7 @@ import { allowFor, canViewField, requirePerm } from './permissions.js';
 import { logTaskChanges } from './woAudit.js';
 import { Params } from './woFields.js';
 import { woScopeSql } from './woScope.js';
+import { approverOnJob, assignedApproversOf, assignedSections, markAssigned } from './assignedApprovals.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const NTE_KEY = '16. Client NTE 🔴';
@@ -984,7 +985,9 @@ export async function requestNteIncrease(taskId: string, input: { requested_nte:
   if (open.rows[0]) throw conflict('An NTE increase is already waiting for a decision on this work order');
   await query(`INSERT INTO wo_nte_request (task_id, current_nte, requested_nte, estimated_cost, reason, requested_by) VALUES ($1, $2, $3, $4, $5, $6)`, [taskId, current, amount, estimate, reason, actor.id]);
   await logChange(taskId, actor, 'NTE increase requested', current, { requested: amount, estimated_cost: estimate, reason });
-  await notify(await nteDeciderIds(), {
+  // 2026-12-29 · and whoever decides it because they are assigned to the job.
+  const assigned = (await assignedApproversOf(taskId, 'nte')).map((p) => p.id);
+  await notify([...new Set([...(await nteDeciderIds()), ...assigned])], {
     kind: 'nte_increase',
     title: `${actor.name} asks to raise the NTE on ${t.wo_number} to $${amount.toLocaleString('en-US')}`,
     body: `Estimated cost $${estimate.toLocaleString('en-US')} · ${reason}`,
@@ -1004,7 +1007,8 @@ export async function requestNteIncrease(taskId: string, input: { requested_nte:
     (woScopeSql), oldest first. Gated like the decision: `approvals/nte` view;
     deciding still goes through decideNteIncrease on the work order. */
 export async function listOpenNteRequests(actor: ActingPrincipal): Promise<NteRequestRow[]> {
-  requirePerm(actor, 'approvals/nte', 'view', 'You cannot see NTE increase requests');
+  const ownOnly = assignedSections(actor).includes('nte') && !can(actor, NTE_APPROVAL_KEY, 'view');
+  if (!ownOnly) requirePerm(actor, NTE_APPROVAL_KEY, 'view', 'You cannot see NTE increase requests');
   const p = new Params();
   const scope = woScopeSql(actor, p);
   const res = await query<{
@@ -1025,7 +1029,7 @@ export async function listOpenNteRequests(actor: ActingPrincipal): Promise<NteRe
     p.values,
   );
   const canDecide = allowFor(actor)('approvals/nte', 'approve');
-  return res.rows.map((r) => ({
+  const items = res.rows.map((r) => ({
     id: r.id,
     task_id: r.task_id,
     wo_number: r.wo_number,
@@ -1040,6 +1044,9 @@ export async function listOpenNteRequests(actor: ActingPrincipal): Promise<NteRe
     created_at: r.created_at,
     can_decide: canDecide,
   }));
+  // 2026-12-29 · or because they are assigned to the work order.
+  await markAssigned(actor, 'nte', items, (i) => ({ taskId: i.task_id, makerId: i.requested_by?.id ?? null }));
+  return ownOnly ? items.filter((i) => i.can_decide) : items;
 }
 
 export interface NteRequestRow {
@@ -1077,6 +1084,7 @@ export async function decideNteIncrease(taskId: string, requestId: string, decis
   if (decision === 'withdraw') {
     if (r.requested_by !== actor.id) throw forbidden('Only the person who asked can withdraw the request');
   } else {
+    actor = await approverOnJob(actor, taskId, 'nte', r.requested_by);
     requirePerm(actor, NTE_APPROVAL_KEY, 'approve', 'Deciding an NTE increase is a manager’s job');
     if (decision === 'reject' && !text) throw badRequest('Say why it is rejected', { field: 'note' });
   }

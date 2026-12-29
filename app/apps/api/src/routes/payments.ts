@@ -45,6 +45,7 @@ import { searchPaymentVendors, getPaymentVendor } from '../services/paymentVendo
 import { requirePerm } from '../services/permissions.js';
 import { assertRawMoney, zMoney } from '../validation.js';
 import { assertRecordInScope } from '../services/recordScope.js';
+import { assignedSections } from '../services/assignedApprovals.js';
 import { setTeamsPaymentInCost } from '../services/teamsPayments.js';
 import { withAssignedOnly } from '../services/afterHours.js';
 
@@ -53,9 +54,11 @@ import { withAssignedOnly } from '../services/afterHours.js';
  *  Approvals inbox's Payments lane (which lists the waiting ones). The
  *  dispatchers have neither: they see payments only on the Payables tab of
  *  their own work orders. */
+const seesPaymentsOutsideWo = (p: ReturnType<typeof actingPrincipalFromRequest>): boolean =>
+  permAllows(p.perms, PAYMENTS_PAGE_PERM_KEY, 'view', p.isSuperAdmin) || permAllows(p.perms, 'approvals/payments', 'view', p.isSuperAdmin);
+
 function requirePaymentsOutsideWo(p: ReturnType<typeof actingPrincipalFromRequest>): void {
-  if (permAllows(p.perms, PAYMENTS_PAGE_PERM_KEY, 'view', p.isSuperAdmin)) return;
-  if (permAllows(p.perms, 'approvals/payments', 'view', p.isSuperAdmin)) return;
+  if (seesPaymentsOutsideWo(p)) return;
   requirePerm(p, PAYMENTS_PAGE_PERM_KEY, 'view', 'Payments are seen on the work order — open its Payables tab');
 }
 
@@ -213,9 +216,12 @@ export default async function paymentRoutes(app: FastifyInstance): Promise<void>
   app.get('/payments', async (req) => {
     const viewer = actingPrincipalFromRequest(req);
     requirePerm(viewer, 'payments', 'view', 'You cannot view payment requests');
-    requirePaymentsOutsideWo(viewer);
+    // 2026-12-29 · with only "on work orders they are assigned to", the list is
+    // the requests they decide there and nothing else.
+    const onlyOwn = assignedSections(viewer).includes('payments') && !seesPaymentsOutsideWo(viewer);
+    if (!onlyOwn) requirePaymentsOutsideWo(viewer);
     const q = parse(queueSchema, req.query);
-    return listAllPaymentRequests(
+    const list = await listAllPaymentRequests(
       {
         status: q.status ?? null,
         billing_entity: q.billing_entity ?? null,
@@ -226,8 +232,12 @@ export default async function paymentRoutes(app: FastifyInstance): Promise<void>
         page: q.page,
         page_size: q.page_size,
       },
-      withAssignedOnly(viewer, req.query),
+      onlyOwn ? { ...viewer, assignedOnly: true } : withAssignedOnly(viewer, req.query),
     );
+    if (!onlyOwn) return list;
+    const items = list.items.filter((i) => i.can_decide);
+    const counts = Object.fromEntries(Object.keys(list.counts).map((s) => [s, items.filter((i) => i.status === s).length])) as typeof list.counts;
+    return { ...list, items, total: items.length, counts, pending_delete_count: items.filter((i) => i.pending_delete).length };
   });
 
   app.get('/payment-requests/:pid', async (req) => {
