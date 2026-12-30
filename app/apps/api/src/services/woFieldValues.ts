@@ -454,7 +454,7 @@ export async function updateWorkOrderFields(
     if (rec && flagTicked(rec.before) && !flagTicked(rec.after) && !auto && !opts.system) {
       await assertMayClearRecall(actorId, tx);
     }
-    // 2026-12-27 (Elise): the Trade is changed by OP Admin and above. A rule's
+    // 2026-12-27 (Elise): the Trade is changed by mayEditTrade's roles. A rule's
     // or the system's own write is not asked; the quote's lock is, below.
     const tradeChanged = log.some((c) => c.field === `fields.${WO_TRADE_KEY}`);
     if (tradeChanged && !auto && !opts.system) await assertMayEditTrade(actorId, tx);

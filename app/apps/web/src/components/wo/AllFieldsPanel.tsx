@@ -251,7 +251,7 @@ export function AllFieldsPanel({ wo, detailKey }: AllFieldsPanelProps) {
   // field's grant, as the API does, so a view-only field cannot be clicked at
   // all; and only the one being saved locks, so the rest of the tab holds still.
   // 0133: the header flags and QC Date need only `work_orders` view, as on the API.
-  // 2026-12-27: the Trade is OP Admin's and above, and not while the quote is submitted.
+  // 2026-12-27: the Trade asks the role list too, and not while the quote is submitted.
   const baseFor = (key: string) =>
     (key !== TRADE_FIELD_KEY || mayEditTrade(actingAs?.role, !!actingAs?.is_super_admin)) &&
     (canEdit || (isViewLevelField(key) && can('work_orders', 'view')));

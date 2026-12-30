@@ -20,7 +20,7 @@ import { bucketStatuses, useStatusGroups } from '../../../lib/statusGroups';
 import { Popover } from './Popover';
 import { FieldPicker } from './FieldPicker';
 import { useWoPins, type WoPin } from '../../../lib/woPins';
-import { ADDRESS_ZIP_KEY, CLIENT_FILLED_FIELD_KEYS, isAutomaticStatus, SCHEDULED_DATE_KEY, numericInputValue, statusMoveNeedsScheduledDate, mayEditTrade, zipInputValue } from '@theone/shared';
+import { ADDRESS_ZIP_KEY, fieldPermKey, CLIENT_FILLED_FIELD_KEYS, isAutomaticStatus, SCHEDULED_DATE_KEY, numericInputValue, statusMoveNeedsScheduledDate, mayEditTrade, zipInputValue } from '@theone/shared';
 import { ScheduledDateDialog } from '../../ScheduledDateDialog';
 import { TRADE_FIELD_KEY, isSubcategoryField, useSubcategoryList } from '../fieldEdit';
 
@@ -418,9 +418,9 @@ function BulkEditMenu({
 }) {
   // Field key → the value to write. `null` means "clear this field".
   const [edits, setEdits] = useState<Record<string, string | null>>({});
-  // 2026-12-27: the Trade is offered to OP Admin and above.
-  const { actingAs } = useAuth();
-  const tradeOk = mayEditTrade(actingAs?.role, !!actingAs?.is_super_admin);
+  // 2026-12-27: the Trade is offered to whoever may change it (0286: the Trade row too).
+  const { actingAs, can } = useAuth();
+  const tradeOk = mayEditTrade(actingAs?.role, !!actingAs?.is_super_admin) && can(fieldPermKey(TRADE_FIELD_KEY), 'edit');
 
   const editable = useMemo(
     () => fields.filter((f) => !(f.custom && CLIENT_FILLED_FIELD_KEYS.some((k) => f.key === `fields.${k}`)) && (EDITABLE_KEYS.includes(f.key) || f.custom) && (tradeOk || (f.key !== 'trade' && f.key !== TRADE_FIELD_KEY))),

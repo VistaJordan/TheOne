@@ -216,6 +216,8 @@ export const CREATE_FILLABLE_FIELD_KEYS = [
   'fields.Problem Type Other',
   'fields.Is Recall',
   'fields.Original WO',
+  // 2026-12-30 (0286): OM Under Probation does not change the Trade.
+  'fields.Trade',
 ] as const;
 
 /** Elise, 2026-11-16 (migration 0147): only a TL or an ATL changes the TL and
@@ -250,7 +252,8 @@ export const DISPATCHER_INTAKE_LOCKED_FIELD_KEYS = [
 ] as const;
 
 /** Elise, 2026-12-27 (migration 0271): the same for what the problem is and
-    whether it is a recall. The Trade itself is `tradeRules.ts`. */
+    whether it is a recall. The Trade itself is `tradeRules.ts`. Since
+    2026-12-30 (0286) OM and Senior OM edit the Sub Category again. */
 export const DISPATCHER_PROBLEM_LOCKED_FIELD_KEYS = [
   'fields.Sub Category',
   'fields.Problem Type',

@@ -44,7 +44,7 @@ export interface FieldEditContext {
   trade?: string | null;
 }
 
-/** The Trade: OP Admin and above, and not while the quote is submitted. */
+/** The Trade: dispatchers, OP Admin and above, and not while the quote is submitted. */
 export const TRADE_FIELD_KEY = `fields.${WO_TRADE_KEY}`;
 
 /** The Sub Category field: a dropdown of its Trade's sub-categories. */
@@ -197,7 +197,7 @@ export function useCanEditField(fieldKey: string): boolean {
   const { can, actingAs } = useAuth();
   const key = fieldPermKey(fieldKey);
   // 0133: the header flags and QC Date need only `work_orders` view (same rule as the server).
-  // 2026-12-27: the Trade is OP Admin's and above.
+  // 2026-12-27: the Trade asks the role list as well as the grant.
   if (fieldKey === TRADE_FIELD_KEY && !mayEditTrade(actingAs?.role, !!actingAs?.is_super_admin)) return false;
   const base = can('work_orders', 'edit') || (isViewLevelField(fieldKey) && can('work_orders', 'view'));
   return base && can(key, 'view') && can(key, 'edit');

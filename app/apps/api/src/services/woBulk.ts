@@ -180,7 +180,7 @@ export async function bulkUpdate(
   }
   const tradePatch = customPatch.find((c) => c.key === WO_TRADE_KEY);
   if (tradePatch) {
-    // OP Admin and above; a submitted quote refuses the selection below.
+    // Dispatchers, OP Admin and above; a submitted quote refuses the selection below.
     await assertMayEditTrade(actorId);
     patch = { ...patch, trade: tradePatch.value === '' ? null : tradePatch.value };
   }

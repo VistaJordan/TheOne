@@ -1,4 +1,4 @@
-// Elise, 2026-12-27 · OP Admin and above change the Trade, only while the quote
+// Elise, 2026-12-27 · the dispatchers (2026-12-30), OP Admin and above change the Trade, only while the quote
 // is not submitted; the quote's rates follow the price list and the dispatcher
 // is told; 7-Eleven's food and drink equipment is Appliance.
 import { readFileSync } from 'node:fs';
@@ -29,10 +29,10 @@ const card = (tech: number | null, trip: number | null, helper: number | null = 
 const line = (id: string, line_type: string, description: string, rate: number) => ({ id, line_type, description, rate });
 
 describe('who, and until when', () => {
-  it('is OP Admin and above', () => {
-    for (const r of ['oa', 'atl', 'tl', 'am', 'admin']) expect(mayEditTrade(r, false), r).toBe(true);
-    for (const r of ['om', 'om_probation', 'senior_om', 'vr_officer', 'ap', 'ar', 'qc', 'exec_guest', null]) expect(mayEditTrade(r, false), String(r)).toBe(false);
-    expect(mayEditTrade('om', true)).toBe(true);
+  it('is the dispatchers, OP Admin and above', () => {
+    for (const r of ['om', 'om_probation', 'senior_om', 'oa', 'atl', 'tl', 'am', 'admin']) expect(mayEditTrade(r, false), r).toBe(true);
+    for (const r of ['vr_officer', 'ap', 'ar', 'qc', 'exec_guest', null]) expect(mayEditTrade(r, false), String(r)).toBe(false);
+    expect(mayEditTrade('ap', true)).toBe(true);
   });
 
   it('is open with no quote or a draft, held from the submit on', () => {

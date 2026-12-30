@@ -2,7 +2,9 @@
    (Elise, 2026-12-27). Pure; the database half is apps/api
    services/tradeChange.ts.
 
-     * OP Admin and above change it. Raising a work order still takes a Trade
+     * The dispatchers, OP Admin and above change it (2026-12-30: the
+       dispatchers again, 0286), when their role's Trade row says edit: OM Under
+       Probation's says no. Raising a work order still takes a Trade
        from whoever raises it.
      * Only while the quote is not submitted: no quote, or a quote in draft. A
        quote sent back to the dispatcher, taken back or unlocked is a draft
@@ -12,15 +14,16 @@
 
 import { quoteCardRate, type QuoteRateCard } from './quoteDefaults';
 
-/** OP Admin, ATL, TL, AM and Admin; a super admin always may. */
-export const TRADE_EDIT_ROLES: readonly string[] = ['oa', 'atl', 'tl', 'am', 'admin'];
+/** Who the Trade can be opened to; the role's own Trade row (Admin › Roles) is
+    asked as well. A super admin always may. */
+export const TRADE_EDIT_ROLES: readonly string[] = ['om_probation', 'om', 'senior_om', 'oa', 'atl', 'tl', 'am', 'admin'];
 
 export function mayEditTrade(role: string | null | undefined, isSuperAdmin: boolean): boolean {
   return isSuperAdmin || (role != null && TRADE_EDIT_ROLES.includes(role));
 }
 
 export const TRADE_FORBIDDEN_CODE = 'TRADE_FORBIDDEN';
-export const TRADE_FORBIDDEN_SENTENCE = 'Only an OP Admin, ATL, TL, AM, Admin or super admin can change the Trade.';
+export const TRADE_FORBIDDEN_SENTENCE = 'Only a dispatcher, OP Admin, ATL, TL, AM, Admin or super admin can change the Trade.';
 
 /** True while the quote holds the Trade: it exists and is past draft. */
 export function tradeLockedByQuote(quoteStatus: string | null | undefined): boolean {

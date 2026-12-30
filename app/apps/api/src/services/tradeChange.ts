@@ -38,7 +38,7 @@ import { findLaborRate } from './rates.js';
 
 const pool: Queryable = { query };
 
-/** OP Admin and above. Asked of a person's own change, never of a rule's or
+/** Dispatchers, OP Admin and above. Asked of a person's own change, never of a rule's or
     the system's. */
 export async function assertMayEditTrade(actorId: string, q: Queryable = pool): Promise<void> {
   const res = await q.query<{ role: string | null; is_super_admin: boolean }>(

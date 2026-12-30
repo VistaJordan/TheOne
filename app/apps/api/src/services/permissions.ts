@@ -90,6 +90,9 @@ export function assertFieldWrites(allow: Allow, catalogueKeys: string[]): void {
         required_permission: `${fieldPermKey(key)}:edit`,
       });
     }
+    // 2026-12-30: the promoted `trade` column (bulk edit, the import) is the
+    // Trade field, so one row in Admin › Roles decides both.
+    if (key === 'trade') assertFieldWrites(allow, ['fields.Trade']);
   }
 }
 
