@@ -180,7 +180,7 @@ export const INSIGHT_PART: DocPart = {
       key: 'ai',
       title: 'Dashboard › AI usage',
       where: 'Dashboard › AI usage (a tab of the Dashboard, drawn for super admins only).',
-      purpose: 'Open to super admins only. Every AI feature in OBI on one page — the Assistant, the AI quote draft, Improve message and Komobi — with the Claude model each runs on, how many times one person may use it a day, what the team may spend on it in a month, and what it cost per feature, per person and per day.',
+      purpose: 'Open to super admins only. Every AI feature in OBI on one page — the Assistant, the AI quote draft, Improve message, Komobi and the Client Alerts summary — with the Claude model each runs on, how many times one person may use it a day, what the team may spend on it in a month, and what it cost per feature, per client, per person and per day.',
       value: 'AI spend is a figure an administrator sets and watches, not a surprise on the bill; a person using a feature far more than the rest shows up without anyone digging.',
       features: [
         {
@@ -193,7 +193,7 @@ export const INSIGHT_PART: DocPart = {
         },
         {
           name: 'What it cost',
-          what: 'A period switch (Today, This month, Last month, Last 30 days); tiles Spent, Uses, People using AI; By feature (uses, cost, people, failed uses); By person (each featur’ cost and uses, the total, today against each daily limit, last used, and a "standing out" flag — reached a daily limit on some day, or spent three times the tea’ median with at least three people using AI); By day. Every use is one ai_usage row (feature, person, model, tokens, cost at the price on file then, work order); a refused use writes nothing, a use Claude failed is kept as failed. Tracking starts with 0138: earlier use is not counted.',
+          what: 'A period switch (Today, This month, Last month, Last 30 days); tiles Spent, Uses, People using AI; By feature (uses, cost, people, failed uses); By client (every use on one line: the client of a Client Alerts summary, else the client of the work order; then Not about one client, the Assistant and Komobi, and Client not recorded; the Everything line equals the Spent tile); By person (each featur’ cost and uses, the total, today against each daily limit, last used, and a "standing out" flag — reached a daily limit on some day, or spent three times the tea’ median with at least three people using AI); By day. Every use is one ai_usage row (feature, person, model, tokens, cost at the price on file then, work order); a refused use writes nothing, a use Claude failed is kept as failed. Tracking starts with 0138: earlier use is not counted.',
           value: 'Cost per feature and per person, and who is using it too much, at a glance.',
           permissions: ['super admins only'],
           since: '0138',

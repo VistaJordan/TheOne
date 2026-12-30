@@ -274,6 +274,41 @@ export interface AiPersonUsage {
   last_at: string | null;
 }
 
+/** Features that are never about one client: a question or a request can touch
+    any record, so its cost is not put on a client. */
+export const AI_GENERAL_FEATURES: readonly AiFeature[] = ['assistant', 'holo'];
+
+/** One line of By client. Every use is on exactly one line, so the lines add
+    up to the period's total. */
+export interface AiClientUsage {
+  /** The client's name; null on the two lines that are no client. */
+  client: string | null;
+  kind: 'client' | 'general' | 'unknown';
+  calls: number;
+  cost_usd: number;
+  by_feature: Partial<Record<AiFeature, { calls: number; cost_usd: number }>>;
+}
+
+/** Lines per client from the counted rows: dearest first, then what is about
+    no one client, then what kept no client. */
+export function aiClientLines(rows: { client: string | null; feature: AiFeature; calls: number; cost_usd: number }[]): AiClientUsage[] {
+  const lines = new Map<string, AiClientUsage>();
+  for (const r of rows) {
+    const kind = r.client ? 'client' : AI_GENERAL_FEATURES.includes(r.feature) ? 'general' : 'unknown';
+    const key = `${kind}:${(r.client ?? '').trim().toLowerCase()}`;
+    const line = lines.get(key) ?? { client: r.client, kind, calls: 0, cost_usd: 0, by_feature: {} };
+    const f = line.by_feature[r.feature] ?? { calls: 0, cost_usd: 0 };
+    line.by_feature[r.feature] = { calls: f.calls + r.calls, cost_usd: f.cost_usd + r.cost_usd };
+    line.calls += r.calls;
+    line.cost_usd += r.cost_usd;
+    lines.set(key, line);
+  }
+  const place = { client: 0, general: 1, unknown: 2 };
+  return [...lines.values()].sort(
+    (a, b) => place[a.kind] - place[b.kind] || b.cost_usd - a.cost_usd || b.calls - a.calls || (a.client ?? '').localeCompare(b.client ?? ''),
+  );
+}
+
 export interface AiUsageDay {
   day: string; // YYYY-MM-DD, Eastern
   calls: number;
@@ -287,6 +322,7 @@ export interface AiUsageResponse {
   totals: { calls: number; cost_usd: number; people: number };
   features: AiFeatureUsage[];
   people: AiPersonUsage[];
+  clients: AiClientUsage[];
   days: AiUsageDay[];
   settings: AiFeatureSettingView[];
   models: AiModelInfo[];

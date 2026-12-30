@@ -75,7 +75,7 @@ export async function writeClientSummary(client: string, facts: SummaryFact[], k
       }
       const problem = draft ? summaryDraftProblem(draft, facts) : 'it was empty';
       if (!problem) {
-        await recordAiUse({ feature: 'client_alert', principalId: userId, responses, status: 'ok' });
+        await recordAiUse({ feature: 'client_alert', principalId: userId, clientName: client, responses, status: 'ok' });
         return { text: fillSummary(draft, facts), source: 'ai', keep: true };
       }
       console.warn(`[client alerts] summary of ${client} refused: ${problem}`);
@@ -83,9 +83,9 @@ export async function writeClientSummary(client: string, facts: SummaryFact[], k
     }
   } catch (err) {
     console.error('[client alerts] the summary could not be written', err instanceof Error ? err.message : err);
-    await recordAiUse({ feature: 'client_alert', principalId: userId, responses, status: 'error', model });
+    await recordAiUse({ feature: 'client_alert', principalId: userId, clientName: client, responses, status: 'error', model });
     return { ...plain, keep: false };
   }
-  await recordAiUse({ feature: 'client_alert', principalId: userId, responses, status: 'error' });
+  await recordAiUse({ feature: 'client_alert', principalId: userId, clientName: client, responses, status: 'error' });
   return { ...plain, keep: true };
 }

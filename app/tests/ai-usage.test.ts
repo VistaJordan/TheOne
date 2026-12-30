@@ -8,6 +8,7 @@ import {
   AI_DEFAULT_MODEL,
   AI_FEATURES,
   AI_MODEL_IDS,
+  aiClientLines,
   aiCostUsd,
   aiDailyLimitSentence,
   aiHeavyUseReason,
@@ -54,6 +55,32 @@ describe('what a use costs', () => {
     expect(aiModelInfo('claude-haiku-4-5')?.effort).toBe(false);
     expect(aiModelInfo('claude-haiku-5-5')?.fallback).toBe(false);
     expect(aiModelInfo('claude-opus-5-5')?.fallback).toBe(true);
+  });
+});
+
+describe('By client', () => {
+  it('puts every use on one line, clients first and dearest first, and loses nothing', () => {
+    const rows = [
+      { client: 'AMC', feature: 'client_alert' as const, calls: 2, cost_usd: 0.02 },
+      { client: 'Flynn Group', feature: 'client_alert' as const, calls: 1, cost_usd: 0.01 },
+      { client: 'flynn group', feature: 'quote_draft' as const, calls: 1, cost_usd: 0.5 },
+      { client: null, feature: 'assistant' as const, calls: 9, cost_usd: 4 },
+      { client: null, feature: 'holo' as const, calls: 1, cost_usd: 1 },
+      { client: null, feature: 'client_alert' as const, calls: 3, cost_usd: 0.03 },
+    ];
+    const lines = aiClientLines(rows);
+    expect(lines.map((l) => [l.kind, l.client, l.calls])).toEqual([
+      ['client', 'Flynn Group', 2],
+      ['client', 'AMC', 2],
+      ['general', null, 10],
+      ['unknown', null, 3],
+    ]);
+    expect(lines.reduce((t, l) => t + l.cost_usd, 0)).toBeCloseTo(rows.reduce((t, r) => t + r.cost_usd, 0), 9);
+  });
+
+  it('a Client Alerts summary names its client on every path that records a use', () => {
+    const svc = read('apps', 'api', 'src', 'services', 'clientAlertSummary.ts');
+    expect(svc.match(/recordAiUse\(/g)?.length).toBe(svc.match(/clientName: client/g)?.length);
   });
 });
 

@@ -28,6 +28,7 @@ import {
   AI_MODELS,
   AI_OFF_CODE,
   aiBudgetSentence,
+  aiClientLines,
   aiCostUsd,
   aiDailyLimitSentence,
   aiSettingProblem,
@@ -213,6 +214,8 @@ export async function recordAiUse(e: {
   responses: AiResponseUsage[];
   status: 'ok' | 'error';
   taskId?: string | null;
+  /** The client it was about; left out, the client of its work order. */
+  clientName?: string | null;
   /** The model asked for, when no response came back to name one. */
   model?: string | null;
 }): Promise<void> {
@@ -222,8 +225,9 @@ export async function recordAiUse(e: {
   try {
     await query(
       `INSERT INTO ai_usage (feature, principal_id, model, status, input_tokens, output_tokens,
-                             cache_read_tokens, cache_write_tokens, cost_usd, task_id)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+                             cache_read_tokens, cache_write_tokens, cost_usd, task_id, client_name)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::uuid,
+               COALESCE($11::text, (SELECT NULLIF(btrim(client), '') FROM task WHERE id = $10::uuid)))`,
       [
         e.feature,
         e.principalId,
@@ -235,6 +239,7 @@ export async function recordAiUse(e: {
         sum('cache_creation_input_tokens'),
         Math.round(cost * 1_000_000) / 1_000_000,
         e.taskId ?? null,
+        e.clientName?.trim() || null,
       ],
     );
   } catch (err) {
@@ -279,7 +284,7 @@ export async function aiUsageReport(user: Admin, period: AiUsagePeriod): Promise
   const range = [bounds.f, bounds.t];
   const IN_RANGE = `created_at >= $1::timestamptz AND created_at < $2::timestamptz + interval '1 second'`;
 
-  const [settings, features, month, people, today, perDay, days, since] = await Promise.all([
+  const [settings, features, month, people, today, perDay, days, since, clients] = await Promise.all([
     aiSettingsView(),
     query<{ feature: AiFeature; calls: number; errors: number; cost: string; people: number }>(
       `SELECT feature, count(*)::int AS calls, count(*) FILTER (WHERE status = 'error')::int AS errors,
@@ -315,6 +320,11 @@ export async function aiUsageReport(user: Admin, period: AiUsagePeriod): Promise
       range,
     ),
     query<{ at: Date | null }>(`SELECT min(created_at) AS at FROM ai_usage`),
+    query<{ client: string | null; feature: AiFeature; calls: number; cost: string }>(
+      `SELECT max(client_name) AS client, feature, count(*)::int AS calls, COALESCE(sum(cost_usd), 0)::text AS cost
+         FROM ai_usage WHERE ${IN_RANGE} GROUP BY lower(client_name), feature`,
+      range,
+    ),
   ]);
 
   const limitOf = new Map(settings.map((s) => [s.feature, s.daily_limit]));
@@ -376,6 +386,7 @@ export async function aiUsageReport(user: Admin, period: AiUsagePeriod): Promise
     },
     features: featureUsage,
     people: everyone,
+    clients: aiClientLines(clients.rows.map((r) => ({ client: r.client, feature: r.feature, calls: r.calls, cost_usd: Number(r.cost) }))),
     days: dayRows,
     settings,
     models: AI_MODELS,

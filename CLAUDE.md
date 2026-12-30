@@ -5062,6 +5062,8 @@ their connections; connecting raises an `ai_connected` notice. Audit `ai_access_
 disconnected` (entity principal). No seed twin: the seed's TRUNCATE of principal
 cascades.
 
+**AI usage › By client** (migration 0280, Elise 2026-12-30; `aiClientLines` in shared `aiUsage.ts`, `ClientsCard` in `AiUsagePanel.tsx`, `tests/ai-usage.test.ts`). `ai_usage.client_name` is kept with each use: `clientName` on `recordAiUse` (the Client Alerts summary), else the work order's client; a name, so a deleted work order keeps its cost. Every use is on one line and the lines add up to the total: clients, **Not about one client** (`AI_GENERAL_FEATURES`: assistant, Komobi), **Client not recorded** (summaries before 0280, work orders with no client). A new AI feature about a client passes `taskId` or `clientName`; one that never is joins `AI_GENERAL_FEATURES`.
+
 **AI usage, models and limits; Improve message; the assistant keeps
 confidences** (migration 0138, Elise 2026-11-14; `packages/shared/src/aiUsage.ts`
 pure, `services/aiUsage.ts`, `services/aiImprove.ts`, `routes/ai.ts`,

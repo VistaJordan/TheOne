@@ -23,7 +23,7 @@ import {
   aiSettingProblem,
   formatUsd,
 } from '@theone/shared';
-import type { AiFeature, AiFeatureSettingView, AiFeatureUsage, AiModelInfo, AiPersonUsage, AiUsagePeriod, AiUsageResponse } from '@theone/shared';
+import type { AiClientUsage, AiFeature, AiFeatureSettingView, AiFeatureUsage, AiModelInfo, AiPersonUsage, AiUsagePeriod, AiUsageResponse } from '@theone/shared';
 import { getAiUsage, saveAiSetting } from '../../api/client';
 import { Icon } from '../Icon';
 import { errText } from '../ui/Sheet';
@@ -98,6 +98,7 @@ function UsageBody({ data }: { data: AiUsageResponse }) {
         </ul>
       </section>
 
+      <ClientsCard data={data} />
       <PeopleCard data={data} />
       {data.period !== 'today' && data.days.length > 0 && <DaysCard data={data} />}
     </>
@@ -252,6 +253,73 @@ function FeatureRow({
         </p>
       </div>
     </li>
+  );
+}
+
+// ── Which client it was about ────────────────────────────────────────────────
+
+const CLIENT_LINE: Record<Exclude<AiClientUsage['kind'], 'client'>, { name: string; why: string }> = {
+  general: { name: 'Not about one client', why: 'Assistant questions and Komobi checks' },
+  unknown: { name: 'Client not recorded', why: 'Client Alerts summaries before Dec 30, 2026, and work orders with no client' },
+};
+
+function Spent({ u, strong }: { u: { calls: number; cost_usd: number } | undefined; strong?: boolean }) {
+  if (!u || u.calls === 0) return <span className="ai-adm-none">—</span>;
+  return (
+    <>
+      {strong ? <b>{formatUsd(u.cost_usd)}</b> : formatUsd(u.cost_usd)}
+      <small className="ai-adm-uses">{u.calls.toLocaleString('en-US')} {u.calls === 1 ? 'use' : 'uses'}</small>
+    </>
+  );
+}
+
+function ClientsCard({ data }: { data: AiUsageResponse }) {
+  const count = data.clients.filter((c) => c.kind === 'client').length;
+  const byFeature = new Map(data.features.map((f) => [f.feature, f]));
+  return (
+    <section className="card ai-adm-card">
+      <div className="card-head">
+        <h3 className="card-title">By client</h3>
+        <span className="card-meta">{data.clients.length === 0 ? 'No AI was used in this period' : `${count} ${count === 1 ? 'client' : 'clients'}`}</span>
+      </div>
+      {data.clients.length > 0 && (
+        <div className="table-wrap ai-adm-clients">
+          <table className="ct ai-adm-people">
+            <thead>
+              <tr>
+                <th>Client</th>
+                {AI_FEATURES.map((f) => (
+                  <th key={f} className="num">{AI_FEATURE_LABELS[f]}</th>
+                ))}
+                <th className="num">Total</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.clients.map((c) => (
+                <tr key={`${c.kind}:${c.client ?? ''}`}>
+                  <td>
+                    {c.kind === 'client' ? <b>{c.client}</b> : <>{CLIENT_LINE[c.kind].name}<small className="ai-adm-uses">{CLIENT_LINE[c.kind].why}</small></>}
+                  </td>
+                  {AI_FEATURES.map((f) => (
+                    <td key={f} className="num"><Spent u={c.by_feature[f]} /></td>
+                  ))}
+                  <td className="num"><Spent u={c} strong /></td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr>
+                <td><b>Everything</b></td>
+                {AI_FEATURES.map((f) => (
+                  <td key={f} className="num"><Spent u={byFeature.get(f)} strong /></td>
+                ))}
+                <td className="num"><Spent u={data.totals} strong /></td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      )}
+    </section>
   );
 }
 
