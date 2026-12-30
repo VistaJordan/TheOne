@@ -18,6 +18,7 @@
 
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
+import { CREATE_ORIGINS } from '@theone/shared';
 import { parse } from '../errors.js';
 import { actingPrincipalFromRequest } from '../services/activity.js';
 import {
@@ -38,6 +39,8 @@ const draftBodySchema = z.object({
   wo_number: z.string().max(80).nullable().optional(),
   fields: z.record(z.string(), z.unknown()).optional(),
   assignee: z.string().max(200).nullable().optional(),
+  // 0282 · who filled in each field, for the Logs.
+  origins: z.record(z.string().max(120), z.enum(CREATE_ORIGINS)).optional(),
 });
 
 const fileParamsSchema = z.object({ id: z.string().uuid(), fileId: z.string().uuid() });

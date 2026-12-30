@@ -318,6 +318,8 @@ export interface WoCreateInput {
   /** 0063 · the site record and, optionally, one of its assets. */
   site_id?: string | null;
   asset_id?: string | null;
+  /** 2026-12-30 · who filled in each field, for the Logs (createOrigin.ts). */
+  origins?: Record<string, 'chosen' | 'filled' | 'template'>;
 }
 
 /** `details.code` on the 409 a repeated WO # returns. */

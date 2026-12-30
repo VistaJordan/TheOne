@@ -23,6 +23,9 @@ import { easternDay } from '@theone/shared';
 import { query, withTransaction } from '../db.js';
 import { ApiError, badRequest, conflict, notFound } from '../errors.js';
 import {
+  createFieldLogs,
+  mergeDraftOrigins,
+  type DraftOrigin,
   INTAKE_ASSIGNEE_KEY,
   INTAKE_PERM_KEY,
   INTAKE_SUBMIT_ERROR_CODE,
@@ -40,6 +43,7 @@ import {
 import type { ActingPrincipal } from './activity.js';
 import { addressWritten, fillFromAddress } from './addressFill.js';
 import { assertDispatchers } from './dataRules.js';
+import { logCreateFields } from './woAudit.js';
 import { logAdminEvent, snapshotsDiffer, type Snapshot } from './adminAudit.js';
 import { applyProfitFormula } from './money.js';
 import { stampDateCreated } from './dateCreated.js';
@@ -75,6 +79,7 @@ interface Row {
   id: string;
   wo_number: string | null;
   fields: Record<string, unknown> | null;
+  field_origins: Record<string, DraftOrigin> | null;
   assignee: string | null;
   cb_id: string | null;
   cb_name: string | null;
@@ -89,7 +94,7 @@ interface Row {
 }
 
 const SELECT_SQL = `
-  SELECT d.id::text AS id, d.wo_number, d.fields, d.assignee,
+  SELECT d.id::text AS id, d.wo_number, d.fields, d.field_origins, d.assignee,
          cb.id::text AS cb_id, cb.display_name AS cb_name,
          ub.id::text AS ub_id, ub.display_name AS ub_name,
          ${ISO('d.created_at')}   AS created_at,
@@ -113,6 +118,7 @@ function mapRow(r: Row): IntakeDraft {
     id: r.id,
     wo_number: r.wo_number,
     fields,
+    origins: r.field_origins ?? {},
     assignee: r.assignee,
     created_by: who(r.cb_id, r.cb_name),
     updated_by: who(r.ub_id, r.ub_name),
@@ -218,15 +224,17 @@ export async function createIntakeDraft(input: IntakeDraftInput, actor: ActingPr
   const woNumber = cleanText(input.wo_number, 'WO#', 80);
   const assignee = cleanText(input.assignee, 'Assignee', 200);
   const fields = mergeFields({}, cleanFields(input.fields));
+  const typedKeys = new Set(Object.keys(fields));
   // The address fills City, State and Zip Code left empty (addressFill.ts).
   if (addressWritten(null, fields[ADDRESS_KEY])) {
     await fillFromAddress(fields, new Set(Object.keys(fields).filter((k) => fields[k] !== null && fields[k] !== '')));
   }
   const res = await query<{ id: string }>(
-    `INSERT INTO wo_intake_draft (wo_number, fields, assignee, created_by, updated_by)
-     VALUES ($1, $2::jsonb, $3, $4, $4)
+    `INSERT INTO wo_intake_draft (wo_number, fields, assignee, created_by, updated_by, field_origins)
+     VALUES ($1, $2::jsonb, $3, $4, $4, $5::jsonb)
      RETURNING id::text AS id`,
-    [woNumber, JSON.stringify(fields), assignee, actor.id],
+    [woNumber, JSON.stringify(fields), assignee, actor.id,
+      JSON.stringify(mergeDraftOrigins({}, {}, fields, input.origins ?? {}, new Set(Object.keys(fields).filter((k) => !typedKeys.has(k))), actor.id))],
   );
   const created = (await rowById({ query }, res.rows[0].id)) as IntakeDraft;
   await logAdminEvent({
@@ -252,6 +260,7 @@ export async function updateIntakeDraft(
   const woNumber = 'wo_number' in input ? cleanText(input.wo_number, 'WO#', 80) : cur.wo_number;
   const assignee = 'assignee' in input ? cleanText(input.assignee, 'Assignee', 200) : cur.assignee;
   const fields = 'fields' in input ? mergeFields(cur.fields, cleanFields(input.fields)) : cur.fields;
+  const beforeFill = { ...fields };
   // The address fills City, State and Zip Code (addressFill.ts). The form
   // sends every value on each save, so "set by hand in this save" means a
   // value that differs from the one on file.
@@ -262,11 +271,14 @@ export async function updateIntakeDraft(
     await fillFromAddress(fields, handSet);
   }
 
+  const apiFilled = new Set(Object.keys(fields).filter((k) => String(fields[k] ?? '') !== String(beforeFill[k] ?? '')));
+  const origins = mergeDraftOrigins(cur.origins ?? {}, cur.fields, fields, input.origins ?? {}, apiFilled, actor.id);
+
   await query(
     `UPDATE wo_intake_draft
-        SET wo_number = $2, fields = $3::jsonb, assignee = $4, updated_by = $5, updated_at = now()
+        SET wo_number = $2, fields = $3::jsonb, assignee = $4, updated_by = $5, updated_at = now(), field_origins = $6::jsonb
       WHERE id = $1`,
-    [id, woNumber, JSON.stringify(fields), assignee, actor.id],
+    [id, woNumber, JSON.stringify(fields), assignee, actor.id, JSON.stringify(origins)],
   );
   const updated = (await rowById({ query }, id)) as IntakeDraft;
   const before = snapshot(cur);
@@ -425,6 +437,8 @@ export async function submitIntakeDraft(id: string, actor: ActingPrincipal): Pro
   // client record (its spelling), as on every other path.
   const { validateBagValues } = await import('./woFieldValues.js');
   const bag = await validateBagValues(typed);
+  // 2026-12-30 · what the draft held; the rest of the bag is OBI's fill.
+  const submitted = new Set(Object.keys(typed));
   // 2026-12-14 · AM, TL and ATL the draft left empty come from the client’s
   // account team for the Comp, and an empty Client Portal Type from its
   // check-in row — as Add work order fills them (woCreate.ts). WO 154138 came
@@ -480,6 +494,8 @@ export async function submitIntakeDraft(id: string, actor: ActingPrincipal): Pro
        VALUES ($1, 'task', $2, 'created', NULL, NULL, $3::jsonb)`,
       [actor.id, taskId, JSON.stringify({ wo_number: woNumber, source: 'intake', draft_id: id })],
     );
+    // 2026-12-30 (Elise) · each field: chosen by hand, or filled in by OBI.
+    await logCreateFields(tx, actor.id, taskId, createFieldLogs(bag, submitted, cur.origins ?? {}));
     await tx.query(
       `UPDATE wo_intake_draft
           SET submitted_at = now(), submitted_task_id = $2, updated_by = $3, updated_at = now()

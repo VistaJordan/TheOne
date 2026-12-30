@@ -17,12 +17,16 @@
 // name the rule that fired and link to it; the name is copied rather than
 // looked up later so a renamed or deleted rule still reads truthfully.
 
+import type { CreateFieldLog } from '@theone/shared';
+
 type Tx = { query: (sql: string, params?: unknown[]) => Promise<unknown> };
 
 export interface TaskChange {
   field: string;
   before: unknown;
   after: unknown;
+  /** More to keep in `after` of a field_updated row (createOrigin.ts). */
+  stamp?: Record<string, unknown>;
 }
 
 // 'visit': a mirror of the latest visit, written by the visit log (0021).
@@ -77,6 +81,13 @@ export function changed(before: unknown, after: unknown): boolean {
   return String(before ?? '') !== String(after ?? '');
 }
 
+/** 2026-12-30 · one row per field a new work order opens with, saying whether a
+    person chose it or OBI filled it in (shared/createOrigin.ts). A field
+    somebody else chose on the draft is signed by them. */
+export async function logCreateFields(tx: Tx, actorId: string, taskId: string, logs: CreateFieldLog[]): Promise<void> {
+  for (const l of logs) await logTaskChanges(tx, l.by ?? actorId, taskId, [l]);
+}
+
 export async function logTaskChanges(
   tx: Tx,
   actorId: string,
@@ -92,7 +103,7 @@ export async function logTaskChanges(
     // with it so those rows name the rule too, not only field edits.
     const after =
       action === 'field_updated'
-        ? { value: c.after ?? null, ...stamp }
+        ? { value: c.after ?? null, ...stamp, ...c.stamp }
         : c.after && typeof c.after === 'object'
           ? { ...(c.after as Record<string, unknown>), ...stamp }
           : c.after;

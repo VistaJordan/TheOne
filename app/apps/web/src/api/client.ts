@@ -964,7 +964,7 @@ export function getAppLatestChange(after: string | null): Promise<AppLatestChang
 }
 
 export function getActivity(wo: string): Promise<ActivityEntry[]> {
-  return request<ActivityEntry[]>(`/activity${toQuery({ wo })}`);
+  return request<ActivityEntry[]>(`/activity${toQuery({ wo, limit: 500 })}`);
 }
 
 /** GET /api/principals — every human principal, name-ordered. Read-only and

@@ -274,6 +274,8 @@ input:checked + .sw-track::after { transform: translateX(15px); background: var(
   position: fixed; z-index: 1600;
   width: auto; max-width: min(440px, calc(100vw - 16px));
 }
+/* Inside a form, a dialog's own input style would draw a second box here. */
+.ssel-pop.fpick-pop .fpick-search input[type='text'] { padding: 7px 0; background: none; border: 0; outline: none; box-shadow: none; }
 .ssel-pop .fpick-item:disabled { opacity: .5; cursor: default; }
 /* PeopleMulti: the same list with a tick per person and Done at the foot. */
 .pmulti-item { box-sizing: border-box; }

@@ -2,6 +2,7 @@ import { Fragment, useMemo, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import {
+  createOriginText,
   describeEcotrakRefusal,
   ecotrakTransitionRefused,
   type ActivityEntry,
@@ -88,15 +89,17 @@ export function AuditTrail({ entries, loading, error }: AuditTrailProps) {
         // what a reader wants to open. The avatar still carries the actor, so
         // the row is legibly machine-made either way.
         const auto = automationRef(e.after);
-        const subject = auto?.name ?? who;
+        // A field OBI filled in as the work order was added: OBI is the subject.
+        const byObi = createOriginText(e.after)?.byObi === true;
+        const subject = auto?.name ?? (byObi ? 'OBI' : who);
         return (
           <li className="audit-row" key={e.id}>
             <span
-              className={`audit-av${e.actor?.kind === 'service' ? ' is-service' : ''}`}
-              title={who}
+              className={`audit-av${byObi || e.actor?.kind === 'service' ? ' is-service' : ''}`}
+              title={byObi ? `Added by ${who}` : who}
               aria-hidden="true"
             >
-              {initials(who)}
+              {initials(byObi ? 'OBI' : who)}
             </span>
             <div className="audit-text">
               {auto?.name && isAdmin && auto.id
@@ -529,6 +532,8 @@ function ecotrakNote(after: ActivityEntry['after']): ReactNode {
  */
 function viaOf(after: ActivityEntry['after']): ReactNode {
   if (automationRef(after)) return null;
+  const origin = createOriginText(after);
+  if (origin) return <span className="audit-via">{origin.text}</span>;
   const via = viaLabel(after);
   return via ? <span className="audit-via">via {via}</span> : null;
 }

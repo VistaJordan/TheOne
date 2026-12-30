@@ -21,7 +21,7 @@ const sinceQuerySchema = z.object({ after: z.string().max(50).optional() });
 
 const activityQuerySchema = z.object({
   wo: z.string().min(1),
-  limit: z.coerce.number().int().min(1).max(200).default(50),
+  limit: z.coerce.number().int().min(1).max(500).default(50),
 });
 
 export default async function activityRoutes(app: FastifyInstance): Promise<void> {

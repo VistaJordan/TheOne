@@ -40,7 +40,10 @@ import {
   numericInputValue,
   clientOptionsForComp,
   intakeDraftMissing,
+  dropStaleMarks,
   intakeValueFilled,
+  originsOf,
+  type CreateOrigins,
   type IntakeDraft,
   type IntakeDraftInput,
   type IntakeFormField,
@@ -61,6 +64,7 @@ import {
 import { DraftFiles } from '../components/DraftFiles';
 import { AppShell } from '../components/AppShell';
 import { Icon } from '../components/Icon';
+import { SearchSelect } from '../components/ui/SearchSelect';
 import { IncomingTabs } from '../components/IncomingTabs';
 import { AddWorkOrderButton } from '../components/wo/list/AddWorkOrderButton';
 import { ImportFromClickUpButton } from '../components/wo/list/ImportFromClickUpButton';
@@ -422,6 +426,12 @@ function DraftForm({ id }: { id: string }) {
 
   const draft = draftQuery.data?.item ?? null;
   const [values, setValues] = useState<Values | null>(null);
+  // 0282 · what a person last put in each box since the draft was opened, for
+  // the Logs; a box nobody touched keeps what the draft says about it.
+  const [touched, setTouched] = useState<Values>({});
+  useEffect(() => {
+    if (values) setTouched((m) => (m === touched ? dropStaleMarks(m, values) : m));
+  }, [values, touched]);
   const [error, setError] = useState<string | null>(null);
   const [flagged, setFlagged] = useState<Set<string>>(new Set());
   const [confirmDiscard, setConfirmDiscard] = useState(false);
@@ -436,6 +446,11 @@ function DraftForm({ id }: { id: string }) {
     // The address fills City, State and Zip Code as it is typed or pasted
     // (the same reading the API runs on Submit, shared/addressParts.ts).
     const parts = key === ADDRESS_KEY ? addressPartValues(parseAddressParts(v)) : {};
+    setTouched((cur) => {
+      const next = { ...cur, [key]: v };
+      for (const k of Object.keys(parts)) delete next[k];
+      return next;
+    });
     setValues((cur) => ({ ...(cur ?? {}), ...parts, [key]: v }));
     setFlagged((f) => {
       if (!f.has(key)) return f;
@@ -448,10 +463,24 @@ function DraftForm({ id }: { id: string }) {
   // the ZIP table, into the two fields while they are empty.
   useAddressFill(values?.[ADDRESS_KEY], (fill) => setValues((cur) => (cur ? fill(cur) : cur)));
 
+  const originsNow = (now: Values): CreateOrigins => {
+    const base: Values = draft ? valuesOf(draft, catalogue) : {};
+    const out = originsOf(now, touched);
+    for (const k of Object.keys(out)) {
+      if (out[k] === 'chosen' || base[k] !== now[k]) continue;
+      const kept = draft?.origins?.[k]?.how;
+      if (kept) out[k] = kept;
+      else delete out[k];
+    }
+    delete out.wo_number;
+    delete out.assignee;
+    return out;
+  };
   const input = (): IntakeDraftInput => ({
     wo_number: (values?.wo_number ?? '').trim() || null,
     assignee: (values?.assignee ?? '').trim() || null,
     fields: values ? fieldsPatch(values, catalogue) : {},
+    origins: values ? originsNow(values) : {},
   });
 
   /** What the form, as typed, still lacks — the same check the API runs. */
@@ -625,13 +654,15 @@ function DraftForm({ id }: { id: string }) {
       const all = d.options ?? [];
       const opts = f.key === 'Client' ? clientOptionsForComp(all, v['21. Comp'], val) : all;
       const extra = val && !opts.some((o) => o.value === val) ? [{ value: val, label: val }] : [];
+      // 2026-12-30 (Elise): the client list is long, so it is searched by typing.
+      const Pick = f.key === 'Client' ? SearchSelect : 'select';
       return (
-        <select id={domId} className={cls} value={val} onChange={(e) => set(f.key, e.target.value)} disabled={busy}>
+        <Pick id={domId} className={cls} value={val} onChange={(e) => set(f.key, e.target.value)} disabled={busy}>
           <option value="">{DASH}</option>
           {[...extra, ...opts].map((o) => (
             <option key={o.value} value={o.value}>{o.label}</option>
           ))}
-        </select>
+        </Pick>
       );
     }
     if (d?.subtype === 'long_text') {

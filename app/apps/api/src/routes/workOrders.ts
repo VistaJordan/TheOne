@@ -14,7 +14,7 @@
 //
 // (Registered under the /api prefix in index.ts.)
 
-import { easternDay, GROUP_ORDER_MAX, GROUP_ROWS_MAX, OPEN_GROUPS_MAX, ROW_ORDER_PREF_KEY, cleanRowOrder } from '@theone/shared';
+import { CREATE_ORIGINS, easternDay, GROUP_ORDER_MAX, GROUP_ROWS_MAX, OPEN_GROUPS_MAX, ROW_ORDER_PREF_KEY, cleanRowOrder } from '@theone/shared';
 import { getPref } from '../services/prefs.js';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
@@ -260,6 +260,8 @@ const createBodySchema = z
     // 0063 · the site record and one of its assets.
     site_id: z.string().uuid().nullable().optional(),
     asset_id: z.string().uuid().nullable().optional(),
+    // 2026-12-30 · who filled in each field, for the Logs.
+    origins: z.record(z.string().max(120), z.enum(CREATE_ORIGINS)).optional(),
   })
   .strict();
 

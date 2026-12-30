@@ -18,6 +18,7 @@ import {
   type EcotrakTransitionVerdict,
   type WoFieldDescriptor,
   auditTimeET,
+  createOriginText,
 } from '@theone/shared';
 import { AdminShell, AdminEmpty } from './AdminShell';
 import { Icon } from '../../components/Icon';
@@ -247,6 +248,7 @@ function AuditRow({ e, byKey }: { e: AuditLogEntry; byKey: Map<string, WoFieldDe
   const change = changeOf(e, byKey);
   const auto = automationRef(e.after);
   const via = auto ? null : viaLabel(e.after);
+  const origin = createOriginText(e.after);
   return (
     <tr>
       {/* L2 (UAT Wave D): Eastern time, labelled ET, whatever the browser's zone. */}
@@ -267,6 +269,7 @@ function AuditRow({ e, byKey }: { e: AuditLogEntry; byKey: Map<string, WoFieldDe
       <td>
         <span className="audit-kind">{actionLabel(e.action)}</span>
         {via && <span className="audit-via">via {via}</span>}
+        {origin && <span className="audit-via">{origin.byObi ? `${origin.text} by OBI` : origin.text}</span>}
         {auto && (
           <span className="audit-via">
             via{' '}

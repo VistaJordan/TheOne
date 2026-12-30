@@ -2,7 +2,7 @@
    Audit trail tab and by Admin › Audit log, so the same change reads the same
    in both places. Row shapes are documented in api/services/woAudit.ts. */
 
-import { OBI_TIME_ZONE, easternDate } from '@theone/shared';
+import { CREATE_VIA, OBI_TIME_ZONE, easternDate } from '@theone/shared';
 import type { WoFieldDescriptor } from '@theone/shared';
 import { CHECK_OUT_OUTCOME_LABEL, PERM_ACTION_LABELS, PERM_SNAPSHOT_KEYS, isCheckOutOutcome, permGrantWord, permMapChanges } from '@theone/shared';
 import { DASH, fieldValueToString, money, parseDay } from './fields';
@@ -33,6 +33,10 @@ export function viaLabel(after: unknown): string | null {
   // status moved by a manager's approval (0025) says so in words.
   // The email escalation receiver (rule 7.3.2) raises the Escalated flag.
   if (via === 'webhook') return 'the email escalation webhook';
+  // Said by createOriginText instead ("filled in automatically from the client").
+  if (via === CREATE_VIA) return null;
+  if (via === 'client_team') return 'the client';
+  if (via === 'address') return 'the address';
   if (via === 'ecotrak') return 'Ecotrak';
   if (via === 'clickup') return 'ClickUp';
   if (via === 'sharepoint') return 'SharePoint';

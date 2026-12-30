@@ -60,6 +60,8 @@ export interface IntakeDraft {
   wo_number: string | null;
   /** The bag the work order will carry, keyed like task.fields. */
   fields: Record<string, unknown>;
+  /** 0282 · who filled in each field, for the Logs (createOrigin.ts). */
+  origins?: Record<string, { how: 'chosen' | 'filled' | 'template'; by: string | null }>;
   /** Display name of the dispatcher it goes to (the Assignee seat). */
   assignee: string | null;
   created_by: { id: string; display_name: string } | null;
@@ -82,6 +84,8 @@ export interface IntakeDraftInput {
   wo_number?: string | null;
   fields?: Record<string, unknown>;
   assignee?: string | null;
+  /** 0282 · who filled in the fields sent (createOrigin.ts). */
+  origins?: Record<string, 'chosen' | 'filled' | 'template'>;
 }
 
 /** GET /api/intake/drafts — the staging list: open drafts, most recently

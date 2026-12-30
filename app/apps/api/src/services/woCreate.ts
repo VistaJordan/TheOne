@@ -24,7 +24,8 @@
 // its 13 fields before this work order can be assigned or accepted, so a
 // coordinator can raise one from a phone call with nothing but the number.
 
-import { easternDay } from '@theone/shared';
+import { createFieldLogs, easternDay } from '@theone/shared';
+import { logCreateFields } from './woAudit.js';
 import {
   WO_CREATE_MISSING_CODE,
   WO_CREATE_SECTIONS,
@@ -464,6 +465,8 @@ export async function createWorkOrder(
     bag[key] = s;
   }
 
+  // 2026-12-30 · what came in with a value; the rest of the bag is OBI's fill.
+  const submitted = new Set(Object.keys(bag));
   // The address fills City, State and Zip Code the form left empty
   // (addressFill.ts) — before the checks, so a part it fills counts as filled.
   if (addressWritten(null, bag[ADDRESS_KEY])) {
@@ -584,6 +587,8 @@ export async function createWorkOrder(
        VALUES ($1, 'task', $2, 'created', NULL, NULL, $3::jsonb)`,
       [actor.id, taskId, JSON.stringify({ wo_number: woNumber, source: 'manual', ...(place.siteName ? { site: place.siteName } : {}), ...(place.assetName ? { asset: place.assetName } : {}) })],
     );
+    // 2026-12-30 (Elise) · each field: chosen by hand, or filled in by OBI.
+    await logCreateFields(tx, actor.id, taskId, createFieldLogs(bag, submitted, input.origins));
   });
 
   // After the commit, exactly as the intake draft does it: the create rules

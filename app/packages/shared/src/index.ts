@@ -2495,6 +2495,7 @@ export * from './intakeDrafts';
 export * from './visitStatus';
 // 0041: the manual create form — which fields it offers is configuration.
 export * from './woCreate';
+export * from './createOrigin';
 export * from './clientTeams';
 export * from './prices';
 // 0100: the check-in method per client and Comp.

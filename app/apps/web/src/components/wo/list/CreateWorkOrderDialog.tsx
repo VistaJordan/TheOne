@@ -63,6 +63,8 @@ import {
   clientOptionsForComp,
   clientTeamValues,
   describeMissing,
+  dropStaleMarks,
+  originsOf,
   woCreateValueFilled,
   formatBytes,
   pickClientPortalType,
@@ -114,6 +116,7 @@ import { DateCreatedField } from '../../DateCreatedField';
 import { AddressInput } from '../../AddressInput';
 import { uploadDraftFile, uploadFile } from '../../../lib/upload';
 import { Icon } from '../../Icon';
+import { SearchSelect } from '../../ui/SearchSelect';
 import { AssetStatusChip, ConditionChip, SitePicker, WarrantyChip } from '../../portfolio/PortfolioParts';
 import { PeopleMulti } from '../../ui/PeopleMulti';
 import { AssigneeSelect } from '../AssigneeAvailability';
@@ -328,6 +331,15 @@ export function CreateWorkOrderDialog({ onClose }: CreateWorkOrderDialogProps) {
 
   const [woNumber, setWoNumber] = useState('');
   const [values, setValues] = useState<Values>({});
+  // 2026-12-30 (Elise) · who filled in each box, for the Logs: what a person
+  // last put there and what a template did. A mark goes once the box holds
+  // something else, so a value OBI brings back later is OBI's.
+  const [touched, setTouched] = useState<Values>({});
+  const [templated, setTemplated] = useState<Values>({});
+  useEffect(() => {
+    setTouched((m) => (m === touched ? dropStaleMarks(m, values) : m));
+    setTemplated((m) => (m === templated ? dropStaleMarks(m, values) : m));
+  }, [values, touched, templated]);
   const [error, setError] = useState<string | null>(null);
   const [flagged, setFlagged] = useState<Set<string>>(new Set());
   // 0063 · the site and the asset, and what the site last filled in.
@@ -367,6 +379,11 @@ export function CreateWorkOrderDialog({ onClose }: CreateWorkOrderDialogProps) {
     // they stay editable. A part only the ZIP table knows is completed below
     // (and again by the API on create, services/addressFill.ts).
     const parts = key === ADDRESS_KEY ? addressPartValues(parseAddressParts(v)) : {};
+    setTouched((cur) => {
+      const next = { ...cur, [key]: v };
+      for (const k of Object.keys(parts)) delete next[k];
+      return next;
+    });
     setValues((cur) => {
       // 2026-11-13 (Elise): a trade picked by mistake left its sub category
       // behind, and the box then only suggested names matching it. Changing
@@ -571,6 +588,9 @@ export function CreateWorkOrderDialog({ onClose }: CreateWorkOrderDialogProps) {
   ];
   const isFlagged = (key: string) => flagged.has(key) || (triedCreate && missingKeys.has(key));
 
+  const originsFor = (sent: Record<string, unknown>) =>
+    Object.fromEntries(Object.entries(originsOf(values, touched, templated)).filter(([k]) => k in sent));
+
   const create = useMutation({
     mutationFn: () => {
       // A refresh while the work order is being created must not file a draft too.
@@ -582,7 +602,7 @@ export function CreateWorkOrderDialog({ onClose }: CreateWorkOrderDialogProps) {
         const v = valueForApi(localNowInput(), catalogue.get(`fields.${RECEIVED_KEY}`), f?.type);
         if (v !== undefined) fields = { ...bag, [RECEIVED_KEY]: v };
       }
-      return createWorkOrder({ wo_number: woNumber.trim(), fields, site_id: site?.id ?? null, asset_id: assetId || null });
+      return createWorkOrder({ wo_number: woNumber.trim(), fields, origins: originsFor(fields), site_id: site?.id ?? null, asset_id: assetId || null });
     },
     onSuccess: async (res) => {
       void qc.invalidateQueries({ queryKey: ['work-orders'] });
@@ -635,6 +655,7 @@ export function CreateWorkOrderDialog({ onClose }: CreateWorkOrderDialogProps) {
     }
     // A template lays its values over the form; what it does not name stays.
     setValues((cur) => ({ ...cur, ...next }));
+    setTemplated((cur) => ({ ...cur, ...next }));
     if (t.site && seesSites) {
       setSite(t.site);
       setAssetId('');
@@ -664,6 +685,7 @@ export function CreateWorkOrderDialog({ onClose }: CreateWorkOrderDialogProps) {
     return {
       wo_number: woNumber.trim() || null,
       fields,
+      origins: originsFor(fields),
       assignee: typeof assignee === 'string' && assignee.trim() ? assignee : null,
     };
   };
@@ -882,13 +904,15 @@ export function CreateWorkOrderDialog({ onClose }: CreateWorkOrderDialogProps) {
     const options = f.key === CLIENT_KEY ? clientOptionsForComp(all, values[COMP_KEY], val) : all;
     if ((d?.type === 'select' || f.type === 'dropdown') && options.length > 0) {
       const extra = val && !options.some((o) => o.value === val) ? [{ value: val, label: val }] : [];
+      // 2026-12-30 (Elise): the client list is long, so it is searched by typing.
+      const Pick = f.key === CLIENT_KEY ? SearchSelect : 'select';
       return (
-        <select id={domId} className="fld" value={val} onChange={(e) => set(f.key, e.target.value)} disabled={busy}>
+        <Pick id={domId} className="fld" value={val} onChange={(e) => set(f.key, e.target.value)} disabled={busy}>
           <option value="">—</option>
           {[...extra, ...options].map((o) => (
             <option key={o.value} value={o.value}>{o.label}</option>
           ))}
-        </select>
+        </Pick>
       );
     }
 

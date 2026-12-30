@@ -5,7 +5,7 @@
    past can be seen. */
 
 import { useQuery } from '@tanstack/react-query';
-import type { ActivityEntry, WoFieldDescriptor } from '@theone/shared';
+import { createOriginText, type ActivityEntry, type WoFieldDescriptor } from '@theone/shared';
 import { ApiRequestError, getFieldHistory } from '../../api/client';
 import { useAuth } from '../../auth/AuthProvider';
 import { DASH, feedTime, initials } from '../../lib/fields';
@@ -46,12 +46,13 @@ export function FieldHistory({ woId, field }: { woId: string; field: WoFieldDesc
   return (
     <ol className="afp-history">
       {items.map((e: ActivityEntry) => {
-        const who = e.actor?.display_name ?? 'System';
+        const origin = createOriginText(e.after);
+        const who = origin?.byObi ? 'OBI' : (e.actor?.display_name ?? 'System');
         const before = formatValue(unwrap(e.before), field);
         const after = formatValue(unwrap(e.after), field);
         return (
           <li key={e.id} className="afp-hrow">
-            <span className={`audit-av${e.actor?.kind === 'service' ? ' is-service' : ''}`} aria-hidden="true">
+            <span className={`audit-av${origin?.byObi || e.actor?.kind === 'service' ? ' is-service' : ''}`} aria-hidden="true">
               {initials(who)}
             </span>
             <p className="afp-htext">
@@ -64,6 +65,7 @@ export function FieldHistory({ woId, field }: { woId: string; field: WoFieldDesc
                 <>changed it from <span className="audit-val">{before}</span> to{' '}
                   <span className="audit-val">{after}</span></>
               )}
+              {origin && <span className="audit-via">{origin.text}</span>}
             </p>
             <time className="audit-time" dateTime={e.created_at}>{feedTime(e.created_at)}</time>
           </li>
