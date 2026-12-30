@@ -27,6 +27,7 @@ import {
   holoTopicFor,
   holoWants,
 } from '../packages/shared/src/holo';
+import { APP_GUIDE } from '../apps/api/src/lib/assistantGuide';
 import { evenRefusal, readVerdict } from '../apps/api/src/services/holoCheck';
 import { CODE_DIRS, isCodeFile, isObiPage, readCode, searchCode } from '../apps/api/src/lib/obiCode';
 import { holoBesidePages, holoNow, reportFromChat, setHolo } from '../apps/web/src/lib/holoStore';
@@ -143,6 +144,15 @@ describe('what Komobi may show the person', () => {
     expect(holoLeak('Only PH needs it', 'the phone number', names)).toBe('PH');
     expect(holoLeak('Only PH needs it', 'a PH work order', names)).toBeNull();
     expect(holoLeak('Set a target date', '', names)).toBeNull();
+  });
+  it('a client named like a word of the guide does not block an ordinary answer', () => {
+    const steps = 'Click **Filter**, then **Add filter**, pick **City**, a test and a value.';
+    expect(holoLeak(steps, 'filter by city', ['test'])).toBe('test');
+    expect(holoLeak(steps, 'filter by city', ['test'], APP_GUIDE)).toBeNull();
+    // The guide excuses that word only: real names, code and field keys stay out.
+    for (const n of names) expect(holoLeak(`This is for ${n}`, '', names, APP_GUIDE), n).toBe(n);
+    expect(holoLeak('The work_orders key', '', [], APP_GUIDE)).toBe('work_orders');
+    expect(read('apps/api/src/services/holoCheck.ts')).toContain('await hooks.names(), APP_GUIDE)');
   });
   it('a work order outside their access reads like one that does not exist', () => {
     const said = evenRefusal(`403: ${outOfScope().message}`);

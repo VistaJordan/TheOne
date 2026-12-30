@@ -184,8 +184,11 @@ export const HOLO_SURE_LABEL: Record<HoloSure, string> = { high: 'Sure', medium:
 
 /** What about an answer must not reach the person who asked, or null. `seen`
     is everything they may know already: what they wrote, and what the look-ups
-    made as them returned. `names` are the client and company names on file. */
-export function holoLeak(text: string, seen: string, names: readonly string[]): string | null {
+    made as them returned. `names` are the client and company names on file. A
+    name that is also a word of `guide`, which anyone may be told, gives nothing
+    away: a client called "test" once blocked "pick a field, a test and a value".
+    The guide excuses names only, never code or a field key. */
+export function holoLeak(text: string, seen: string, names: readonly string[], guide = ''): string | null {
   const known = seen.toLowerCase();
   const code = /`|\b[\w-]+\.(?:tsx?|mjs|cjs|js|sql|css|json|env)\b|\b(?:apps|packages|src)\/|\bprocess\.env\b|=>|\b\w+\(\)|\b[A-Za-z][A-Za-z0-9]*_[A-Za-z0-9_]+\b/g;
   for (const m of text.match(code) ?? []) if (m === '`' || !known.includes(m.toLowerCase())) return m;
@@ -194,7 +197,7 @@ export function holoLeak(text: string, seen: string, names: readonly string[]): 
     if (name.length < 2) continue;
     // A one-word name only as it is spelled: "Target" the client, not a target.
     const re = new RegExp(`(?<![\\p{L}\\p{N}])${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, /\s/.test(name) ? 'iu' : 'u');
-    if (re.test(text) && !re.test(seen)) return name;
+    if (re.test(text) && !re.test(seen) && !re.test(guide)) return name;
   }
   return null;
 }

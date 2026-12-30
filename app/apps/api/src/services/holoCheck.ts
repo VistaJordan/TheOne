@@ -20,6 +20,7 @@ import type { FastifyInstance } from 'fastify';
 import { HOLO_SAID, aiModelInfo, assistantLinkOk, holoLeak } from '@theone/shared';
 import type { HoloSaid, HoloSure } from '@theone/shared';
 import { config } from '../config.js';
+import { APP_GUIDE } from '../lib/assistantGuide.js';
 import { buildQuestion, describeAbilities, easternToday } from '../lib/assistantPrompt.js';
 import { ASSISTANT_TOOLS } from '../lib/assistantTools.js';
 import { HOLO_CODE_TOOLS, HOLO_INSTRUCTIONS, HOLO_OUTPUT, HOLO_SAME_INSTRUCTIONS, HOLO_SAME_OUTPUT } from '../lib/holoPrompt.js';
@@ -260,13 +261,13 @@ export async function runHoloCheck(
 
       const v = res.stop_reason === 'end_turn' ? readVerdict(textOf(res.content)) : null;
       if (!v) throw new CheckStopped('Claude’s answer could not be read');
-      const leak = holoLeak([v.message, ...v.steps].join('\n'), seen.join('\n'), await hooks.names());
+      const leak = holoLeak([v.message, ...v.steps].join('\n'), seen.join('\n'), await hooks.names(), APP_GUIDE);
       if (!leak) return v;
-      if (rewritten) return { ...unsure('Its answer would have shown something the person should not see', v.found), where: v.where, sure: v.sure };
+      if (rewritten) return { ...unsure(`Its answer was held back because of “${leak}”, which the person may not have seen`, v.found), where: v.where, sure: v.sure };
       rewritten = true;
       messages.push(
         { role: 'assistant', content: kept as Anthropic.Beta.BetaContentBlockParam[] },
-        { role: 'user', content: 'message or steps holds something the person must not be shown: code, a field key, or a client or company name they have not seen. Give the same answer again with message and steps in plain words, without it.' },
+        { role: 'user', content: `message or steps holds “${leak}”, which the person must not be shown: it is code, a field key, or a client or company name they have not seen. Give the same answer again with message and steps in plain words, without it.` },
       );
     }
     throw new CheckStopped('The check needed more look-ups than one check allows');
