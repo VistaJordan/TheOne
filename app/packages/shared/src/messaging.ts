@@ -24,6 +24,15 @@ export const CLIENT_MESSAGE_TARGET_LABELS: Record<ClientMessageTarget, string> =
 /** The bag key that says which client CMMS a work order came from (0033). */
 export const CLIENT_PORTAL_TYPE_KEY = 'Client Portal Type';
 
+/** Fields OBI fills in from the client and nobody types, on Add work order, a
+    draft, the field editor and bulk edit alike, super admins included (Elise,
+    2026-12-30). The client's portal is changed on the client. */
+export const CLIENT_FILLED_FIELD_KEYS: readonly string[] = [CLIENT_PORTAL_TYPE_KEY];
+
+export function clientFilledFieldMessage(label: string): string {
+  return `"${label}" is filled in from the client. Change the client's Portal under Clients`;
+}
+
 /** Which client system a `Client Portal Type` value names, or null when the
  *  field is empty or names something we do not know. Tolerant of case and of
  *  "Service Channel" written as two words. */

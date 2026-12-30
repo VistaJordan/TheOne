@@ -46,6 +46,8 @@ import {
   ESCALATION_CLEAR_SENTENCE,
   HISTORY_FIELD_KEYS,
   CLICKUP_OWNED_FIELD_KEYS,
+  CLIENT_FILLED_FIELD_KEYS,
+  clientFilledFieldMessage,
   clickUpOwnedFieldMessage,
   RECEIVED_ON_KEY,
   STATE_FIELD_KEY,
@@ -382,6 +384,13 @@ export async function assertMayClearRecall(actorId: string, q: Queryable = pool)
   const who = res.rows[0];
   if (!who || mayClearRecall(who.role, who.is_super_admin)) return;
   throw new ApiError('FORBIDDEN', RECALL_CLEAR_SENTENCE, { code: RECALL_CLEAR_CODE, field: `fields.${RECALL_KEY}` });
+}
+
+/** 2026-12-30 (Elise): Client Portal Type is the client's, never typed on a
+    work order. Not asked of a rule's own write, nor of the system's fills. */
+export function assertNotClientFilled(jsonKeys: readonly string[], labelOf: (k: string) => string = (k) => k): void {
+  const k = jsonKeys.find((x) => CLIENT_FILLED_FIELD_KEYS.includes(x));
+  if (k) throw new ApiError('BAD_REQUEST', clientFilledFieldMessage(labelOf(k)), { code: VALIDATION_CODE, field: `fields.${k}` });
 }
 
 /** L3: a history field is not written by hand, whoever asks. Since 0176 the

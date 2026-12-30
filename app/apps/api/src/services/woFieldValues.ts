@@ -27,7 +27,7 @@ import { ACTOR_NAME_SQL } from '../lib/actorName.js';
 import type { ActivityEntry } from '@theone/shared';
 import { COMPLETION_ASSIGNEE_KEY, SUPPORT_TRAINEE_KEY, OA_SEAT_KEY, EMERGENCY_KEY, ESCALATED_KEY, RECALL_KEY, MONEY_MAX, VALIDATION_CODE, addedAssignees, flagTicked, isRealCalendarDate, notARealDateMessage, parseTypedNumber,
   twoDecimals, withinMoneyBound } from '@theone/shared';
-import { assertCompletionAssignees, assertSupportTrainees, assertOaSeat, assertDateOrder, assertNotFullyPaidComment, assertDispatchers, assertMayClearEmergency, assertMayClearEscalation, assertMayClearRecall, assertMayPutOnHold, assertNoDisabledAssignees, assertPenaltyDescription, assertNotHistoryField, checkFieldValue, checkSubcategory } from './dataRules.js';
+import { assertNotClientFilled, assertCompletionAssignees, assertSupportTrainees, assertOaSeat, assertDateOrder, assertNotFullyPaidComment, assertDispatchers, assertMayClearEmergency, assertMayClearEscalation, assertMayClearRecall, assertMayPutOnHold, assertNoDisabledAssignees, assertPenaltyDescription, assertNotHistoryField, checkFieldValue, checkSubcategory } from './dataRules.js';
 import { addressWritten, fillFromAddress } from './addressFill.js';
 import { ADDRESS_KEY, ON_HOLD_KEY, CLIENT_QUOTE_KEY, NO_CHARGE_KEY, noChargeClientQuote, WO_SUBCATEGORY_KEY, WO_TRADE_KEY } from '@theone/shared';
 import {
@@ -267,6 +267,12 @@ export async function updateWorkOrderFields(
     patch.map((p) => p.jsonKey),
     (k) => patch.find((p) => p.jsonKey === k)?.resolved.label ?? k,
   );
+  if (!auto && !opts.system) {
+    assertNotClientFilled(
+      patch.map((p) => p.jsonKey),
+      (k) => patch.find((p) => p.jsonKey === k)?.resolved.label ?? k,
+    );
+  }
   // The seven check-in/out fields mirror the visit log (0021) and are not
   // edited by hand any more — the message points at the CICO tab.
   assertNotVisitOwned(
@@ -400,8 +406,8 @@ export async function updateWorkOrderFields(
         const mirror = MIRROR_BY_JSON_KEY[f.key];
         if (mirror) mirrorSets.push({ ...mirror, value: mirrorValue(mirror.cast, f.after) });
       }
-      // 2026-10-30 (Elise): Client Portal Type follows the client's check-in
-      // row the same way (empty, or still the old client's), same audit row.
+      // 2026-10-30 (Elise): Client Portal Type follows the client, whatever it
+      // held (2026-12-30: nobody types it), same audit row.
       const { refillPortalTypeOnEdit } = await import('./clientCico.js');
       const portal = await refillPortalTypeOnEdit(
         { client: fields['Client'], comp: fields['21. Comp'] },

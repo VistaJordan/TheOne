@@ -24,7 +24,7 @@
 // its 13 fields before this work order can be assigned or accepted, so a
 // coordinator can raise one from a phone call with nothing but the number.
 
-import { createFieldLogs, easternDay } from '@theone/shared';
+import { CLIENT_FILLED_FIELD_KEYS, createFieldLogs, easternDay } from '@theone/shared';
 import { logCreateFields } from './woAudit.js';
 import {
   WO_CREATE_MISSING_CODE,
@@ -433,6 +433,13 @@ export async function createWorkOrder(
   const woProblem = woNumberProblem(woNumber);
   if (woProblem) throw badRequest(woProblem, { code: VALIDATION_CODE, field: 'wo_number' });
 
+  // 2026-12-30: the portal is the client's, whatever the form sent; the SLA
+  // rule below reads it, so it is set before the form is laid out.
+  const { setPortalTypeFromClient } = await import('./clientCico.js');
+  const sent: Record<string, unknown> = { ...(input.fields ?? {}) };
+  await setPortalTypeFromClient(sent);
+  input = { ...input, fields: sent as WoCreateInput['fields'] };
+
   // Only keys the form offers are accepted: a field an admin switched off is
   // not quietly written by a stale browser tab.
   const configured = await getCreateForm();
@@ -466,7 +473,7 @@ export async function createWorkOrder(
   }
 
   // 2026-12-30 · what came in with a value; the rest of the bag is OBI's fill.
-  const submitted = new Set(Object.keys(bag));
+  const submitted = new Set(Object.keys(bag).filter((k) => !CLIENT_FILLED_FIELD_KEYS.includes(k)));
   // The address fills City, State and Zip Code the form left empty
   // (addressFill.ts) — before the checks, so a part it fills counts as filled.
   if (addressWritten(null, bag[ADDRESS_KEY])) {
@@ -483,9 +490,8 @@ export async function createWorkOrder(
   {
     const { fillFromClientTeam } = await import('./clientTeams.js');
     await fillFromClientTeam(bag);
-    // 2026-10-30 · and an empty Client Portal Type from its check-in row.
-    const { fillPortalType } = await import('./clientCico.js');
-    await fillPortalType(bag);
+    // Again once the team has filled an empty Comp.
+    await setPortalTypeFromClient(bag);
   }
   // #22 / M22 (D3): the assignee is an active dispatcher — asked before the
   // insert, so a refused pick leaves no work order behind.

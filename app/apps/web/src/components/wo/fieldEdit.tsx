@@ -9,7 +9,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNod
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AddressInput } from '../AddressInput';
 import { PeopleMulti } from '../ui/PeopleMulti';
-import { ADDRESS_KEY, ADDRESS_ZIP_KEY, CLICKUP_OWNED_FIELD_KEYS, COMPUTED_KEYS, DUE_DATE_KEY, HISTORY_FIELD_KEYS, RECALL_CLEAR_SENTENCE, RECALL_KEY, clientOptionsForComp, mayClearRecall, nearDayWord, numericInputValue, zipInputValue, SYSTEM_MONEY_KEYS, VISIT_OWNED_KEYS, fieldPermKey, isViewLevelField, type WoFieldDescriptor } from '@theone/shared';
+import { ADDRESS_KEY, ADDRESS_ZIP_KEY, CLICKUP_OWNED_FIELD_KEYS, CLIENT_FILLED_FIELD_KEYS, COMPUTED_KEYS, DUE_DATE_KEY, HISTORY_FIELD_KEYS, RECALL_CLEAR_SENTENCE, RECALL_KEY, clientOptionsForComp, mayClearRecall, nearDayWord, numericInputValue, zipInputValue, SYSTEM_MONEY_KEYS, VISIT_OWNED_KEYS, fieldPermKey, isViewLevelField, type WoFieldDescriptor } from '@theone/shared';
 import {
   ApiRequestError,
   getSubcategoryMap,
@@ -88,7 +88,7 @@ const isUrlValue = (s: string) => /^https?:\/\//i.test(s);
 /** Catalogue keys the API derives (visit mirrors, Quote Due Date). */
 // 0083 (#10): Total Invoiced comes from the invoice — never typed (SYSTEM_MONEY_KEYS).
 // L3 (Wave D): history fields (Previous Assignees) are the system's — read-only for everyone.
-const API_OWNED = new Set([...VISIT_OWNED_KEYS, ...COMPUTED_KEYS, ...SYSTEM_MONEY_KEYS, ...HISTORY_FIELD_KEYS, ...CLICKUP_OWNED_FIELD_KEYS].map((k) => `fields.${k}`));
+const API_OWNED = new Set([...VISIT_OWNED_KEYS, ...COMPUTED_KEYS, ...SYSTEM_MONEY_KEYS, ...HISTORY_FIELD_KEYS, ...CLICKUP_OWNED_FIELD_KEYS, ...CLIENT_FILLED_FIELD_KEYS].map((k) => `fields.${k}`));
 
 /** A field nobody types: not in the catalogue, computed, or the API's own
     (visit mirrors, Cost, history, ClickUp's). The lists' in-cell editor asks

@@ -27,7 +27,7 @@ import type { QueryKey } from '@tanstack/react-query';
 import {
   CICO_SECTION_SLUG,
   SIGNOFF_FIELD_KEY,
-  CLICKUP_OWNED_FIELD_KEYS, COMPUTED_KEYS,
+  CLICKUP_OWNED_FIELD_KEYS, CLIENT_FILLED_FIELD_KEYS, COMPUTED_KEYS,
   HISTORY_FIELD_KEYS,
   SYSTEM_MONEY_KEYS,
   VISIT_HIDDEN_KEYS,
@@ -81,7 +81,7 @@ const FM_FIELD_KEY = `fields.${FIELD.fm}`;
 const VISIT_HIDDEN = new Set(VISIT_HIDDEN_KEYS.map((k) => `fields.${k}`));
 /** Every field the visit log writes — read-only wherever it still shows
     (tech name / phone stay in Technician, mirroring the latest visit). */
-const VISIT_OWNED = new Set([...VISIT_OWNED_KEYS, ...COMPUTED_KEYS, ...SYSTEM_MONEY_KEYS, ...HISTORY_FIELD_KEYS, ...CLICKUP_OWNED_FIELD_KEYS].map((k) => `fields.${k}`));
+const VISIT_OWNED = new Set([...VISIT_OWNED_KEYS, ...COMPUTED_KEYS, ...SYSTEM_MONEY_KEYS, ...HISTORY_FIELD_KEYS, ...CLICKUP_OWNED_FIELD_KEYS, ...CLIENT_FILLED_FIELD_KEYS].map((k) => `fields.${k}`));
 
 type OrderMode = 'default' | 'alpha' | 'manual';
 
@@ -285,6 +285,7 @@ export function AllFieldsPanel({ wo, detailKey }: AllFieldsPanelProps) {
     // 2026-11-16: an NTE that follows Ecotrak is the sync's alone.
     const mirrored = VISIT_OWNED.has(f.key) || (wo.nte_synced === true && f.key === `fields.${FIELD.nte}`);
     const tradeHeld = wo.trade_locked === true && f.key === TRADE_FIELD_KEY;
+    const fromClient = CLIENT_FILLED_FIELD_KEYS.some((k) => f.key === `fields.${k}`);
     const readOnly = f.subtype === 'formula' || f.subtype === 'attachment' || mirrored || tradeHeld;
     const isEditing = editing === f.key;
     const rowProps = dragEnabled ? reorder.rowProps(i) : {};
@@ -323,7 +324,10 @@ export function AllFieldsPanel({ wo, detailKey }: AllFieldsPanelProps) {
             {f.subtype === 'formula' && (
               <span className="afp-fx" title="Computed field — the formula is not wired up yet">ƒ</span>
             )}
-            {mirrored && (
+            {fromClient && (
+              <span className="afp-fx" title="Filled in from the client. Change it under Clients">client</span>
+            )}
+            {mirrored && !fromClient && (
               <span className="afp-fx" title="Comes from the latest visit in the check-in / check-out log (CICO)">
                 visit
               </span>

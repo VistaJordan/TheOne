@@ -520,22 +520,17 @@ export function CreateWorkOrderDialog({ onClose }: CreateWorkOrderDialogProps) {
 
   // 2026-10-30 · Client Portal Type follows the client: its record's Portal
   // type (Clients › Edit, 0193) first, else its check-in method
-  // (Clients › a client › Check-in method) for the Comp — only while it is
-  // empty or still holds what this fill last put there.
+  // (Clients › a client › Check-in method) for the Comp. Nobody picks it
+  // (2026-12-30), so a template's or an older draft's value is replaced too.
   const portalFill = useMemo(
     () => pickClientPortalType(configured.client_portal_types ?? [], values['Client'], values[COMP_KEY]) ?? '',
     [configured.client_portal_types, values],
   );
-  const portalFilled = useRef('');
+  const portalNow = values[PORTAL_TYPE_KEY] ?? '';
   useEffect(() => {
-    if (!onForm.has(PORTAL_TYPE_KEY)) return;
-    setValues((cur) => {
-      const current = (cur[PORTAL_TYPE_KEY] ?? '').trim();
-      if (current !== '' && current !== portalFilled.current) return cur;
-      portalFilled.current = portalFill;
-      return current === portalFill ? cur : { ...cur, [PORTAL_TYPE_KEY]: portalFill };
-    });
-  }, [portalFill, onForm]);
+    if (!onForm.has(PORTAL_TYPE_KEY) || portalNow === portalFill) return;
+    setValues((cur) => ({ ...cur, [PORTAL_TYPE_KEY]: portalFill }));
+  }, [portalFill, portalNow, onForm]);
 
   const assets = siteDetail?.asset_list.filter((a) => a.status !== 'retired') ?? [];
   const asset = assets.find((a) => a.id === assetId) ?? null;
@@ -839,6 +834,18 @@ export function CreateWorkOrderDialog({ onClose }: CreateWorkOrderDialogProps) {
             <span className="hint">
               From the {team.billing_entity} account team{unmatched && val === unmatched ? ' · no account with this name yet' : ''}
             </span>
+          )}
+        </>
+      );
+    }
+
+    // 2026-12-30 · the client's portal: shown, never picked.
+    if (f.key === PORTAL_TYPE_KEY) {
+      return (
+        <>
+          <input id={domId} type="text" className="fld" value={val} readOnly placeholder="Filled in from the client" />
+          {(values['Client'] ?? '').trim() !== '' && val === '' && (
+            <span className="hint">This client has no portal set. A manager can set it under Clients.</span>
           )}
         </>
       );

@@ -26,7 +26,7 @@ import { assertReadyToAssign, awaitingAcceptance } from './intakeGate.js';
 import { applyProfitFormula } from './money.js';
 import { stampDateCreated } from './dateCreated.js';
 import { assertNotVisitOwned } from './visits.js';
-import { assertCompletionAssignees, assertSupportTrainees, assertOaSeat, assertDateOrder, assertNotFullyPaidComment, assertPenaltyDescription, assertDispatchers, assertMayClearEmergency, assertMayClearEscalation, assertMayClearRecall, assertMayPutOnHold, assertNotHistoryField, canonicalClient, clientRecordNames, checkSubcategory, activeSubcategoryMap } from './dataRules.js';
+import { assertNotClientFilled, assertCompletionAssignees, assertSupportTrainees, assertOaSeat, assertDateOrder, assertNotFullyPaidComment, assertPenaltyDescription, assertDispatchers, assertMayClearEmergency, assertMayClearEscalation, assertMayClearRecall, assertMayPutOnHold, assertNotHistoryField, canonicalClient, clientRecordNames, checkSubcategory, activeSubcategoryMap } from './dataRules.js';
 import { assertMayEditTrade, followTradeChange, notifyTradeRates, tradeBefore, type TradeRatesMoved } from './tradeChange.js';
 import { checkWriteValue } from './woFieldValues.js';
 import { assertMoneyNotLocked } from './moneySync.js';
@@ -170,6 +170,7 @@ export async function bulkUpdate(
   assertNotVisitOwned(customPatch.map((c) => c.key));
   // L3 (Wave D): nor a history the system keeps.
   assertNotHistoryField(customPatch.map((c) => c.key));
+  assertNotClientFilled(customPatch.map((c) => c.key));
   // M2 / #11 (Wave D): each value checked for its type, the Client a record,
   // a State a code, a dropdown one of its options (their spelling is kept).
   for (const c of customPatch) {

@@ -20,7 +20,7 @@ import { bucketStatuses, useStatusGroups } from '../../../lib/statusGroups';
 import { Popover } from './Popover';
 import { FieldPicker } from './FieldPicker';
 import { useWoPins, type WoPin } from '../../../lib/woPins';
-import { ADDRESS_ZIP_KEY, isAutomaticStatus, SCHEDULED_DATE_KEY, numericInputValue, statusMoveNeedsScheduledDate, mayEditTrade, zipInputValue } from '@theone/shared';
+import { ADDRESS_ZIP_KEY, CLIENT_FILLED_FIELD_KEYS, isAutomaticStatus, SCHEDULED_DATE_KEY, numericInputValue, statusMoveNeedsScheduledDate, mayEditTrade, zipInputValue } from '@theone/shared';
 import { ScheduledDateDialog } from '../../ScheduledDateDialog';
 import { TRADE_FIELD_KEY, isSubcategoryField, useSubcategoryList } from '../fieldEdit';
 
@@ -423,7 +423,7 @@ function BulkEditMenu({
   const tradeOk = mayEditTrade(actingAs?.role, !!actingAs?.is_super_admin);
 
   const editable = useMemo(
-    () => fields.filter((f) => (EDITABLE_KEYS.includes(f.key) || f.custom) && (tradeOk || (f.key !== 'trade' && f.key !== TRADE_FIELD_KEY))),
+    () => fields.filter((f) => !(f.custom && CLIENT_FILLED_FIELD_KEYS.some((k) => f.key === `fields.${k}`)) && (EDITABLE_KEYS.includes(f.key) || f.custom) && (tradeOk || (f.key !== 'trade' && f.key !== TRADE_FIELD_KEY))),
     [fields, tradeOk],
   );
   const byKey = useMemo(() => new Map(fields.map((f) => [f.key, f])), [fields]);

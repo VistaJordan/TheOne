@@ -16,7 +16,7 @@ const submit = src.slice(src.indexOf('export async function submitIntakeDraft'))
 describe('submitIntakeDraft', () => {
   it('fills the account team and the portal type, as Add work order does', () => {
     expect(submit).toContain('await fillFromClientTeam(bag)');
-    expect(submit).toContain('await fillPortalType(bag)');
+    expect(submit).toContain('await setPortalTypeFromClient(bag)');
   });
 
   it('fills after the values are checked and before the work order is inserted', () => {

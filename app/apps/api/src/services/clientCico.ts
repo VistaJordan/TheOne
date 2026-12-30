@@ -256,7 +256,14 @@ function portalTypeIn(entries: ClientPortalTypeForForm[], client: unknown, comp:
   return pickClientPortalType(entries, text(client), text(comp));
 }
 
-/** `createWorkOrder`'s half: an empty Client Portal Type takes the client's. */
+/** Add work order and a draft's Submit (Elise, 2026-12-30): the client's portal
+    replaces whatever the form sent, and a client with none leaves it empty. */
+export async function setPortalTypeFromClient(bag: Record<string, unknown>): Promise<void> {
+  delete bag[PORTAL_TYPE_KEY];
+  await fillPortalType(bag);
+}
+
+/** An empty Client Portal Type takes the client's. */
 export async function fillPortalType(bag: Record<string, unknown>): Promise<void> {
   if (!blankValue(bag[PORTAL_TYPE_KEY]) || !text(bag['Client'])) return;
   try {
@@ -270,10 +277,11 @@ export async function fillPortalType(bag: Record<string, unknown>): Promise<void
 
 /**
  * `updateWorkOrderFields`' half: a save that changed the Client or the Comp
- * moves Client Portal Type with it while it is empty or still holds what the
- * OLD client / Comp implied (a value picked by hand stays, as the account
- * team's seats do); one the same save set is left alone. Changes `bag` in
- * place and returns the change for the audit trail, or null.
+ * moves Client Portal Type with it, whatever it held: nobody types it (Elise,
+ * 2026-12-30). When the new client has no portal, only the old client's own is
+ * cleared. A work order that came from Ecotrak keeps Ecotrak, and a value the
+ * same save set (a rule's) is left alone. Changes `bag` in place and returns
+ * the change for the audit trail, or null.
  */
 export async function refillPortalTypeOnEdit(
   before: { client: unknown; comp: unknown },
@@ -287,7 +295,8 @@ export async function refillPortalTypeOnEdit(
     const now = portalTypeIn(entries, bag['Client'], bag['21. Comp']);
     const cur = bag[PORTAL_TYPE_KEY];
     const held = text(cur);
-    if (held !== null && held !== was) return null;
+    if (held === 'Ecotrak' && !blankValue(bag['Ecotrak ID'])) return null;
+    if (now === null && held !== null && held !== was) return null;
     if (held === now) return null;
     if (now === null) delete bag[PORTAL_TYPE_KEY];
     else bag[PORTAL_TYPE_KEY] = now;

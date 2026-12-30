@@ -19,7 +19,7 @@
 // a `name` — the shape the admin entities use, so Admin › Audit prints them.
 // The task's own 'created' row says `source: 'intake'` and names the draft.
 
-import { easternDay } from '@theone/shared';
+import { CLIENT_FILLED_FIELD_KEYS, easternDay } from '@theone/shared';
 import { query, withTransaction } from '../db.js';
 import { ApiError, badRequest, conflict, notFound } from '../errors.js';
 import {
@@ -438,7 +438,7 @@ export async function submitIntakeDraft(id: string, actor: ActingPrincipal): Pro
   const { validateBagValues } = await import('./woFieldValues.js');
   const bag = await validateBagValues(typed);
   // 2026-12-30 · what the draft held; the rest of the bag is OBI's fill.
-  const submitted = new Set(Object.keys(typed));
+  const submitted = new Set(Object.keys(typed).filter((k) => !CLIENT_FILLED_FIELD_KEYS.includes(k)));
   // 2026-12-14 · AM, TL and ATL the draft left empty come from the client’s
   // account team for the Comp, and an empty Client Portal Type from its
   // check-in row — as Add work order fills them (woCreate.ts). WO 154138 came
@@ -447,8 +447,8 @@ export async function submitIntakeDraft(id: string, actor: ActingPrincipal): Pro
   {
     const { fillFromClientTeam } = await import('./clientTeams.js');
     await fillFromClientTeam(bag);
-    const { fillPortalType } = await import('./clientCico.js');
-    await fillPortalType(bag);
+    const { setPortalTypeFromClient } = await import('./clientCico.js');
+    await setPortalTypeFromClient(bag);
   }
   applyProfitFormula(bag);
   // The work order is born on Submit, not when the draft was started.
@@ -508,7 +508,7 @@ export async function submitIntakeDraft(id: string, actor: ActingPrincipal): Pro
   // the rules on create, then the assignment through the ordinary field
   // write — audited as this person's edit, scope-visible to the dispatcher.
   await dispatchAutomations({ taskId, kind: 'created' });
-  // 0071 � its SharePoint folder, when that switch is on (never throws).
+  // 0071 � its SharePoint folder, when that switch is on (never throws).
   {
     const { fileWorkOrder } = await import('./sharepoint.js');
     await fileWorkOrder(taskId, actor.id);
@@ -516,7 +516,7 @@ export async function submitIntakeDraft(id: string, actor: ActingPrincipal): Pro
   const { updateWorkOrderFields } = await import('./woFieldValues.js');
   await updateWorkOrderFields(taskId, { [`fields.${INTAKE_ASSIGNEE_KEY}`]: assignee }, actor.id);
 
-  // 0232 � the pictures and files chosen on the draft, as From client.
+  // 0232 � the pictures and files chosen on the draft, as From client.
   const { fileDraftFilesOnTask } = await import('./intakeFiles.js');
   const filesFailed = await fileDraftFilesOnTask(id, taskId, woNumber, actor.id);
 

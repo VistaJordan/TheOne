@@ -20,7 +20,7 @@
  * accepted, so a coordinator can raise one from a phone call with the number
  * alone and it simply cannot reach a dispatcher until the rest is in.
  */
-import { CLIENT_PORTAL_TYPE_KEY, clientMessageTarget } from './messaging';
+import { CLIENT_FILLED_FIELD_KEYS, CLIENT_PORTAL_TYPE_KEY, clientMessageTarget } from './messaging';
 
 /** The three settings a field can carry on the create form. */
 export const WO_CREATE_MODES = ['off', 'optional', 'required'] as const;
@@ -387,6 +387,8 @@ export function woCreateMissing(
   if (woNumber.trim().length === 0) missing.push('WO #');
   for (const f of form.fields) {
     if (f.mode !== 'required') continue;
+    // 2026-12-30: nobody can type it, so a client with no portal never blocks Create.
+    if (CLIENT_FILLED_FIELD_KEYS.includes(f.key)) continue;
     if (!woCreateValueFilled(values[f.key])) missing.push(f.label);
   }
   return missing;
