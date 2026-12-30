@@ -415,6 +415,18 @@ describe('Corrigo (CorrigoPro)', () => {
     expect(msg.skip).toMatch(/Not a new work order/);
   });
 
+  it('a space beside the dash of the number is still one number (Vuori, 2026-12-30)', () => {
+    for (const n of ['6107 -0075', '6107- 0075', '6107 - 0075', '6107-0075']) {
+      const p = parseCorrigo({ ...base, subject: `The new 7 Days work order #${n} received from WKS Restaurant Group` });
+      expect(p.skip).toBeNull();
+      expect(p.ok).toBe(true);
+      expect(p.woNumber).toBe('6107-0075');
+    }
+    expect(corrigoIsWorkOrderSubject('The new 7 Days work order #6107 -0075 received from Vuori')).toBe(true);
+    expect(corrigoIsWorkOrderSubject('DO NOT REPLY - A new message from Amy Mullins@Vuori concerning the work order #6107 -0075')).toBe(false);
+    expect(corrigoIsWorkOrderSubject('work order #6107 - update received from Vuori')).toBe(false);
+  });
+
   it('picks the trade: named, then power, then plumbing words, else Handyman', () => {
     expect(corrigoTrade('HVAC unit down')).toBe('HVAC');
     expect(corrigoTrade('HVAC PM visit')).toBe('HVAC PM');
