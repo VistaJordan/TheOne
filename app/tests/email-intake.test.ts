@@ -421,6 +421,8 @@ describe('Corrigo (CorrigoPro)', () => {
       expect(p.skip).toBeNull();
       expect(p.ok).toBe(true);
       expect(p.woNumber).toBe('6107-0075');
+      // The Client WO # keeps the email's own writing, so either spelling is found.
+      expect(p.clientWoNumber || p.woNumber).toBe(n);
     }
     expect(corrigoIsWorkOrderSubject('The new 7 Days work order #6107 -0075 received from Vuori')).toBe(true);
     expect(corrigoIsWorkOrderSubject('DO NOT REPLY - A new message from Amy Mullins@Vuori concerning the work order #6107 -0075')).toBe(false);

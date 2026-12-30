@@ -552,7 +552,7 @@ export async function fileWorkOrder(
          RETURNING id::text AS id`,
         [
           woNumber,
-          woNumber,
+          p.clientWoNumber || woNumber,
           titleOf(description, woNumber),
           description,
           str(K.client),

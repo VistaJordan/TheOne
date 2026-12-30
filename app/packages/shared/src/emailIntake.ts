@@ -308,6 +308,10 @@ export interface ParsedIntake {
   skip: string | null;
   problems: string[];
   woNumber: string;
+  /** The number exactly as the email writes it, when that differs from
+      woNumber ("6107 -0075"): the Client WO #, the name people see and
+      search by (Elise, 2026-12-30). '' = the same as woNumber. */
+  clientWoNumber: string;
   /** Client record names to look for, in order (the first on file wins). */
   clients: string[];
   store: string;
@@ -337,6 +341,7 @@ function blank(receivedMs: number): ParsedIntake {
     skip: null,
     problems: [],
     woNumber: '',
+    clientWoNumber: '',
     clients: [],
     store: '',
     street: '',
@@ -1242,7 +1247,9 @@ export function parseCorrigo(email: IntakeEmail): ParsedIntake {
     let m = subject.match(CORRIGO_SUBJECT_RE);
     if (!m) m = subject.match(/work\s*order\s*#\s*([A-Za-z0-9.\-]+)/i);
     if (!m) m = text.match(/WORK\s*ORDER\s*#\s*([A-Za-z0-9.\-]+)/i);
-    if (m) woNumber = m[1].replace(/\s+/g, '').replace(/[.,;]+$/, '');
+    const written = (m?.[1] ?? '').replace(/\s+/g, ' ').trim().replace(/[.,;]+$/, '');
+    woNumber = written.replace(/\s+/g, '');
+    if (written !== woNumber) out.clientWoNumber = written;
   }
   // 2026-12-08 · the client is the name after "received from" (else the
   // body's Customer Name line), matched against the client records.
@@ -1350,8 +1357,8 @@ export function parseCorrigo(email: IntakeEmail): ParsedIntake {
 }
 
 /** "work order #<number> received from". The client may type a space beside
-    the number's dash ("#6107 -0075", Vuori, 2026-12-30): it is one number,
-    filed without the space. Only digits may follow such a dash. */
+    the number's dash ("#6107 -0075", Vuori, 2026-12-30): it is one number.
+    The WO # is filed without the space, the Client WO # as written. Only digits may follow such a dash. */
 const CORRIGO_SUBJECT_RE = /work\s*order\s*#\s*([A-Za-z0-9.\-]+(?:\s*-\s*\d[A-Za-z0-9.\-]*)*)\s+received\s+from\b/i;
 
 /** CorrigoPro's work order email: "The new Regular work order #R009-000267

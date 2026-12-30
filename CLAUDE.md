@@ -2736,7 +2736,7 @@ carrying it or Entramos created R009-000267 with no description or NTE, and
 the real work order email was then skipped as a duplicate), and Corrigo files
 only a subject reading "work order #… received from …"
 (`corrigoIsWorkOrderSubject`; a space beside the number's dash, "#6107 -0075", is
-dropped; a message or update about a work order is
+dropped from the WO # and kept in the Client WO # (`clientWoNumber`), so a search finds both; a message or update about a work order is
 `skipped`, Entramos taken off, no Done / Error). The searches are the n8n
 flows' own (sender, the subject filters of OpenWrench, Trulieve and 7-Eleven,
 Entramos). Labels are found by
