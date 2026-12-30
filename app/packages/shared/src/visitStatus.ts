@@ -267,6 +267,14 @@ export interface VisitRequestDetail {
   outcome: CheckOutOutcome | null;
   /** The check-in's or the check-out's note, written on the visit once approved. */
   note?: string | null;
+  /** 2026-12-30 · its Teams message waits for the approval, and leaves from this
+      person's account then. Absent = posted when the request was sent. */
+  teams_held_by?: string | null;
+}
+
+/** 2026-12-30 · what the note of a waiting request is called. */
+export function visitNoteLabel(action: VisitRequestAction): string {
+  return action === 'check_in' ? 'Check-in note' : 'Check-out note';
 }
 
 /** How a request reads in a title, a chip, the inbox. */

@@ -9,6 +9,7 @@
 // a CSV row loaded before these rules keeps what it has until somebody edits
 // that field.
 
+import { seatNamesInclude } from './seatNames';
 import { VALIDATION_CODE } from './moneyGuards';
 import { US_STATE_CODES } from './vendors';
 import { permAllows, type PermissionSet } from './permissions';
@@ -120,15 +121,7 @@ export function oaSeatNotOaMessage(names: readonly string[]): string {
     : `${list} are not active OP Admins — the OP Admin field must hold that role`;
 }
 
-/** Whether a comma-joined people value (a seat) names this person. */
-export function seatNamesInclude(value: string | null | undefined, name: string | null | undefined): boolean {
-  const me = (name ?? '').trim().toLowerCase();
-  if (!me || !value) return false;
-  return value
-    .split(',')
-    .map((n) => n.trim().toLowerCase())
-    .includes(me);
-}
+export { seatNamesInclude };
 
 /**
  * Elise, 2026-12-16 · Approvals › For me. Most people: what waits on them to

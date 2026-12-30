@@ -96,7 +96,7 @@ describe('view only', () => {
   it('is opened by a read alone; the writes keep the 403', () => {
     const a = src('apps/api/src/services/activity.ts');
     expect(a).toContain("reading: req.method === 'GET' || req.method === 'HEAD'");
-    expect(a).toContain('if (!actor?.reading || !(res.rows[0].in_reach || (await mayReadSameSite(res.rows[0].id, actor)))) throw outOfScope();');
+    expect(a).toContain('if (!actor?.reading) throw outOfScope();');
     // The gates every write by id goes through know nothing of it.
     expect(src('apps/api/src/services/recordScope.ts')).not.toContain('mayReadSameSite');
     const page = src('apps/web/src/pages/WorkOrderDetailPage.tsx');

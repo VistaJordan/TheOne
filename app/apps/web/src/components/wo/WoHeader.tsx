@@ -45,6 +45,7 @@ import { WoName } from './WoName';
 import { WoCopyButtons } from './WoCopyButtons';
 import { ApprovalReminderButton } from './ApprovalReminderButton';
 import { OnHoldButton, OnHoldLine } from './OnHold';
+import { ShareWoButton } from './ShareWork';
 import { OpsPendingLine } from './OpsPendingLine';
 import { PinWoButton } from './PinWoButton';
 import { TrashWoButton } from './TrashWoButton';
@@ -356,6 +357,7 @@ export function WoHeader({ wo, phase, inStatusDays, obligations, onClockClick, q
           <OnHoldButton wo={wo} />
           <ApprovalReminderButton woId={wo.id} woNumber={wo.wo_number} />
           {actions}
+          <ShareWoButton woId={wo.id} name={wo.ext_name?.trim() || wo.wo_number} />
           <PinWoButton woNumber={wo.wo_number} label={wo.client ?? wo.title ?? null} />
           <WoCopyButtons wo={wo} />
           <TrashWoButton woId={wo.id} woNumber={wo.wo_number} />

@@ -6,7 +6,7 @@
 // trust boundary in one place (services/auth.ts) instead of splitting it across
 // an invite-token scheme we would then have to secure separately.
 
-import type { PermMap, PermissionSet, UserClient } from '@theone/shared';
+import type { PermAction, PermMap, PermissionSet, UserClient } from '@theone/shared';
 import {
   ADVISORY_LOCKS,
   GRANT_EXCEEDS_OWN_CODE,
@@ -489,6 +489,19 @@ export async function setUserOverrideView(
   key: string,
   view: boolean | null,
   actorId: string,
+  actorIsSuperAdmin: boolean,
+): Promise<void> {
+  await setUserOverrideGrant(id, key, 'view', view, actorId, actorIsSuperAdmin);
+}
+
+/** The same for any one action of a path (2026-12-30: when their Teams messages
+    go out). */
+export async function setUserOverrideGrant(
+  id: string,
+  key: string,
+  action: PermAction,
+  value: boolean | null,
+  actorId: string,
   /** Whether the actor is a super admin. Required, never defaulted (F1). The
       Share dialog hands in the acting identity's flag, which is never wider
       than the signed-in user's: only a super admin can act as someone else. */
@@ -500,8 +513,8 @@ export async function setUserOverrideView(
   assertMayEditSuperAdmin(current.user, actorIsSuperAdmin);
   const overrides: PermMap = { ...current.overrides };
   const grant = { ...(overrides[key] ?? {}) };
-  if (view === null) delete grant.view;
-  else grant.view = view;
+  if (value === null) delete grant[action];
+  else grant[action] = value;
   if (Object.keys(grant).length > 0) overrides[key] = grant;
   else delete overrides[key];
   const res = await query(

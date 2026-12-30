@@ -65,6 +65,7 @@ import {
   isStatusRequestMode,
   VISIT_NOTE_MAX,
   VISIT_NOTE_REQUIRED_CODE,
+  resolveTeamsTiming,
   VISIT_NOTE_REQUIRED_TEXT,
   VISIT_TECH_REQUIRED_CODE,
   visitTechMissingText,
@@ -106,7 +107,7 @@ import { CREATED_AT_SQL } from './activity.js';
 import { ACTOR_NAME_SQL } from '../lib/actorName.js';
 import { requirePerm } from './permissions.js';
 import { cicoForClient } from './clientCico.js';
-import { postVisitToTeams } from './teams.js';
+import { postVisitToTeams, teamsSender } from './teams.js';
 import { quoteDueFor } from './quoteClock.js';
 import { changed, logTaskChanges, type TaskChange } from './woAudit.js';
 import { dispatchAutomations } from './automations.js';
@@ -906,7 +907,9 @@ export async function createVisit(
   const made = created as WoVisit | null;
   if (!made) throw new ApiError('INTERNAL', 'Visit insert produced no row');
   // 0210 · last of all: it is posted to Teams from this person's account.
-  const tellTeams = async () => (stamps.status !== 'planned' ? postVisitToTeams(taskId, { action, outcome, note: said, visitId: made.id }, actor.id) : null);
+  // 2026-12-30 · …unless theirs go out once approved: then the approval posts it.
+  const holdTeams = request && resolveTeamsTiming(actor.perms, 'cico') === 'approved';
+  const tellTeams = async () => (stamps.status !== 'planned' && !holdTeams ? postVisitToTeams(taskId, { action, outcome, note: said, visitId: made.id }, actor.id) : null);
 
   if (plan) {
     const { raiseVisitRequest } = await import('./approvals.js');
@@ -919,6 +922,7 @@ export async function createVisit(
       checked_out_at: action === 'check_out' ? stamps.checked_out_at : null,
       outcome,
       note: said,
+      ...(holdTeams ? { teams_held_by: teamsSender(actor.id) } : {}),
     }, actor);
     const fresh = await rowsForTask({ query }, taskId);
     return { item: fresh.find((x) => x.id === made.id) ?? made, items: fresh, status_move: requestedMove(plan, item), teams_note: await tellTeams() };
@@ -1076,8 +1080,9 @@ export async function updateVisit(
     await dispatchAutomations({ taskId: cur.task_id, kind: 'changed', changes: mirror });
   }
 
+  const holdTeams = request && resolveTeamsTiming(actor.perms, 'cico') === 'approved';
   const tellTeams = async () =>
-    arriving || checkOutNow ? postVisitToTeams(cur.task_id, { action: arriving ? 'check_in' : 'check_out', outcome, note: said, visitId }, actor.id) : null;
+    (arriving || checkOutNow) && !holdTeams ? postVisitToTeams(cur.task_id, { action: arriving ? 'check_in' : 'check_out', outcome, note: said, visitId }, actor.id) : null;
   // 0253 · a check-out sent by hand (or a request for one) replaces a schedule.
   const dropSchedule = async () => {
     if (checkOutNow && cur.scheduled_checkout) await clearSchedule({ query }, visitId);
@@ -1095,6 +1100,7 @@ export async function updateVisit(
       checked_out_at: checkOutNow ? stamps.checked_out_at : null,
       outcome,
       note: said,
+      ...(holdTeams ? { teams_held_by: teamsSender(actor.id) } : {}),
     }, actor);
     await dropSchedule();
     const fresh = await rowsForTask({ query }, cur.task_id);

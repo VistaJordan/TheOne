@@ -83,7 +83,7 @@ describe('wiring', () => {
     expect(route).toMatch(/getPref\(req\.auth\.user\.id, ROW_ORDER_PREF_KEY\)/);
     expect(ROW_ORDER_PREF_KEY).toBe('wo.row_order');
     // The list, "select all" and the export all follow it.
-    expect(route.match(/row_order: (q\.all \? null : )?await rowOrderFor\(req, q\)/g)?.length).toBe(3);
+    expect(route.match(/row_order: (q\.all \|\| q\.shared \? null : )?await rowOrderFor\(req, q\)/g)?.length).toBe(3);
   });
 
   it('draws Reset order and the row grip', () => {

@@ -26,14 +26,20 @@ interface Props {
   onCancel: () => void;
 }
 
-function startFrom(current: unknown): string {
-  if (typeof current !== 'string') return '';
-  const v = easternInput(current);
-  return v > easternInput(new Date()) ? v : '';
+/** Elise, 2026-12-30 · the box opens on today's date with no time: the date is
+    changed if needed, the time is always typed. A date on file that is still to
+    come is offered whole. */
+export function scheduledStart(current: unknown, now: Date = new Date()): { date: string; time: string } {
+  const today = easternInput(now);
+  const v = typeof current === 'string' ? easternInput(current) : '';
+  return v > today ? { date: v.slice(0, 10), time: v.slice(11, 16) } : { date: today.slice(0, 10), time: '' };
 }
 
 export function ScheduledDateDialog({ statusName, request = false, count = 1, current, busy, error, onConfirm, onCancel }: Props) {
-  const [value, setValue] = useState(() => startFrom(current));
+  const [start] = useState(() => scheduledStart(current));
+  const [date, setDate] = useState(start.date);
+  const [time, setTime] = useState(start.time);
+  const value = date && time ? `${date}T${time}` : '';
   const verb = request ? `Request ${statusName}` : `Move to ${statusName}`;
 
   return createPortal(
@@ -57,20 +63,30 @@ export function ScheduledDateDialog({ statusName, request = false, count = 1, cu
             <label className="lbl" htmlFor="status-scheduled-date">
               Scheduled Date <span className="req" aria-hidden="true">*</span>
             </label>
-            <input
-              id="status-scheduled-date"
-              className="fld"
-              type="datetime-local"
-              autoFocus
-              value={value}
-              onChange={(e) => setValue(e.target.value)}
-            />
+            <div className="sched-when">
+              <input
+                id="status-scheduled-date"
+                className="fld"
+                type="date"
+                value={date}
+                onChange={(e) => setDate(e.target.value)}
+              />
+              <input
+                className="fld"
+                type="time"
+                aria-label="Time"
+                autoFocus
+                value={time}
+                onChange={(e) => setTime(e.target.value)}
+              />
+            </div>
             <p className="hint">
               {count > 1
                 ? `Date and time, Eastern. The same date goes on all ${count.toLocaleString()} work orders.`
                 : request
                   ? 'Date and time, Eastern. It is filled in when a manager approves.'
                   : 'Date and time, Eastern.'}
+              {time === '' && ' Add the time.'}
             </p>
           </div>
           {error && <p className="composer-err" role="alert"><MessageLines text={error} /></p>}

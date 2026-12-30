@@ -84,6 +84,11 @@ export function isDoneStatus(name: string | null | undefined): boolean {
 export function isOpsCompletedStatus(name: string | null | undefined): boolean {
   return (name ?? '').trim().toLowerCase() === OPS_COMPLETED_STATUS_NAME.toLowerCase();
 }
+/** Elise, 2026-12-30 · asked before a work order is marked Bill for incurred. */
+export const BFI_CONFIRM_TITLE = 'Bill for incurred only?';
+export const BFI_CONFIRM_TEXT =
+  'When a work order is bill for incurred, only the work in the Incurred part of the quote is billed. The proposed part is removed from the quote as soon as you confirm.';
+
 export function isBfiStatus(name: string | null | undefined): boolean {
   return (name ?? '').trim().toLowerCase() === BFI_STATUS_NAME.toLowerCase();
 }

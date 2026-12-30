@@ -1,4 +1,5 @@
 import { isDispatcherRole } from './access';
+import { seatNamesInclude } from './seatNames';
 /**
  * Attachments (0043) — the photos and files on a work order.
  *
@@ -42,13 +43,22 @@ export function mayAddFromClient(role: string | null | undefined, isSuperAdmin: 
   return isSuperAdmin || !isDispatcherRole(role);
 }
 
-/** Elise, 2026-12-11 · OM Under Probation never approves or declines a
-    picture, whatever its role or Adjust grant says: the dispatchers (OM,
-    Senior OM) and the managers do. A super admin always may. */
+/** Elise, 2026-12-11 · OM Under Probation does not approve or decline pictures:
+    the dispatchers (OM, Senior OM) and the managers do. 2026-12-30: except on a
+    work order they are the Assignee of (Support Trainee does not count), where
+    they decide every picture. A super admin always may. */
 export const PHOTO_REVIEW_BLOCKED_ROLES = ['om_probation'] as const;
-export const PHOTO_REVIEW_BLOCKED_MESSAGE = 'OM Under Probation cannot approve or decline pictures — a dispatcher does';
+export const PHOTO_REVIEW_BLOCKED_MESSAGE = 'OM Under Probation can approve or decline pictures only on work orders they are the Assignee of';
 export function mayReviewPhotosByRole(role: string | null | undefined, isSuperAdmin: boolean): boolean {
   return isSuperAdmin || !(PHOTO_REVIEW_BLOCKED_ROLES as readonly string[]).includes(role ?? '');
+}
+/** …and the exception: the blocked role, sitting in this job's Assignee seat. */
+export function mayReviewPhotosAsAssignee(
+  role: string | null | undefined,
+  assignee: string | null | undefined,
+  name: string | null | undefined,
+): boolean {
+  return (PHOTO_REVIEW_BLOCKED_ROLES as readonly string[]).includes(role ?? '') && seatNamesInclude(assignee, name);
 }
 
 /** Elise, 2026-12-11 · Download all on the Drive tab: OP Admin and up

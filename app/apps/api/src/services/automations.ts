@@ -749,6 +749,13 @@ export async function dispatchAutomations(event: AutomationEvent, ctx?: AutoCtx)
       await fillClientQuoteOnOpsCompleted(event);
     }
 
+    // 2026-12-30 · a work order marked bill for incurred keeps only the
+    // Incurred part of its quote. Before the finish check below: it reads it.
+    {
+      const { dropProposedOnBfi } = await import('./bfiTick.js');
+      await dropProposedOnBfi(event, await automationActorId());
+    }
+
     // 0278 · On hold ticked takes Dispatcher Completed back to Done; unticked, a
     // job with everything in moves on at once rather than at the next minute.
     if (event.kind === 'changed' && (event.changes ?? []).some((ch) => ch.field === `fields.${ON_HOLD_KEY}`)) {

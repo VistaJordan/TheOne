@@ -125,9 +125,12 @@ export interface SiteHistoryResponse {
 export interface WoViewOnly {
   dispatcher: string | null;
   all?: boolean;
+  /** 0284 · somebody shared it with them as a viewer. */
+  shared?: boolean;
 }
 
 export function viewOnlySentence(v: WoViewOnly): string {
+  if (v.shared) return 'View only: this work order was shared with you as a viewer. You can read it but not change it.';
   if (v.all) {
     return v.dispatcher
       ? `View only: this job belongs to ${v.dispatcher}. You can read it but not change it.`

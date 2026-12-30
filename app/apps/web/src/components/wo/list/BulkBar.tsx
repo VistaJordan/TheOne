@@ -1,3 +1,5 @@
+import { confirmBfi, confirmStatusPick, ticksBfi } from '../../../lib/bfiConfirm';
+import { BulkShareButton } from '../ShareWork';
 import { MessageLines } from '../../MessageLines';
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -93,6 +95,12 @@ export function BulkBar({
 
   const busy = apply.isPending || remove.isPending;
 
+  // Bill For Incurred ticked: the person reads what it does first.
+  const applyEdit = async (patch: Record<string, unknown>) => {
+    const ticked = Object.entries((patch.fields ?? {}) as Record<string, unknown>).some(([k, v]) => ticksBfi(k, v));
+    if (!ticked || (await confirmBfi())) apply.mutate(patch);
+  };
+
   return (
     <div className="bulkbar" role="region" aria-label="Bulk actions">
       <span className="bulk-count">
@@ -109,7 +117,7 @@ export function BulkBar({
             if (statusMoveNeedsScheduledDate(s.name)) {
               setError(null);
               setScheduling(s);
-            } else apply.mutate({ status_id: s.id });
+            } else void confirmStatusPick(s.name).then((ok) => ok && apply.mutate({ status_id: s.id }));
           }}
         />
       )}
@@ -129,9 +137,10 @@ export function BulkBar({
         />
       )}
 
-      <BulkEditMenu fields={fields} disabled={busy} onApply={(patch) => apply.mutate(patch)} />
+      <BulkEditMenu fields={fields} disabled={busy} onApply={(patch) => void applyEdit(patch)} />
 
       <BulkPinButton targets={pinTargets} />
+      <BulkShareButton ids={ids} disabled={busy} onShared={(text) => setEnrollNote({ text, ok: true })} />
 
       <BulkEnrollMenu
         ids={ids}

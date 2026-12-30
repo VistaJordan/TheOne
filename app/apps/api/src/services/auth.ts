@@ -60,6 +60,10 @@ export interface SessionPrincipal {
   /** 0072 · the clients assigned to them (`principal_client`), by name. Their
       work orders count as theirs when "Which work orders" is Only theirs. */
   clients: string[];
+  /** 0284 · somebody shared a work order with them (`wo_share`), and at least
+      one of them as an editor: those are part of their scope. */
+  hasShared?: boolean;
+  sharedEdit?: boolean;
   /** The permission tree (0015): the role's grants + this person's overrides.
       Every gate resolves against this; `can` below is derived from it. */
   perms: PermissionSet;
@@ -95,6 +99,7 @@ export const PRINCIPAL_COLUMNS = `
   COALESCE(r.permissions, '{}'::jsonb)          AS role_permissions,
   COALESCE(p.permission_overrides, '{}'::jsonb) AS permission_overrides,
   p.site_restricted AS site_restricted,
+  (SELECT COALESCE(array_agg(DISTINCT ws.access), '{}'::text[]) FROM wo_share ws WHERE ws.principal_id = p.id) AS shared_access,
   (SELECT COALESCE(array_agg(c.name ORDER BY lower(c.name)), '{}'::text[])
      FROM client c
     WHERE c.deleted_at IS NULL AND c.id IN (${personClientIdsSql('p.id')})) AS client_names`;
@@ -113,6 +118,8 @@ export interface PrincipalRow {
   role_permissions: unknown;
   permission_overrides: unknown;
   site_restricted: boolean;
+  /** 0284 · how the work orders shared with them are shared. */
+  shared_access?: string[] | null;
   client_names: string[] | null;
 }
 
@@ -146,6 +153,8 @@ export function toPrincipal(r: PrincipalRow): SessionPrincipal {
     siteRestricted: Boolean(r.site_restricted) && !superAdmin,
     // 0072 · a super admin sees everything already; the list is noise for them.
     clients: superAdmin ? [] : (r.client_names ?? []),
+    hasShared: (r.shared_access ?? []).length > 0,
+    sharedEdit: (r.shared_access ?? []).includes('editor'),
     perms,
     can: {
       quoteEdit: allow('quotes', 'edit'),

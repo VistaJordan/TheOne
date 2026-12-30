@@ -20,6 +20,10 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import {
   APPROVAL_REMINDER_NOTE_MAX,
+  WO_SHARE_ACCESS,
+  WO_SHARE_MAX_ORDERS,
+  WO_SHARE_MAX_PEOPLE,
+  WO_SHARE_PERM_KEY,
   CLIENT_MESSAGE_PERM_KEY,
   mayViewClientMessages,
   MENTION_MAX,
@@ -85,7 +89,8 @@ import { opsPendingFor } from '../services/statusGates.js';
 import { assertHandMove } from '../services/completedLock.js';
 import { scheduledDateForMove, writeScheduledDate } from '../services/scheduledDate.js';
 import { assertAllIncoming, bulkDelete, bulkUpdate, exportCsv, importWorkOrders, IMPORT_CAP } from '../services/woBulk.js';
-import { assertIdsInScope, mayReadAnyWorkOrder, readingAll } from '../services/woScope.js';
+import { assertIdsInScope, mayReadAnyWorkOrder, readingAll, sharedWith } from '../services/woScope.js';
+import { listShares, sharePeople, shareWorkOrders, unshareWorkOrder } from '../services/woShares.js';
 import { getSiteHistory } from '../services/siteHistory.js';
 import { boardViewer, requireBoardView } from '../services/dashboards.js';
 import { boardQuery } from './kpis.js';
@@ -197,6 +202,8 @@ const listQuerySchema = listCriteriaSchema.extend({
   /** 0279 · everybody's work orders, not only theirs: the All work orders tab
       (`tab`) or the search box (`search`), each with its own tick in Roles. */
   all: z.enum(['tab', 'search']).optional(),
+  // 0284 · the Shared with me tab.
+  shared: z.literal('true').optional(),
 });
 
 function criteriaOf(q: z.output<typeof listCriteriaSchema>): Omit<ListFilters, 'limit' | 'offset'> {
@@ -471,14 +478,14 @@ export default async function workOrdersRoutes(app: FastifyInstance): Promise<vo
       {
         ...criteriaOf(q),
         // Their own dragged order is for their own list.
-        row_order: q.all ? null : await rowOrderFor(req, q),
+        row_order: q.all || q.shared ? null : await rowOrderFor(req, q),
         breach: q.breach,
         columns: visibleColumns(allow, q.columns),
         limit: q.limit,
         offset: q.offset,
         open_groups: q.open_groups ?? null,
       },
-      q.all ? readingAll(p, q.all) : p,
+      q.shared ? sharedWith(p) : q.all ? readingAll(p, q.all) : p,
     );
     // A row does not say its group when the person may not see that field.
     const hideGroup = !!q.group_by && !canViewField(allow, q.group_by);
@@ -576,6 +583,45 @@ export default async function workOrdersRoutes(app: FastifyInstance): Promise<vo
     await assertIdsInScope(p, ids);
     if (bulkTarget) await assertHandMove({ query }, ids, bulkTarget, p);
     return bulkUpdate(ids, patch, actorIdFromRequest(req));
+  });
+
+  // Share (0284, Elise 2026-12-30): one or several work orders with one or
+  // several people. Only work orders the person sharing has themselves.
+  const requireShare = (p: ReturnType<typeof acting>['p']) => requirePerm(p, WO_SHARE_PERM_KEY, 'edit', 'You cannot share work orders');
+  app.get('/work-orders/share-people', async (req) => {
+    const { p } = requireView(req);
+    requireShare(p);
+    return { items: await sharePeople(p) };
+  });
+  app.post('/work-orders/shares', async (req) => {
+    const { p } = requireView(req);
+    requireShare(p);
+    const body = parse(
+      z.object({
+        ids: z.array(z.string().uuid()).min(1).max(WO_SHARE_MAX_ORDERS),
+        people: z.array(z.string().uuid()).min(1).max(WO_SHARE_MAX_PEOPLE),
+        access: z.enum(WO_SHARE_ACCESS),
+      }).strict(),
+      req.body,
+    );
+    await assertIdsInScope(p, body.ids);
+    return shareWorkOrders(body.ids, body.people, body.access, p);
+  });
+  app.get('/work-orders/:id/shares', async (req) => {
+    const { p } = requireView(req);
+    const { id } = parse(idParamsSchema, req.params);
+    const taskId = await resolveTaskId(id, p);
+    if (!taskId) throw notFound('Work order not found');
+    return { items: await listShares(taskId) };
+  });
+  app.delete('/work-orders/:id/shares/:principalId', async (req, reply) => {
+    const { p } = requireView(req);
+    requireShare(p);
+    const { id, principalId } = parse(z.object({ id: z.string().min(1), principalId: z.string().uuid() }), req.params);
+    const taskId = await resolveTaskId(id, p);
+    if (!taskId) throw notFound('Work order not found');
+    await unshareWorkOrder(taskId, principalId, p);
+    return reply.status(204).send();
   });
 
   app.post('/work-orders/bulk/delete', async (req) => {
@@ -761,7 +807,7 @@ export default async function workOrdersRoutes(app: FastifyInstance): Promise<vo
     return {
       items: await listAttachments(taskId, p),
       storage_ready: storageReady(),
-      can_review: canReviewAttachments(p),
+      can_review: await canReviewAttachments(p, taskId),
     };
   });
 
@@ -841,7 +887,7 @@ export default async function workOrdersRoutes(app: FastifyInstance): Promise<vo
     // 2026-12-27 · someone else's job, read through Site history.
     if (p.viewOnlyTaskId) {
       const assignee = detail.fields['Assignee'];
-      detail.view_only = { dispatcher: typeof assignee === 'string' && assignee.trim() && allow(fieldPermKey('fields.Assignee'), 'view') ? assignee.trim() : null, all: mayReadAnyWorkOrder(p) };
+      detail.view_only = { dispatcher: typeof assignee === 'string' && assignee.trim() && allow(fieldPermKey('fields.Assignee'), 'view') ? assignee.trim() : null, all: mayReadAnyWorkOrder(p), shared: p.viewOnlyShared === true };
     }
     return redactWorkOrder(allow, detail);
   });

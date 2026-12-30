@@ -228,6 +228,11 @@ function woScopeBaseSql(actor: ActingPrincipal, p: Params, alias: string): strin
     actor.siteRestricted && !actor.isSuperAdmin
       ? `${alias}.site_id IN (SELECT ps.site_id FROM principal_site ps WHERE ps.principal_id = ${p.add(actor.id)})`
       : null;
+  // 0284 · the Shared with me tab: those alone, whatever else they see.
+  if (actor.sharedOnly) {
+    const shared = `${alias}.id IN (SELECT ws.task_id FROM wo_share ws WHERE ws.principal_id = ${p.add(actor.id)})`;
+    return sites ? `(${shared} AND ${sites})` : shared;
+  }
   // 2026-11-17 · on call with After hours on: every work order (the site
   // restriction, a different rule, still holds).
   // 0279 · the All work orders tab or the search box, for whoever may read them all.
@@ -256,7 +261,25 @@ function woScopeBaseSql(actor: ActingPrincipal, p: Params, alias: string): strin
     if (actor.hasClients) parts.push(theirClients());
     mine = parts.length ? `(${parts.join(' OR ')})` : 'FALSE';
   }
+  // 0284 · one shared with them as an editor is theirs too (a viewer's opens
+  // from `resolveTaskId`, for reading).
+  if (actor.sharedEdit) {
+    mine = `(${mine} OR ${alias}.id IN (SELECT ws.task_id FROM wo_share ws WHERE ws.principal_id = ${p.add(actor.id)} AND ws.access = 'editor'))`;
+  }
   return sites ? `(${mine} AND ${sites})` : mine;
+}
+
+/** The person as the Shared with me tab reads: only what was shared with them. */
+export function sharedWith(actor: ActingPrincipal): ActingPrincipal {
+  return { ...actor, sharedOnly: true };
+}
+
+/** 0284 · whether somebody shared this work order with them. A person held to a
+    list of sites stays inside it. */
+export async function isSharedWith(taskId: string, actor: ActingPrincipal): Promise<boolean> {
+  if (actor.siteRestricted) return false;
+  const res = await query(`SELECT 1 FROM wo_share WHERE task_id = $1 AND principal_id = $2`, [taskId, actor.id]);
+  return res.rows.length > 0;
 }
 
 /** 0279 · whether this person may read work orders that are not theirs. */

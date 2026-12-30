@@ -32,6 +32,7 @@ import {
   attachmentLandsApproved,
   FROM_CLIENT_DISPATCHER_MESSAGE,
   mayAddFromClient,
+  mayReviewPhotosAsAssignee,
   mayReviewPhotosByRole,
   PHOTO_REVIEW_BLOCKED_MESSAGE,
   autoAttachmentName,
@@ -117,13 +118,17 @@ function requireRemove(p: ActingPrincipal): void {
 // the same quarantine, so the reviewer can change their mind and the uploader
 // can see what happened to it.
 
-/** May this person approve / decline files? */
-export function canReviewAttachments(p: ActingPrincipal): boolean {
-  return mayReviewPhotosByRole(p.role, p.isSuperAdmin) && allowFor(p)('work_orders/attachments', 'approve');
+/** May this person approve / decline this work order's files? OM Under
+    Probation only as its Assignee (mayReviewPhotosAsAssignee), whatever the
+    role's grant: 0235 turned that off for the role. */
+export async function canReviewAttachments(p: ActingPrincipal, taskId: string): Promise<boolean> {
+  if (mayReviewPhotosByRole(p.role, p.isSuperAdmin)) return allowFor(p)('work_orders/attachments', 'approve');
+  const res = await query<{ assignee: string | null }>(`SELECT fields->>'Assignee' AS assignee FROM task WHERE id = $1`, [taskId]);
+  return mayReviewPhotosAsAssignee(p.role, res.rows[0]?.assignee, p.name);
 }
 
-function visibleTo(row: Row, p: ActingPrincipal): boolean {
-  return row.review_status === 'approved' || row.uploaded_by_id === p.id || canReviewAttachments(p);
+function visibleTo(row: Row, p: ActingPrincipal, reviewer: boolean): boolean {
+  return row.review_status === 'approved' || row.uploaded_by_id === p.id || reviewer;
 }
 
 // ── Reading ──────────────────────────────────────────────────────────────────
@@ -198,7 +203,8 @@ function mapRow(r: Row): Attachment {
 export async function listAttachments(taskId: string, actor: ActingPrincipal): Promise<Attachment[]> {
   requireView(actor);
   const res = await query<Row>(`${SELECT} WHERE a.task_id = $1 ORDER BY a.created_at DESC`, [taskId]);
-  return res.rows.filter((r) => visibleTo(r, actor)).map(mapRow);
+  const reviewer = await canReviewAttachments(actor, taskId);
+  return res.rows.filter((r) => visibleTo(r, actor, reviewer)).map(mapRow);
 }
 
 // ── Writing ──────────────────────────────────────────────────────────────────
@@ -668,7 +674,7 @@ export async function readAttachment(
   const res = await query<Row>(`${SELECT} WHERE a.id = $1 AND a.task_id = $2`, [attachmentId, taskId]);
   const row = res.rows[0];
   // A quarantined file answers exactly like a missing one (rule 1.3.2).
-  if (!row || !visibleTo(row, actor)) throw notFound('No such file');
+  if (!row || !visibleTo(row, actor, await canReviewAttachments(actor, taskId))) throw notFound('No such file');
   if (!row.storage_key) throw notFound('That row has no file behind it');
 
   const blob = await get(row.storage_key, { access: 'private', token: blobToken });
@@ -707,8 +713,12 @@ export async function reviewAttachment(
   actor: ActingPrincipal,
 ): Promise<Attachment> {
   requireView(actor);
-  requirePerm(actor,'work_orders/attachments', 'approve', 'You cannot approve or decline files');
-  if (!mayReviewPhotosByRole(actor.role, actor.isSuperAdmin)) throw new ApiError('FORBIDDEN', PHOTO_REVIEW_BLOCKED_MESSAGE);
+  if (!(await canReviewAttachments(actor, taskId))) {
+    throw new ApiError(
+      'FORBIDDEN',
+      mayReviewPhotosByRole(actor.role, actor.isSuperAdmin) ? 'You cannot approve or decline files' : PHOTO_REVIEW_BLOCKED_MESSAGE,
+    );
+  }
   // M14 (Wave D): a decision is made with the file open full size — the
   // viewer sends `viewed: true` (soft: it pins where the click came from).
   // No maker ≠ checker here: the uploader may approve their own photo.
@@ -784,7 +794,7 @@ export async function removeAttachment(
 
   const res = await query<Row>(`${SELECT} WHERE a.id = $1 AND a.task_id = $2`, [attachmentId, taskId]);
   const row = res.rows[0];
-  if (!row || !visibleTo(row, actor)) throw notFound('No such file');
+  if (!row || !visibleTo(row, actor, await canReviewAttachments(actor, taskId))) throw notFound('No such file');
 
   // 0244 (Elise, 2026-12-16) · the copy OBI made in SharePoint is asked for in
   // the same commit as the removal, so one never happens without the other.

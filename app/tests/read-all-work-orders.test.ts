@@ -68,7 +68,7 @@ describe('what they read', () => {
   it('only the list read takes it: not the ids behind a bulk edit, nor the export', () => {
     const r = src('apps/api/src/routes/workOrders.ts');
     expect(r.match(/readingAll\(/g)).toHaveLength(1);
-    expect(r).toContain('q.all ? readingAll(p, q.all) : p');
+    expect(r).toContain('q.shared ? sharedWith(p) : q.all ? readingAll(p, q.all) : p');
   });
 });
 
@@ -81,7 +81,7 @@ describe('where it is wired', () => {
     expect(m).toContain('"work_orders/scope": {"view": false, "approve": false}');
   });
   it('the tab’s rows are read only, and the first tab is then My work orders', () => {
-    expect(src('apps/web/src/pages/WorkOrdersPage.tsx')).toContain('<ViewOnly on={isAllTab}>');
+    expect(src('apps/web/src/pages/WorkOrdersPage.tsx')).toContain('<ViewOnly on={readOnlyTab}>');
     expect(src('apps/web/src/components/wo/list/ViewBar.tsx')).toContain("onSelectAll ? 'My work orders' : 'All work orders'");
   });
 });

@@ -52,6 +52,9 @@ interface ViewBarProps {
       theirs: the first tab then reads My work orders. Undefined = no tab. */
   allActive?: boolean;
   onSelectAll?: () => void;
+  /** 0284 · what was shared with this person. Undefined = nothing was, no tab. */
+  sharedActive?: boolean;
+  onSelectShared?: () => void;
 }
 
 function CountBadge({ count }: { count: number }) {
@@ -94,10 +97,12 @@ export function ViewBar({
   onSelectEscalations,
   allActive = false,
   onSelectAll,
+  sharedActive = false,
+  onSelectShared,
 }: ViewBarProps) {
   const active = views.find((v) => v.id === activeId) ?? null;
   const badge = count != null ? <CountBadge count={count} /> : null;
-  const anyBuiltin = builtinActive || escalationsActive || allActive;
+  const anyBuiltin = builtinActive || escalationsActive || allActive || sharedActive;
   const plainActive = activeId === null && !anyBuiltin;
 
   const viewTab = (v: SavedView) => (
@@ -183,6 +188,21 @@ export function ViewBar({
             <Icon name="clipboard" size={12} />
             All work orders
             {allActive && badge}
+          </button>
+        )}
+
+        {onSelectShared && (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={sharedActive}
+            className={`view-tab is-builtin${sharedActive ? ' is-on' : ''}`}
+            onClick={onSelectShared}
+            title="Built in: the work orders somebody shared with you"
+          >
+            <Icon name="user-plus" size={12} />
+            Shared with me
+            {sharedActive && badge}
           </button>
         )}
 

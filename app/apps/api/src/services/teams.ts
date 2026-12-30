@@ -10,10 +10,16 @@ import {
   INTEGRATIONS_PERM_KEY,
   NTE_ANSWER_EMOJI,
   TEAMS_EVENTS,
+  TEAMS_TIMING_GRANT,
   cicoTeamsHtml,
   nteTeamsHtml,
   parseTeamsChat,
   teamsHtml,
+  teamsTimingIn,
+  teamsTimingPermKey,
+  type PermMap,
+  type TeamsTiming,
+  type TeamsTimingKind,
   type NteAnswer,
   type CheckOutOutcome,
   type TeamsEvent,
@@ -85,6 +91,8 @@ export async function postVisitToTeams(
   taskId: string,
   v: { action: VisitRequestAction; outcome: CheckOutOutcome | null; note: string | null; visitId: string },
   actorId: string,
+  /** Posted after an approval: from the person who asked, not who approved. */
+  from?: string,
 ): Promise<string | null> {
   try {
     if (!(await groupsTaking(v.action))) return null;
@@ -102,7 +110,7 @@ export async function postVisitToTeams(
     if (!wo.rows[0]) return null;
     const { name: workOrder, entity, fm, tl, atl, tech, tech_phone: techPhone } = wo.rows[0];
     const html = cicoTeamsHtml({ ...v, workOrder, entity, fm, tech, techPhone });
-    return await postToGroups(taskId, v.action, html, actorId, { entity, tl, atl });
+    return await postToGroups(taskId, v.action, html, actorId, { entity, tl, atl }, from);
   } catch (e) {
     console.warn('[teams] could not post:', (e as Error).message);
     return null;
@@ -119,6 +127,11 @@ async function groupsTaking(event: TeamsEvent): Promise<(TeamsRoute & { name: st
   return on.rows.length > 0 ? on.rows : null;
 }
 
+/** Whose Teams account an act posts from: while viewing as someone, the real one. */
+export function teamsSender(actorId: string): string {
+  return currentAuditContext()?.realActorId ?? actorId;
+}
+
 /** Post one message to the groups that take it, from the REAL person's account,
     and log each try. Answers the refusal sentence, else null. */
 async function postToGroups(
@@ -127,11 +140,12 @@ async function postToGroups(
   html: string,
   actorId: string,
   wo: { entity: string | null; tl: string | null; atl: string | null },
+  from?: string,
 ): Promise<string | null> {
   {
     const on = await groupsTaking(event);
     if (!on) return null;
-    const sender = currentAuditContext()?.realActorId ?? actorId;
+    const sender = from ?? teamsSender(actorId);
     const groups = teamsGroupsFor(on, { sender, entity: wo.entity, at: new Date(), tl: wo.tl, atl: wo.atl });
     if (groups.length === 0) return null;
 
@@ -175,7 +189,7 @@ async function postToGroups(
  * Request NTE increase left the screen on 2026-12-03. Deciding it
  * answers this message (answerNteInTeams). Never throws.
  */
-export async function postNteIncreaseToTeams(taskId: string, actor: Parameters<typeof import('./quotes.js').getQuote>[1]): Promise<string | null> {
+export async function postNteIncreaseToTeams(taskId: string, actor: Parameters<typeof import('./quotes.js').getQuote>[1], from?: string): Promise<string | null> {
   try {
     if (!(await groupsTaking('nte_increase'))) return null;
     const wo = await query<{
@@ -208,7 +222,7 @@ export async function postNteIncreaseToTeams(taskId: string, actor: Parameters<t
       totalCost: quote?.totals.total_cost ?? null,
       costTbd: quote?.is_cost_tbd === true,
     });
-    return await postToGroups(taskId, 'nte_increase', html, actor.id, t);
+    return await postToGroups(taskId, 'nte_increase', html, actor.id, t, from);
   } catch (e) {
     console.warn('[teams] could not post the NTE increase:', (e as Error).message);
     return null;
@@ -339,7 +353,7 @@ const GROUP_COLS = `id::text AS id, name, chat_id, events, enabled, entity, from
 
 export async function teamsOverview(viewer: Person): Promise<TeamsOverview> {
   requirePerm(viewer, INTEGRATIONS_PERM_KEY, 'view', 'Admin › Integrations is not available to you');
-  const [entities, connected, groups, recent, seats] = await Promise.all([
+  const [entities, connected, groups, recent, seats, timing] = await Promise.all([
     billingEntities(),
     query<{ n: number }>(`SELECT count(*)::int AS n FROM teams_connection`),
     query<TeamsGroup>(`SELECT ${GROUP_COLS} FROM teams_group ORDER BY created_at`),
@@ -354,15 +368,66 @@ export async function teamsOverview(viewer: Person): Promise<TeamsOverview> {
       `SELECT role, display_name AS name FROM principal
         WHERE role IN ('tl', 'atl') AND status <> 'disabled' AND kind <> 'service' ORDER BY display_name`,
     ),
+    teamsTimingRows(),
   ]);
   return {
     entities,
     tls: seats.rows.filter((r) => r.role === 'tl').map((r) => r.name),
     atls: seats.rows.filter((r) => r.role === 'atl').map((r) => r.name),
     connected: connected.rows[0].n,
+    timing,
     groups: groups.rows,
     recent: recent.rows.map((r) => ({ ...r, at: new Date(r.at).toISOString() })),
   };
+}
+
+/** 2026-12-30 · when each role's, and each person's, messages go out. */
+async function teamsTimingRows(): Promise<TeamsOverview['timing']> {
+  const [roles, people] = await Promise.all([
+    query<{ code: string; label: string; permissions: PermMap }>(`SELECT code, label, permissions FROM role WHERE code <> 'service' ORDER BY label`),
+    query<{ id: string; name: string; role: string | null; overrides: PermMap | null }>(
+      `SELECT id::text AS id, display_name AS name, role, permission_overrides AS overrides FROM principal
+        WHERE kind = 'human' AND status <> 'disabled' ORDER BY display_name`,
+    ),
+  ]);
+  return {
+    roles: roles.rows.map((r) => ({
+      code: r.code,
+      label: r.label,
+      cico: teamsTimingIn(r.permissions, 'cico') ?? 'clicked',
+      increase: teamsTimingIn(r.permissions, 'increase') ?? 'clicked',
+    })),
+    people: people.rows.map((p) => ({
+      id: p.id,
+      name: p.name,
+      role: p.role,
+      cico: teamsTimingIn(p.overrides, 'cico'),
+      increase: teamsTimingIn(p.overrides, 'increase'),
+    })),
+  };
+}
+
+/** The same entries Roles and Adjust write, so either place shows the other's. */
+export async function saveTeamsTiming(
+  actor: Person,
+  target: { role?: string; principal_id?: string },
+  kind: TeamsTimingKind,
+  when: TeamsTiming | null,
+): Promise<void> {
+  requirePerm(actor, INTEGRATIONS_PERM_KEY, 'edit', 'You cannot change Admin › Integrations');
+  const key = teamsTimingPermKey(kind);
+  if (target.principal_id) {
+    const { setUserOverrideGrant } = await import('./users.js');
+    await setUserOverrideGrant(target.principal_id, key, 'create', when === null ? null : when === 'clicked', actor.id, actor.isSuperAdmin === true);
+    return;
+  }
+  const role = await query<{ id: string; permissions: PermMap }>(`SELECT id::text AS id, permissions FROM role WHERE code = $1 AND code <> 'service'`, [target.role ?? '']);
+  if (!role.rows[0]) throw new ApiError('NOT_FOUND', 'That role was removed');
+  const permissions = { ...role.rows[0].permissions };
+  if (when === null) delete permissions[key];
+  else permissions[key] = { ...TEAMS_TIMING_GRANT[when] };
+  const { updateRole } = await import('./roles.js');
+  await updateRole(role.rows[0].id, { permissions }, actor.id);
 }
 
 /** Add a group (no id), or change one. A new group starts off. */

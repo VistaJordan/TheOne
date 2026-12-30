@@ -78,6 +78,7 @@ import {
   RATE_CHANGE_STALE_CODE,
   type VisitRequestDetail,
 } from '@theone/shared';
+import { VISIT_NOTE_REQUIRED_CODE, VISIT_NOTE_REQUIRED_TEXT } from '@theone/shared';
 import { ApiError, badRequest, conflict, forbidden } from '../errors.js';
 import { holdRequesterSql } from '../lib/holdRequester.js';
 import type { ActingPrincipal } from './activity.js';
@@ -1025,6 +1026,13 @@ async function decide(
       await writeScheduledDate(cur.task_id, scheduled, actor.id);
     }
   }
+  // 2026-12-30 · their Teams messages go out once approved: posted now, from the
+  // requester's account, with the note as it stands.
+  if (visitToApply?.teams_held_by) {
+    const { postVisitToTeams } = await import('./teams.js');
+    const v = visitToApply;
+    await postVisitToTeams(cur.task_id, { action: v.action, outcome: v.outcome, note: v.note ?? null, visitId: v.visit_id }, actor.id, visitToApply.teams_held_by);
+  }
   if (visitToApply?.action === 'check_out') {
     const { followIncreaseAfterCheckOut } = await import('./quotes.js');
     await followIncreaseAfterCheckOut(cur.task_id, visitToApply.outcome ?? null, actor);
@@ -1226,6 +1234,41 @@ export async function holdApprovalTask(
         cur.task_id,
         JSON.stringify({ approval_task_id: id, hold: cur.hold }),
         JSON.stringify({ approval_task_id: id, type: cur.type, title: cur.title, detail: cur.detail, note }),
+      ],
+    );
+  });
+  return getApprovalTask(id);
+}
+
+/** Elise, 2026-12-30 · the note on a waiting check-in / check-out request is
+    corrected by whoever sent it or may decide it; the approval writes it on the
+    visit. A check-out keeps a note; a check-in's may be emptied. */
+export async function editVisitRequestNote(id: string, note: string, actor: ActingPrincipal): Promise<ApprovalTask> {
+  const cur = await getApprovalTask(id);
+  const visit = cur.type === 'status_change' ? (cur.detail as Partial<StatusChangeDetail>).visit : undefined;
+  if (!visit) throw badRequest('Only a check-in or check-out request has a note to edit', { type: cur.type });
+  if (cur.created_by?.id !== actor.id) await requireDecideOrOa(await deciderOf(actor, cur), cur, 'edit');
+  const next = note.trim() || null;
+  if (!next && visit.action === 'check_out') throw badRequest(VISIT_NOTE_REQUIRED_TEXT, { code: VISIT_NOTE_REQUIRED_CODE });
+  if (next === (visit.note?.trim() || null)) return cur;
+  await withTransaction(async (tx) => {
+    const upd = await tx.query(
+      `UPDATE approval_task
+          SET detail = jsonb_set(detail, '{visit,note}', to_jsonb($1::text)), updated_at = now()
+        WHERE id = $2 AND status = 'open'
+        RETURNING id`,
+      [next ?? '', id],
+    );
+    if (!upd.rowCount) throw conflict('This request was decided in the meantime', { code: 'ALREADY_DECIDED' });
+    await tx.query(
+      `INSERT INTO activity_log
+         (actor_principal_id, entity_type, entity_id, action, field, before, after)
+       VALUES ($1, 'task', $2, 'visit_request_note_edited', 'approval_task.note', $3::jsonb, $4::jsonb)`,
+      [
+        actor.id,
+        cur.task_id,
+        JSON.stringify({ approval_task_id: id, note: visit.note ?? null }),
+        JSON.stringify({ approval_task_id: id, title: cur.title, action: visit.action, note: next }),
       ],
     );
   });

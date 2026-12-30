@@ -66,6 +66,18 @@ export const WO_LIST_MODULE: DocModule = {
       since: '0279',
     },
     {
+      name: 'Share a work order',
+      what: 'Share, in the work-order header or in the bar over ticked rows (up to 500 work orders and 50 people at once), gives other people the work order as a Viewer (opens it, changes nothing) or an Editor (it is in their list and they do what their role allows). They are notified, and Shared with me on Work Orders lists what was shared with them. The header’s box also shows who has it, to change or remove.',
+      value: 'A colleague can look at or help with a job without being put in one of its seats.',
+      rules: [
+        'You share only work orders you have yourself; a viewer cannot share on.',
+        'A share never takes away what somebody could already do on the work order. People held to a list of sites are not offered.',
+      ],
+      permissions: ['work_orders/share edit (unset follows work_orders edit)'],
+      audit: ['work_order_shared', 'work_order_share_changed', 'work_order_unshared'],
+      since: '0284',
+    },
+    {
       name: 'Rows and the status pill',
       what: 'A row click opens the record and the WO # is a link; the client cell carries "City, ST · Client WO #"; a trade glyph; red Emergency and amber Escalated badges and rails; Cost turns red above the NTE ("Cost is above the client NTE"); Quote Due Date turns red while the quote is overdue. Click the status pill to change (or request) the status without opening the work order; the gates and the Ecotrak check are enforced on the click (the tags are drawn on the record\'s menu, not here). Pagination: "Showing 1 to 25 of N", Rows per page 25 / 50 / 100 / 200.',
       value: 'A status move without opening the work order.',

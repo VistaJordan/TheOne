@@ -2,6 +2,7 @@
 // account of the person who did it. Pure: the groups, the sending and the
 // sign-in are in services/teams.ts and lib/teamsApi.ts.
 
+import type { TeamsTiming } from './permissions';
 import { lebanonWall } from './onCall';
 import type { CheckOutOutcome, VisitRequestAction } from './visitStatus';
 
@@ -211,6 +212,11 @@ export interface TeamsOverview {
   tls: string[];
   atls: string[];
   groups: TeamsGroup[];
+  /** When messages go out, per role; a person's own answer, null = the role's. */
+  timing: {
+    roles: { code: string; label: string; cico: TeamsTiming; increase: TeamsTiming }[];
+    people: { id: string; name: string; role: string | null; cico: TeamsTiming | null; increase: TeamsTiming | null }[];
+  };
   recent: {
     id: string;
     at: string;

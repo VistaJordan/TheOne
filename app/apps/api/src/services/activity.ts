@@ -19,7 +19,7 @@ import { query } from '../db.js';
 import { ACTOR_NAME_SQL, AFTER_WITH_REQUESTER_SQL } from '../lib/actorName.js';
 import { unauthorized, type Capabilities, type SessionPrincipal } from './auth.js';
 import { Params } from './woFields.js';
-import { mayReadAnyWorkOrder, outOfScope, woScopeSql } from './woScope.js';
+import { isSharedWith, mayReadAnyWorkOrder, outOfScope, woScopeSql } from './woScope.js';
 import { mayReadSameSite } from './siteHistory.js';
 import type { ActivityEntry, FeedActor, PermissionSet } from '@theone/shared';
 import { HISTORY_START_SQL } from '../lib/historyStart.js';
@@ -72,6 +72,10 @@ export interface ActingPrincipal {
       their work orders count as theirs under "Only theirs". Optional for the
       same reason as `siteRestricted`. */
   hasClients?: boolean;
+  /** 0284 · a work order was shared with them as an editor: it is in their scope. */
+  sharedEdit?: boolean;
+  /** 0284 · this request lists only what was shared with them. Set by `sharedWith`. */
+  sharedOnly?: boolean;
   /** UAT T1 · a test sign-in account: refused on user and role writes
       (the Share dialog's role grants and per-person ticks included). */
   isTestAccount?: boolean;
@@ -91,6 +95,8 @@ export interface ActingPrincipal {
   readsAll?: boolean;
   /** …and the one it opened: inside their scope for this request, view only. */
   viewOnlyTaskId?: string;
+  /** …because somebody shared it with them as a viewer. */
+  viewOnlyShared?: boolean;
   /** The permission tree (0015) — what every gate resolves against. */
   perms: PermissionSet;
   /** Resolved from the `role` table, not from a hardcoded list (0005). */
@@ -130,6 +136,7 @@ export function actingFromPrincipal(p: SessionPrincipal): ActingPrincipal {
     isSuperAdmin: p.isSuperAdmin,
     siteRestricted: p.siteRestricted,
     hasClients: p.clients.length > 0,
+    sharedEdit: p.sharedEdit,
     isTestAccount: p.isTestAccount,
     afterHoursWide: p.afterHoursWide === true,
     perms: p.perms,
@@ -199,7 +206,8 @@ function mapActivity(r: ActivityRow): ActivityEntry {
  * route resolves through here, so none of them can leak a row the list hides.
  * 2026-12-27 · a READ of a job at the same site as one of theirs is let through,
  * view only (Site history), and of any job for a role that may read them all
- * (0279); any other method still gets the 403.
+ * (0279), or one shared with them as a viewer (0284); any other method still
+ * gets the 403.
  */
 export async function resolveTaskId(idOrWo: string, actor?: ActingPrincipal): Promise<string | null> {
   const col = UUID_RE.test(idOrWo) ? 't.id' : 't.wo_number';
@@ -215,7 +223,9 @@ export async function resolveTaskId(idOrWo: string, actor?: ActingPrincipal): Pr
   );
   if (res.rows.length === 0) return null;
   if (!res.rows[0].in_scope) {
-    if (!actor?.reading || !(res.rows[0].in_reach || (await mayReadSameSite(res.rows[0].id, actor)))) throw outOfScope();
+    if (!actor?.reading) throw outOfScope();
+    actor.viewOnlyShared = await isSharedWith(res.rows[0].id, actor);
+    if (!(actor.viewOnlyShared || res.rows[0].in_reach || (await mayReadSameSite(res.rows[0].id, actor)))) throw outOfScope();
     makeViewOnly(actor, res.rows[0].id);
   }
   return res.rows[0].id;

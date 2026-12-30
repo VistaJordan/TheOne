@@ -302,8 +302,16 @@ function describe(e: ActivityEntry, byKey: Map<string, WoFieldDescriptor>): Reac
       return <>approved the quote<QuoteKept after={e.after} /></>;
     case 'quote_rejected':
       return <>rejected the quote</>;
+    case 'work_order_shared':
+      return <>shared the work order with <Val>{String(e.after?.with ?? 'someone')}</Val> as {e.after?.access === 'editor' ? 'an editor' : 'a viewer'}</>;
+    case 'work_order_share_changed':
+      return <>made <Val>{String(e.after?.with ?? 'someone')}</Val> {e.after?.access === 'editor' ? 'an editor' : 'a viewer'} of the work order</>;
+    case 'work_order_unshared':
+      return <>stopped sharing the work order with <Val>{String(e.before?.with ?? 'someone')}</Val></>;
     case 'quote_unlocked':
       return <>unlocked the quote and put it back to draft</>;
+    case 'quote_bfi_proposed_removed':
+      return <>marked the work order bill for incurred, which removed the proposed part of the quote<QuoteKept after={e.before} /></>;
     case 'quote_rate_changed': {
       // 2026-11-19 · a dispatcher's Request rate change, approved.
       const a = (e.after ?? {}) as { lines?: Array<{ description?: string; from?: number; to?: number }>; requested_by?: string | null; via?: string; trade_from?: string | null; trade_to?: string | null };
@@ -390,6 +398,14 @@ function describe(e: ActivityEntry, byKey: Map<string, WoFieldDescriptor>): Reac
           changed a status change request
           {was?.to ? <> from asking for <Val>{was.to}</Val></> : null}
           {ref?.to ? <> to asking for <Val>{ref.to}</Val></> : null}
+        </>
+      );
+    }
+    case 'visit_request_note_edited': {
+      const text = (v: unknown) => (typeof v === 'string' && v.trim() ? v : 'empty');
+      return (
+        <>
+          edited the {e.after?.action === 'check_in' ? 'check-in' : 'check-out'} note of a request: <Val>{text(e.before?.note)}</Val> → <Val>{text(e.after?.note)}</Val>
         </>
       );
     }

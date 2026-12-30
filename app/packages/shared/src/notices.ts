@@ -31,6 +31,7 @@ export const NOTICE_TYPES: Record<string, { label: string; group: NoticeGroupId 
   wo_assigned: { label: 'Assigned to you', group: 'work_orders' },
   assignment: { label: 'Assignment Manager', group: 'work_orders' },
   wo_mention: { label: 'Mentions', group: 'work_orders' },
+  wo_shared: { label: 'Shared with you', group: 'work_orders' },
   wo_message: { label: 'Messages on your work orders', group: 'work_orders' },
   dispatch: { label: 'Dispatch offers', group: 'work_orders' },
   vendor_portal: { label: 'Vendor portal notes', group: 'work_orders' },
@@ -269,7 +270,7 @@ export const ASSIGNED_SEAT_KEYS = ['Assignee', 'Support Trainee', 'TL', 'ATL', '
 
 /** Kinds shown whoever holds the work order: someone asked for this person by
     name (a mention), or it answers their own request. */
-export const NOTICE_KINDS_ALWAYS_SHOWN: readonly string[] = ['wo_mention', 'request_decided', 'scheduled_checkout_failed', 'payment_rejected', 'approval_reminder', 'quote_edited', 'quote_decided', 'quote_rate_by_trade'];
+export const NOTICE_KINDS_ALWAYS_SHOWN: readonly string[] = ['wo_mention', 'wo_shared', 'request_decided', 'scheduled_checkout_failed', 'payment_rejected', 'approval_reminder', 'quote_edited', 'quote_decided', 'quote_rate_by_trade'];
 
 /** Elise, 2026-12-03 · these roles are notified about their own jobs only (an
     assigned seat), whatever their work-order scope: By entity widens their

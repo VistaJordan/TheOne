@@ -181,7 +181,6 @@
    Parts = warn. A stamp the request ASKS for is dashed: it is not on the
    visit until a manager approves it. Colours are theme tokens only. */
 .ct .col-visit { min-width: 170px; }
-.ct .col-tech { min-width: 150px; }
 .ct .col-stamps { white-space: nowrap; }
 .apq-vr-badge {
   display: inline-flex; align-items: center; gap: 5px;
@@ -207,8 +206,12 @@
   font-size: 10.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--ink-3);
 }
 .apq-vr-dur { color: var(--ink-2); font-size: 12px; }
-.ct .col-tech a { color: var(--accent-text); text-decoration: none; }
-.ct .col-tech a:hover { text-decoration: underline; }
+/* The note of a check-in / check-out: three lines, the whole of it on demand. */
+.ct .col-vnote { min-width: 220px; max-width: 340px; white-space: normal; }
+.vnote-text { color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.vnote-text.is-short { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
+.vnote-acts { display: flex; gap: 10px; margin-top: 2px; }
+.fld.vnote-edit { width: 100%; min-width: 300px; resize: vertical; }
 
 .apq-vr-summary {
   display: flex; flex-wrap: wrap; align-items: center; gap: 8px;

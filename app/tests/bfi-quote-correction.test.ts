@@ -79,7 +79,7 @@ describe('the quote service', () => {
   });
   it('Mark as correct takes a sent BFI quote and removes the proposed options', () => {
     expect(src).toMatch(/bfi \? \[\.\.\.QUOTE_APPROVABLE_FROM, 'sent'\] : QUOTE_APPROVABLE_FROM/);
-    expect(src).toMatch(/\(tx, quoteId\) => removeProposedForBfi\(tx, quoteId\)/);
+    expect(src).toMatch(/async \(tx, quoteId\) => \{ await removeProposedForBfi\(tx, quoteId\); \}/);
     expect(src).toMatch(/SET deleted_at = now\(\), bfi_removed_at = now\(\)/);
   });
   it('any dispatcher takes a BFI quote back, also once corrected or sent', () => {

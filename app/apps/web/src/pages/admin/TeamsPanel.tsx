@@ -5,10 +5,11 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { TEAMS_EVENTS, TEAMS_EVENT_LABEL, hourLabel, type IntegrationStatus, type TeamsGroup, type TeamsOverview } from '@theone/shared';
-import { addTeamsGroup, getTeamsOverview, removeTeamsGroup, updateTeamsGroup } from '../../api/client';
+import { TEAMS_EVENTS, TEAMS_EVENT_LABEL, TEAMS_TIMING_KINDS, TEAMS_TIMING_LABEL, type TeamsTiming, type TeamsTimingKind, hourLabel, type IntegrationStatus, type TeamsGroup, type TeamsOverview } from '@theone/shared';
+import { addTeamsGroup, getTeamsOverview, removeTeamsGroup, setTeamsTiming, updateTeamsGroup } from '../../api/client';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { Icon } from '../../components/Icon';
+import { SearchSelect } from '../../components/ui/SearchSelect';
 import { errText, stampText } from '../../components/ui/Sheet';
 
 const KEY = ['admin', 'integrations', 'teams'];
@@ -62,6 +63,83 @@ function HoursPick({ value, disabled, onChange }: { value: Hours; disabled: bool
       {select('from_hour', 'From')}
       {value.from_hour !== null && <>to {select('to_hour', 'To')}</>}
     </span>
+  );
+}
+
+/** When messages go out (Elise, 2026-12-30): per role, and per person where
+    somebody differs. Roles and Adjust show the same answers. */
+function TimingTables({ timing, disabled, onSave }: {
+  timing: TeamsOverview['timing'];
+  disabled: boolean;
+  onSave: (input: { role?: string; principal_id?: string; kind: TeamsTimingKind; when: TeamsTiming | null }) => void;
+}) {
+  const [added, setAdded] = useState<string[]>([]);
+  const own = timing.people.filter((p) => p.cico || p.increase || added.includes(p.id));
+  const others = timing.people.filter((p) => !own.includes(p));
+  const roleLabel = (code: string | null) => timing.roles.find((r) => r.code === code)?.label;
+  const pick = (label: string, value: TeamsTiming | null, same: string | null, onChange: (v: TeamsTiming | null) => void) => (
+    <select className="fld teams-pick" aria-label={label} value={value ?? ''} disabled={disabled} onChange={(e) => onChange((e.target.value || null) as TeamsTiming | null)}>
+      {same && <option value="">{same}</option>}
+      <option value="clicked">{TEAMS_TIMING_LABEL.clicked}</option>
+      <option value="approved">{TEAMS_TIMING_LABEL.approved}</option>
+    </select>
+  );
+  const head = (first: string) => (
+    <thead>
+      <tr>
+        <th>{first}</th>
+        <th>Check-ins and check-outs</th>
+        <th>NTE increases</th>
+      </tr>
+    </thead>
+  );
+  return (
+    <>
+      <div className="cu-scroll">
+        <table className="ct cu-problems">
+          {head('When messages are posted')}
+          <tbody>
+            {timing.roles.map((r) => (
+              <tr key={r.code}>
+                <td>{r.label}</td>
+                {TEAMS_TIMING_KINDS.map((k) => (
+                  <td key={k}>{pick(`${r.label}, ${k === 'cico' ? 'check-ins and check-outs' : 'NTE increases'}`, r[k], null, (when) => onSave({ role: r.code, kind: k, when }))}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {own.length > 0 && (
+        <div className="cu-scroll">
+          <table className="ct cu-problems">
+            {head('People who differ from their role')}
+            <tbody>
+              {own.map((p) => (
+                <tr key={p.id}>
+                  <td>
+                    {p.name}
+                    {roleLabel(p.role) && <div className="intg-note">{roleLabel(p.role)}</div>}
+                  </td>
+                  {TEAMS_TIMING_KINDS.map((k) => (
+                    <td key={k}>{pick(`${p.name}, ${k === 'cico' ? 'check-ins and check-outs' : 'NTE increases'}`, p[k], 'Same as the role', (when) => onSave({ principal_id: p.id, kind: k, when }))}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {!disabled && others.length > 0 && (
+        <SearchSelect className="fld teams-pick" aria-label="Add a person" value="" onChange={(e) => e.target.value && setAdded([...added, e.target.value])}>
+          <option value="">Add a person…</option>
+          {others.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+        </SearchSelect>
+      )}
+      <p className="intg-note">
+        Once clicked: posted as soon as they send it. Once approved: posted when a manager approves the check-in or check-out, or marks the increase as correct. A check-in or check-out that needs no approval is posted right away, and one that is rejected is never posted.
+      </p>
+    </>
   );
 }
 
@@ -226,6 +304,8 @@ export function TeamsPanel({ canEdit, enabled, answers, onFlipAnswer }: {
         </form>
       )}
       {canEdit && <p className="intg-note">For the link: in the Teams group, click … on any message, then Copy link. Hours are Lebanon time. A group that names a TL or ATL takes those work orders alone: the groups that name nobody do not get them in the same hours. A new group starts off.</p>}
+
+      <TimingTables timing={d.timing} disabled={!canEdit || m.isPending} onSave={(input) => m.mutate(() => setTeamsTiming(input))} />
 
       {answers.length > 0 && (
         <div className="cu-scroll">

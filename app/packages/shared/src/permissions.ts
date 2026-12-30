@@ -19,6 +19,7 @@
 //
 // Super admins skip all of it: every check answers yes.
 
+import { WO_SHARE_PERM_KEY } from './woShare';
 import { vendorPermNodes } from './vendors';
 import { vendorWorkflowPermNodes } from './vendorWorkflow';
 import { portfolioPermNodes } from './portfolio';
@@ -472,6 +473,35 @@ export const STATUS_MODE_CHOICES: NonNullable<PermNode['choices']> = [
 // Per person from Adjust, as usual: an override at any of these paths beats
 // the role, so "let this OM see everything later" is one click.
 export const WO_SCOPE_PERM_KEY = 'work_orders/scope';
+
+/** Elise, 2026-12-30 · when a person's Teams messages go out: as soon as they
+    click, or once a manager approves what they asked for. Per role in Roles, per
+    person from Adjust, and both in Admin › Integrations › Microsoft Teams. Read
+    at the exact path, the person first; unset = once clicked. */
+export const TEAMS_TIMING_KINDS = ['cico', 'increase'] as const;
+export type TeamsTimingKind = (typeof TEAMS_TIMING_KINDS)[number];
+export type TeamsTiming = 'clicked' | 'approved';
+export const TEAMS_TIMING_LABEL: Record<TeamsTiming, string> = { clicked: 'Once clicked', approved: 'Once approved' };
+export const TEAMS_TIMING_KIND_LABEL: Record<TeamsTimingKind, string> = {
+  cico: 'Teams: check-ins and check-outs',
+  increase: 'Teams: NTE increases',
+};
+export function teamsTimingPermKey(kind: TeamsTimingKind): string {
+  return `work_orders/teams_${kind}`;
+}
+export const TEAMS_TIMING_GRANT: Record<TeamsTiming, PermGrant> = { clicked: { create: true }, approved: { create: false } };
+export const TEAMS_TIMING_CHOICES: NonNullable<PermNode['choices']> = [
+  { code: 'clicked', label: TEAMS_TIMING_LABEL.clicked, hint: 'Posted in the Teams group as soon as they send it', grant: TEAMS_TIMING_GRANT.clicked },
+  { code: 'approved', label: TEAMS_TIMING_LABEL.approved, hint: 'Posted in the Teams group when a manager approves it', grant: TEAMS_TIMING_GRANT.approved },
+];
+/** What one map says, or null when it says nothing. */
+export function teamsTimingIn(map: PermMap | null | undefined, kind: TeamsTimingKind): TeamsTiming | null {
+  const v = map?.[teamsTimingPermKey(kind)]?.create;
+  return typeof v === 'boolean' ? (v ? 'clicked' : 'approved') : null;
+}
+export function resolveTeamsTiming(set: PermissionSet | null | undefined, kind: TeamsTimingKind): TeamsTiming {
+  return teamsTimingIn(set?.overrides, kind) ?? teamsTimingIn(set?.role, kind) ?? 'clicked';
+}
 
 /** Elise, 2026-10-27 · the Pulse (sidebar page, /pulse, the obligations list
     and the bell's Pulse alerts) has its own row in Roles, under Work orders.
@@ -987,6 +1017,23 @@ export function buildPermissionTree(
           label: 'Photos and files',
           actions: ['create', 'delete', 'approve'],
           note: 'Create = upload a photo or file; delete = remove one; approve = approve or decline uploads, which are hidden from everyone else until approved.',
+        },
+        ...TEAMS_TIMING_KINDS.map((k): PermNode => ({
+          key: teamsTimingPermKey(k),
+          label: TEAMS_TIMING_KIND_LABEL[k],
+          actions: ['create'],
+          exact: true,
+          note:
+            k === 'cico'
+              ? 'When their check-in and check-out messages go to the Teams group. One that needs no approval is posted right away.'
+              : 'When their NTE increase request goes to the Teams group: as they send it, or when a manager marks it as correct.',
+          choices: TEAMS_TIMING_CHOICES,
+        })),
+        {
+          key: WO_SHARE_PERM_KEY,
+          label: 'Share work orders',
+          actions: ['edit'],
+          note: 'Give other people a work order they do not have, as a viewer or an editor. Unset follows Work orders edit.',
         },
         { key: 'work_orders/export', label: 'Export to CSV', actions: ['view'] },
         { key: 'work_orders/history', label: 'Field history', actions: ['view'] },

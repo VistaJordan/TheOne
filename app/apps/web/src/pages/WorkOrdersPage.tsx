@@ -31,6 +31,7 @@ import { FilterMenu } from '../components/wo/list/FilterMenu';
 import { ColumnsMenu } from '../components/wo/list/ColumnsMenu';
 import { GroupMenu } from '../components/wo/list/GroupMenu';
 import { QuickFilter } from '../components/wo/list/QuickFilter';
+import { SHARED_VIEW, SHARED_VIEW_ID } from '../lib/sharedWorkOrders';
 import { BulkBar } from '../components/wo/list/BulkBar';
 import { ImportDialog } from '../components/wo/list/ImportDialog';
 import { ListPagination, PAGE_SIZES } from '../components/ListPagination';
@@ -100,15 +101,18 @@ export function WorkOrdersPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   // eslint-disable-next-line react-hooks/exhaustive-deps -- mount-only snapshot
   const linkedFilters = useMemo(() => parseFilterParam(searchParams.get('filter')), []);
+  // `/?view=shared`, from a notice about several work orders shared at once.
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- mount-only snapshot
+  const linkedShared = useMemo(() => searchParams.get('view') === 'shared', []);
 
   // The arrangement on screen, and which saved view it came from. Restored from
   // the last session so a reload does not throw away the columns you set up.
   const stored = useMemo(loadStoredView, []);
   const [view, setView] = useState<ViewState>(
-    linkedFilters ? { ...DEFAULT_VIEW, filters: linkedFilters } : (stored?.state ?? DEFAULT_VIEW),
+    linkedShared ? SHARED_VIEW : linkedFilters ? { ...DEFAULT_VIEW, filters: linkedFilters } : (stored?.state ?? DEFAULT_VIEW),
   );
   const [activeViewId, setActiveViewId] = useState<string | null>(
-    linkedFilters ? null : (stored?.viewId ?? null),
+    linkedShared ? SHARED_VIEW_ID : linkedFilters ? null : (stored?.viewId ?? null),
   );
 
   // S5 — the "Sort by breach" toggle: worst obligation first, server-ordered
@@ -116,7 +120,7 @@ export function WorkOrdersPage() {
   const [byBreach, setByBreach] = useState(false);
 
   useEffect(() => {
-    if (linkedFilters) setSearchParams({}, { replace: true });
+    if (linkedFilters || linkedShared) setSearchParams({}, { replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on mount
   }, []);
   // A saved view opens read-only; the pencil turns this on. Never persisted:
@@ -134,6 +138,9 @@ export function WorkOrdersPage() {
   const isEscalations = activeViewId === ESCALATIONS_VIEW_ID;
   // 0279 · everybody's work orders, read only (lib/allWorkOrders.ts).
   const isAllTab = activeViewId === ALL_WORK_ORDERS_VIEW_ID;
+  // 0284 · what was shared with this person (lib/sharedWorkOrders.ts).
+  const isSharedTab = activeViewId === SHARED_VIEW_ID;
+  const readOnlyTab = isAllTab || isSharedTab;
   const [dueSection, setDueSection] = useState<DueSection>('all');
   // "Today" in the business time zone, re-read every minute so the list
   // rolls over at midnight without a reload.
@@ -182,6 +189,13 @@ export function WorkOrdersPage() {
     setActiveViewId(null);
     setView(DEFAULT_VIEW);
   }, [isAllTab, allTab]);
+  // The last share was taken back: back to the list.
+  const hasShared = actingAs?.has_shared === true;
+  useEffect(() => {
+    if (!isSharedTab || !actingAs || hasShared) return;
+    setActiveViewId(null);
+    setView(DEFAULT_VIEW);
+  }, [isSharedTab, actingAs, hasShared]);
   // 0072 · the entities ticked on the role plus the clients assigned to the
   // person — both widen "theirs" and the chip names them alike.
   const scopeExtras = useMemo(
@@ -234,6 +248,7 @@ export function WorkOrdersPage() {
       activeViewId !== DUE_TODAY_VIEW_ID &&
       activeViewId !== ESCALATIONS_VIEW_ID &&
       activeViewId !== ALL_WORK_ORDERS_VIEW_ID &&
+      activeViewId !== SHARED_VIEW_ID &&
       viewsQuery.isSuccess &&
       !activeView
     ) {
@@ -241,7 +256,7 @@ export function WorkOrdersPage() {
     }
   }, [activeViewId, activeView, viewsQuery.isSuccess]);
 
-  const builtinView = isDueToday ? DUE_TODAY_VIEW : isEscalations ? ESCALATIONS_VIEW : isAllTab ? ALL_WORK_ORDERS_VIEW : DEFAULT_VIEW;
+  const builtinView = isDueToday ? DUE_TODAY_VIEW : isEscalations ? ESCALATIONS_VIEW : isAllTab ? ALL_WORK_ORDERS_VIEW : isSharedTab ? SHARED_VIEW : DEFAULT_VIEW;
   const dirty = !sameView(view, activeView ? viewOf(activeView) : builtinView);
 
   // ── The query ──────────────────────────────────────────────────────────────
@@ -272,8 +287,9 @@ export function WorkOrdersPage() {
       columns: view.columns,
       breach: byBreach || undefined,
       all: isAllTab ? ('tab' as const) : undefined,
+      shared: isSharedTab ? (true as const) : undefined,
     }),
-    [view, isAllTab, byBreach, isDueToday, dueSection, dueDay, today, owedStatuses, groupBy, pickedGroupOrder],
+    [view, isAllTab, isSharedTab, byBreach, isDueToday, dueSection, dueDay, today, owedStatuses, groupBy, pickedGroupOrder],
   );
 
   // ── The status tabs ────────────────────────────────────────────────────────
@@ -349,9 +365,9 @@ export function WorkOrdersPage() {
     const at = new Map(movedIds.ids.map((id, i) => [id, i]));
     return [...fetchedItems].sort((a, b) => (at.get(a.id) ?? 0) - (at.get(b.id) ?? 0));
   }, [fetchedItems, movedIds, woQuery.dataUpdatedAt]);
-  const customOrder = !!view.sort || (!isAllTab && rowOrder.order.length > 0) || !!pickedGroupOrder;
+  const customOrder = !!view.sort || (!readOnlyTab && rowOrder.order.length > 0) || !!pickedGroupOrder;
   const resetOrder = () => {
-    if (!isAllTab && rowOrder.order.length > 0) rowOrder.setOrder([]);
+    if (!readOnlyTab && rowOrder.order.length > 0) rowOrder.setOrder([]);
     if (view.group_by && pickedGroupOrder) groupOrders.setOrder(view.group_by, []);
     if (view.sort) setView({ ...view, sort: null });
     setMovedIds(null);
@@ -430,6 +446,13 @@ export function WorkOrdersPage() {
     setEditing(false);
   }, []);
 
+  const onSelectShared = useCallback(() => {
+    setViewError(null);
+    setActiveViewId(SHARED_VIEW_ID);
+    setView(SHARED_VIEW);
+    setEditing(false);
+  }, []);
+
   // ── Pinned view ────────────────────────────────────────────────────────────
   // The local value wins the moment the pin is toggled; the server pref is the
   // cross-machine copy (the All-fields order pattern).
@@ -456,10 +479,10 @@ export function WorkOrdersPage() {
   // pinning something mid-session never yanks the current tab away. A filter
   // link already chose what to show, so it counts as applied.
   const userId = user?.id;
-  const pinApplied = useRef(Boolean(linkedFilters) || pinnedViewOpened(userId));
+  const pinApplied = useRef(Boolean(linkedFilters) || linkedShared || pinnedViewOpened(userId));
   useEffect(() => {
-    if (linkedFilters) markPinnedViewOpened(userId);
-  }, [linkedFilters, userId]);
+    if (linkedFilters || linkedShared) markPinnedViewOpened(userId);
+  }, [linkedFilters, linkedShared, userId]);
   useEffect(() => {
     if (pinApplied.current || !pinPref.isSuccess || !viewsQuery.isSuccess) return;
     pinApplied.current = true;
@@ -560,19 +583,27 @@ export function WorkOrdersPage() {
           onSelectEscalations={onSelectEscalations}
           allActive={isAllTab}
           onSelectAll={allTab ? onSelectAll : undefined}
+          sharedActive={isSharedTab}
+          onSelectShared={hasShared ? onSelectShared : undefined}
           busy={viewBusy}
           error={viewError}
           pinnedId={pinnedId}
           onTogglePin={togglePin}
           actions={
             <>
+              {isSharedTab && (
+                <span className="chip chip-outline" title="The work orders somebody shared with you. Open one to read it or to work on it.">
+                  <Icon name="user-plus" size={12} />
+                  Shared with you
+                </span>
+              )}
               {isAllTab && (
                 <span className="chip chip-outline" title="Everybody's work orders. A job that is not yours opens view only.">
                   <Icon name="lock" size={12} />
                   View only
                 </span>
               )}
-              {!scope.all && !isAllTab && (
+              {!scope.all && !readOnlyTab && (
                 <span
                   className="chip chip-outline"
                   title={
@@ -605,7 +636,7 @@ export function WorkOrdersPage() {
               )}
               {/* "Add work order" (0041) moved to Incoming Work Orders on
                   2026-10-22 — a work order typed in by hand is incoming work. */}
-              {can('work_orders', 'create') && !isAllTab && (
+              {can('work_orders', 'create') && !readOnlyTab && (
                 <ToolButton onClick={() => setShowImport(true)} title="Import work orders from a CSV">
                   <Icon name="import" size={14} />
                   Import
@@ -613,7 +644,7 @@ export function WorkOrdersPage() {
               )}
               {/* A real link, so the browser handles the download and the file
                   gets its name from Content-Disposition. */}
-              {can('work_orders/export', 'view') && !isAllTab && (
+              {can('work_orders/export', 'view') && !readOnlyTab && (
                 <a
                   className="tool-btn"
                   href={workOrdersExportUrl(criteria)}
@@ -709,7 +740,7 @@ export function WorkOrdersPage() {
           )}
 
           <div className="quick-filters" role="group" aria-label="Quick filters">
-            {QUICK_FILTERS.filter((qf) => !(qf.managersOnly && !isAllTab && isDispatcherRole(actingAs?.role))).map((qf) => (
+            {QUICK_FILTERS.filter((qf) => !(qf.managersOnly && !readOnlyTab && isDispatcherRole(actingAs?.role))).map((qf) => (
               <QuickFilter
                 key={qf.key}
                 field={fieldByKey.get(qf.key)}
@@ -786,7 +817,7 @@ export function WorkOrdersPage() {
           )}
         </div>
 
-        <ViewOnly on={isAllTab}>
+        <ViewOnly on={readOnlyTab}>
         <WorkOrdersTable
           items={items}
           columns={shownColumns}
@@ -811,7 +842,7 @@ export function WorkOrdersPage() {
           openGroups={openGroups.open}
           onToggleGroup={openGroups.toggle}
           onShowMore={openGroups.showMore}
-          onSelectGroup={isAllTab ? undefined : (key) => selectGroup.mutate({ key, asked: criteriaSeen.current ?? '' })}
+          onSelectGroup={readOnlyTab ? undefined : (key) => selectGroup.mutate({ key, asked: criteriaSeen.current ?? '' })}
           selectingGroup={selectGroup.isPending ? selectGroup.variables.key : null}
           refreshing={woQuery.isPlaceholderData}
           customGroupOrder={!!pickedGroupOrder}
@@ -819,7 +850,7 @@ export function WorkOrdersPage() {
             if (view.group_by) groupOrders.setOrder(view.group_by, order);
           }}
           onRowMove={
-            byBreach || isAllTab
+            byBreach || readOnlyTab
               ? undefined
               : (shown, dragged, target) => {
                   const next = movedRowOrder(rowOrder.current(), shown, dragged, target);

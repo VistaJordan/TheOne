@@ -139,7 +139,7 @@ import {
 import { ApiError, badRequest, conflict, forbidden } from '../errors.js';
 import type { QuoteTaxBasis } from '@theone/shared';
 import { quoteDocKind, quoteDocRefs, type QuoteDocKind, type QuoteDocStep, type QuoteDocumentRef } from '@theone/shared';
-import type { WoAction } from '@theone/shared';
+import { resolveTeamsTiming, type WoAction } from '@theone/shared';
 import { isCompletedLockStatus } from '@theone/shared';
 import { QUOTE_TOTAL_MAX, QUOTE_TOTAL_MAX_CODE, quoteTotalMaxSentence } from '@theone/shared';
 import type { ActingPrincipal } from './activity.js';
@@ -2862,6 +2862,8 @@ export async function submitQuote(taskId: string, actor: ActingPrincipal): Promi
   const path = await currentPath(taskId);
   const quote = await transition(taskId, [cur.status], target, QUOTE_SUBMIT_ACTION[target], actor, undefined,
     `submitted_by = $3, submitted_at = now(), correction_path = $4, doc_kind = ${DOC_KIND_SQL}`, [actor.id, path]);
+  // Nothing an earlier submission left waiting for Teams outlives this one.
+  await takeHeldIncrease(taskId);
   // 2026-11-16 (Elise): Submit for correction moves the work order to Quote
   // Ready without a status request (a refusal rides on status_move).
   // 2026-12-03: only a quote above the NTE with nobody on site moves it.
@@ -2869,8 +2871,11 @@ export async function submitQuote(taskId: string, actor: ActingPrincipal): Promi
   // Elise, 2026-12-23 · Request increase on site is posted to the Teams groups
   // that take NTE increases, from this person's account (never throws).
   if (path === 'ios') {
-    const { postNteIncreaseToTeams } = await import('./teams.js');
-    quote.teams_note = await postNteIncreaseToTeams(taskId, actor);
+    // 2026-12-30: or kept for Mark as correct, when theirs go out once approved.
+    const { postNteIncreaseToTeams, teamsSender } = await import('./teams.js');
+    if (resolveTeamsTiming(actor.perms, 'increase') === 'approved') {
+      await query(`UPDATE quote SET teams_increase_held_by = $2 WHERE task_id = $1`, [taskId, teamsSender(actor.id)]);
+    } else quote.teams_note = await postNteIncreaseToTeams(taskId, actor);
   }
   // 0213: a finished job whose quote was the last thing missing becomes
   // Dispatcher Completed.
@@ -2935,21 +2940,42 @@ export async function approveQuote(
     [actor.id, path],
     false,
     bfi
-      ? (tx, quoteId) => removeProposedForBfi(tx, quoteId)
-      : foldId ? (tx, quoteId) => foldOptionIntoIncurred(tx, quoteId, foldId, actor.id, true) : undefined,
+      ? async (tx, quoteId) => { await removeProposedForBfi(tx, quoteId); }
+      : foldId
+        ? (tx, quoteId) => foldOptionIntoIncurred(tx, quoteId, foldId, actor.id, true)
+        : path === 'unte' ? dropEmptyOptions : undefined,
   );
   // 2026-12-08 (Elise): the manager corrected it — Quote Check is ticked, and
   // the ClickUp sync ticks ClickUp's Quote Check box with it.
   await setQuoteCheck(taskId, true, actor);
   // Elise, 2026-12-20 · the dispatcher who wrote it hears it was approved.
   await notifyQuoteDecided(taskId, makers, 'approved', note, actor);
-  const teamsNote = await answerNteInTeams(asked, 'approved', note, actor.id);
+  // Their increase goes to the group now; there is no earlier message to answer.
+  const heldBy = await takeHeldIncrease(taskId);
+  let teamsNote: string | null;
+  if (heldBy && path !== 'unte') {
+    const { postNteIncreaseToTeams } = await import('./teams.js');
+    teamsNote = await postNteIncreaseToTeams(taskId, actor, heldBy);
+  } else teamsNote = await answerNteInTeams(asked, 'approved', note, actor.id);
   if (teamsNote) quote.teams_note = teamsNote;
   if (path !== 'unte') return quote;
   // It never goes to the client, so the Client Quote field is filled here.
   await setClientQuoteFromSend(taskId, clientQuoteFieldText(quote.summary.pinned, quote.summary.auto), actor);
   const out = await afterOpsCheck(taskId, quote, actor);
   return teamsNote ? { ...out, teams_note: teamsNote } : out;
+}
+
+/** Who asked for an increase whose Teams message waits for the approval, taken
+    off the quote in the same breath: it is posted, or forgotten, once. */
+async function takeHeldIncrease(taskId: string): Promise<string | null> {
+  const r = await query<{ by: string | null }>(
+    `UPDATE quote q SET teams_increase_held_by = NULL
+       FROM (SELECT id, teams_increase_held_by::text AS by FROM quote WHERE task_id = $1 FOR UPDATE) old
+      WHERE q.id = old.id AND old.by IS NOT NULL
+      RETURNING old.by`,
+    [taskId],
+  );
+  return r.rows[0]?.by ?? null;
 }
 
 /** The quote was the last thing missing: the work order completes by itself
@@ -3194,6 +3220,7 @@ export async function rejectQuote(
   await setQuoteCheck(taskId, false, actor);
   // Elise, 2026-12-20 · the dispatcher who wrote it hears why it came back.
   await notifyQuoteDecided(taskId, makers, 'rejected', note, actor);
+  await takeHeldIncrease(taskId);
   const teamsNote = await answerNteInTeams(asked, 'rejected', note, actor.id);
   // 2026-11-13 (Elise): the work order goes back to Waiting for Quote (from
   // Quote Ready and the approval statuses; a refusal rides on status_move).
@@ -3255,6 +3282,7 @@ export async function unlockQuote(taskId: string, actor: ActingPrincipal): Promi
         : ''
     }`,
   );
+  await takeHeldIncrease(taskId);
   await setQuoteCheck(taskId, false, actor);
   const moved = await withStatusMove(taskId, quote, 'manager_rejected', actor);
   return moved.status_move?.moved ? moved : afterOpsCheck(taskId, moved, actor);
@@ -3335,6 +3363,7 @@ export async function retractQuote(taskId: string, actor: ActingPrincipal): Prom
       ? 'rev = rev + 1, approved_by = NULL, submitted_by = NULL, submitted_at = NULL, correction_path = NULL, sent_by = NULL, sent_at = NULL'
       : 'approved_by = NULL, submitted_by = NULL, submitted_at = NULL, correction_path = NULL',
   );
+  await takeHeldIncrease(taskId);
   // A correction undone: Quote Check is unticked, as when a manager sends it back.
   if (wasCorrected) await setQuoteCheck(taskId, false, actor);
   // Elise, 2026-12-27 · as when a manager sends it back: the work order returns
@@ -3767,13 +3796,36 @@ export async function restoreBfiOptions(taskId: string, actor: ActingPrincipal):
     proposed options come off the way a BFI decline takes them off
     (bfi_removed_at), so the quote bills the incurred work only. Runs inside
     the decision's transaction, after its activity row kept the quote whole. */
-async function removeProposedForBfi(tx: Queryable, quoteId: string): Promise<void> {
-  await tx.query(
+async function removeProposedForBfi(tx: Queryable, quoteId: string): Promise<string[]> {
+  const gone = await tx.query<{ id: string }>(
     `UPDATE quote_section SET deleted_at = now(), bfi_removed_at = now()
       WHERE quote_id = $1 AND kind = 'option' AND approved_at IS NULL AND deleted_at IS NULL
-        AND round = (SELECT max(s2.round) FROM quote_section s2 WHERE s2.quote_id = $1 AND s2.deleted_at IS NULL)`,
+        AND round = (SELECT max(s2.round) FROM quote_section s2 WHERE s2.quote_id = $1 AND s2.deleted_at IS NULL)
+      RETURNING id::text AS id`,
     [quoteId],
   );
+  return gone.rows.map((r) => r.id);
+}
+
+/**
+ * Elise, 2026-12-30 · the work order was just marked bill for incurred: the
+ * proposed options come off at once, whatever the quote's status (Mark as
+ * correct above still does it for one added afterwards). The activity row keeps
+ * the quote as it was, and the new revision makes an open builder reload
+ * instead of saving the options back. Nothing the client approved is touched.
+ */
+export async function removeProposedOnBfi(taskId: string, actorId: string): Promise<boolean> {
+  return withTransaction(async (tx) => {
+    const q = await tx.query<{ id: string }>(`SELECT id::text AS id FROM quote WHERE task_id = $1 FOR UPDATE`, [taskId]);
+    const quoteId = q.rows[0]?.id;
+    if (!quoteId) return false;
+    const was = await snapshotQuote(tx, quoteId);
+    const removed = await removeProposedForBfi(tx, quoteId);
+    if (removed.length === 0) return false;
+    await tx.query(`UPDATE quote SET rev = rev + 1, updated_at = now() WHERE id = $1`, [quoteId]);
+    await logQuoteActivity(tx, actorId, taskId, 'quote_bfi_proposed_removed', { quote: was }, { quote_id: quoteId, removed: removed.length });
+    return true;
+  });
 }
 
 /**
@@ -3805,6 +3857,17 @@ async function optionToFold(taskId: string, actor: ActingPrincipal, optionIndex:
     code: QUOTE_OPTION_REQUIRED_CODE,
     options: filled.map((s) => ({ id: s.id, label: s.label, name: s.name })),
   });
+}
+
+/** 2026-12-30 · nothing was proposed under the NTE: the empty option the quote
+    opened with goes too, so a corrected quote holds Incurred alone. */
+async function dropEmptyOptions(tx: Queryable, quoteId: string): Promise<void> {
+  await tx.query(
+    `UPDATE quote_section SET deleted_at = now()
+      WHERE quote_id = $1 AND kind = 'option' AND approved_at IS NULL AND deleted_at IS NULL
+        AND round = (SELECT max(s2.round) FROM quote_section s2 WHERE s2.quote_id = $1 AND s2.deleted_at IS NULL)`,
+    [quoteId],
+  );
 }
 
 /**

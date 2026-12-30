@@ -265,3 +265,30 @@ button.rec-pdf-item:disabled { opacity: 0.5; cursor: default; }
 .sh-back { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; color: var(--ink-2); font-size: 13px; }
 .sh-viewonly { display: flex; align-items: center; gap: 8px; margin: 0; padding: 10px 16px; background: var(--warn-bg); border: 1px solid var(--warn-border); border-radius: var(--radius); color: var(--warn); font-weight: 600; }
 .sh-viewonly svg { flex: none; }
+
+/* Share a work order (components/wo/ShareWork.tsx) */
+.wshare-now { margin: 4px 0 14px; }
+.wshare-now ul { list-style: none; margin: 4px 0 0; padding: 0; max-height: 170px; overflow: auto; }
+.wshare-now li { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--border); }
+.wshare-now li:last-child { border-bottom: 0; }
+.wshare-who { flex: 1; min-width: 0; display: grid; font-size: 13px; }
+.wshare-now .fld { width: 100px; flex: none; }
+.wshare-now small, .wshare-pick small, .wshare-access small { color: var(--ink-3); font-size: 12px; }
+.wshare-pick { display: grid; gap: 6px; }
+.wshare-list { max-height: 210px; overflow: auto; border: 1px solid var(--border); border-radius: var(--radius); padding: 4px; }
+.wshare-list label { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: var(--radius); font-size: 13px; cursor: pointer; }
+.wshare-list label:hover { background: var(--chip); }
+.wshare-list label small { margin-left: auto; }
+.wshare-list input, .wshare-access input { flex: none; margin: 0; }
+.wshare-list p { margin: 8px; font-size: 13px; color: var(--ink-3); }
+.wshare-access { border: 0; margin: 14px 0 8px; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.wshare-access legend { padding: 0; margin-bottom: 4px; }
+.wshare-access label { display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius); font-size: 13px; cursor: pointer; }
+.wshare-access label.is-on { border-color: var(--accent); }
+.wshare-access label input { margin-top: 2px; }
+.wshare-access span { display: grid; gap: 2px; }
+.wshare-done { display: flex; align-items: center; gap: 6px; margin: 8px 0 0; color: var(--ok); font-size: 13px; }
+
+/* The day and the hour of Assessment Sched / Job Sched (ScheduledDateDialog) */
+.sched-when { display: flex; gap: 8px; }
+.sched-when .fld { flex: 1; min-width: 0; }

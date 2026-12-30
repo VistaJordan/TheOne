@@ -3,14 +3,15 @@
 //   POST   /admin/integrations/teams/groups           add a group
 //   PATCH  /admin/integrations/teams/groups/:id       rename, tick, switch on / off
 //   DELETE /admin/integrations/teams/groups/:id
+//   PUT    /admin/integrations/teams/timing           once clicked / once approved, per role or person
 //   GET    /admin/integrations/teams-payments         0275 · what was read from the payment group
 // Signing in with Microsoft is what connects a person (routes/auth.ts).
 
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
-import { TEAMS_EVENTS } from '@theone/shared';
+import { TEAMS_EVENTS, TEAMS_TIMING_KINDS } from '@theone/shared';
 import { ApiError, parse } from '../errors.js';
-import { removeTeamsGroup, saveTeamsGroup, teamsOverview } from '../services/teams.js';
+import { removeTeamsGroup, saveTeamsGroup, saveTeamsTiming, teamsOverview } from '../services/teams.js';
 import { teamsPaymentsOverview } from '../services/teamsPayments.js';
 
 const hour = z.number().int().min(0).max(23).nullable().optional();
@@ -29,6 +30,17 @@ const groupBody = z
   })
   .strict();
 
+const timingBody = z
+  .object({
+    role: z.string().max(60).optional(),
+    principal_id: z.string().uuid().optional(),
+    kind: z.enum(TEAMS_TIMING_KINDS),
+    /** null = back to what the role says (a person), or once clicked (a role). */
+    when: z.enum(['clicked', 'approved']).nullable(),
+  })
+  .strict()
+  .refine((b) => (b.role === undefined) !== (b.principal_id === undefined), 'Pick one role or one person');
+
 function auth(req: FastifyRequest) {
   if (!req.auth) throw new ApiError('UNAUTHORIZED', 'Sign in to continue');
   return req.auth;
@@ -45,6 +57,11 @@ export default async function teamsRoutes(app: FastifyInstance): Promise<void> {
   });
   app.patch('/admin/integrations/teams/groups/:id', async (req) => {
     await saveTeamsGroup(auth(req).actingAs, parse(idParams, req.params).id, parse(groupBody, req.body));
+    return overview(req);
+  });
+  app.put('/admin/integrations/teams/timing', async (req) => {
+    const { kind, when, ...target } = parse(timingBody, req.body);
+    await saveTeamsTiming(auth(req).actingAs, target, kind, when);
     return overview(req);
   });
   app.delete('/admin/integrations/teams/groups/:id', async (req) => {

@@ -41,7 +41,7 @@ describe('the pinned view', () => {
   });
   it('is asked by the list before it switches, and marked when it does', () => {
     const src = readFileSync(join(resolve(__dirname, '..'), 'apps/web/src/pages/WorkOrdersPage.tsx'), 'utf8').replace(/\r\n/g, '\n');
-    expect(src).toContain('useRef(Boolean(linkedFilters) || pinnedViewOpened(userId))');
+    expect(src).toContain('useRef(Boolean(linkedFilters) || linkedShared || pinnedViewOpened(userId))');
     expect(src).toContain('pinApplied.current = true;\n    markPinnedViewOpened(userId);');
   });
 });

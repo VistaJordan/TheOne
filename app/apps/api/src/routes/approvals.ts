@@ -9,6 +9,7 @@
 //   POST /approval-tasks/:id/reject            (open → rejected + internal note — same)
 //   POST /approval-tasks/:id/claim             (take it into your lane — same)
 //   POST /approval-tasks/:id/hold              (0123: a status change request stays open, on hold — same)
+//   POST /approval-tasks/:id/visit-note        (a waiting visit request's note — the requester or a decider)
 //   POST /approval-tasks/:id/release           (0123: lift the hold — same)
 //   POST /approval-tasks/:id/acknowledge       (0025: the requester saw the decision)
 //   POST /approval-tasks/:id/withdraw          (0025: the requester takes an open request back)
@@ -29,6 +30,7 @@ import {
   approvalCounts,
   approveApprovalTask,
   claimApprovalTask,
+  editVisitRequestNote,
   holdApprovalTask,
   listApprovalTasks,
   listApprovalTasksForWorkOrder,
@@ -48,6 +50,7 @@ const approveSchema = z.object({
 });
 const rejectSchema = z.object({ note: z.string().trim().min(1).max(2000) });
 /** 0123: the reason for a hold is optional. */
+const visitNoteSchema = z.object({ note: z.string().max(2000) });
 const holdSchema = z.object({ note: z.string().trim().max(2000).nullable().optional() });
 
 async function taskIdOf(req: FastifyRequest): Promise<string> {
@@ -107,6 +110,13 @@ export default async function approvalRoutes(app: FastifyInstance): Promise<void
     const { note } = parse(holdSchema, req.body ?? {});
     const actor = actingPrincipalFromRequest(req);
     return { item: await holdApprovalTask(id, note?.trim() || null, actor) };
+  });
+
+  app.post('/approval-tasks/:id/visit-note', async (req) => {
+    const { id } = parse(uuidParamsSchema, req.params);
+    await assertRecordInScope('approval_task', id, actingPrincipalFromRequest(req)); // #13
+    const { note } = parse(visitNoteSchema, req.body);
+    return { item: await editVisitRequestNote(id, note, actingPrincipalFromRequest(req)) };
   });
 
   app.post('/approval-tasks/:id/release', async (req) => {

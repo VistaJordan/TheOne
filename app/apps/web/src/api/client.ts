@@ -22,6 +22,8 @@ import type { TeamsEvent, TeamsOverview, TeamsPaymentRequest, TeamsPaymentsOverv
 import type { ClickUpChangesResponse, ClickUpMonitorOverview, ClickUpOverview, EcotrakOverview, EmailIntakeMailbox, EmailIntakeOverview, EmailIntakeSource, IntegrationsResponse } from '@theone/shared';
 // 0138: AI usage — models, limits, cost; Improve message.
 import type {
+  TeamsTiming,
+  TeamsTimingKind,
   AiFeature,
   AiFeatureSettingView,
   AiImproveInput,
@@ -421,6 +423,8 @@ export interface ListWorkOrdersParams {
   offset?: number;
   /** 0279 · everybody's work orders: the All work orders tab, or the search box. */
   all?: 'tab' | 'search';
+  /** 0284 · only the work orders shared with me. */
+  shared?: true;
   /** S5 — orders worst-obligation first (tier desc, then most overdue), ahead of `sort`. */
   breach?: boolean;
 }
@@ -773,6 +777,20 @@ export function listWorkOrders(
 
 export function getWorkOrder(idOrNumber: string): Promise<WorkOrderDetailV2> {
   return request<WorkOrderDetailV2>(`/work-orders/${encodeURIComponent(idOrNumber)}`);
+}
+
+/** 0284 · who a work order is shared with, and sharing it. */
+export function getWoShares(woId: string): Promise<import('@theone/shared').WoSharesResponse> {
+  return request(`/work-orders/${encodeURIComponent(woId)}/shares`);
+}
+export function getWoSharePeople(): Promise<{ items: import('@theone/shared').WoSharePerson[] }> {
+  return request('/work-orders/share-people');
+}
+export function shareWorkOrders(body: { ids: string[]; people: string[]; access: import('@theone/shared').WoShareAccess }): Promise<import('@theone/shared').WoShareResult> {
+  return request('/work-orders/shares', { method: 'POST', body: JSON.stringify(body) });
+}
+export function unshareWorkOrder(woId: string, principalId: string): Promise<void> {
+  return request(`/work-orders/${encodeURIComponent(woId)}/shares/${encodeURIComponent(principalId)}`, { method: 'DELETE' });
 }
 
 /** 2026-12-27 · every other job at the same address. */
@@ -1640,6 +1658,11 @@ export function holdApprovalTask(id: string, note: string | null): Promise<Appro
   return decideApproval(id, 'hold', { note });
 }
 
+/** POST …/visit-note — the note of a waiting check-in / check-out request. */
+export function editVisitRequestNote(id: string, note: string): Promise<ApprovalTaskResponse> {
+  return decideApproval(id, 'visit-note', { note });
+}
+
 /** POST …/release — 0123: lift the hold; the request is waiting again. */
 export function releaseApprovalTask(id: string): Promise<ApprovalTaskResponse> {
   return decideApproval(id, 'release');
@@ -1706,6 +1729,8 @@ export interface SessionUser {
   /** 0072 · the clients assigned to them in Admin › Users, by name. Their
       work orders count as theirs when "Which work orders" is Only theirs. */
   clients?: string[];
+  /** 0284 · somebody shared a work order with them. */
+  has_shared?: boolean;
 }
 
 export interface MeResponse {
@@ -2853,6 +2878,13 @@ export function retryEmailIntake(source: EmailIntakeSource, id: string): Promise
 // 0210 · Teams messages.
 export function getTeamsOverview(): Promise<TeamsOverview> {
   return request('/admin/integrations/teams');
+}
+
+/** PUT …/teams/timing — once clicked / once approved, for one role or one person. */
+export function setTeamsTiming(
+  input: { role?: string; principal_id?: string; kind: TeamsTimingKind; when: TeamsTiming | null },
+): Promise<TeamsOverview> {
+  return request('/admin/integrations/teams/timing', { method: 'PUT', body: JSON.stringify(input) });
 }
 
 type TeamsGroupRules = { entity?: string | null; from_hour?: number | null; to_hour?: number | null; tl?: string | null; atl?: string | null };

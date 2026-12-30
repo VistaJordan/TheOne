@@ -342,7 +342,8 @@ function effectiveChoice(
     if (own !== undefined) return { choice: own, source: 'self' };
     const fromBase = matchOf(base?.[node.key]);
     if (fromBase !== undefined) return { choice: fromBase, source: 'base' };
-    return { choice: choices.find((c) => Object.keys(c.grant).length === 0) ?? null, source: 'default' };
+    // No empty choice (when Teams messages go out): the first is the default.
+    return { choice: choices.find((c) => Object.keys(c.grant).length === 0) ?? choices[0] ?? null, source: 'default' };
   }
   const own = value[node.key];
   if (own && Object.keys(own).length > 0) {

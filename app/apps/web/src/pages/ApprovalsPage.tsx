@@ -42,6 +42,7 @@
 
 import { Fragment, useEffect, useMemo, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { VisitNote } from '../components/VisitNote';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useTabState } from '../hooks/useTabFilters';
 import {
@@ -75,7 +76,7 @@ import {
   CHECK_OUT_OUTCOME_SHORT,
   OBI_TIME_ZONE,
   easternDay,
-  cicoMethodLabel,
+  visitNoteLabel,
   type ApprovalVisitNow,
   type VisitRequestDetail,
   type AcceptanceDetail,
@@ -257,7 +258,7 @@ type ColumnKey =
   // UAT #31 (Elise, 2026-11-16): the columns one approval type needs.
   | 'paid' | 'amount' | 'payee' | 'move' | 'reason' | 'over'
   // 2026-12-22 · Visit requests.
-  | 'visit' | 'tech' | 'stamps' | 'cnote'
+  | 'visit' | 'stamps' | 'cnote'
   // Incoming Work Orders' own columns (Elise, 2026-12-03).
   | IncomingColumnId;
 
@@ -279,9 +280,8 @@ const COLUMN_CHOICES: (ColumnChoice & { key: ColumnKey })[] = [
   { key: 'reason', label: 'Reason' },
   { key: 'over', label: 'Over NTE by' },
   { key: 'visit', label: 'Visit request' },
-  { key: 'tech', label: 'Technician' },
   { key: 'stamps', label: 'Time on site' },
-  { key: 'cnote', label: 'Check-out note' },
+  { key: 'cnote', label: 'Note' },
 ];
 
 /** Incoming Work Orders: Elise's columns, then what else a new work order's row can say. */
@@ -299,7 +299,7 @@ const SECTION_DEFAULT_COLUMNS: Record<Kind, ColumnKey[]> = {
   nte: ['requester', 'client', 'ask', 'reason', 'nte', 'cost', 'paid', 'over', 'owner', 'raised', 'status'],
   money: ['requester', 'client', 'ask', 'reason', 'nte', 'cost', 'paid', 'owner', 'raised', 'status'],
   status: ['requester', 'client', 'move', 'nte', 'paid', 'due', 'owner', 'raised', 'status'],
-  visits: ['requester', 'client', 'visit', 'tech', 'stamps', 'move', 'cnote', 'status'],
+  visits: ['requester', 'client', 'visit', 'stamps', 'move', 'cnote'],
   snooze: ['requester', 'client', 'ask', 'reason', 'due', 'raised', 'status'],
   rates: ['requester', 'client', 'ask', 'reason', 'raised', 'status'],
   reviews: ['requester', 'client', 'ask', 'owner', 'raised', 'status'],
@@ -313,6 +313,10 @@ const SECTION_DEFAULT_COLUMNS: Record<Kind, ColumnKey[]> = {
 /** The order the per-type tables stand in under All. */
 const SECTION_ORDER: Kind[] = ['rates', 'payments', ...QUOTE_SECTIONS, 'visits', 'status', 'nte', 'money', 'snooze', 'reviews', 'purchases', 'intake'];
 
+/** Elise, 2026-12-30 · Visit requests have no Status column (nor in the Columns
+    menu); a choice saved before drops it. */
+const columnOffered = (s: Kind, k: ColumnKey) => !(s === 'visits' && k === 'status');
+
 const sectionColumnsKey = (s: Kind) => `theone.approvals.columns.${s}`;
 
 function loadSectionColumns(s: Kind): ColumnKey[] {
@@ -321,7 +325,7 @@ function loadSectionColumns(s: Kind): ColumnKey[] {
     if (!raw) return SECTION_DEFAULT_COLUMNS[s];
     const known = new Set<string>(ALL_COLUMN_CHOICES.map((c) => c.key));
     const parsed = (JSON.parse(raw) as unknown[]).filter(
-      (k): k is ColumnKey => typeof k === 'string' && known.has(k),
+      (k): k is ColumnKey => typeof k === 'string' && known.has(k) && columnOffered(s, k as ColumnKey),
     );
     return parsed.length > 0 ? parsed : SECTION_DEFAULT_COLUMNS[s];
   } catch {
@@ -408,9 +412,8 @@ const COLUMN_CLASS: Partial<Record<ColumnKey, string>> = {
   raised: 'col-date',
   status: 'col-status',
   visit: 'col-visit',
-  tech: 'col-tech',
   stamps: 'col-stamps',
-  cnote: 'apq-reason',
+  cnote: 'col-vnote',
 };
 
 // ── One row shape for three kinds of thing ───────────────────────────────────
@@ -1267,7 +1270,7 @@ function ApprovalsInbox({ mode, linked }: { mode: ApprovalsMode; linked: boolean
           {(intake || section !== 'all') && (
             <div className="apq-columns">
               <ColumnsMenu
-                fields={intake ? INTAKE_COLUMN_CHOICES : COLUMN_CHOICES}
+                fields={intake ? INTAKE_COLUMN_CHOICES : COLUMN_CHOICES.filter((c) => columnOffered(section as Kind, c.key))}
                 columns={columnsFor(intake ? 'intake' : (section as Kind))}
                 defaults={SECTION_DEFAULT_COLUMNS[intake ? 'intake' : (section as Kind)]}
                 onChange={changeColumns}
@@ -1637,7 +1640,7 @@ function facts(row: Row): { k: string; v: string }[] {
               ? `Stays in ${move?.from_status_name ?? '?'}`
               : `${move?.from_status_name ?? '?'} → ${move?.to_status_name ?? '?'}`,
           },
-          ...(visit.note ? [{ k: 'Check-out note', v: visit.note }] : []),
+          ...(visit.note ? [{ k: visitNoteLabel(visit.action), v: visit.note }] : []),
           ...(row.data.item.created_by ? [{ k: 'Requested by', v: row.data.item.created_by.display_name }] : []),
           { k: 'Work order', v: wo },
         ];
@@ -2171,23 +2174,9 @@ function InboxRow(props: RowProps) {
               Visit {v.visit_seq} · {v.visit_type}
               {row.open && <> · <span title={`Asked ${stampText(row.raised_at)}`}>waiting {ageText(row.raised_at)}</span></>}
             </small>
-          </td>
-        );
-      }
-      case 'tech': {
-        const now = row.data.kind === 'task' ? (row.data.item.visit_now ?? null) : null;
-        const method = now ? cicoMethodLabel(now.method, now.method_portal) : null;
-        if (!now?.tech_name && !method) return <td key={k} className="col-tech">—</td>;
-        return (
-          <td key={k} className="col-tech">
-            <span className="site payq-who">
-              <strong>{now?.tech_name ?? 'No technician named'}</strong>
-              <small>
-                {now?.tech_phone && <a href={`tel:${now.tech_phone.replace(/[^\d+]/g, '')}`}>{now.tech_phone}</a>}
-                {now?.tech_phone && method && ' · '}
-                {method}
-              </small>
-            </span>
+            {row.open && row.data.kind === 'task' && row.data.item.hold && (
+              <small className="apq-vr-sub" title={row.status.note ?? undefined}>{row.status.trail ?? 'On hold'}</small>
+            )}
           </td>
         );
       }
@@ -2202,10 +2191,10 @@ function InboxRow(props: RowProps) {
       }
       case 'cnote': {
         const v = row.data.kind === 'task' ? visitOf(row.data.item) : null;
-        const text = v?.note?.trim() || null;
+        if (!v || row.data.kind !== 'task') return <td key={k} className="col-vnote">—</td>;
         return (
-          <td key={k} className="apq-reason">
-            {text ? <span title={text}>“{text}”</span> : '—'}
+          <td key={k} className="col-vnote">
+            <VisitNote taskId={row.data.item.id} visit={v} canEdit={row.open && (row.requester || props.canDecideTask('status_change') || row.data.item.can_decide === true)} />
           </td>
         );
       }

@@ -311,7 +311,7 @@ describe('#18 · self-edit and grants beyond one’s own', () => {
     expect(fn('updateUser')).toMatch(/assertNoSelfRightsChange\(id, actorId, input, locked\.rows\[0\]\)/);
     expect(fn('updateUser')).toMatch(/assertGrantWithinOwn\(actorPerms, actorIsSuperAdmin, await getRolePermissionsByCode\(input\.role\)\)/);
     expect(fn('setUserPermissions')).toMatch(/assertNotSelfEdit\(id, actorId, 'permission_overrides'\)/);
-    expect(fn('setUserOverrideView')).toMatch(/assertNotSelfEdit\(id, actorId, 'permission_overrides'\)/);
+    expect(fn('setUserOverrideGrant')).toMatch(/assertNotSelfEdit\(id, actorId, 'permission_overrides'\)/);
     expect(fn('setUserClients')).toMatch(/assertNotSelfEdit\(id, actorId, 'clients'\)/);
   });
 

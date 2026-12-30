@@ -310,6 +310,10 @@ export const ACTION_LABELS: Record<string, string> = {
   quote_approved: 'Quote marked as correct',
   quote_rejected: 'Quote sent back',
   quote_unlocked: 'Quote unlocked',
+  work_order_shared: 'Work order shared',
+  work_order_share_changed: 'Share changed',
+  work_order_unshared: 'Share removed',
+  quote_bfi_proposed_removed: 'Proposed part removed (bill for incurred)',
   // 0054 · calls through Quo and the AI quote draft.
   // 0066 · skills, inductions, portal links, onboarding forms.
   vendor_skill_added: 'Skill added to a vendor',
@@ -464,6 +468,7 @@ export const ACTION_LABELS: Record<string, string> = {
   approval_task_created: 'Approval task raised',
   approval_task_claimed: 'Approval task claimed',
   approval_task_held: 'Request put on hold',
+  visit_request_note_edited: 'Check-in / check-out note edited',
   approval_task_released: 'Hold released',
   approval_task_approved: 'Approval task approved',
   approval_task_rejected: 'Approval task rejected',

@@ -5,6 +5,7 @@
 // Cancel saves nothing. The API refuses the tick with no comment whatever the
 // screen does (`notFullyPaidProblem` in shared).
 
+import { confirmBfi, ticksBfi } from './bfiConfirm';
 import { INVOICES_NOT_PAID_COMMENT_KEY, NOT_FULLY_PAID_KEY, flagTicked } from '@theone/shared';
 
 export interface NotPaidAsk {
@@ -29,8 +30,15 @@ export interface FieldSave {
   also?: Record<string, unknown>;
 }
 
-/** Runs `save`, asking for the comment first when the save ticks Not Fully Paid. */
+/** Runs `save`, asking for the comment first when the save ticks Not Fully Paid,
+    and for an OK when it ticks Bill For Incurred (2026-12-30). */
 export function withNotPaidComment(woId: string, input: FieldSave, save: (input: FieldSave) => void): void {
+  if (ticksBfi(input.key, input.value)) {
+    void confirmBfi().then((ok) => {
+      if (ok) save(input);
+    });
+    return;
+  }
   if (input.key !== `fields.${NOT_FULLY_PAID_KEY}` || !flagTicked(input.value) || !open) {
     save(input);
     return;

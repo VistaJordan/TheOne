@@ -37,6 +37,7 @@ import {
   type StatusGate,
   type StatusRef,
 } from '@theone/shared';
+import { confirmStatusPick } from '../lib/bfiConfirm';
 import { ApiRequestError, getStatuses, patchStatus, requestStatusChange } from '../api/client';
 import { useActingRole, useAuth } from '../auth/AuthProvider';
 import { ApprovedMoveDialog } from './ApprovedMoveDialog';
@@ -423,7 +424,9 @@ export function StatusChangeMenu({
                           setOpen(false);
                           return;
                         }
-                        mutation.mutate({ id: s.id, name: s.name });
+                        void confirmStatusPick(s.name).then((ok) => {
+                          if (ok) mutation.mutate({ id: s.id, name: s.name });
+                        });
                       }}
                     >
                       <StatusCircle group={b.code} color={s.color} fraction={s.fraction} size={16} />

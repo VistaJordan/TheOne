@@ -512,7 +512,9 @@ function VisitLog({
   const quoteDue = stampParts(quoteDueRaw);
   const quoteLate = quoteDueBreached(quoteDueRaw, wo.status?.name, now);
 
-  const shown = collapsed && visits.length > 1 ? visits.slice(-1) : visits;
+  // Elise, 2026-12-30 · newest first (the API answers oldest first).
+  const newestFirst = [...visits].reverse();
+  const shown = collapsed && newestFirst.length > 1 ? newestFirst.slice(0, 1) : newestFirst;
   const hidden = visits.length - shown.length;
 
   return (
@@ -546,14 +548,6 @@ function VisitLog({
         <div className="empty-flat cv-empty">No visit logged yet.</div>
       ) : (
         <ol className="cv-list">
-          {hidden > 0 && (
-            <li className="cv-more">
-              <button type="button" className="linkbtn" onClick={onExpand}>
-                <Icon name="chev-d" size={12} />
-                {hidden} earlier visit{hidden === 1 ? '' : 's'} hidden · show all {visits.length}
-              </button>
-            </li>
-          )}
           {shown.map((v) => (
             <VisitRow
               key={v.id}
@@ -573,6 +567,14 @@ function VisitLog({
               onUnschedule={() => unschedule.mutate(v.id)}
             />
           ))}
+          {hidden > 0 && (
+            <li className="cv-more">
+              <button type="button" className="linkbtn" onClick={onExpand}>
+                <Icon name="chev-d" size={12} />
+                {hidden} earlier visit{hidden === 1 ? '' : 's'} hidden · show all {visits.length}
+              </button>
+            </li>
+          )}
         </ol>
       )}
 

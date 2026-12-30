@@ -189,7 +189,7 @@ function lockedReadVar(tx: string): string {
 }
 
 /** Every writer of users.ts that takes the ring flag. */
-const RING_WRITERS = ['inviteUser', 'updateUser', 'disableUser', 'setUserClients', 'setUserOverrideView'];
+const RING_WRITERS = ['inviteUser', 'updateUser', 'disableUser', 'setUserClients', 'setUserOverrideView', 'setUserOverrideGrant'];
 
 describe('services/users.ts checks again, on the row, inside one locked transaction', () => {
   const invite = fnBody('inviteUser');
@@ -282,7 +282,7 @@ describe('services/users.ts checks again, on the row, inside one locked transact
 
 describe('the ring covers the rest of the row (F1, second revision)', () => {
   const clients = fnBody('setUserClients');
-  const overrideView = fnBody('setUserOverrideView');
+  const overrideView = fnBody('setUserOverrideGrant');
 
   it('setUserClients checks the ring on the pool read and again on the row locked FOR NO KEY UPDATE, before the DELETE', () => {
     const txStart = clients.indexOf('withTransaction(');

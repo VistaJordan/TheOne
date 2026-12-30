@@ -2619,3 +2619,4 @@ export * from './clientReport';
 export * from './aiConnector';
 export * from './holo';
 export * from './progressSteps';
+export * from './woShare';
