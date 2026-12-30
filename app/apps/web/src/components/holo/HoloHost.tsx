@@ -386,14 +386,14 @@ function Form({ kind }: { kind: HoloSendKind }) {
         answers: now.drafts[kind] ?? {},
         page: now.page,
         last_message: kind === 'bug' ? now.lastMessage : null,
-        browser: withPicture ? browserName() : null,
+        browser: withPicture ? `${browserName()}${now.pictureFailed ? ` · no picture: ${now.pictureFailed}` : ''}` : null,
         picture: withPicture && now.picture ? now.picture.slice(now.picture.indexOf(',') + 1) : null,
       });
     },
     onSuccess: (r) => {
       const next = r.request.checking ? { view: 'request' as const, requestId: r.request.id, sent: null } : { view: 'sent' as const, sent: r.request };
       if (r.request.checking) qc.setQueryData(['holo', 'mine', r.request.id], r.request);
-      setHolo({ ...next, pictureProblem: r.picture_problem, picture: null, drafts: { ...holoNow().drafts, [kind]: undefined } });
+      setHolo({ ...next, pictureProblem: r.picture_problem, picture: null, pictureFailed: null, drafts: { ...holoNow().drafts, [kind]: undefined } });
       void qc.invalidateQueries({ queryKey: ['holo'] });
     },
     onError: (e) => setProblem(errText(e, 'It could not be sent. Please try again.')),
@@ -412,16 +412,16 @@ function Form({ kind }: { kind: HoloSendKind }) {
       <form className="holo-body" onSubmit={submit} noValidate>
         {HOLO_QUESTIONS[kind].map((q) => (
           <label key={q.key} className="holo-q">
-            <span>{q.label}</span>
+            <span>{q.label} <span className="req" aria-hidden="true">*</span></span>
             {LISTS[q.key] ? (
-              <select className="fld" value={a[q.key] ?? ''} onChange={(e) => put(q.key, e.target.value)}>
+              <select className="fld" aria-required="true" value={a[q.key] ?? ''} onChange={(e) => put(q.key, e.target.value)}>
                 <option value="">Pick one</option>
                 {LISTS[q.key].map((o) => (
                   <option key={o} value={o}>{o}</option>
                 ))}
               </select>
             ) : (
-              <textarea className="fld" rows={kind === 'note' || kind === 'talk' ? 5 : 3} maxLength={HOLO_TEXT_MAX} value={a[q.key] ?? ''} onChange={(e) => put(q.key, e.target.value)} />
+              <textarea className="fld" aria-required="true" rows={kind === 'note' || kind === 'talk' ? 5 : 3} maxLength={HOLO_TEXT_MAX} value={a[q.key] ?? ''} onChange={(e) => put(q.key, e.target.value)} />
             )}
           </label>
         ))}
@@ -450,8 +450,10 @@ function PicturePicker({ picture }: { picture: string | null }) {
     setBusy(true);
     setProblem(null);
     try {
-      setHolo({ picture: await from() });
-    } catch {
+      setHolo({ picture: await from(), pictureFailed: null });
+    } catch (e) {
+      console.warn('[komobi] no picture:', e);
+      if (from === pictureOfScreen) setHolo({ pictureFailed: e instanceof Error ? e.message.slice(0, 100) : 'unknown error' });
       setProblem(failed);
     } finally {
       setBusy(false);

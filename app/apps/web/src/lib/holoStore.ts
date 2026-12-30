@@ -19,6 +19,8 @@ interface State {
   lastMessage: string | null;
   /** A JPEG data URL, as shown to the person. */
   picture: string | null;
+  /** Why the last try at a picture of the screen failed: goes to the team with the request. */
+  pictureFailed: string | null;
   sent: HoloMineDetail | null;
   pictureProblem: string | null;
   requestId: string | null;
@@ -32,6 +34,7 @@ let state: State = {
   page: null,
   lastMessage: null,
   picture: null,
+  pictureFailed: null,
   sent: null,
   pictureProblem: null,
   requestId: null,

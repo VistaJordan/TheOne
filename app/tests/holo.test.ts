@@ -30,6 +30,7 @@ import {
 import { evenRefusal, readVerdict } from '../apps/api/src/services/holoCheck';
 import { CODE_DIRS, isCodeFile, isObiPage, readCode, searchCode } from '../apps/api/src/lib/obiCode';
 import { holoBesidePages, holoNow, reportFromChat, setHolo } from '../apps/web/src/lib/holoStore';
+import { svgSafe } from '../apps/web/src/lib/screenPicture';
 import { outOfScope } from '../apps/api/src/services/woScope';
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
@@ -291,5 +292,20 @@ describe('her name', () => {
       expect(read(f), f).not.toMatch(/\bHolo\b/);
     }
     expect(read('apps/web/src/components/holo/HoloHost.tsx')).toContain('Need help? Ask Komobi');
+  });
+});
+
+describe('the picture of the screen', () => {
+  it('drops the characters an SVG may not hold, and nothing else', () => {
+    const text = 'a\u000bb\u0000c\u001fd\uffffe\tf\ng 100% %0B é ✓';
+    expect(decodeURIComponent(svgSafe(encodeURIComponent(text)))).toBe('abcde\tf\ng 100% %0B é ✓');
+  });
+  it('draws only what is in view, survives a broken image, and tells the team why it failed', () => {
+    const s = read('apps/web/src/lib/screenPicture.ts');
+    expect(s).toContain('cut.has(n.parentNode)');
+    expect(s).toContain('onImageErrorHandler');
+    const host = read('apps/web/src/components/holo/HoloHost.tsx');
+    expect(host).toContain('now.pictureFailed');
+    expect(host).toContain('if (from === pictureOfScreen) setHolo({ pictureFailed:');
   });
 });
