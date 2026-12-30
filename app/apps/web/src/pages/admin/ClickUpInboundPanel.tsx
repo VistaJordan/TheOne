@@ -32,6 +32,7 @@ const OUTCOME: Record<string, string> = {
   status_same: 'Status already the same',
   work_order_created: 'Reopened in ClickUp: work order created',
   reopen_skipped: 'Status: nothing done',
+  flag_removed: 'Flag removed in ClickUp: work order put on hold',
   not_ours: 'Not one of our work orders',
   switched_off: 'Switch off, not read',
   ignored: 'Nothing to take',
@@ -111,7 +112,7 @@ export function ClickUpInboundPanel({ enabled, canEdit }: { enabled: boolean; ca
         {!enabled
           ? 'Off: nothing is read back from ClickUp.'
           : d.automation_link_at || d.registered_at
-            ? 'On: when 34. Cost changes on a task, OBI’s Cost takes ClickUp’s figure, and each payment Yoda posts (PPR from Ion) is filed as a paid payment. OBI only reads the task; nothing in ClickUp is changed.'
+            ? 'On: when 34. Cost changes on a task, OBI’s Cost takes ClickUp’s figure, and each payment Yoda posts (PPR from Ion) is filed as a paid payment. When someone removes the flag of a task whose work order is Ops Completed, the work order goes back to Done, on hold. OBI only reads the task; nothing in ClickUp is changed.'
             : 'On, but ClickUp cannot reach OBI yet: make the automation link below and add it to a ClickUp automation.'}
       </p>
       <div className="cu-stats">

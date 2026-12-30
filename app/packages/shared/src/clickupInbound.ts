@@ -10,6 +10,8 @@
 // method, the purpose and the amount (the phone and the bank numbers are
 // read past, never returned).
 
+import { isAutomatedClickUpChange } from './clickupChanges';
+import { OBI_TIME_ZONE } from './easternTime';
 import type { PaymentMethod } from './index';
 
 /** The second ClickUp switch in Admin › Integrations. */
@@ -166,7 +168,11 @@ export interface ClickUpHistoryItem {
   before?: unknown;
   after?: unknown;
   custom_field?: { id?: string; name?: string } | null;
-  user?: { id?: string | number } | null;
+  user?: { id?: string | number; username?: string | null; email?: string | null } | null;
+  /** When it changed (epoch ms), and what made the change. */
+  date?: string | number;
+  source?: string | null;
+  data?: Record<string, unknown> | null;
   comment?: { comment_text?: string; user?: { id?: string | number } | null } | null;
 }
 
@@ -294,6 +300,44 @@ export function clickUpBillingMove(items: ClickUpHistoryItem[] | undefined): { f
     if (to) move = isClickUpBillingStatus(to) ? { from: historyStatusName(h.before), to } : null;
   }
   return move;
+}
+
+// ── The flag taken off (Elise, 2026-12-30) ───────────────────────────────────
+
+export interface ClickUpFlagRemoved {
+  /** Who took it off, as ClickUp names them. */
+  by: string | null;
+  at: Date;
+  wasGrey: boolean;
+}
+
+/** The flag inside a history item's before / after ("low" = grey); null = none. */
+function historyFlag(v: unknown): string | null {
+  const p = v && typeof v === 'object' ? (v as { priority?: unknown }).priority : v;
+  const s = typeof p === 'string' ? p.trim().toLowerCase() : '';
+  return s === '' || s === 'none' ? null : s;
+}
+
+/** Does this delivery say somebody emptied the task's flag? The last flag
+    change wins; another colour, or a change an integration or a ClickUp
+    automation made, is null. */
+export function clickUpFlagRemoved(items: ClickUpHistoryItem[] | undefined): ClickUpFlagRemoved | null {
+  let removed: ClickUpFlagRemoved | null = null;
+  for (const h of items ?? []) {
+    if (h.field !== 'priority') continue;
+    const before = historyFlag(h.before);
+    const gone = before !== null && historyFlag(h.after) === null && !isAutomatedClickUpChange(h);
+    removed = gone
+      ? { by: h.user?.username?.trim() || h.user?.email || null, at: new Date(Number(h.date) || Date.now()), wasGrey: before === 'low' }
+      : null;
+  }
+  return removed;
+}
+
+/** The On hold note it leaves on the work order. */
+export function clickUpFlagRemovedNote(r: ClickUpFlagRemoved): string {
+  const day = r.at.toLocaleDateString('en-US', { timeZone: OBI_TIME_ZONE, month: 'short', day: 'numeric', year: 'numeric' });
+  return `${r.wasGrey ? 'Grey flag' : 'Flag'} removed in ClickUp${r.by ? ` by ${r.by}` : ''} on ${day}`;
 }
 
 /** "34. Cost" and "34.Cost" are the same field. */

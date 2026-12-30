@@ -107,10 +107,15 @@ function customValue(v: unknown, type: string, options: Option[]): string | null
 export function isPersonsClickUpChange(h: ClickUpChangeItem): boolean {
   const id = String(h.user?.id ?? '');
   if (!/^[1-9]\d*$/.test(id) || CLICKUP_CHANGE_EXCLUDED_USER_IDS.includes(id)) return false;
-  if (h.source === 'api') return false;
+  return !isAutomatedClickUpChange(h);
+}
+
+/** Made by an integration or by a ClickUp automation, whoever's name is on it. */
+export function isAutomatedClickUpChange(h: Pick<ClickUpChangeItem, 'source' | 'data' | 'user'>): boolean {
+  if (h.source === 'api' || !/^[1-9]\d*$/.test(String(h.user?.id ?? ''))) return true;
   const d = h.data ?? {};
   // remapped_status: ClickUp's own status change when a task moves to another List.
-  return !(d.remapped_status || d.via === 'automation' || d.automation_id || d.trigger_id || d.automation_trigger_id);
+  return !!(d.remapped_status || d.via === 'automation' || d.automation_id || d.trigger_id || d.automation_trigger_id);
 }
 
 /** The changes a delivery carries that a person made, ready to file. */

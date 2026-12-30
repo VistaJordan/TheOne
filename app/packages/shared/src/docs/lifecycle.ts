@@ -220,7 +220,7 @@ export const LIFECYCLE: LifecycleModel = {
       who: 'Dispatcher or a manager.',
       gate: 'ops',
       onEnter: [
-        'Nothing changes on the client portal; ClickUp stays at done/incurred and its flag turns grey.',
+        'Nothing changes on the client portal; ClickUp stays at done/incurred and its flag turns grey. If someone empties that flag in ClickUp, the work order goes back to Done (or BFI), on hold.',
         'Entering it proposes an invoice (from a client contract with "Bill automatically on completion", when no invoice exists) and a vendor bill (from a time-and-materials vendor contract, when none exists) — rule 6.4.',
         'Days since Done starts counting for the AR audit.',
       ],

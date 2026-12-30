@@ -36,6 +36,7 @@ import {
   clickUpReopenChoices,
   clickUpMoney,
   clickUpBillingMove,
+  clickUpFlagRemoved,
   clickUpReopenMove,
   isClickUpCostField,
   parsePprComment,
@@ -457,6 +458,8 @@ interface TaskRead {
   custom_fields?: Array<{ id: string; name: string; type?: string; value?: unknown }>;
   /** Read only by the reopen path (clickupReopen.ts). */
   status?: { status?: string | null } | null;
+  /** The flag: null = none. */
+  priority?: { priority?: string | null } | null;
 }
 
 type Outcome =
@@ -474,6 +477,8 @@ type Outcome =
   | 'status_same'
   | 'work_order_created'
   | 'reopen_skipped'
+  // 2026-12-30 · the flag emptied on an Ops Completed job (clickupFlag.ts).
+  | 'flag_removed'
   | 'failed';
 
 /** Which OBI work order this ClickUp task is: the sync's link, else a work
@@ -670,6 +675,22 @@ export async function handleClickUpDelivery(payload: unknown): Promise<{ outcome
           // A work order just made takes its Cost too.
           outcome = costChanged || madeNow ? await takeCost(taskId, task) : 'ignored';
           if (reopened && (reopened !== 'status_same' || outcome === 'ignored' || outcome === 'cost_same')) outcome = reopened;
+        }
+      }
+      // 2026-12-30 · somebody emptied the flag: an Ops Completed job goes back
+      // to Done, on hold. Last, so a status the same delivery brought is in.
+      const flag = clickUpFlagRemoved(items);
+      if (flag) {
+        const flagged = taskId ?? (await workOrderFor(cuTaskId, null));
+        if (flagged) {
+          const { takeFlagRemoved } = await import('./clickupFlag.js');
+          const now = async () => (await getTask<TaskRead>(cuTaskId)).priority?.priority ?? null;
+          const r = await takeFlagRemoved(flagged, flag, now, await clickUpSyncActorId());
+          if (r.outcome === 'flag_removed') {
+            taskId = flagged;
+            outcome = r.outcome;
+            detail = [detail, r.detail].filter(Boolean).join(' · ');
+          }
         }
       }
     } else if (event === 'taskCommentPosted' && commentDeliveryKind(d.history_items) === 'other') {
