@@ -116,6 +116,7 @@ export const INSIGHT_PART: DocPart = {
           value: 'A problem reaches the people who can fix it with everything they need, and the person knows by when they will hear back.',
           rules: [
             'Komobi reads as the person who asked: only the pages, work orders and companies their account can open. It never shows code, somebody else\'s request, or a client or company they have not seen; what it may not answer reads the same whether or not the thing exists.',
+            'Komobi explains only the parts of OBI the person\'s own permissions open: a page, a tab or a figure their role does not show is left out of what it knows for them, and the answer there is that it is not part of their access, ask your manager. What they can open but may not change is answered with who can do it.',
             'What Komobi is not sure of goes to the team instead of being guessed. A check ends after 5 minutes at most.',
             'A person has 15 checks a day and the team $50 a month (Dashboard › AI usage). Past either, or with Claude switched off, a request goes straight to the team.',
             'A bug is promised a fix or an update within 48 working hours, from when Komobi says it looks like one: weekends and holidays do not count. The date is shown to the person, and the team is told 12 hours before it and when it passes.',
@@ -163,7 +164,7 @@ export const INSIGHT_PART: DocPart = {
         },
         {
           name: 'How-to guide',
-          what: 'A hand-written guide to every screen (labels as on screen, the permission each step needs) with "What this person may do" resolved for the asker (admin rows for the signed-in person, the rest for who they act as); anything outside OBI is declined in one sentence.',
+          what: 'A hand-written guide to every screen (labels as on screen, the permission each step needs) with "What this person may do" resolved for the asker; the guide holds only the parts that person can open; anything outside OBI is declined in one sentence.',
           value: 'The SOP, answered in context.',
         },
         {

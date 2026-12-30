@@ -42,7 +42,8 @@ import { logAdminEvent, type Snapshot } from './adminAudit.js';
 import { integrationOn } from './integrations.js';
 import { aiGate, aiSettingFor, aiUsedToday, recordAiUse, type AiResponseUsage } from './aiUsage.js';
 import { allowFor, requirePerm } from './permissions.js';
-import { STATIC_INSTRUCTIONS, buildQuestion, buildReference, easternToday, describeAbilities } from '../lib/assistantPrompt.js';
+import { buildQuestion, buildReference, easternToday, describeAbilities, instructionsFor } from '../lib/assistantPrompt.js';
+import type { GuideReader } from '../lib/guideAccess.js';
 import type { RefField, RefNote, RefStatus } from '../lib/assistantPrompt.js';
 import { ASSISTANT_TOOLS, LookupInputError, planLookup, shapeResult } from '../lib/assistantTools.js';
 import type { FetchedPart } from '../lib/assistantTools.js';
@@ -197,6 +198,12 @@ export async function runLookup(app: FastifyInstance, cookie: string, tool: stri
   }
 }
 
+/** Who the guide is written for: the person whose view it is. */
+export async function guideReader(p: SessionPrincipal): Promise<GuideReader> {
+  const team = p.isSuperAdmin ? null : await query(`SELECT 1 FROM innovation_team WHERE principal_id = $1`, [p.id]);
+  return { isSuperAdmin: p.isSuperAdmin, perms: p.perms, innovation: !!team?.rows.length };
+}
+
 /** The reference block: read through the same routes, so a field this person
     may not see is not even named to the model. */
 export async function loadReference(app: FastifyInstance, cookie: string): Promise<string> {
@@ -253,7 +260,8 @@ const textOf = (content: Block[]): string =>
 
 async function answer(app: FastifyInstance, a: Asker, messages: Param[], modelId: string): Promise<Outcome> {
   const client = new Anthropic({ apiKey: config.anthropicApiKey!, timeout: 120_000, maxRetries: 1 });
-  const reference = await loadReference(app, a.cookie);
+  const [reference, reader] = await Promise.all([loadReference(app, a.cookie), guideReader(a.actingAs)]);
+  const instructions = instructionsFor(reader);
   const lookups: AssistantLookup[] = [];
   const usage: Record<string, number> = { input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 };
   const started = Date.now();
@@ -279,7 +287,7 @@ async function answer(app: FastifyInstance, a: Asker, messages: Param[], modelId
         ...(takesFallback ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const } : {}),
         ...(takesEffort ? { output_config: { effort: config.assistant.effort } } : {}),
         system: [
-          { type: 'text', text: STATIC_INSTRUCTIONS, cache_control: { type: 'ephemeral' } },
+          { type: 'text', text: instructions, cache_control: { type: 'ephemeral' } },
           { type: 'text', text: reference, cache_control: { type: 'ephemeral' } },
         ],
         tools: ASSISTANT_TOOLS,

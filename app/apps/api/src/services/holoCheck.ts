@@ -23,10 +23,11 @@ import { config } from '../config.js';
 import { APP_GUIDE } from '../lib/assistantGuide.js';
 import { buildQuestion, describeAbilities, easternToday } from '../lib/assistantPrompt.js';
 import { ASSISTANT_TOOLS } from '../lib/assistantTools.js';
-import { HOLO_CODE_TOOLS, HOLO_INSTRUCTIONS, HOLO_OUTPUT, HOLO_SAME_INSTRUCTIONS, HOLO_SAME_OUTPUT } from '../lib/holoPrompt.js';
+import { hiddenLabel, mayOpenPage } from '../lib/guideAccess.js';
+import { HOLO_CODE_TOOLS, HOLO_OUTPUT, HOLO_SAME_INSTRUCTIONS, HOLO_SAME_OUTPUT, holoInstructions } from '../lib/holoPrompt.js';
 import { codeReady, isCodeFile, isObiPage, readCode, searchCode } from '../lib/obiCode.js';
 import type { AiResponseUsage } from './aiUsage.js';
-import { echoable, loadReference, runLookup, type Asker } from './assistant.js';
+import { echoable, guideReader, loadReference, runLookup, type Asker } from './assistant.js';
 import { outOfScope } from './woScope.js';
 
 export interface HoloCheckInput {
@@ -198,7 +199,8 @@ export async function runHoloCheck(
   return { verdict, same_as, looked, model, responses, failed };
 
   async function check(): Promise<HoloVerdict> {
-    const reference = await loadReference(app, asker.cookie);
+    const [reference, reader] = await Promise.all([loadReference(app, asker.cookie), guideReader(asker.actingAs)]);
+    const instructions = holoInstructions(reader);
     /** What this person may know already (holoLeak). */
     const seen = [written, input.last_message ?? '', reference];
     const question = [
@@ -232,7 +234,7 @@ export async function runHoloCheck(
       if (left() < 5_000) throw new CheckStopped('The check ran out of time');
       const res = await askClaude(model, left(), {
         system: [
-          { type: 'text', text: HOLO_INSTRUCTIONS, cache_control: { type: 'ephemeral' } },
+          { type: 'text', text: instructions, cache_control: { type: 'ephemeral' } },
           { type: 'text', text: reference, cache_control: { type: 'ephemeral' } },
         ],
         tools,
@@ -261,13 +263,16 @@ export async function runHoloCheck(
 
       const v = res.stop_reason === 'end_turn' ? readVerdict(textOf(res.content)) : null;
       if (!v) throw new CheckStopped('Claude’s answer could not be read');
-      const leak = holoLeak([v.message, ...v.steps].join('\n'), seen.join('\n'), await hooks.names(), APP_GUIDE);
+      // A page they cannot open is never offered to them.
+      if (v.page && !mayOpenPage(v.page, reader)) v.page = null;
+      const said = [v.message, ...v.steps].join('\n');
+      const leak = holoLeak(said, seen.join('\n'), await hooks.names(), APP_GUIDE) ?? hiddenLabel(said, APP_GUIDE, reader, seen.join('\n'));
       if (!leak) return v;
       if (rewritten) return { ...unsure(`Its answer was held back because of “${leak}”, which the person may not have seen`, v.found), where: v.where, sure: v.sure };
       rewritten = true;
       messages.push(
         { role: 'assistant', content: kept as Anthropic.Beta.BetaContentBlockParam[] },
-        { role: 'user', content: `message or steps holds “${leak}”, which the person must not be shown: it is code, a field key, or a client or company name they have not seen. Give the same answer again with message and steps in plain words, without it.` },
+        { role: 'user', content: `message or steps holds “${leak}”, which the person must not be shown: it is code, a field key, a client or company name they have not seen, or part of a page they cannot open. Give the same answer again with message and steps in plain words, without it; when the whole request is about a page they cannot open, the answer is no_access.` },
       );
     }
     throw new CheckStopped('The check needed more look-ups than one check allows');
