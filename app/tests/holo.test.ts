@@ -268,10 +268,10 @@ describe('one place for help', () => {
     expect(holoBesidePages({ right: 600, bottom: 12 }, true)).toBeNull();
     expect(holoBesidePages({ right: 24, bottom: 400 }, true)).toBeNull();
   });
-  it('the inbox is a tab for the team, and stays in the Admin menu for another super admin', () => {
+  it('the inbox is a tab for the team and for super admins, where Payments was', () => {
     const shell = read('apps/web/src/components/AppShell.tsx');
-    expect(shell).toContain("if (item.badge === 'innovation') return holo?.inbox === 'work';");
-    expect(shell).toContain("...(holo?.inbox === 'read' ? [INNOVATION_INBOX] : []),");
+    expect(shell).toContain("if (item.badge === 'innovation') return holo?.inbox === 'work' || holo?.inbox === 'read';");
+    expect(shell).toContain('inboxForPayments(usualRow');
     // Its number is the inbox's own Needs us, for the team alone.
     const api = read('apps/api/src/services/holo.ts');
     expect(api).toContain("needs: inbox === 'work' ? await needsUs() : 0");

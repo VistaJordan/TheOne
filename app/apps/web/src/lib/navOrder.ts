@@ -51,6 +51,16 @@ export function applyNavOrder<T>(items: T[], order: string[], labelOf: (t: T) =>
   return out;
 }
 
+/** The default row of super admins and the Innovation Team (Elise, 2026-12-31):
+    the Innovation Inbox where Payments was, Payments last, so it is under More
+    once the row is full. Without either page nothing moves. Pure. */
+export function inboxForPayments<T>(items: T[], labelOf: (t: T) => string): T[] {
+  const inbox = items.find((t) => labelOf(t) === 'Innovation Inbox');
+  const payments = items.find((t) => labelOf(t) === 'Payments');
+  if (!inbox || !payments) return items;
+  return [...items.filter((t) => t !== inbox).map((t) => (t === payments ? inbox : t)), payments];
+}
+
 /** `labels` with the one at `from` moved to `to`. Pure. */
 export function moveNavTab(labels: string[], from: number, to: number): string[] {
   if (from < 0 || from >= labels.length || to < 0 || to >= labels.length || from === to) return labels;

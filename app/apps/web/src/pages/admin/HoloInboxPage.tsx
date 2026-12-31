@@ -44,7 +44,6 @@ import { AppShell } from '../../components/AppShell';
 import { Icon } from '../../components/Icon';
 import { HoloFace } from '../../components/holo/HoloFace';
 import { HoloStatusChip } from '../../components/holo/HoloHost';
-import { useHoloState } from '../../hooks/useHoloState';
 import { SearchSelect } from '../../components/ui/SearchSelect';
 import { F, Sheet, errText, stampText } from '../../components/ui/Sheet';
 
@@ -53,7 +52,6 @@ const moodOf = (k: HoloKind) => (k === 'bug' ? 'bug' : k === 'talk' ? 'listen' :
 
 export function HoloInboxPage() {
   const { actingAs } = useAuth();
-  const holo = useHoloState();
   const [params, setParams] = useSearchParams();
   const tab = (HOLO_TABS.find((t) => t.id === params.get('tab'))?.id ?? 'all') as HoloTab;
   const picked = params.get('t');
@@ -71,7 +69,7 @@ export function HoloInboxPage() {
 
   if (q.isError) {
     return (
-      <AppShell active={holo?.inbox === 'work' ? 'Innovation Inbox' : 'Admin'}>
+      <AppShell active="Innovation Inbox">
         <div className="wo-state">
           <Icon name="lock" size={22} />
           <b>The Innovation Inbox did not open</b>
@@ -87,7 +85,7 @@ export function HoloInboxPage() {
     (t) => holoInTab(tab, t) && (!text || [t.ref, t.title, t.reporter.name, t.wo_number, t.owner?.name].some((x) => x?.toLowerCase().includes(text))),
   );
   return (
-    <AppShell active={holo?.inbox === 'work' ? 'Innovation Inbox' : 'Admin'}>
+    <AppShell active="Innovation Inbox">
       <div className="hin-head">
         <h1>Innovation Inbox</h1>
         {box && actingAs?.is_super_admin && (

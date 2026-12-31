@@ -27,7 +27,7 @@ import { HoloHost, HoloTopButton } from './holo/HoloHost';
 import { useHoloState } from '../hooks/useHoloState';
 import { startTour } from '../lib/tourStore';
 import { autoTurnPopupsOn, listenToPopupWorker, syncPopupsForUser } from '../lib/popups';
-import { applyNavOrder, fitTabs, moveNavTab, useNavOrder } from '../lib/navOrder';
+import { applyNavOrder, fitTabs, inboxForPayments, moveNavTab, useNavOrder } from '../lib/navOrder';
 
 /** The pages of the top bar, in the order the sidebar had them (kept on
     purpose, Elise 2026-11-30). */
@@ -126,8 +126,8 @@ const NAV: NavItem[] = [
   // the NTE override of rule 1.5.2 first.
   { label: 'Approvals', icon: 'inbox', to: '/approvals', badge: 'approvals' },
   // 0261 — what people sent with Komobi (Elise, 2026-12-25): a tab for the
-  // Innovation Team only, its badge the inbox's Needs us. Another super
-  // admin reads it from the Admin menu.
+  // Innovation Team, its badge the inbox's Needs us, and since 2026-12-31 for
+  // every super admin. It stands where Payments was (inboxForPayments).
   { label: 'Innovation Inbox', icon: 'inbox', to: INNOVATION_INBOX.to, badge: 'innovation' },
   // AR — completion audit + invoicing, ported from the Support Automation
   // shadow-audit assistant. Subtabs live inside the page.
@@ -282,7 +282,7 @@ export function AppShell({ children, breadcrumb, active = 'Work Orders', record 
   // the acting principal like everything else, so viewing as a dispatcher hides
   // the console exactly as it is hidden for them.
   // 0261 · the Innovation Inbox is a tab for the Innovation Team (a tick, not a
-  // role); a super admin who is not on it has it in the Admin menu.
+  // role) and for super admins.
   const holo = useHoloState();
   const visibleNav = NAV.map((item) =>
     item.children
@@ -292,13 +292,12 @@ export function AppShell({ children, breadcrumb, active = 'Work Orders', record 
             ...item.children.filter((c) => (c.to === '/admin/roles'
               ? !!actingAs && mayOpenRoles({ isSuperAdmin: actingAs.is_super_admin, perms: actingAs.perms })
               : can(adminPermKey(c.to.replace(/^\/admin\//, '')), 'view'))),
-            ...(holo?.inbox === 'read' ? [INNOVATION_INBOX] : []),
           ],
         }
       : item,
   ).filter((item) => {
     if (item.children) return item.children.length > 0;
-    if (item.badge === 'innovation') return holo?.inbox === 'work';
+    if (item.badge === 'innovation') return holo?.inbox === 'work' || holo?.inbox === 'read';
     // An item with no permission of its own (a module the tree does not know
     // yet) stays: hiding it would be a silent regression, not protection.
     return navAllows(item.label, can);
@@ -326,12 +325,13 @@ export function AppShell({ children, breadcrumb, active = 'Work Orders', record 
   );
   // Elise, 2026-11-30 · super admins get the pages they use most first; the
   // rest follow in the usual order.
-  const defaultRow = superAdminView
+  const usualRow = superAdminView
     ? [
         ...SUPER_ADMIN_FIRST.flatMap((label) => rowPages.filter((i) => i.label === label)),
         ...rowPages.filter((i) => !SUPER_ADMIN_FIRST.includes(i.label)),
       ]
     : rowPages;
+  const defaultRow = inboxForPayments(usualRow, (i) => i.label);
   // Elise, 2026-12-10 · each person drags the tabs into their own order
   // (lib/navOrder.ts, user_pref `nav.order` of the person signed in).
   const navOrder = useNavOrder(!!user);

@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { applyNavOrder, cleanNavOrder, fitTabs, moveNavTab, NAV_ORDER_PREF_KEY } from '../apps/web/src/lib/navOrder';
+import { applyNavOrder, cleanNavOrder, fitTabs, inboxForPayments, moveNavTab, NAV_ORDER_PREF_KEY } from '../apps/web/src/lib/navOrder';
 
 const id = (s: string) => s;
 const DEFAULT = ['Work Orders', 'Clients', 'Prices', 'Payments', 'Approvals'];
@@ -49,6 +49,14 @@ describe('tab order per person', () => {
   it('a move out of range changes nothing', () => {
     expect(moveNavTab(DEFAULT, 0, 9)).toBe(DEFAULT);
     expect(moveNavTab(DEFAULT, 2, 2)).toBe(DEFAULT);
+  });
+
+  it('the Innovation Inbox stands where Payments was, Payments last', () => {
+    expect(inboxForPayments(['Work Orders', 'Payments', 'Approvals', 'Innovation Inbox', 'Vendors'], id)).toEqual([
+      'Work Orders', 'Innovation Inbox', 'Approvals', 'Vendors', 'Payments',
+    ]);
+    expect(inboxForPayments(['Work Orders', 'Payments'], id)).toEqual(['Work Orders', 'Payments']);
+    expect(inboxForPayments(['Work Orders', 'Innovation Inbox'], id)).toEqual(['Work Orders', 'Innovation Inbox']);
   });
 
   it('the top bar reads and writes the person\'s own pref', () => {
