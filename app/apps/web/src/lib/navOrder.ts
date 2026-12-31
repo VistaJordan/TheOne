@@ -70,17 +70,28 @@ export function moveNavTab(labels: string[], from: number, to: number): string[]
   return next;
 }
 
-/** How many leading tabs the row shows. `limit` is the room the tabs keep to;
-    `pinned` (-1 = none) is a tab the row always shows: past the ones that fit
-    it goes last, using the room up to `wide`, and only when even that is too
-    narrow does it take the place of the tabs before it. Pure. */
-export function fitTabs(widths: number[], pinned: number, limit: number, wide: number): number {
+/** The tabs the row shows, as indexes in the order they are drawn: the leading
+    ones that fit in `limit`, then `pinned` (Dashboard, -1 = none), which is
+    always in the row, then one more tab past the limit (Elise, 2026-12-31).
+    That one is `lastTab` (Approvals for super admins), drawn last so it sits
+    beside More; without it, or when it is already among the leading ones, the
+    next tab in the person's order, if the bar has the room. Past the limit
+    the row may use the bar up to `wide`; only when even that is too narrow do
+    pinned and lastTab take the place of the tabs before them. Pure. */
+export function rowTabs(widths: number[], pinned: number, lastTab: number, limit: number, wide: number): number[] {
   let x = 0;
   let n = 0;
   while (n < widths.length && x + widths[n] <= limit) x += widths[n++];
-  if (pinned < n) return n;
-  while (n > 0 && x + widths[pinned] > wide) x -= widths[--n];
-  return n;
+  const nextOne = lastTab < n;
+  const kept = () => [pinned, lastTab].filter((i) => i >= n);
+  const total = () => x + kept().reduce((a, i) => a + widths[i], 0);
+  while (n > 0 && total() > wide) x -= widths[--n];
+  const row = [...Array.from({ length: n }, (_, i) => i), ...kept()];
+  if (!nextOne) return row;
+  const next = widths.findIndex((_, i) => !row.includes(i));
+  if (next < 0 || total() + widths[next] > wide) return row;
+  // The next in order goes before Dashboard, which stays last.
+  return [...row.slice(0, n), next, ...row.slice(n)];
 }
 
 /** `prefKey`: another strip of tabs keeps its own order (the client dashboard's sections, 0256). */

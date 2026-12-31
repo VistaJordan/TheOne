@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { applyNavOrder, cleanNavOrder, fitTabs, inboxForPayments, moveNavTab, NAV_ORDER_PREF_KEY } from '../apps/web/src/lib/navOrder';
+import { applyNavOrder, cleanNavOrder, inboxForPayments, moveNavTab, NAV_ORDER_PREF_KEY, rowTabs } from '../apps/web/src/lib/navOrder';
 
 const id = (s: string) => s;
 const DEFAULT = ['Work Orders', 'Clients', 'Prices', 'Payments', 'Approvals'];
@@ -16,12 +16,29 @@ describe('tab order per person', () => {
 
   it('Dashboard is always in the row (Elise, 2026-12-27)', () => {
     const w = [100, 100, 100, 100, 100];
-    expect(fitTabs(w, -1, 250, 900)).toBe(2);
-    expect(fitTabs(w, 1, 250, 900)).toBe(2); // already in the row
-    expect(fitTabs(w, 4, 250, 900)).toBe(2); // added after the two, nobody pushed out
-    expect(fitTabs(w, 4, 250, 260)).toBe(1); // no room past the limit: takes one place
-    expect(fitTabs(w, 4, 50, 50)).toBe(0);
+    expect(rowTabs(w, 4, -1, 250, 310)).toEqual([0, 1, 4]); // added after the two, nobody pushed out
+    expect(rowTabs(w, 4, -1, 250, 260)).toEqual([0, 4]); // no room past the limit: takes one place
+    expect(rowTabs(w, 4, -1, 50, 50)).toEqual([4]);
     expect(readFileSync(resolve('apps/web/src/components/AppShell.tsx'), 'utf8')).toContain("const ALWAYS_IN_ROW = 'Dashboard';");
+  });
+
+  it('everyone gets one more tab past the limit, the next in their order (Elise, 2026-12-31)', () => {
+    const w = [100, 100, 100, 100, 100];
+    expect(rowTabs(w, -1, -1, 250, 900)).toEqual([0, 1, 2]);
+    expect(rowTabs(w, 1, -1, 250, 900)).toEqual([0, 1, 2]); // Dashboard already in the row
+    expect(rowTabs(w, 4, -1, 250, 900)).toEqual([0, 1, 2, 4]); // Dashboard stays last
+    expect(rowTabs(w, 2, -1, 250, 900)).toEqual([0, 1, 3, 2]); // the next one skips Dashboard
+    expect(rowTabs(w, -1, -1, 900, 900)).toEqual([0, 1, 2, 3, 4]);
+  });
+
+  it('for super admins the one more tab is Approvals, beside More', () => {
+    const w = [100, 100, 100, 100, 100];
+    expect(rowTabs(w, 2, 3, 250, 900)).toEqual([0, 1, 2, 3]);
+    expect(rowTabs(w, 4, 2, 250, 900)).toEqual([0, 1, 4, 2]); // their own order: still last
+    expect(rowTabs(w, 4, 3, 250, 310)).toEqual([0, 4, 3]); // always shown, a tab before it gives way
+    expect(rowTabs(w, 4, 1, 250, 900)).toEqual([0, 1, 2, 4]); // already in the row: the next one instead
+    const shell = readFileSync(resolve('apps/web/src/components/AppShell.tsx'), 'utf8');
+    expect(shell).toContain("const SUPER_ADMIN_LAST = 'Approvals';");
   });
 
   it('no saved order = the usual order', () => {

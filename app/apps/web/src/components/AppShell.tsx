@@ -27,7 +27,7 @@ import { HoloHost, HoloTopButton } from './holo/HoloHost';
 import { useHoloState } from '../hooks/useHoloState';
 import { startTour } from '../lib/tourStore';
 import { autoTurnPopupsOn, listenToPopupWorker, syncPopupsForUser } from '../lib/popups';
-import { applyNavOrder, fitTabs, inboxForPayments, moveNavTab, useNavOrder } from '../lib/navOrder';
+import { applyNavOrder, inboxForPayments, moveNavTab, rowTabs, useNavOrder } from '../lib/navOrder';
 
 /** The pages of the top bar, in the order the sidebar had them (kept on
     purpose, Elise 2026-11-30). */
@@ -169,6 +169,10 @@ const MORE_ONLY: string[] = ['Pulse'];
     last tab of the row. */
 const ALWAYS_IN_ROW = 'Dashboard';
 
+/** For super admins, the one more tab of the row, beside More (Elise,
+    2026-12-31). Everyone else gets the next tab of their order. */
+const SUPER_ADMIN_LAST = 'Approvals';
+
 /** For super admins, these lead the row in this order (Elise, 2026-11-30). */
 const SUPER_ADMIN_FIRST: string[] = [
   'Work Orders',
@@ -177,8 +181,8 @@ const SUPER_ADMIN_FIRST: string[] = [
   'Prices',
   'Payments',
   'Incoming Work Orders',
-  'Approvals',
   'Innovation Inbox',
+  'Dashboard',
 ];
 
 /** Width kept for the More and Admin tabs when the row is filled. */
@@ -331,7 +335,11 @@ export function AppShell({ children, breadcrumb, active = 'Work Orders', record 
         ...rowPages.filter((i) => !SUPER_ADMIN_FIRST.includes(i.label)),
       ]
     : rowPages;
-  const defaultRow = inboxForPayments(usualRow, (i) => i.label);
+  const inboxRow = inboxForPayments(usualRow, (i) => i.label);
+  // Approvals ends a super admin's usual row, so it always sits beside More.
+  const defaultRow = superAdminView
+    ? [...inboxRow.filter((i) => i.label !== SUPER_ADMIN_LAST), ...inboxRow.filter((i) => i.label === SUPER_ADMIN_LAST)]
+    : inboxRow;
   // Elise, 2026-12-10 · each person drags the tabs into their own order
   // (lib/navOrder.ts, user_pref `nav.order` of the person signed in).
   const navOrder = useNavOrder(!!user);
@@ -378,14 +386,16 @@ export function AppShell({ children, breadcrumb, active = 'Work Orders', record 
   // ── Fill the row up to the end of the search box ─────────────────────────
   // Every tab is drawn once, unseen, in a measuring strip, so its width is
   // known whether it is in the row or under More; the row then takes as many
-  // as fit before the search box's right edge, keeping room for More / Admin.
+  // as fit before the search box's right edge, then Dashboard and one more tab
+  // (rowTabs), keeping room for More / Admin.
   const barRef = useRef<HTMLElement>(null);
   const rowRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLDivElement>(null);
   const measureRef = useRef<HTMLDivElement>(null);
   const recordRef = useRef<HTMLDivElement>(null);
-  const [fit, setFit] = useState(rowItems.length);
+  const [rowIdx, setRowIdx] = useState<number[]>(() => rowItems.map((_, n) => n));
   const pinned = rowItems.findIndex((i) => i.label === ALWAYS_IN_ROW);
+  const lastTab = superAdminView ? rowItems.findIndex((i) => i.label === SUPER_ADMIN_LAST) : -1;
   const rowKey = rowItems.map((i) => `${i.label}:${countFor(i) ?? ''}`).join('|');
 
   useLayoutEffect(() => {
@@ -403,9 +413,9 @@ export function AppShell({ children, breadcrumb, active = 'Work Orders', record 
       // Everything fits beside Admin (and More, when Version 2 pages need it).
       const next =
         all + reserve + (moreOnly.length ? MORE_TAB_W : 0) <= limit
-          ? widths.length
-          : fitTabs(widths, pinned, limit - reserve - MORE_TAB_W, rowBox.right - recordW - 8 - rowBox.left - reserve - MORE_TAB_W);
-      setFit((f) => (f === next ? f : next));
+          ? widths.map((_, n) => n)
+          : rowTabs(widths, pinned, lastTab, limit - reserve - MORE_TAB_W, rowBox.right - recordW - 8 - rowBox.left - reserve - MORE_TAB_W);
+      setRowIdx((cur) => (cur.join() === next.join() ? cur : next));
     };
     measure();
     const ro = new ResizeObserver(measure);
@@ -413,11 +423,10 @@ export function AppShell({ children, breadcrumb, active = 'Work Orders', record 
     if (searchRef.current) ro.observe(searchRef.current);
     return () => ro.disconnect();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rowKey, Boolean(adminItem), moreOnly.length, record?.label]);
+  }, [rowKey, Boolean(adminItem), moreOnly.length, record?.label, lastTab]);
 
-  const inRow = (n: number) => n < fit || n === pinned;
-  const shown = rowItems.filter((_, n) => inRow(n));
-  const spilled = rowItems.filter((_, n) => !inRow(n));
+  const shown = rowIdx.flatMap((n) => (rowItems[n] ? [rowItems[n]] : []));
+  const spilled = rowItems.filter((i) => !shown.includes(i));
   const moreItems = [...spilled, ...moreOnly];
   const moreActive = moreItems.some((i) => i.label === active);
 
