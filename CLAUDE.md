@@ -6279,6 +6279,8 @@ Quote field and ClickUp keep the numbered text.
 
 **The Innovation Inbox's head is pinned** (Elise, 2026-12-31, no migration; `.hin-top` in `styles/holo.css`, `HoloInboxPage.tsx`). The title, buttons, tabs, search and the column names stay while the requests scroll; the band's height is measured into `--hin-top-h`, which the column names and the open request pin under. A short or narrow screen scrolls it all, and the column names stay unpinned where the table may not fit beside an open request.
 
+**Empty scope lines print on the PDF** (Elise, 2026-12-31, through Komobi, no migration; `scopeRowsForPdf` in shared `quoteDefaults.ts`, `tests/quote-pdf-spacing.test.ts`). On the client's document (PDF, print page, Client view) an empty "Required is to…" line between two steps is a gap with no dash. Blanks at either end, and those right above the closing "Clean the working area" (the unfilled ones every list opens with), are not printed. The text summary still skips every blank. A note to the customer already kept its empty lines on the PDF.
+
 ## Verify
 
 **The Support Trainee hears what the Assignee hears** (Elise, 2026-12-20, no

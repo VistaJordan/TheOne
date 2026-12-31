@@ -6,8 +6,8 @@
 //
 // The "Required is to…" list opens with FIVE lines: the first and the last
 // are filled, the three between are blank for the person to type into. Blank
-// lines are STORED (so a reload shows the list as it was left) and skipped
-// wherever the list is printed (visibleScopeLines). "Add scope line" inserts
+// lines are STORED (so a reload shows the list as it was left), skipped in the
+// client text (visibleScopeLines) and kept as gaps on the PDF (scopeRowsForPdf). "Add scope line" inserts
 // ABOVE the last line, so "Clean the working area" stays last; any line may
 // still be removed by hand.
 
@@ -373,6 +373,21 @@ export function isLabelledLineType(type: string | null | undefined): boolean {
     to…": only the two default lines left = nothing printed, in the client
     text and on the printed quote alike. */
 export const scopeToPrint = incurredScopeToPrint;
+
+/** Elise, 2026-12-31 · the same steps for the client's PDF, with the empty
+    lines left BETWEEN steps kept ('' = a gap). Not kept: empty lines at either
+    end, and the ones right above the closing "Clean the working area", which
+    are the blanks every list opens with that nobody filled in. */
+export function scopeRowsForPdf(lines: readonly unknown[] | null | undefined): string[] {
+  if (scopeToPrint(lines).length === 0) return [];
+  const rows = (lines ?? []).map((l) => String(l ?? '').trim());
+  while (rows[0] === '') rows.shift();
+  while (rows[rows.length - 1] === '') rows.pop();
+  if (rows[rows.length - 1] === QUOTE_SCOPE_LAST_LINE) {
+    while (rows[rows.length - 2] === '') rows.splice(rows.length - 2, 1);
+  }
+  return rows;
+}
 
 /** The quote text with no numbers in front of the "Required is to" steps
     (Elise, 2026-12-27): each step keeps a line of its own. A text pinned before
