@@ -6,8 +6,8 @@
 //
 // The "Required is to…" list opens with FIVE lines: the first and the last
 // are filled, the three between are blank for the person to type into. Blank
-// lines are STORED (so a reload shows the list as it was left), skipped in the
-// client text (visibleScopeLines) and kept as gaps on the PDF (scopeRowsForPdf). "Add scope line" inserts
+// lines are STORED (so a reload shows the list as it was left), printed as gaps
+// between steps, the unfilled ones not at all (scopeRowsForClient). "Add scope line" inserts
 // ABOVE the last line, so "Clean the working area" stays last; any line may
 // still be removed by hand.
 
@@ -374,11 +374,11 @@ export function isLabelledLineType(type: string | null | undefined): boolean {
     text and on the printed quote alike. */
 export const scopeToPrint = incurredScopeToPrint;
 
-/** Elise, 2026-12-31 · the same steps for the client's PDF, with the empty
+/** Elise, 2026-12-31 · the same steps as the client reads them (PDF and text), with the empty
     lines left BETWEEN steps kept ('' = a gap). Not kept: empty lines at either
     end, and the ones right above the closing "Clean the working area", which
     are the blanks every list opens with that nobody filled in. */
-export function scopeRowsForPdf(lines: readonly unknown[] | null | undefined): string[] {
+export function scopeRowsForClient(lines: readonly unknown[] | null | undefined): string[] {
   if (scopeToPrint(lines).length === 0) return [];
   const rows = (lines ?? []).map((l) => String(l ?? '').trim());
   while (rows[0] === '') rows.shift();
@@ -396,17 +396,29 @@ export function summaryWithoutNumbers(text: string): string {
   const out: string[] = [];
   let inSteps = false;
   let stepOpen = false;
-  for (const line of text.split('\n')) {
+  let last = 0;
+  const lines = text.split('\n');
+  for (const [i, line] of lines.entries()) {
     if (/^Required is to:?\s*$/.test(line)) {
       inSteps = true;
+      stepOpen = false;
+      last = 0;
+      out.push(line);
+      continue;
+    }
+    if (inSteps && line.trim() === '') {
+      // A gap between two steps, or the end of the list: the next line with
+      // text says which (the next number, written as pushScope writes it).
+      const next = lines.slice(i + 1).find((l) => l.trim() !== '') ?? '';
+      inSteps = Number(/^(?: \d|\d{2,})(?=\. )/.exec(next)?.[0]) === last + 1;
       stepOpen = false;
       out.push(line);
       continue;
     }
-    if (inSteps && line.trim() === '') inSteps = false;
-    const step = inSteps ? /^\s*\d+\.\s+(.*)$/.exec(line) : null;
+    const step = inSteps ? /^\s*(\d+)\.\s+(.*)$/.exec(line) : null;
     if (step) {
-      out.push(step[1]);
+      last = Number(step[1]);
+      out.push(step[2]);
       stepOpen = true;
     } else if (inSteps && stepOpen) out[out.length - 1] += ` ${line.trim()}`;
     else out.push(line);

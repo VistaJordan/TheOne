@@ -32,7 +32,7 @@
 import { easternDay } from '@theone/shared';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { lineBillsOt, optionDisplayLabel, quoteDayGroups, reportedSentence, salesTaxLabel, scopeRowsForPdf, signoffLayoutFor, taxableAmount, type QuoteTaxBasis } from '@theone/shared';
+import { lineBillsOt, optionDisplayLabel, quoteDayGroups, reportedSentence, salesTaxLabel, scopeRowsForClient, signoffLayoutFor, taxableAmount, type QuoteTaxBasis } from '@theone/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { quoteDocumentName, quoteDocumentTitle, type QuoteSection } from '@theone/shared';
@@ -548,11 +548,11 @@ function LinesBlock({ section, heading, note, taxPct = 0, taxBasis = 'all', num,
         {note && <small> · {note}</small>}
       </h3>
       {section.narrative_reported && <p className="qdoc-narr">{reportedSentence(section.narrative_reported)}</p>}
-      {scopeRowsForPdf(section.scope_lines).length > 0 && (
+      {scopeRowsForClient(section.scope_lines).length > 0 && (
         <div className="qdoc-narr">
           <b className="qdoc-note-label">Required is to:</b>
           <ol className="qdoc-scope">
-            {scopeRowsForPdf(section.scope_lines).map((s, i) =>
+            {scopeRowsForClient(section.scope_lines).map((s, i) =>
               s === '' ? <li key={i} className="qdoc-scope-gap" aria-hidden="true" /> : <li key={i}>{s}</li>,
             )}
           </ol>

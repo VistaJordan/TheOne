@@ -134,7 +134,7 @@ import {
   taxableAmount,
   reportedSentence,
   visibleScopeLines,
-  incurredScopeToPrint,
+  scopeRowsForClient,
 } from '@theone/shared';
 import { ApiError, badRequest, conflict, forbidden } from '../errors.js';
 import type { QuoteTaxBasis } from '@theone/shared';
@@ -447,12 +447,19 @@ function lineRows(section: QuoteSection, multiDay: boolean): string[] {
   return out;
 }
 
-/** The numbered "Required is to:" block; nothing when the list is empty. */
+/** The numbered "Required is to:" block; nothing when the list is empty. An
+    empty row is a gap and takes no number (Elise, 2026-12-31). */
 function pushScope(out: string[], scope: string[]): void {
   if (scope.length === 0) return;
   out.push('', 'Required is to:');
-  scope.forEach((text, i) => {
-    const n = `${i + 1}`.padStart(2);
+  let step = 0;
+  scope.forEach((text) => {
+    if (text === '') {
+      out.push('');
+      return;
+    }
+    step += 1;
+    const n = `${step}`.padStart(2);
     out.push(...wrap(text, SUMMARY_WIDTH, '    ', `${n}. `));
   });
 }
@@ -539,7 +546,7 @@ export function buildAutoSummary(
       );
     }
     // 2026-11-09 (Elise): the Incurred card's own list prints here.
-    if (section.kind === 'incurred') pushScope(out, incurredScopeToPrint(section.scope_lines));
+    if (section.kind === 'incurred') pushScope(out, scopeRowsForClient(section.scope_lines));
     // 2026-12-17 (Elise) · the note, then the specs, come before the priced lines.
     pushNote(out, section.note_to_customer);
     pushSpecs(out, section.specs);
@@ -586,7 +593,7 @@ export function buildAutoSummary(
       out.push('', ...wrap(reportedSentence(section.narrative_reported), SUMMARY_WIDTH));
     }
 
-    pushScope(out, incurredScopeToPrint(section.scope_lines));
+    pushScope(out, scopeRowsForClient(section.scope_lines));
     pushNote(out, section.note_to_customer);
     pushSpecs(out, section.specs);
 
@@ -652,11 +659,15 @@ function pushSpecs(out: string[], specs: string | null | undefined): void {
 }
 
 /** A note to the customer, paragraph by paragraph, after a blank line,
-    headed "Note to customer:" like the specs (UAT, Elise 2026-11-25). */
+    headed "Note to customer:" like the specs (UAT, Elise 2026-11-25). The
+    empty lines typed between paragraphs are kept (Elise, 2026-12-31). */
 function pushNote(out: string[], note: string | null | undefined): void {
   if (!note || note.trim() === '') return;
   out.push('', 'Note to customer:');
-  for (const para of note.trim().split(/\n+/)) out.push(...wrap(para, SUMMARY_WIDTH));
+  for (const para of note.trim().split('\n')) {
+    if (para.trim() === '') out.push('');
+    else out.push(...wrap(para, SUMMARY_WIDTH));
+  }
 }
 
 // ═══════════════════════════════════════════════════════════════════════════

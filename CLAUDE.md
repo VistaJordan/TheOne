@@ -4139,8 +4139,8 @@ trip rate (`findLaborRate`, same card as `labor_rate`; 0 = blank in the
 builder). The builder's `blankOption(round, tripRate)` opens the next option
 the same. **Blank scope lines are stored** (the route schema allows `''`,
 the web sends them trimmed) so a reload shows the list as it was left;
-everything that prints the list — `buildAutoSummary`, the print page —
-reads `visibleScopeLines`; the gates (`quoteSectionsHaveData`) already
+`buildAutoSummary` and the print page read `scopeRowsForClient` (gaps kept,
+2026-12-31, below); the gates (`quoteSectionsHaveData`) already
 counted non-blank lines only, so a fresh quote now passes "has data" (a
 Trip line is a real charge — accepted). `insertScopeLine` is **Add scope
 line**: above the last line, so the closing line stays last. The AI
@@ -6279,7 +6279,7 @@ Quote field and ClickUp keep the numbered text.
 
 **The Innovation Inbox's head is pinned** (Elise, 2026-12-31, no migration; `.hin-top` in `styles/holo.css`, `HoloInboxPage.tsx`). The title, buttons, tabs, search and the column names stay while the requests scroll; the band's height is measured into `--hin-top-h`, which the column names and the open request pin under. A short or narrow screen scrolls it all, and the column names stay unpinned where the table may not fit beside an open request.
 
-**Empty scope lines print on the PDF** (Elise, 2026-12-31, through Komobi, no migration; `scopeRowsForPdf` in shared `quoteDefaults.ts`, `tests/quote-pdf-spacing.test.ts`). On the client's document (PDF, print page, Client view) an empty "Required is to…" line between two steps is a gap with no dash. Blanks at either end, and those right above the closing "Clean the working area" (the unfilled ones every list opens with), are not printed. The text summary still skips every blank. A note to the customer already kept its empty lines on the PDF.
+**Empty lines print for the client** (Elise, 2026-12-31, through Komobi, no migration; `scopeRowsForClient` in shared `quoteDefaults.ts`, `tests/quote-pdf-spacing.test.ts`). On the client's document (PDF, print page, Client view) and in the text summary (Text view, Copy, Client Quote field) an empty "Required is to…" line between two steps is a gap with no dash or number. Blanks at either end, and those right above the closing "Clean the working area" (the unfilled ones every list opens with), are not printed. The text keeps a note to the customer's empty lines too (the PDF already did); `summaryWithoutNumbers` reads on past a gap when the next number follows.
 
 ## Verify
 

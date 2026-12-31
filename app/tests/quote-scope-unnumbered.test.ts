@@ -22,6 +22,6 @@ describe('printed scope lines are not numbered', () => {
   });
   it('still draws one list item per line', () => {
     const page = read('apps/web/src/pages/QuotePrintPage.tsx');
-    expect(page).toMatch(/className="qdoc-scope">\s*\{scopeRowsForPdf\(section\.scope_lines\)\.map\(\(s, i\) =>\s*s === '' \? <li [^>]*qdoc-scope-gap[^>]*\/> : <li key=\{i\}>\{s\}<\/li>/);
+    expect(page).toMatch(/className="qdoc-scope">\s*\{scopeRowsForClient\(section\.scope_lines\)\.map\(\(s, i\) =>\s*s === '' \? <li [^>]*qdoc-scope-gap[^>]*\/> : <li key=\{i\}>\{s\}<\/li>/);
   });
 });

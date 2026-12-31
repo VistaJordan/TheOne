@@ -56,7 +56,7 @@ describe('quotes', () => {
     expect(scopeToPrint(defaultScopeLines())).toEqual([]);
     expect(scopeToPrint(['Full inspection of the working area', 'Replace the compressor', 'Clean the working area'])).toHaveLength(3);
     expect(read('apps/api/src/services/quotes.ts')).not.toContain('pushScope(out, visibleScopeLines(');
-    expect(read('apps/web/src/pages/QuotePrintPage.tsx')).toContain('scopeRowsForPdf(section.scope_lines)');
+    expect(read('apps/web/src/pages/QuotePrintPage.tsx')).toContain('scopeRowsForClient(section.scope_lines)');
   });
 
   it('a client approval never pulls a done job back to Approved', () => {

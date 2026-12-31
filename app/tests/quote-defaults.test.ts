@@ -196,7 +196,7 @@ describe('source pins', () => {
     expect(read('apps/api/src/routes/quotes.ts')).toMatch(/scope_lines: z\.array\(z\.string\(\)\.trim\(\)\.max\(1000\)\)/);
     const svc = read('apps/api/src/services/quotes.ts');
     // 2026-12-11: only the two default lines left = nothing printed.
-    expect(svc).toMatch(/pushScope\(out, incurredScopeToPrint\(section\.scope_lines\)\)/);
+    expect(svc).toMatch(/pushScope\(out, scopeRowsForClient\(section\.scope_lines\)\)/);
     expect(svc).toMatch(/optionCount > 1 \? `PROPOSED — \$\{section\.label\.toUpperCase\(\)\}` : 'PROPOSED'/);
   });
 
