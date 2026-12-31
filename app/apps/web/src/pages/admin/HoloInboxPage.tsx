@@ -2,7 +2,7 @@
 // Team replies, sets the status, the owner and the type, and merges two that
 // ask for the same thing; a super admin without the tick only reads.
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -67,6 +67,17 @@ export function HoloInboxPage() {
       return next;
     }, { replace: true });
 
+  // The open request pins under the band above it, whose height changes when its buttons wrap.
+  const topRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = topRef.current;
+    const host = el?.parentElement;
+    if (!el || !host) return;
+    const ro = new ResizeObserver(() => host.style.setProperty('--hin-top-h', `${el.offsetHeight}px`));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [q.isError]);
+
   if (q.isError) {
     return (
       <AppShell active="Innovation Inbox">
@@ -86,15 +97,28 @@ export function HoloInboxPage() {
   );
   return (
     <AppShell active="Innovation Inbox">
-      <div className="hin-head">
-        <h1>Innovation Inbox</h1>
-        {box && actingAs?.is_super_admin && (
-          <button type="button" className="btn" onClick={() => setShown(true)}><Icon name="user-plus" size={14} />Who sees Komobi<span className="faint">{holoShownToText(box)}</span></button>
-        )}
-        <a className="btn" href={HOLO_EXPORT_URL}><Icon name="export" size={14} />Export CSV</a>
-        {box?.access === 'work' && (
-          <button type="button" className="btn" onClick={() => setSettings(true)}><Icon name="bell" size={14} />Notifications</button>
-        )}
+      <div className="hin-top" ref={topRef}>
+        <div className="hin-head">
+          <h1>Innovation Inbox</h1>
+          {box && actingAs?.is_super_admin && (
+            <button type="button" className="btn" onClick={() => setShown(true)}><Icon name="user-plus" size={14} />Who sees Komobi<span className="faint">{holoShownToText(box)}</span></button>
+          )}
+          <a className="btn" href={HOLO_EXPORT_URL}><Icon name="export" size={14} />Export CSV</a>
+          {box?.access === 'work' && (
+            <button type="button" className="btn" onClick={() => setSettings(true)}><Icon name="bell" size={14} />Notifications</button>
+          )}
+        </div>
+        <div className="hin-tabs">
+          <div className="seg" role="tablist" aria-label="Requests">
+            {HOLO_TABS.map((t) => (
+              <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} className={`seg-btn${tab === t.id ? ' is-on' : ''}`} onClick={() => go({ tab: t.id === 'all' ? null : t.id })}>
+                {t.label}
+                <span className="mt-count">{all.filter((x) => holoInTab(t.id, x)).length}</span>
+              </button>
+            ))}
+          </div>
+          <input className="fld" type="search" placeholder="Search requests" aria-label="Search requests" value={find} onChange={(e) => setFind(e.target.value)} />
+        </div>
       </div>
       {box?.access === 'read' && (
         <p className="callout" role="note"><Icon name="info" size={14} /><span>You can read these requests. Only the Innovation Team replies to them or changes them; a super admin adds people to it in <Link to="/admin/users">Users</Link>.</span></p>
@@ -102,17 +126,6 @@ export function HoloInboxPage() {
       {box?.teams_error && (
         <p className="callout callout-lock" role="alert"><Icon name="alert" size={14} /><span>The last message to the Teams group did not go through ({box.teams_error}). OBI notifications were still sent.</span></p>
       )}
-      <div className="hin-tabs">
-        <div className="seg" role="tablist" aria-label="Requests">
-          {HOLO_TABS.map((t) => (
-            <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} className={`seg-btn${tab === t.id ? ' is-on' : ''}`} onClick={() => go({ tab: t.id === 'all' ? null : t.id })}>
-              {t.label}
-              <span className="mt-count">{all.filter((x) => holoInTab(t.id, x)).length}</span>
-            </button>
-          ))}
-        </div>
-        <input className="fld" type="search" placeholder="Search requests" aria-label="Search requests" value={find} onChange={(e) => setFind(e.target.value)} />
-      </div>
       <div className={`hin-grid${picked ? '' : ' is-list'}`}>
         <div className="table-wrap">
           <table className="ct hin-table">

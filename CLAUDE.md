@@ -6277,6 +6277,8 @@ Quote field and ClickUp keep the numbered text.
 
 **Client Portal Type is automatic only** (migration 0285, Elise 2026-12-30; `CLIENT_FILLED_FIELD_KEYS` in shared `messaging.ts`, `assertNotClientFilled` in `dataRules.ts`, `setPortalTypeFromClient` in `services/clientCico.ts`, `tests/portal-type-automatic.test.ts`). Nobody types it, super admins included: the field editor and bulk edit refuse it (a rule's or the system's write is not asked), every editor draws it read-only, and Add work order and a draft's Submit replace whatever was sent with the client's (its Portal under Clients, else its check-in row), leaving it empty when the client has none; a "required" setting never blocks Create on it. Changing the Client or the Comp now takes the new client's portal whatever the field held; when the new one has none only the old client's own value is cleared; a work order with an Ecotrak ID keeps Ecotrak. The Ecotrak sync, the email intake, ClickUp and the CSV import write it as before (a value in the import file is still kept). 0285 appends SeamGo to the dropdown (seed.ts in step). Changing a client's Portal does not touch work orders on file.
 
+**The Innovation Inbox's head is pinned** (Elise, 2026-12-31, no migration; `.hin-top` in `styles/holo.css`, `HoloInboxPage.tsx`). The title, buttons, tabs, search and the column names stay while the requests scroll; the band's height is measured into `--hin-top-h`, which the column names and the open request pin under. A short or narrow screen scrolls it all, and the column names stay unpinned where the table may not fit beside an open request.
+
 ## Verify
 
 **The Support Trainee hears what the Assignee hears** (Elise, 2026-12-20, no
