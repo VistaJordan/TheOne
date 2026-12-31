@@ -46,7 +46,7 @@ export type NavKey =
   | 'Receivables'
   | 'Incoming Work Orders'
   | 'Approvals'
-  | 'Innovation inbox'
+  | 'Innovation Inbox'
   | 'Contracts'
   | 'Planned Maintenance'
   | 'Maintenance'
@@ -128,7 +128,7 @@ const NAV: NavItem[] = [
   // 0261 — what people sent with Komobi (Elise, 2026-12-25): a tab for the
   // Innovation Team only, its badge the inbox's Needs us. Another super
   // admin reads it from the Admin menu.
-  { label: 'Innovation inbox', icon: 'inbox', to: INNOVATION_INBOX.to, badge: 'innovation' },
+  { label: 'Innovation Inbox', icon: 'inbox', to: INNOVATION_INBOX.to, badge: 'innovation' },
   // AR — completion audit + invoicing, ported from the Support Automation
   // shadow-audit assistant. Subtabs live inside the page.
   { label: 'Receivables', icon: 'dollar', to: '/receivables' },
@@ -178,7 +178,7 @@ const SUPER_ADMIN_FIRST: string[] = [
   'Payments',
   'Incoming Work Orders',
   'Approvals',
-  'Innovation inbox',
+  'Innovation Inbox',
 ];
 
 /** Width kept for the More and Admin tabs when the row is filled. */
@@ -281,7 +281,7 @@ export function AppShell({ children, breadcrumb, active = 'Work Orders', record 
   // Admin group with no visible section leaves with it. The Admin group follows
   // the acting principal like everything else, so viewing as a dispatcher hides
   // the console exactly as it is hidden for them.
-  // 0261 · the Innovation inbox is a tab for the Innovation Team (a tick, not a
+  // 0261 · the Innovation Inbox is a tab for the Innovation Team (a tick, not a
   // role); a super admin who is not on it has it in the Admin menu.
   const holo = useHoloState();
   const visibleNav = NAV.map((item) =>

@@ -5,7 +5,7 @@ import { useAuth } from '../auth/AuthProvider';
 
 const OFF: HoloState = { visible: false, inbox: 'none', needs: 0, open: 0, unread: 0, pictures: false };
 
-/** Whether this person sees Komobi, and what the Innovation inbox is to them.
+/** Whether this person sees Komobi, and what the Innovation Inbox is to them.
     Undefined until known; when it cannot be known, no Komobi (the assistant's
     own button shows instead). */
 export function useHoloState(): HoloState | undefined {

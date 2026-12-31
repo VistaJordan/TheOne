@@ -101,7 +101,7 @@ const FROM_SHARED: Record<string, { file: string; literal?: string }> = {
   'Request increase on site': { file: 'packages/shared/src/quotePath.ts' },
   // 2026-12-10 · the builder draws QUOTE_UNLOCK_LABEL.
   'Unlock quote': { file: 'packages/shared/src/quoteSubmit.ts' },
-  // 2026-12-25 · a tab of the Innovation inbox (HOLO_TABS).
+  // 2026-12-25 · a tab of the Innovation Inbox (HOLO_TABS).
   'Solved by Komobi': { file: 'packages/shared/src/holo.ts' },
   'Check out - Completed': { file: 'packages/shared/src/visitStatus.ts' },
   'Check out - Return': { file: 'packages/shared/src/visitStatus.ts' },

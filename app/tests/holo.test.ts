@@ -1,4 +1,4 @@
-// Komobi and the Innovation inbox (0261): the rules both sides share, and the
+// Komobi and the Innovation Inbox (0261): the rules both sides share, and the
 // pins that keep people who are not on the team out of the inbox.
 
 import { readFileSync } from 'node:fs';

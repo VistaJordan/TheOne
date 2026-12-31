@@ -1,4 +1,4 @@
-// Routes: Komobi and the Innovation inbox (migration 0261, services/holo.ts).
+// Routes: Komobi and the Innovation Inbox (migration 0261, services/holo.ts).
 //
 //   GET    /holo                        → HoloState   is it on for me, is the inbox mine
 //   GET    /holo/mine                   → { items }   my own requests

@@ -4721,7 +4721,7 @@ export const markAssistantReviewed = (messageId: string, reviewed: boolean) => p
 export const getClientReport = (code: string) => request<ClientReportResponse>(`/client-reports/${enc(code)}`);
 export const getClientReportWorkOrder = (code: string, wo: string) => request<ClientReportWoDetail>(`/client-reports/${enc(code)}/work-orders/${enc(wo)}`);
 
-// ── 0261 · Komobi and the Innovation inbox ─────────────────────────────────────
+// ── 0261 · Komobi and the Innovation Inbox ─────────────────────────────────────
 export const getHoloState = () => request<HoloState>('/holo');
 export const listMyHolo = () => request<{ items: HoloMine[] }>('/holo/mine');
 export const getMyHolo = (id: string) => request<HoloMineDetail>(`/holo/mine/${enc(id)}`);

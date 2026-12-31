@@ -1,4 +1,4 @@
-// Komobi's tickets and the Innovation inbox (migration 0261, shared holo.ts).
+// Komobi's tickets and the Innovation Inbox (migration 0261, shared holo.ts).
 //
 // Who may do what, checked here and nowhere else:
 //   · sending, My requests: the person signed in, on their own tickets only.
@@ -261,7 +261,7 @@ async function inboxAccess(p: SessionPrincipal): Promise<HoloInboxAccess> {
 }
 async function assertReadInbox(p: SessionPrincipal): Promise<Exclude<HoloInboxAccess, 'none'>> {
   const a = await inboxAccess(p);
-  if (a === 'none') throw forbidden('The Innovation inbox is for the Innovation Team');
+  if (a === 'none') throw forbidden('The Innovation Inbox is for the Innovation Team');
   return a;
 }
 async function assertTeam(p: SessionPrincipal): Promise<void> {
@@ -1085,7 +1085,7 @@ export async function exportHolo(p: SessionPrincipal): Promise<string> {
             (SELECT body FROM holo_event e WHERE e.ticket_id = x.id AND e.kind = 'reply' ORDER BY e.id DESC LIMIT 1) AS last_reply
        FROM (${TICKET_SQL}) x WHERE x.check_state IS DISTINCT FROM 'checking' ORDER BY x.created_at DESC`,
   );
-  await logAdminEvent({ actorId: p.id, entity: 'export', entityId: p.id, action: 'holo_exported', after: { name: 'Innovation inbox', rows: r.rows.length } });
+  await logAdminEvent({ actorId: p.id, entity: 'export', entityId: p.id, action: 'holo_exported', after: { name: 'Innovation Inbox', rows: r.rows.length } });
   const day = (d: Date | null) => (d ? holoDueText(d.toISOString()) : '');
   return toCsv(
     ['Request', 'Type', 'Status', 'Title', 'What they wrote', 'From', 'Work order', 'Page', 'Stops their work', 'Owner', 'Asked by', 'What Komobi said', 'What Komobi found', 'Merged into', 'Wants to talk', 'Sent (ET)', 'Due (ET)', 'Finished (ET)', 'Last reply'],

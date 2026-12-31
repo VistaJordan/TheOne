@@ -1,4 +1,4 @@
-/* 0261 · Komobi: the button in the corner, the panel, and the Innovation inbox. */
+/* 0261 · Komobi: the button in the corner, the panel, and the Innovation Inbox. */
 
 @media print { .holo { display: none !important; } }
 
@@ -227,7 +227,7 @@ body.holo-corner .canvas { padding-bottom: 96px; }
 .holo-wrote dd, .hin dd { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
 .holo-ask { display: flex; flex-direction: column; gap: 12px; }
 
-/* ── The Innovation inbox ────────────────────────────────────────────────── */
+/* ── The Innovation Inbox ────────────────────────────────────────────────── */
 .hin-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 14px; }
 .hin-head h1 { margin: 0 auto 0 0; font-size: 20px; }
 .hin-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 14px; }

@@ -9,6 +9,8 @@ import { getUserPref, setUserPref } from '../api/client';
 export const NAV_ORDER_PREF_KEY = 'nav.order';
 const MAX = 60;
 
+/** Tabs renamed since an order was saved: the old label keeps its place. */
+const RENAMED_TABS: Record<string, string> = { 'Innovation inbox': 'Innovation Inbox' };
 
 /** A stored value of any shape read as a clean list of labels (non-strings
     and repeats dropped). Pure, exported for the test. */
@@ -17,7 +19,8 @@ export function cleanNavOrder(value: unknown): string[] {
   const out: string[] = [];
   for (const v of value) {
     if (typeof v !== 'string') continue;
-    const s = v.trim();
+    const t = v.trim();
+    const s = RENAMED_TABS[t] ?? t;
     if (s === '' || out.includes(s)) continue;
     out.push(s);
     if (out.length >= MAX) break;

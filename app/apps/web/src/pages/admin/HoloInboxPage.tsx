@@ -1,4 +1,4 @@
-// Innovation inbox (0261), a tab of the top bar for the team: what people sent with Komobi. The Innovation
+// Innovation Inbox (0261), a tab of the top bar for the team: what people sent with Komobi. The Innovation
 // Team replies, sets the status, the owner and the type, and merges two that
 // ask for the same thing; a super admin without the tick only reads.
 
@@ -71,10 +71,10 @@ export function HoloInboxPage() {
 
   if (q.isError) {
     return (
-      <AppShell active={holo?.inbox === 'work' ? 'Innovation inbox' : 'Admin'}>
+      <AppShell active={holo?.inbox === 'work' ? 'Innovation Inbox' : 'Admin'}>
         <div className="wo-state">
           <Icon name="lock" size={22} />
-          <b>The Innovation inbox did not open</b>
+          <b>The Innovation Inbox did not open</b>
           <span>{errText(q.error, 'Please try again.')}</span>
         </div>
       </AppShell>
@@ -87,9 +87,9 @@ export function HoloInboxPage() {
     (t) => holoInTab(tab, t) && (!text || [t.ref, t.title, t.reporter.name, t.wo_number, t.owner?.name].some((x) => x?.toLowerCase().includes(text))),
   );
   return (
-    <AppShell active={holo?.inbox === 'work' ? 'Innovation inbox' : 'Admin'}>
+    <AppShell active={holo?.inbox === 'work' ? 'Innovation Inbox' : 'Admin'}>
       <div className="hin-head">
-        <h1>Innovation inbox</h1>
+        <h1>Innovation Inbox</h1>
         {box && actingAs?.is_super_admin && (
           <button type="button" className="btn" onClick={() => setShown(true)}><Icon name="user-plus" size={14} />Who sees Komobi<span className="faint">{holoShownToText(box)}</span></button>
         )}

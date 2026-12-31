@@ -52,7 +52,7 @@ describe('what each person is told about', () => {
   it('a dispatcher: the work order, quotes and their payment requests, nothing of the pages closed to them', () => {
     const t = text(dispatcher);
     for (const s of ['### Work Orders list', '**Add filter**', '### Quotes', '**Request payment**', '### Approvals', 'Visits (the **CICO** tab']) expect(t, s).toContain(s);
-    for (const s of ['### Contracts', '### Purchasing', '### Vendors', '### Incoming Work Orders', '### Admin console', 'New automation', '- Pay it', '**Cost** fills itself in', '**Viewing as** (super admins only)', '**Innovation inbox**, a tab']) expect(t, s).not.toContain(s);
+    for (const s of ['### Contracts', '### Purchasing', '### Vendors', '### Incoming Work Orders', '### Admin console', 'New automation', '- Pay it', '**Cost** fills itself in', '**Viewing as** (super admins only)', '**Innovation Inbox**, a tab']) expect(t, s).not.toContain(s);
   });
   it('one Admin screen opens that screen only', () => {
     const t = text(who({ 'admin/trash': { view: true } }));
@@ -72,8 +72,8 @@ describe('what each person is told about', () => {
     expect(tabs).not.toContain('**Tech Hub**');
     for (const s of ['**CICO**', '**Drive**', '**Parts**', '**Messages**', 'There is no Flags tab']) expect(tabs).toContain(s);
   });
-  it('the Innovation inbox is its team’s', () => {
-    expect(text(who({}, { innovation: true }))).toContain('**Innovation inbox**, a tab');
+  it('the Innovation Inbox is its team’s', () => {
+    expect(text(who({}, { innovation: true }))).toContain('**Innovation Inbox**, a tab');
   });
 });
 

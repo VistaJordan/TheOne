@@ -527,7 +527,7 @@ export const ACTION_LABELS: Record<string, string> = {
   app_update_posted: 'OBI update posted',
   app_update_edited: 'OBI update changed',
   app_update_removed: 'OBI update removed',
-  // 0261 · Komobi and the Innovation inbox.
+  // 0261 · Komobi and the Innovation Inbox.
   holo_ticket_sent: 'Request sent with Komobi',
   holo_ticket_checked: 'Request checked by Komobi',
   holo_answer_confirmed: 'Said Komobi’s answer solved it',
@@ -537,7 +537,7 @@ export const ACTION_LABELS: Record<string, string> = {
   holo_ticket_changed: 'Request changed',
   holo_ticket_merged: 'Request merged into another',
   holo_settings_updated: 'Komobi settings changed',
-  holo_exported: 'Innovation inbox exported',
+  holo_exported: 'Innovation Inbox exported',
   innovation_team_added: 'Added to the Innovation Team',
   innovation_team_removed: 'Removed from the Innovation Team',
   // Admin › Integrations (0074): every switch flip; ClickUp's setup (0078).

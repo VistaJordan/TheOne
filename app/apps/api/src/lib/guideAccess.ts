@@ -34,7 +34,7 @@ const penalties = (p: GuideReader): boolean =>
 const INVOICED = [fieldPermKey('fields.Total Invoiced')];
 
 export const GUIDE_GATES: Gate[] = [
-  { start: '**Innovation inbox**', name: 'Innovation inbox', view: (p) => p.innovation === true },
+  { start: '**Innovation Inbox**', name: 'Innovation Inbox', view: (p) => p.innovation === true },
   { start: '**Viewing as**', name: 'Viewing as another person', view: 'super' },
 
   { start: '### Work Orders list', name: 'Work Orders', view: ['work_orders'] },
@@ -146,7 +146,7 @@ export function partEnd(lines: string[], i: number): number {
   let e = i + 1;
   if (lines[i].startsWith('### ')) while (e < lines.length && !/^##+ /.test(lines[e])) e++;
   else if (/^\s*- /.test(lines[i])) while (e < lines.length && lines[e].trim() !== '' && indent(lines[e]) > indent(lines[i])) e++;
-  else if (lines[i].startsWith('**') && !/^\*\*Innovation inbox/.test(lines[i])) while (e < lines.length && lines[e].trim() !== '') e++;
+  else if (lines[i].startsWith('**') && !/^\*\*Innovation Inbox/.test(lines[i])) while (e < lines.length && lines[e].trim() !== '') e++;
   // A visit's steps follow its opening line; the lines of a paragraph too.
   else if (/^[A-Z]/.test(lines[i])) while (e < lines.length && lines[e].trim() !== '') e++;
   return e;
@@ -237,7 +237,7 @@ const PAGE_GATES: [RegExp, string][] = [
   [/^\/client-updates/, '### Client Updates'],
   [/^\/dashboard/, '- The **Main Dashboard**'],
   [/^\/pulse/, '- Pulse (needs'],
-  [/^\/admin\/innovation/, '**Innovation inbox**'],
+  [/^\/admin\/innovation/, '**Innovation Inbox**'],
   [/^\/admin\/docs/, '**Documentation** ('],
   [/^\/admin\/automations/, '**Automations** ('],
   [/^\/admin\/users/, '**Users** ('],

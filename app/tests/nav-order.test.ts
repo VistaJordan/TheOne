@@ -53,6 +53,8 @@ describe('tab order per person', () => {
 
   it('the top bar reads and writes the person\'s own pref', () => {
     expect(NAV_ORDER_PREF_KEY).toBe('nav.order');
+    // 2026-12-31 · renamed: an order saved under the old label keeps its place.
+    expect(cleanNavOrder(['Clients', 'Innovation inbox', 'Prices'])).toEqual(['Clients', 'Innovation Inbox', 'Prices']);
     const shell = readFileSync(resolve(__dirname, '../apps/web/src/components/AppShell.tsx'), 'utf8');
     expect(shell).toContain('applyNavOrder(defaultRow, navOrder.order');
     expect(shell).toContain('Reset tab order');

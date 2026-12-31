@@ -64,7 +64,7 @@ export const NOTICE_TYPES: Record<string, { label: string; group: NoticeGroupId 
   // 2026-12-27 · the trade changed, so the quote's rates followed (tradeRules.ts).
   quote_rate_by_trade: { label: 'Rate changed with the trade', group: 'approvals' },
   // 0261 · Komobi: to the Innovation Team, and to whoever sent the request.
-  holo_ticket: { label: 'Innovation inbox', group: 'other' },
+  holo_ticket: { label: 'Innovation Inbox', group: 'other' },
   holo_update: { label: 'Your requests to the Innovation Team', group: 'other' },
 };
 

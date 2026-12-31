@@ -30,4 +30,4 @@ export const ADMIN_SECTIONS: AdminSection[] = [
 
 /** 0261 — the requests people send with Komobi. Not in ADMIN_SECTIONS: it is
     opened by the Innovation Team tick (or super admin), not by a role. */
-export const INNOVATION_INBOX = { to: '/admin/innovation', label: 'Innovation inbox' };
+export const INNOVATION_INBOX = { to: '/admin/innovation', label: 'Innovation Inbox' };
